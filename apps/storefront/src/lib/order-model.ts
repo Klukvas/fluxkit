@@ -37,7 +37,7 @@ export function orderStatusKey(status: OrderStatus): string {
  *   payment model offers no action on a closed order (review M1 of PR 234).
  */
 export function orderPaymentSection(
-  order: Pick<Order, "status" | "payment">,
+  order: Pick<Order, "status" | "payment" | "paymentMethod"> & Partial<Pick<Order, "total">>,
   onlinePayment: boolean,
 ): PaymentSectionModel | null {
   const { latest } = order.payment;

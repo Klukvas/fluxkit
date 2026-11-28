@@ -242,7 +242,7 @@ describe("PaymentSectionView", () => {
       onSelectProvider,
     });
     expect(html(dual)).toContain("§payment.provider.choose");
-    expect(html(dual)).toContain("§payment.provider.option");
+    expect(html(dual)).toContain("§payment.method.unknown");
     expect(html(dual)).toContain("§payment.provider.required");
     expect(buttons(dual)[0]?.props["disabled"]).toBe(true);
     const radios = findElements(dual, (el) => el.type === "input" && el.props.type === "radio");
@@ -598,10 +598,10 @@ describe("OrderDetailsView with a payment section", () => {
     payment: { canPay: true, providers: ["fake"], latest: null },
   };
 
-  function details(payment: React.ReactNode) {
+  function details(payment: React.ReactNode, paymentMethod?: string | null) {
     return renderToStaticMarkup(
       OrderDetailsView({
-        order,
+        order: { ...order, paymentMethod: paymentMethod ?? null },
         t,
         locale: "uk",
         shop: { currency: "UAH", exponent: 2 },
@@ -620,8 +620,30 @@ describe("OrderDetailsView with a payment section", () => {
     expect(markup).not.toContain("§order.payment.awaiting");
   });
 
+  it("shows historical intended names even without an active provider, never a raw code", () => {
+    expect(details(null, "monobank")).toContain("§payment.method.monobank");
+    expect(details(null, "deleted-provider")).toContain("§payment.method.unknown");
+    expect(details(null, "deleted-provider")).not.toContain("deleted-provider");
+    expect(details(null)).not.toContain("§payment.method.label");
+  });
+
   it("keeps the neutral wording when the page gives no section", () => {
     expect(details(null)).toContain("§order.payment.awaiting");
     expect(details(undefined)).toContain("§order.payment.awaiting");
+  });
+});
+
+describe("stored payment intent", () => {
+  it("replaces initial provider radios with stored intent and allows ordinary Pay without a new choice", () => {
+    const rendered = section({
+      model: model({ paymentMethod: "monobank", providers: ["monobank", "liqpay"] }),
+      selectedProvider: null,
+    });
+    expect(html(rendered)).not.toContain('type="radio"');
+    expect(buttons(rendered)[0]?.props.disabled).toBe(false);
+  });
+  it("blocks Pay during a method compare-and-set", () => {
+    const rendered = section({ model: model({ paymentMethod: "fake" }), disabled: true });
+    expect(buttons(rendered)[0]?.props.disabled).toBe(true);
   });
 });

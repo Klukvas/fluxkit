@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
 import { messagesByLocale } from "../messages";
 import { createTranslator } from "@fluxkit/ui";
+import { checkoutPaymentContext } from "../lib/checkout-payment";
+import { initialPaymentMethodsState } from "../lib/payment-methods-store";
 import { initialCartState, type CartState } from "../lib/cart-store";
 import { initialShippingState, type ShippingState } from "../lib/shipping-model";
 import { initialCheckoutValues } from "../lib/checkout-form";
@@ -66,7 +68,7 @@ const noMethods: ShippingState = {
 };
 
 function props(overrides: Partial<CheckoutPageViewProps> = {}): CheckoutPageViewProps {
-  return {
+  const result: CheckoutPageViewProps = {
     t,
     locale: "uk",
     exponent: 2,
@@ -74,6 +76,10 @@ function props(overrides: Partial<CheckoutPageViewProps> = {}): CheckoutPageView
     cartState: ready(),
     checkout: initialCheckoutState,
     shipping: noMethods,
+    paymentMethods: {
+      ...initialPaymentMethodsState,
+      answer: { methods: [], manualFallback: true, reasons: [] },
+    },
     pickup: null,
     signedIn: false,
     values: initialCheckoutValues(checkoutConfig),
@@ -92,6 +98,18 @@ function props(overrides: Partial<CheckoutPageViewProps> = {}): CheckoutPageView
     onRetryCart: vi.fn(),
     ...overrides,
   };
+  if (result.paymentMethods !== undefined && result.paymentMethods.context === null) {
+    result.paymentMethods = {
+      ...result.paymentMethods,
+      context: checkoutPaymentContext(
+        result.cartState.cart,
+        result.shipping,
+        result.values,
+        result.config,
+      ),
+    };
+  }
+  return result;
 }
 
 /** Data in the markup (amounts formatted by Intl, the country name from Intl.DisplayNames), not text of the template. */
@@ -261,7 +279,21 @@ describe("checkout page: the form", () => {
   });
 
   it("states the online payment wording only when the shop takes payments online, and never asks for card details", () => {
-    const html = renderToStaticMarkup(CheckoutPageView(props({ onlinePayment: true })));
+    const html = renderToStaticMarkup(
+      CheckoutPageView(
+        props({
+          paymentMethods: {
+            ...initialPaymentMethodsState,
+            selected: "fake",
+            answer: {
+              methods: [{ code: "fake", kind: "online", labelKey: "payment.method.fake" }],
+              manualFallback: false,
+              reasons: [],
+            },
+          },
+        }),
+      ),
+    );
     expect(html).toContain("§checkout.payment.noteOnline");
     expect(html).not.toContain("§checkout.payment.note<");
     expect(en["checkout.payment.noteOnline"]).toMatch(/does not take or store card details/);

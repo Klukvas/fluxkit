@@ -25,6 +25,8 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Checkout payment choice (PR1 UI): delivery-aware online method selection before placement, explicit reselection after stale choices, localized stored intent with guarded order-method changes, and intended payment method on admin order lists/details. Legacy NULL orders keep provider selection; manual and free orders keep contact instructions.
+
 - Pre-first-release checkout payment choice (PR1 API): nullable `sales_order.payment_method` with syntax CHECK and guarded migration 0025 rollback; read-only payment-method discovery and guest/customer CAS setters, additive store/admin order intent and privacy export, method-change outbox event, compatible optional email variables and typed client methods. New positive old-client checkout now refuses configured-but-unavailable methods; every new invoice waits for conclusive non-collection of all prior attempts. Legacy checkout fingerprints and invoice-key replays survive; COD remains unavailable.
 
 - Shipping: with `SHIPPING_PROVIDERS_ENABLED` absent, Nova Post keys saved in Settings → Integrations can be checked and turned on for sandbox or production; each shipment keeps its key version for reconcile, tracking, cancellation and labels. Disable stops new shipments only; revoke stops every later carrier call. Sender profile edits are refused while shipments depend on it. Migration `0024_managed_shipping_credentials`. With the variable set (even blank) nothing changes.
