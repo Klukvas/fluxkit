@@ -13,6 +13,22 @@ import {
 /** A bounded system entry in payment_event, never a cleared schedule or local timer. */
 export const CANCELLATION_CONFIRMED_KEY = "system:cancellation-confirmed:";
 
+/** One cancellation confirmation per observed history, independent of journal timestamps and UUID ordering. */
+export function cancellationEvidenceKey(
+  paymentId: string,
+  events: readonly PaymentEventRow[],
+): string {
+  const observations = events
+    .filter(
+      (event) =>
+        event.paymentId === paymentId && (event.source === "poll" || event.source === "webhook"),
+    )
+    .map((event) => event.id)
+    .sort();
+  const digest = createHash("sha256").update(observations.join("\n")).digest("hex");
+  return `${CANCELLATION_CONFIRMED_KEY}${paymentId}:${digest}`;
+}
+
 /** One bounded, replay-safe validation note per terminal fact; the journal remains append-only. */
 export function nonCollectionEvidenceKey(paymentId: string, factKey: string): string {
   const digest = createHash("sha256").update(factKey).digest("hex");
@@ -27,6 +43,9 @@ export function confirmedHistory(row: PaymentRow, events: readonly PaymentEventR
     (event) =>
       (event.source === "poll" || event.source === "webhook") && event.providerModifiedAt !== null,
   );
+  const cancellationKey = cancellationEvidenceKey(row.id, own);
+  if (own.some((event) => event.source === "system" && event.dedupeKey === cancellationKey))
+    return true;
   const latest = remote.reduce<PaymentEventRow | undefined>(
     (newest, event) =>
       newest === undefined ||
@@ -35,6 +54,7 @@ export function confirmedHistory(row: PaymentRow, events: readonly PaymentEventR
         : newest,
     undefined,
   );
+  // Preserve pre-generation confirmations only while no later contradictory observation exists.
   const cancellation = own.find(
     (event) =>
       event.source === "system" && event.dedupeKey === `${CANCELLATION_CONFIRMED_KEY}${row.id}`,

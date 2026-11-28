@@ -11,7 +11,7 @@ import { applyJobLimits, DEFAULT_JOB_LIMITS, type JobLimits } from "../common/jo
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository } from "../orders/orders.repository.js";
-import { CANCELLATION_CONFIRMED_KEY, confirmedHistory } from "./attempts/payment-attempt-safety.js";
+import { cancellationEvidenceKey, confirmedHistory } from "./attempts/payment-attempt-safety.js";
 import { PaymentChanges, paymentStatusOf, refundStatusOf } from "./attempts/payment-changes.js";
 import {
   PaymentsRepository,
@@ -305,22 +305,37 @@ export class PaymentReconcileService {
     }
     if (!provider.capabilities.invalidateUnpaid)
       return this.poll(row, provider, now, paused, limits);
+    const cancellationKey = cancellationEvidenceKey(
+      row.id,
+      await this.payments.listEvents(this.database, row.id),
+    );
     const call = await callPaymentProvider<{ invalidated: boolean }>(
       (signal) => provider.invalidatePayment(providerPaymentId, signal),
       this.config.providerTimeoutMs,
     );
     if (call.result.ok && call.result.value.invalidated === true) {
-      await this.inTransaction(limits, async (tx) => {
+      return this.inTransaction(limits, async (tx) => {
         const locked = await this.lockWithOrder(tx, row.id);
         // A success/refund may have landed while cancellation was in flight. Never erase its schedule/evidence.
-        if (locked.status !== row.status || locked.providerPaymentId !== providerPaymentId) return;
+        if (locked.status !== row.status || locked.providerPaymentId !== providerPaymentId)
+          return "rescheduled";
+        const history = await this.payments.listEvents(tx, locked.id);
+        if (cancellationEvidenceKey(locked.id, history) !== cancellationKey) {
+          // New observations while the call was in flight require a fresh cancellation/read.
+          await this.countFailedRead(tx, locked, now);
+          return "rescheduled";
+        }
         await this.changes.note(tx, locked.id, {
           source: "system",
-          dedupeKey: `${CANCELLATION_CONFIRMED_KEY}${locked.id}`,
+          dedupeKey: cancellationKey,
         });
+        if (!confirmedHistory(locked, await this.payments.listEvents(tx, locked.id))) {
+          await this.countFailedRead(tx, locked, now);
+          return "rescheduled";
+        }
         await this.changes.update(tx, locked, { nextCheckAt: null, checkAttempts: 0 }, now);
+        return "invalidated";
       });
-      return "invalidated";
     }
     if (call.result.ok) {
       // false (or malformed/unknown) is not remote closure. Read for a late collection and retain bounded attention.

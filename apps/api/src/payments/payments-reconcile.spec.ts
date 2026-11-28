@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { JobBudget } from "../jobs/job-budget.js";
 import { PaymentWorld } from "../test/payment-world.js";
+import { Shopper } from "../test/shopper.js";
 import { captureLogs } from "../test/shipping-fixtures.js";
 
 const MINUTE = 60_000;
@@ -252,11 +253,88 @@ describe("payments: job 11 reconcile-payments and refunds (real Postgres)", () =
     expect(await world.create(placed)).toEqual({ kind: "refused", rule: "payment_in_progress" });
     await world.job11(at(0));
     expect(
-      (await world.eventsOf(first.paymentId)).some(
-        (entry) => entry.dedupe_key === `system:cancellation-confirmed:${first.paymentId}`,
+      (await world.eventsOf(first.paymentId)).some((entry) =>
+        entry.dedupe_key?.startsWith(`system:cancellation-confirmed:${first.paymentId}:`),
       ),
     ).toBe(true);
     expect((await world.create(placed)).kind).toBe("created");
+  });
+
+  it.each(["created", "processing"] as const)(
+    "a second confirmed cancellation after a %s contradiction resolves work and admits replacement",
+    async (status) => {
+      const placed = await world.place();
+      const { paymentId, invoiceId } = await world.created(placed);
+      await world.pool.query(
+        "update payment set status='invalidated',redirect_url=null,next_check_at=$2 where id=$1",
+        [paymentId, world.clock.now()],
+      );
+      await world.job11(at(0));
+      expect((await world.payment(paymentId)).next_check_at).toBeNull();
+
+      const provider = world.provider();
+      provider.setStatus(invoiceId, status);
+      await world.notify(invoiceId);
+      expect((await world.payment(paymentId)).next_check_at).not.toBeNull();
+      expect(await world.create(placed)).toEqual({ kind: "refused", rule: "payment_in_progress" });
+      const shopper = new Shopper(world.app.baseUrl);
+      const selectMethod = () =>
+        shopper.post("/store/orders/payment-method", {
+          number: placed.number,
+          accessToken: placed.accessToken,
+          paymentMethod: "fake",
+          expectedPaymentMethod: null,
+        });
+      expect((await selectMethod()).status).toBe(409);
+
+      const original = provider.invalidatePayment.bind(provider);
+      // Exercise an authoritative cancellation success even after a processing observation.
+      provider.invalidatePayment = async () => ({ ok: true, value: { invalidated: true } });
+      try {
+        await world.job11(at(0));
+      } finally {
+        provider.invalidatePayment = original;
+      }
+      expect((await world.payment(paymentId)).next_check_at).toBeNull();
+      const switched = await selectMethod();
+      expect(switched.status, JSON.stringify(switched.body)).toBe(200);
+      expect((await world.create(placed)).kind).toBe("created");
+      expect(
+        (await world.eventsOf(paymentId)).filter((entry) =>
+          entry.dedupe_key?.startsWith("system:cancellation-confirmed:"),
+        ),
+      ).toHaveLength(2);
+    },
+  );
+
+  it("a contradiction during cancellation retains scheduled recovery until a fresh cancellation confirms it", async () => {
+    const placed = await world.place();
+    const { paymentId, invoiceId } = await world.created(placed);
+    await world.pool.query(
+      "update payment set status='invalidated',redirect_url=null,next_check_at=$2 where id=$1",
+      [paymentId, world.clock.now()],
+    );
+    const provider = world.provider();
+    const original = provider.invalidatePayment.bind(provider);
+    provider.invalidatePayment = async () => {
+      provider.setStatus(invoiceId, "processing");
+      await world.notify(invoiceId);
+      return { ok: true, value: { invalidated: true } };
+    };
+    try {
+      expect((await world.job11(at(0))).invalidated).toBe(0);
+      expect(await world.payment(paymentId)).toMatchObject({
+        next_check_at: at(1),
+        check_attempts: 1,
+      });
+      expect(await world.create(placed)).toEqual({ kind: "refused", rule: "payment_in_progress" });
+      provider.invalidatePayment = async () => ({ ok: true, value: { invalidated: true } });
+      expect((await world.job11(at(1))).invalidated).toBe(1);
+      expect((await world.payment(paymentId)).next_check_at).toBeNull();
+      expect((await world.create(placed)).kind).toBe("created");
+    } finally {
+      provider.invalidatePayment = original;
+    }
   });
 
   it("invalidating an invoice the shopper paid meanwhile reads it and refunds the success as a duplicate", async () => {

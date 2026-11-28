@@ -506,6 +506,58 @@ describe("checkout payment choice and competing Pay (real Postgres)", () => {
     },
   );
 
+  it.each(["webhook", "poll"] as const)(
+    "newer terminal evidence via %s resolves a contradiction without colliding with the first confirmation",
+    async (source) => {
+      const order = await world.orders.place([{ quantity: 1 }], { paymentMethod: "fake" });
+      const { paymentId, invoiceId } = await world.created(order);
+      const provider = world.provider();
+      await world.pool.query(
+        "update payment set status='invalidated',redirect_url=null,next_check_at=$2 where id=$1",
+        [paymentId, world.clock.now()],
+      );
+      const confirmTerminal = async () => {
+        provider.setStatus(invoiceId, "failed");
+        if (source === "webhook") await world.notify(invoiceId);
+        else {
+          const answer = await provider.getPayment(invoiceId, new AbortController().signal);
+          if (!answer.ok) throw new Error("missing provider fact");
+          await world.facts.applyProviderFact({
+            providerCode: "fake",
+            fact: answer.value,
+            source: "poll",
+            polledPaymentId: paymentId,
+            now: world.clock.now(),
+          });
+        }
+      };
+      await confirmTerminal();
+      expect((await world.payment(paymentId)).next_check_at).toBeNull();
+      const earlier = provider.webhookFor(invoiceId);
+      provider.setStatus(invoiceId, "processing");
+      await world.notify(invoiceId);
+      expect(await world.create(order)).toEqual({ kind: "refused", rule: "payment_in_progress" });
+      expect((await world.webhook(earlier)).status).toBe(200);
+      expect((await world.payment(paymentId)).next_check_at).not.toBeNull();
+
+      await confirmTerminal();
+      expect((await world.payment(paymentId)).next_check_at).toBeNull();
+      const switched = await new Shopper(world.app.baseUrl).post("/store/orders/payment-method", {
+        number: order.number,
+        accessToken: order.accessToken,
+        paymentMethod: "liqpay",
+        expectedPaymentMethod: "fake",
+      });
+      expect(switched.status, JSON.stringify(switched.body)).toBe(200);
+      expect((await world.create(order)).kind).toBe("created");
+      // The earlier poll can also have a webhook validation note; distinct newer evidence must still survive.
+      const keys = (await world.eventsOf(paymentId))
+        .filter((entry) => entry.dedupe_key?.startsWith("system:non-collection-confirmed:"))
+        .map((entry) => entry.dedupe_key);
+      expect(new Set(keys).size).toBeGreaterThanOrEqual(2);
+    },
+  );
+
   it("switch versus Pay is coherent under the order lock, and all unresolved older attempts block replacement", async () => {
     const placed = await world.orders.place([{ quantity: 1 }], { paymentMethod: "fake" });
     await world.warmPool();
