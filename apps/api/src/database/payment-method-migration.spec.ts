@@ -9,7 +9,7 @@ import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
-const tag = "0025_checkout_payment_method";
+const tag = "0026_checkout_payment_method";
 
 describe("payment method migration: reversible only without stored intent (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });

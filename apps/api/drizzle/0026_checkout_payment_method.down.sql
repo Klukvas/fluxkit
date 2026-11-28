@@ -9,5 +9,5 @@ BEGIN
 END $$;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_payment_method_check;
 ALTER TABLE sales_order DROP COLUMN payment_method;
-DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1795885313639;
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1795897706231;
 COMMIT;
