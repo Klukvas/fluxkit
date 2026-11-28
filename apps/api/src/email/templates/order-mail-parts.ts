@@ -1,4 +1,5 @@
 import { html, type EmailRenderContext, type SafeHtml } from "@fluxkit/core";
+import { paragraphHtml } from "./account-mail-parts.js";
 import { actionHtml } from "./account-mail-parts.js";
 import { formatMessage } from "./email-messages.js";
 import { formatOrderMoney } from "./order-mail-money.js";
@@ -138,4 +139,16 @@ export function orderLinkParts(
     html: actionHtml(context, href, button, hint),
     text: ["", `${button}: ${href}`],
   };
+}
+
+/** Optional for queued v1 messages. Historical method mappings remain even after a plugin is removed. */
+export function paymentMethodParts(
+  context: EmailRenderContext,
+  templateKey: string,
+  method: string | null | undefined,
+): { html: SafeHtml; text: string[] } {
+  if (method == null || !Object.hasOwn(context.messages, `${templateKey}.payment_method.${method}`))
+    return { html: html``, text: [] };
+  const label = formatMessage(context.messages, `${templateKey}.payment_method.${method}`);
+  return { html: paragraphHtml(context, label), text: [label, ""] };
 }

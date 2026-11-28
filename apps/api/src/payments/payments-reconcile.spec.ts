@@ -129,10 +129,147 @@ describe("payments: job 11 reconcile-payments and refunds (real Postgres)", () =
     expect((await world.payment(paymentId)).next_check_at).toBeNull();
   });
 
+  it.each([
+    ["false cancellation", "created"],
+    ["false cancellation", "processing"],
+    ["no cancellation capability", "created"],
+    ["no cancellation capability", "processing"],
+  ] as const)(
+    "%s with %s retains bounded observation and never unlocks a replacement",
+    async (mode, status) => {
+      const placed = await world.place();
+      const first = await world.created(placed);
+      await world.pool.query(
+        "update payment set status='invalidated', redirect_url=null, next_check_at=$2 where id=$1",
+        [first.paymentId, world.clock.now()],
+      );
+      const provider = world.provider();
+      const original = provider.invalidatePayment.bind(provider);
+      provider.invalidatePayment = async () => ({ ok: true, value: { invalidated: false } });
+      if (mode === "no cancellation capability")
+        Object.defineProperty(provider, "capabilities", {
+          configurable: true,
+          value: { ...provider.capabilities, invalidateUnpaid: false },
+        });
+      provider.setStatus(first.invoiceId, status);
+      try {
+        expect(await world.create(placed)).toEqual({
+          kind: "refused",
+          rule: "payment_in_progress",
+        });
+        await world.job11(at(0));
+        const row = await world.payment(first.paymentId);
+        expect(row.check_attempts).toBe(1);
+        expect(row.next_check_at?.getTime()).toBe(at(1).getTime());
+        await world.job11(at(1));
+        expect((await world.payment(first.paymentId)).check_attempts).toBe(2);
+        expect((await world.payment(first.paymentId)).next_check_at?.getTime()).toBe(
+          at(3).getTime(),
+        );
+        await world.pool.query("update payment set check_attempts=53 where id=$1", [
+          first.paymentId,
+        ]);
+        await world.job11(at(3));
+        expect(await world.payment(first.paymentId)).toMatchObject({
+          needs_attention: true,
+          attention_code: "reconcile_gave_up",
+          check_attempts: 54,
+          next_check_at: at(63),
+        });
+        expect(
+          (await world.eventsOf(first.paymentId)).some((entry) =>
+            entry.dedupe_key?.startsWith("system:cancellation-confirmed:"),
+          ),
+        ).toBe(false);
+        expect(await world.create(placed)).toEqual({
+          kind: "refused",
+          rule: "payment_in_progress",
+        });
+      } finally {
+        provider.invalidatePayment = original;
+        Reflect.deleteProperty(provider, "capabilities");
+      }
+    },
+  );
+
+  it("a create_unknown invoice closed failed stays observed without cancellation capability and detects late success", async () => {
+    const placed = await world.place();
+    const { paymentId, invoiceId } = await world.created(placed);
+    const provider = world.provider();
+    const capabilities = provider.capabilities;
+    Object.defineProperty(provider, "capabilities", {
+      configurable: true,
+      value: { ...capabilities, invalidateUnpaid: false },
+    });
+    try {
+      await world.pool.query(
+        "update payment set status='create_unknown',redirect_url=null where id=$1",
+        [paymentId],
+      );
+      const end = (await world.payment(paymentId)).expires_at;
+      await world.job11(end);
+      expect((await world.payment(paymentId)).status).toBe("failed");
+      await world.job11(end);
+      expect(await world.payment(paymentId)).toMatchObject({
+        status: "failed",
+        check_attempts: 1,
+        next_check_at: new Date(end.getTime() + MINUTE),
+      });
+      await world.pool.query("update payment set check_attempts=53 where id=$1", [paymentId]);
+      const due = new Date(end.getTime() + MINUTE);
+      await world.job11(due);
+      expect(await world.payment(paymentId)).toMatchObject({
+        needs_attention: true,
+        attention_code: "reconcile_gave_up",
+        check_attempts: 54,
+        next_check_at: new Date(due.getTime() + 60 * MINUTE),
+      });
+      expect((await world.orders.cancel(placed.id)).status).toBe(200);
+      provider.setStatus(invoiceId, "succeeded");
+      await world.job11(new Date(due.getTime() + 60 * MINUTE));
+      expect(await world.payment(paymentId)).toMatchObject({
+        status: "succeeded",
+        order_outcome: "order_not_payable",
+      });
+      expect((await world.refundsOf(paymentId))[0]).toMatchObject({
+        reason: "late_payment",
+        status: "requested",
+      });
+      expect((await world.payment(paymentId)).next_check_at).not.toBeNull();
+      expect(provider.calls.invalidatePayment).toBe(0);
+    } finally {
+      Reflect.deleteProperty(provider, "capabilities");
+    }
+  });
+
+  it("confirmed remote invalidation is journaled before replacement admission", async () => {
+    const placed = await world.place();
+    const first = await world.created(placed);
+    await world.pool.query(
+      "update payment set status='invalidated', redirect_url=null, next_check_at=$2 where id=$1",
+      [first.paymentId, world.clock.now()],
+    );
+    expect(await world.create(placed)).toEqual({ kind: "refused", rule: "payment_in_progress" });
+    await world.job11(at(0));
+    expect(
+      (await world.eventsOf(first.paymentId)).some(
+        (entry) => entry.dedupe_key === `system:cancellation-confirmed:${first.paymentId}`,
+      ),
+    ).toBe(true);
+    expect((await world.create(placed)).kind).toBe("created");
+  });
+
   it("invalidating an invoice the shopper paid meanwhile reads it and refunds the success as a duplicate", async () => {
     const placed = await world.place([{ quantity: 1, price: 2_000 }]);
     const first = await world.created(placed);
+    world.provider().setStatus(first.invoiceId, "failed");
+    await world.notify(first.invoiceId);
     const second = await world.created(placed);
+    // Historical locally invalidated work can still report late success after a replacement.
+    await world.pool.query("update payment set status='invalidated',next_check_at=$2 where id=$1", [
+      first.paymentId,
+      world.clock.now(),
+    ]);
     world.provider().setStatus(first.invoiceId, "succeeded");
     world.provider().setStatus(second.invoiceId, "succeeded");
     await world.notify(second.invoiceId);
@@ -145,10 +282,45 @@ describe("payments: job 11 reconcile-payments and refunds (real Postgres)", () =
     expect((await world.refundsOf(first.paymentId))[0]?.reason).toBe("duplicate_payment");
   });
 
-  it("invalidation failures are tried three times, then given up quietly", async () => {
+  it.each([true, false])(
+    "a cancellation answer %s preserves concurrent success and its queued refund",
+    async (invalidated) => {
+      const placed = await world.place();
+      const { paymentId, invoiceId } = await world.created(placed);
+      await world.orders.cancel(placed.id);
+      const provider = world.provider();
+      const original = provider.invalidatePayment.bind(provider);
+      provider.invalidatePayment = async () => {
+        provider.setStatus(invoiceId, "succeeded");
+        await world.notify(invoiceId);
+        return { ok: true, value: { invalidated } };
+      };
+      try {
+        await world.job11(at(0));
+        expect(await world.payment(paymentId)).toMatchObject({
+          status: "succeeded",
+          order_outcome: "order_not_payable",
+          next_check_at: at(0),
+        });
+        expect((await world.refundsOf(paymentId))[0]).toMatchObject({
+          reason: "late_payment",
+          status: "requested",
+        });
+        expect(
+          (await world.eventsOf(paymentId)).some((entry) =>
+            entry.dedupe_key?.startsWith("system:cancellation-confirmed:"),
+          ),
+        ).toBe(false);
+      } finally {
+        provider.invalidatePayment = original;
+      }
+    },
+  );
+
+  it("invalidation failures raise attention after three tries and retain hourly observation", async () => {
     const placed = await world.place();
     const first = await world.created(placed);
-    await world.created(placed);
+    await world.orders.cancel(placed.id);
     world.provider().failNext({ operation: "invalidatePayment", times: 3 });
     for (let minute = 0; minute < 3; minute += 1) {
       await world.job11(at(minute));
@@ -156,8 +328,9 @@ describe("payments: job 11 reconcile-payments and refunds (real Postgres)", () =
     expect(world.provider().calls.invalidatePayment).toBe(3);
     expect(await world.payment(first.paymentId)).toMatchObject({
       status: "invalidated",
-      next_check_at: null,
+      next_check_at: at(62),
       check_attempts: 3,
+      needs_attention: true,
     });
   });
 

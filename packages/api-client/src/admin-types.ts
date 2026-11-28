@@ -275,6 +275,7 @@ export interface AdminLocationList {
 // ------------------------------------------------------------------- orders
 
 export interface AdminOrderSummary {
+  paymentMethod?: string | null;
   id: string;
   number: string;
   status: OrderStatus;
@@ -335,6 +336,7 @@ export interface AdminOrderHistoryEntry {
 }
 
 export interface AdminOrder {
+  paymentMethod?: string | null;
   id: string;
   number: string;
   status: OrderStatus;

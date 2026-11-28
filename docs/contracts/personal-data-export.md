@@ -29,3 +29,5 @@ JSON, UTF-8. The top-level keys appear in this order: `format`, `generatedAt`, `
 - Shared email suppression is address-scoped (ADR 0056): verified customer address or an operator email-subject request only. An unverified account exports an empty `emailSuppressions` list and cannot erase the global block. No webhook receipt is exported. This additive field retains v1.
 
 - `processors` enumerates the complete configured email chain even if a fallback has not accepted this subject's mail. Configuration is not a per-message delivery history; removed historical processors cannot be reconstructed from this list. Actual accepting provider, pins/routes, cooldown/probe tokens, usage comparisons, account identities and secrets are not added to `mail` or the export. The advisory retained usage meter never changes subject scope, erasure or retention.
+
+- PR1 adds nullable order `paymentMethod` (D8 accounting code), kept/exported after contact anonymisation. NULL is legacy/manual unspecified; no method is inferred from a payment attempt. Method-change outbox payloads contain IDs/bounded codes only; no new personal-data table or method-history journal.

@@ -534,3 +534,9 @@ Core, no flag. Self-contained: no other module imports it; it must NOT import th
 
 - `src/test/managed-shipping-provider.ts`, `src/test/integration-provider-fixture.ts` — temporary managed shipping packages backed by the in-repo test carrier; token exchange and every simulated request pass through the runtime transport gate, without installed provider packages.
 - `src/test/admin-revocation-race.ts` — real-Postgres admin/lifecycle lock race with an explicit `pg_blocking_pids` barrier; shared by shipment and payment regressions.
+
+- `src/payments/payment-methods.service.ts` — shared online eligibility, read-only discovery and transaction-aware placement admission; never calls a provider or treats configured unavailability as manual fallback.
+- `src/payments/attempts/payment-attempt-safety.ts` — non-collection evidence from every attempt and its existing journal; local status/timer alone never unlocks another invoice.
+- `src/orders/payment-method.service.ts` — ownership-protected current-state CAS with order/attempt locks and atomic existing-outbox event; never extends TTL/reservations.
+- `src/orders/payment-method.spec.ts`, `src/database/payment-method-migration.spec.ts` — real-service discovery/intent/CAS/race and guarded up/down regressions.
+- `drizzle/0025_checkout_payment_method{,.down}.sql`, `drizzle/meta/0025_snapshot.json` — generated nullable order intent and syntax CHECK, handwritten rollback refusing non-null intent and deleting only its journal timestamp.

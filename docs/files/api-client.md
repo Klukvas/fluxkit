@@ -29,3 +29,5 @@ Typed clients for the public store API (`createStoreClient`) and the admin API (
 - `src/admin-types.ts`, `src/admin-operations.ts`, `src/admin-client.ts` — integrations slice 2 PR 1: bounded `AdminIntegrationVersion` metadata and optional declared environments; secret PUT accepts optional `environment`; `checkIntegration(id, {expectedRevision, versionId})` returns version/code/time and optional retry seconds, never keys or provider text. `admin-contract.spec.ts` checks OpenAPI parity and `admin-client.spec.ts` checks request/response transport.
 
 - `src/admin-client.ts` — existing integration lifecycle methods also activate shipping; request/response shapes stay unchanged.
+
+- `src/types.ts`, `client.ts`, `operations.ts` — payment-method discovery, guest/customer CAS setters, optional checkout intent and nullable order intent (optional on client reads for older servers); contract and request tests cover the additions.

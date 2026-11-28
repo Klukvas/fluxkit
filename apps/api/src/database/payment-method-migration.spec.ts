@@ -1,0 +1,76 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import pg from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { requireTestDatabaseUrl } from "../test/env.js";
+import { ensureMigrated } from "../test/migrate.js";
+
+const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
+const tag = "0025_checkout_payment_method";
+
+describe("payment method migration: reversible only without stored intent (real Postgres)", () => {
+  const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
+  beforeAll(async () => {
+    await ensureMigrated([], { reset: true });
+  });
+  afterAll(async () => {
+    await migrate(drizzle(pool), { migrationsFolder: folder });
+    await pool.end();
+  });
+
+  it("runs up/down/up/down, removes only its own bookkeeping and refuses a populated downgrade", async () => {
+    const down = await readFile(`${folder}/${tag}.down.sql`, "utf8");
+    const journal = JSON.parse(await readFile(`${folder}/meta/_journal.json`, "utf8")) as {
+      entries: { tag: string; when: number }[];
+    };
+    const when = journal.entries.find((entry) => entry.tag === tag)?.when;
+    expect(when).toBeTypeOf("number");
+    const before = await pool.query<{ created_at: string }>(
+      "select created_at from drizzle.__drizzle_migrations where created_at <> $1 order by created_at",
+      [when],
+    );
+    for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(down);
+      expect(
+        (
+          await pool.query(
+            "select 1 from information_schema.columns where table_name='sales_order' and column_name='payment_method'",
+          )
+        ).rows,
+      ).toEqual([]);
+      expect(
+        (
+          await pool.query(
+            "select created_at from drizzle.__drizzle_migrations order by created_at",
+          )
+        ).rows,
+      ).toEqual(before.rows);
+      await migrate(drizzle(pool), { migrationsFolder: folder });
+    }
+    const orderId = randomUUID();
+    await pool.query(
+      `insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at,payment_method)
+      values($1,'7K3M-9QX2','awaiting_payment','uk','UAH',100,0,0,0,100,now(),$2,repeat('a',64),now()+interval '1 hour','cod')`,
+      [orderId, randomUUID()],
+    );
+    const client = await pool.connect();
+    try {
+      await expect(client.query(down)).rejects.toThrow(/stored payment intent/);
+    } finally {
+      await client.query("rollback");
+      client.release();
+    }
+    expect(
+      (await pool.query("select payment_method from sales_order where id=$1", [orderId])).rows,
+    ).toEqual([{ payment_method: "cod" }]);
+    for (const method of ["", "UPPER", "a".repeat(65), "fake-name"]) {
+      await expect(
+        pool.query("update sales_order set payment_method=$2 where id=$1", [orderId, method]),
+      ).rejects.toMatchObject({ code: "23514" });
+    }
+    await pool.query("delete from sales_order where id=$1", [orderId]);
+  });
+});

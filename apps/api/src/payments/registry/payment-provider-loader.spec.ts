@@ -37,6 +37,13 @@ describe("loadPaymentProviders", () => {
   const MODULE = "export const providerModule = class M {};\n";
   const MUST_NOT_IMPORT = "throw new Error('must not be imported');\n";
 
+  it("rejects a plugin claiming the reserved core method cod", async () => {
+    await writeProvider("cod", payment("cod"), MODULE);
+    await expect(loadPaymentProviders({ enabled: ["cod"], providersDir: dir })).rejects.toThrow(
+      /Invalid payment provider code/,
+    );
+  });
+
   it("declares the kind core names", () => {
     expect(PAYMENT_PROVIDER_PACKAGE_KIND).toBe("payment");
     expect(PAYMENT_PROVIDER_CODE_PATTERN.test("monobank")).toBe(true);

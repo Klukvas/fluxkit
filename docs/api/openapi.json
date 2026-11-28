@@ -10190,6 +10190,220 @@
         "tags": ["store"]
       }
     },
+    "/store/checkout/payment-methods": {
+      "post": {
+        "description": "Read-only authoritative cart/shipping pricing. No reservation, payment or network call; pickup points use prepared directory cache facts.",
+        "operationId": "CheckoutController_paymentMethods",
+        "parameters": [
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shipping": {
+                    "description": "The shipping method (docs/api/shipping.md). Required when the cart ships goods and the shop has an active method; refused (`shipping_not_applicable`) for a cart that ships nothing. Missing or `null` means not sent.",
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "methodCode": {
+                        "type": "string",
+                        "description": "The `methodCode` of an option of `GET /store/shipping/options`."
+                      },
+                      "pickupPointRef": {
+                        "description": "Required for a `pickup_point` method, refused for the others: the `ref` of `GET /store/shipping/providers/{code}/pickup-points`.",
+                        "type": "string"
+                      }
+                    },
+                    "required": ["methodCode"],
+                    "additionalProperties": false
+                  },
+                  "shippingAddress": {
+                    "description": "Required when any line's product type ships physical goods.",
+                    "nullable": true,
+                    "type": "object",
+                    "properties": {
+                      "countryCode": {
+                        "description": "Required. ISO 3166-1 alpha-2, upper case (pattern only).",
+                        "type": "string"
+                      },
+                      "region": {
+                        "type": "string"
+                      },
+                      "city": {
+                        "description": "Required.",
+                        "type": "string"
+                      },
+                      "postalCode": {
+                        "type": "string"
+                      },
+                      "line1": {
+                        "description": "Required.",
+                        "type": "string"
+                      },
+                      "line2": {
+                        "type": "string"
+                      },
+                      "recipientFirstName": {
+                        "type": "string"
+                      },
+                      "recipientLastName": {
+                        "type": "string"
+                      },
+                      "recipientPhone": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Methods in registry order, manual fallback and bounded eligibility reasons.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "methods": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["online", "cod"]
+                          },
+                          "labelKey": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["code", "kind", "labelKey"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "manualFallback": {
+                      "type": "boolean"
+                    },
+                    "reasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "zero_total",
+                              "no_methods_configured",
+                              "provider_unavailable",
+                              "currency_not_supported",
+                              "public_url_unavailable",
+                              "label_unavailable"
+                            ]
+                          }
+                        },
+                        "required": ["code", "reason"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["methods", "manualFallback", "reasons"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Discover eligible payment methods for the current cart",
+        "tags": ["store"]
+      }
+    },
     "/store/checkout": {
       "post": {
         "description": "One transaction, all or nothing: the stock of every line is reserved (30 minutes by default), the prices are read again, the totals are computed on the server, the order is stored with an immutable snapshot and the cart is emptied. `expectedTotal` is the total the shopper saw; if it differs, or a line became unavailable, the answer is 409 `cart_changed` with the fresh cart and nothing is reserved. A guest gets an `accessToken` once. The same `Idempotency-Key` with the same request returns the same order with 200 (a guest gets the SAME token as in the first answer); with another request it is 409 `idempotency_key_reused`. A customer or a guest email that already holds the most unpaid orders allowed (`MAX_OPEN_ORDERS`, 3 by default) gets 409 `too_many_open_orders` for a new order; a replay is answered even then.",
@@ -10225,6 +10439,10 @@
                   "email": {
                     "description": "Required for a guest; a signed-in customer's account email by default.",
                     "type": "string"
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,63}$"
                   },
                   "phone": {
                     "type": "string"
@@ -10365,6 +10583,11 @@
                     "order": {
                       "type": "object",
                       "properties": {
+                        "paymentMethod": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                        },
                         "number": {
                           "type": "string",
                           "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
@@ -10949,6 +11172,7 @@
                         }
                       },
                       "required": [
+                        "paymentMethod",
                         "number",
                         "status",
                         "placedAt",
@@ -10992,6 +11216,11 @@
                     "order": {
                       "type": "object",
                       "properties": {
+                        "paymentMethod": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                        },
                         "number": {
                           "type": "string",
                           "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
@@ -11576,6 +11805,7 @@
                         }
                       },
                       "required": [
+                        "paymentMethod",
                         "number",
                         "status",
                         "placedAt",
@@ -11674,10 +11904,10 @@
         "tags": ["store"]
       }
     },
-    "/store/orders/lookup": {
+    "/store/orders/payment-method": {
       "post": {
-        "description": "404 for an unknown number, a wrong or expired token and an order of a signed-in customer alike.",
-        "operationId": "StoreOrdersController_lookup",
+        "description": "Compare-and-set expectedPaymentMethod; same target is a no-op. Collectible or ambiguous attempts block a change. No deadline or reservation renewal.",
+        "operationId": "StoreOrdersController_changePaymentMethod",
         "parameters": [
           {
             "name": "locale",
@@ -11712,9 +11942,18 @@
                   "accessToken": {
                     "type": "string",
                     "maxLength": 256
+                  },
+                  "paymentMethod": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                  },
+                  "expectedPaymentMethod": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,63}$"
                   }
                 },
-                "required": ["number", "accessToken"],
+                "required": ["number", "accessToken", "paymentMethod", "expectedPaymentMethod"],
                 "additionalProperties": false
               }
             }
@@ -11722,12 +11961,17 @@
         },
         "responses": {
           "200": {
-            "description": "The order.",
+            "description": "Fresh order view.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
                     "number": {
                       "type": "string",
                       "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
@@ -12312,6 +12556,751 @@
                     }
                   },
                   "required": [
+                    "paymentMethod",
+                    "number",
+                    "status",
+                    "placedAt",
+                    "expiresAt",
+                    "currency",
+                    "items",
+                    "subtotal",
+                    "shippingTotal",
+                    "discountTotal",
+                    "taxTotal",
+                    "total",
+                    "adjustments",
+                    "contact",
+                    "shippingAddress",
+                    "billingAddress",
+                    "shipping",
+                    "shipments",
+                    "history",
+                    "payment"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Change an unpaid guest order's intended payment method",
+        "tags": ["store"]
+      }
+    },
+    "/store/orders/lookup": {
+      "post": {
+        "description": "404 for an unknown number, a wrong or expired token and an order of a signed-in customer alike.",
+        "operationId": "StoreOrdersController_lookup",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "accessToken": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                },
+                "required": ["number", "accessToken"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
+                    "number": {
+                      "type": "string",
+                      "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                    },
+                    "placedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "While the order is `awaiting_payment`: when it expires and gives its stock back."
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sku": {
+                            "type": "string"
+                          },
+                          "productTitle": {
+                            "type": "string"
+                          },
+                          "variantTitle": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValues": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "option": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["option", "value"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "imageUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "unitPrice": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "compareAtAmount": {
+                            "nullable": true,
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000000000,
+                            "description": "Minor units of the order currency."
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
+                          "lineTotal": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "sku",
+                          "productTitle",
+                          "variantTitle",
+                          "optionValues",
+                          "imageUrl",
+                          "unitPrice",
+                          "compareAtAmount",
+                          "quantity",
+                          "lineTotal"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "subtotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "discountTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "taxTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "adjustments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": -1000000000000,
+                                "maximum": 1000000000000
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "includedInPrice": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": ["kind", "code", "label", "amount", "includedInPrice"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "contact": {
+                      "type": "object",
+                      "properties": {
+                        "email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "phone": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "firstName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "lastName": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": ["email", "phone", "firstName", "lastName"],
+                      "additionalProperties": false,
+                      "description": "All four are null once the contact data was erased (privacy erasure or retention, ADR 0033); otherwise all four are set."
+                    },
+                    "shippingAddress": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "countryCode": {
+                          "type": "string"
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "city": {
+                          "type": "string"
+                        },
+                        "postalCode": {
+                          "type": "string"
+                        },
+                        "line1": {
+                          "type": "string"
+                        },
+                        "line2": {
+                          "type": "string"
+                        },
+                        "recipientFirstName": {
+                          "type": "string"
+                        },
+                        "recipientLastName": {
+                          "type": "string"
+                        },
+                        "recipientPhone": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["countryCode", "city", "line1"],
+                      "additionalProperties": false
+                    },
+                    "billingAddress": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "countryCode": {
+                          "type": "string"
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "city": {
+                          "type": "string"
+                        },
+                        "postalCode": {
+                          "type": "string"
+                        },
+                        "line1": {
+                          "type": "string"
+                        },
+                        "line2": {
+                          "type": "string"
+                        },
+                        "recipientFirstName": {
+                          "type": "string"
+                        },
+                        "recipientLastName": {
+                          "type": "string"
+                        },
+                        "recipientPhone": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["countryCode", "city", "line1"],
+                      "additionalProperties": false
+                    },
+                    "shipping": {
+                      "nullable": true,
+                      "description": "The shipping method chosen at checkout (immutable snapshot); null for an order placed without one.",
+                      "type": "object",
+                      "properties": {
+                        "methodCode": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["address", "pickup_point", "store_pickup"]
+                        },
+                        "providerCode": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false,
+                          "description": "What the shop charged for shipping; equals the shipping adjustment."
+                        },
+                        "payer": {
+                          "type": "string",
+                          "enum": ["shop_charge", "recipient_on_delivery"],
+                          "description": "`recipient_on_delivery`: the shop charged 0 and the recipient pays the carrier."
+                        },
+                        "estimatedCarrierAmount": {
+                          "nullable": true,
+                          "description": "The carrier's informational estimate known at checkout; never charged.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "destination": {
+                          "nullable": true,
+                          "description": "Only for `pickup_point`.",
+                          "type": "object",
+                          "properties": {
+                            "providerRef": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["branch", "locker"]
+                            },
+                            "cityRef": {
+                              "type": "string"
+                            },
+                            "cityName": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "providerRef",
+                            "number",
+                            "kind",
+                            "cityRef",
+                            "cityName",
+                            "description"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "methodCode",
+                        "kind",
+                        "providerCode",
+                        "amount",
+                        "payer",
+                        "estimatedCarrierAmount",
+                        "destination",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "shipments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "providerCode": {
+                            "type": "string"
+                          },
+                          "trackingNumber": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "unknown",
+                              "created",
+                              "in_transit",
+                              "arrived",
+                              "delivered",
+                              "returning",
+                              "returned",
+                              "cancelled",
+                              "failed"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          },
+                          "deliveredAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          },
+                          "cancelledAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": [
+                          "providerCode",
+                          "trackingNumber",
+                          "status",
+                          "createdAt",
+                          "updatedAt",
+                          "deliveredAt",
+                          "cancelledAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The carrier waybills of the order that have a number, oldest first; empty until the shop created one."
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "awaiting_payment",
+                              "paid",
+                              "fulfilled",
+                              "cancelled",
+                              "expired"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": ["status", "at"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "payment": {
+                      "type": "object",
+                      "properties": {
+                        "unavailableReason": {
+                          "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                          "type": "string",
+                          "enum": ["payment_not_available"]
+                        },
+                        "canPay": {
+                          "type": "boolean",
+                          "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
+                        },
+                        "providers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The enabled online payment providers that take the order currency; empty when online payment is off."
+                        },
+                        "latest": {
+                          "nullable": true,
+                          "description": "The newest payment attempt of the order; null when none was made.",
+                          "type": "object",
+                          "properties": {
+                            "paymentId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": ["waiting", "processing", "paid", "failed", "expired"],
+                              "description": "`waiting`: the provider's page is open; `processing`: the provider (or our create call) is still working, the order updates by itself; `paid`; `failed` (see `failureCategory`); `expired`: the invoice ended or a newer attempt replaced it."
+                            },
+                            "failureCategory": {
+                              "nullable": true,
+                              "description": "Only for `failed` and `expired`: `declined` (the provider reported a failed payment), `expired`, `technical` (no invoice could be made), `not_accepted` (the money was taken but the order could not take it: it is refunded or the shop settles it).",
+                              "type": "string",
+                              "enum": ["declined", "expired", "technical", "not_accepted"]
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "description": "The end of the provider's invoice."
+                            },
+                            "redirectUrl": {
+                              "nullable": true,
+                              "description": "The provider's payment page while the status is `waiting` (continue the payment there); null otherwise.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "paymentId",
+                            "status",
+                            "failureCategory",
+                            "expiresAt",
+                            "redirectUrl"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["canPay", "providers", "latest"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "paymentMethod",
                     "number",
                     "status",
                     "placedAt",
@@ -12446,6 +13435,11 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
                     "number": {
                       "type": "string",
                       "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
@@ -13030,6 +14024,7 @@
                     }
                   },
                   "required": [
+                    "paymentMethod",
                     "number",
                     "status",
                     "placedAt",
@@ -13120,6 +14115,770 @@
         "tags": ["store"]
       }
     },
+    "/store/account/orders/{number}/payment-method": {
+      "post": {
+        "description": "Current-state compare-and-set; foreign orders return indistinguishable 404. Never renews the payment deadline or reservations.",
+        "operationId": "AccountOrdersController_changePaymentMethod",
+        "parameters": [
+          {
+            "name": "number",
+            "required": true,
+            "in": "path",
+            "description": "The order number, XXXX-XXXX.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentMethod": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                  },
+                  "expectedPaymentMethod": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                  }
+                },
+                "required": ["paymentMethod", "expectedPaymentMethod"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Fresh order view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
+                    "number": {
+                      "type": "string",
+                      "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                    },
+                    "placedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "While the order is `awaiting_payment`: when it expires and gives its stock back."
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sku": {
+                            "type": "string"
+                          },
+                          "productTitle": {
+                            "type": "string"
+                          },
+                          "variantTitle": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "optionValues": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "option": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["option", "value"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "imageUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "unitPrice": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "compareAtAmount": {
+                            "nullable": true,
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000000000000,
+                            "description": "Minor units of the order currency."
+                          },
+                          "quantity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
+                          "lineTotal": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "sku",
+                          "productTitle",
+                          "variantTitle",
+                          "optionValues",
+                          "imageUrl",
+                          "unitPrice",
+                          "compareAtAmount",
+                          "quantity",
+                          "lineTotal"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "subtotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "discountTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "taxTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "adjustments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": -1000000000000,
+                                "maximum": 1000000000000
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "includedInPrice": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": ["kind", "code", "label", "amount", "includedInPrice"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "contact": {
+                      "type": "object",
+                      "properties": {
+                        "email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "phone": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "firstName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "lastName": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": ["email", "phone", "firstName", "lastName"],
+                      "additionalProperties": false,
+                      "description": "All four are null once the contact data was erased (privacy erasure or retention, ADR 0033); otherwise all four are set."
+                    },
+                    "shippingAddress": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "countryCode": {
+                          "type": "string"
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "city": {
+                          "type": "string"
+                        },
+                        "postalCode": {
+                          "type": "string"
+                        },
+                        "line1": {
+                          "type": "string"
+                        },
+                        "line2": {
+                          "type": "string"
+                        },
+                        "recipientFirstName": {
+                          "type": "string"
+                        },
+                        "recipientLastName": {
+                          "type": "string"
+                        },
+                        "recipientPhone": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["countryCode", "city", "line1"],
+                      "additionalProperties": false
+                    },
+                    "billingAddress": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "countryCode": {
+                          "type": "string"
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "city": {
+                          "type": "string"
+                        },
+                        "postalCode": {
+                          "type": "string"
+                        },
+                        "line1": {
+                          "type": "string"
+                        },
+                        "line2": {
+                          "type": "string"
+                        },
+                        "recipientFirstName": {
+                          "type": "string"
+                        },
+                        "recipientLastName": {
+                          "type": "string"
+                        },
+                        "recipientPhone": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["countryCode", "city", "line1"],
+                      "additionalProperties": false
+                    },
+                    "shipping": {
+                      "nullable": true,
+                      "description": "The shipping method chosen at checkout (immutable snapshot); null for an order placed without one.",
+                      "type": "object",
+                      "properties": {
+                        "methodCode": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["address", "pickup_point", "store_pickup"]
+                        },
+                        "providerCode": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false,
+                          "description": "What the shop charged for shipping; equals the shipping adjustment."
+                        },
+                        "payer": {
+                          "type": "string",
+                          "enum": ["shop_charge", "recipient_on_delivery"],
+                          "description": "`recipient_on_delivery`: the shop charged 0 and the recipient pays the carrier."
+                        },
+                        "estimatedCarrierAmount": {
+                          "nullable": true,
+                          "description": "The carrier's informational estimate known at checkout; never charged.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "destination": {
+                          "nullable": true,
+                          "description": "Only for `pickup_point`.",
+                          "type": "object",
+                          "properties": {
+                            "providerRef": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["branch", "locker"]
+                            },
+                            "cityRef": {
+                              "type": "string"
+                            },
+                            "cityName": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "providerRef",
+                            "number",
+                            "kind",
+                            "cityRef",
+                            "cityName",
+                            "description"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "methodCode",
+                        "kind",
+                        "providerCode",
+                        "amount",
+                        "payer",
+                        "estimatedCarrierAmount",
+                        "destination",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "shipments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "providerCode": {
+                            "type": "string"
+                          },
+                          "trackingNumber": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "unknown",
+                              "created",
+                              "in_transit",
+                              "arrived",
+                              "delivered",
+                              "returning",
+                              "returned",
+                              "cancelled",
+                              "failed"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          },
+                          "deliveredAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          },
+                          "cancelledAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": [
+                          "providerCode",
+                          "trackingNumber",
+                          "status",
+                          "createdAt",
+                          "updatedAt",
+                          "deliveredAt",
+                          "cancelledAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The carrier waybills of the order that have a number, oldest first; empty until the shop created one."
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "awaiting_payment",
+                              "paid",
+                              "fulfilled",
+                              "cancelled",
+                              "expired"
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": ["status", "at"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "payment": {
+                      "type": "object",
+                      "properties": {
+                        "unavailableReason": {
+                          "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                          "type": "string",
+                          "enum": ["payment_not_available"]
+                        },
+                        "canPay": {
+                          "type": "boolean",
+                          "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
+                        },
+                        "providers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The enabled online payment providers that take the order currency; empty when online payment is off."
+                        },
+                        "latest": {
+                          "nullable": true,
+                          "description": "The newest payment attempt of the order; null when none was made.",
+                          "type": "object",
+                          "properties": {
+                            "paymentId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": ["waiting", "processing", "paid", "failed", "expired"],
+                              "description": "`waiting`: the provider's page is open; `processing`: the provider (or our create call) is still working, the order updates by itself; `paid`; `failed` (see `failureCategory`); `expired`: the invoice ended or a newer attempt replaced it."
+                            },
+                            "failureCategory": {
+                              "nullable": true,
+                              "description": "Only for `failed` and `expired`: `declined` (the provider reported a failed payment), `expired`, `technical` (no invoice could be made), `not_accepted` (the money was taken but the order could not take it: it is refunded or the shop settles it).",
+                              "type": "string",
+                              "enum": ["declined", "expired", "technical", "not_accepted"]
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "description": "The end of the provider's invoice."
+                            },
+                            "redirectUrl": {
+                              "nullable": true,
+                              "description": "The provider's payment page while the status is `waiting` (continue the payment there); null otherwise.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "paymentId",
+                            "status",
+                            "failureCategory",
+                            "expiresAt",
+                            "redirectUrl"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["canPay", "providers", "latest"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "paymentMethod",
+                    "number",
+                    "status",
+                    "placedAt",
+                    "expiresAt",
+                    "currency",
+                    "items",
+                    "subtotal",
+                    "shippingTotal",
+                    "discountTotal",
+                    "taxTotal",
+                    "total",
+                    "adjustments",
+                    "contact",
+                    "shippingAddress",
+                    "billingAddress",
+                    "shipping",
+                    "shipments",
+                    "history",
+                    "payment"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Change an own unpaid order's intended payment method",
+        "tags": ["store"]
+      }
+    },
     "/store/account/orders": {
       "get": {
         "operationId": "AccountOrdersController_list",
@@ -13168,6 +14927,11 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "paymentMethod": {
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                          },
                           "number": {
                             "type": "string"
                           },
@@ -13215,6 +14979,7 @@
                           }
                         },
                         "required": [
+                          "paymentMethod",
                           "number",
                           "status",
                           "placedAt",
@@ -13312,6 +15077,11 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
                     "number": {
                       "type": "string",
                       "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
@@ -13896,6 +15666,7 @@
                     }
                   },
                   "required": [
+                    "paymentMethod",
                     "number",
                     "status",
                     "placedAt",
@@ -14007,6 +15778,11 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                    },
                     "number": {
                       "type": "string",
                       "description": "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token."
@@ -14591,6 +16367,7 @@
                     }
                   },
                   "required": [
+                    "paymentMethod",
                     "number",
                     "status",
                     "placedAt",
@@ -14778,6 +16555,10 @@
                           "number": {
                             "type": "string"
                           },
+                          "paymentMethod": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -14838,6 +16619,7 @@
                         "required": [
                           "id",
                           "number",
+                          "paymentMethod",
                           "status",
                           "placedAt",
                           "expiresAt",
@@ -14947,6 +16729,10 @@
                       "format": "uuid"
                     },
                     "number": {
+                      "type": "string"
+                    },
+                    "paymentMethod": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "status": {
@@ -16200,6 +17986,7 @@
                   "required": [
                     "id",
                     "number",
+                    "paymentMethod",
                     "status",
                     "locale",
                     "currency",
@@ -16349,6 +18136,10 @@
                     "number": {
                       "type": "string"
                     },
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
@@ -17600,6 +19391,7 @@
                   "required": [
                     "id",
                     "number",
+                    "paymentMethod",
                     "status",
                     "locale",
                     "currency",
@@ -17775,6 +19567,10 @@
                     "number": {
                       "type": "string"
                     },
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
@@ -19026,6 +20822,7 @@
                   "required": [
                     "id",
                     "number",
+                    "paymentMethod",
                     "status",
                     "locale",
                     "currency",
@@ -19167,6 +20964,10 @@
                     "number": {
                       "type": "string"
                     },
+                    "paymentMethod": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
@@ -20418,6 +22219,7 @@
                   "required": [
                     "id",
                     "number",
+                    "paymentMethod",
                     "status",
                     "locale",
                     "currency",

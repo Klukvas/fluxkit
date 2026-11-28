@@ -176,6 +176,13 @@
       "when": 1795800130582,
       "tag": "0024_managed_shipping_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795885313639,
+      "tag": "0025_checkout_payment_method",
+      "breakpoints": true
     }
   ]
 }

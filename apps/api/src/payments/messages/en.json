@@ -1,3 +1,10 @@
 {
-  "payment.description": "Order {number}"
+  "payment.description": "Order {number}",
+  "payment.method.monobank": "Card via monobank",
+  "payment.method.liqpay": "Card via LiqPay",
+  "payment.method.wayforpay": "Card via WayForPay",
+  "payment.method.cod": "Pay on delivery",
+  "payment.method.fake": "Test payment (test only)",
+  "payment.method.testpay": "Managed test payment (test only)",
+  "payment.method.pairpay": "Paired test payment (test only)"
 }

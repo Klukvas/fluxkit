@@ -5,6 +5,8 @@ import { ApiProblemResponses, ApiZodBody, ApiZodResponse } from "../common/opena
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { RateLimit } from "../rate-limit/rate-limit.decorator.js";
 import {
+  guestPaymentMethodBodySchema,
+  type GuestPaymentMethodBody,
   guestOrderBodySchema,
   orderLocaleQuerySchema,
   storeOrderSchema,
@@ -12,6 +14,7 @@ import {
   type OrderLocaleQuery,
   type StoreOrder,
 } from "./orders.schemas.js";
+import { PaymentMethodService } from "./payment-method.service.js";
 import { StoreOrdersService } from "./store-orders.service.js";
 
 const LOCALE_QUERY = { name: "locale", required: false, schema: { type: "string" } } as const;
@@ -23,7 +26,34 @@ const LOCALE_QUERY = { name: "locale", required: false, schema: { type: "string"
  */
 @StoreController("orders")
 export class StoreOrdersController {
-  constructor(@Inject(StoreOrdersService) private readonly orders: StoreOrdersService) {}
+  constructor(
+    @Inject(StoreOrdersService) private readonly orders: StoreOrdersService,
+    @Inject(PaymentMethodService) private readonly methods: PaymentMethodService,
+  ) {}
+
+  @Post("payment-method")
+  @RateLimit("guestCancel")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Change an unpaid guest order's intended payment method",
+    description:
+      "Compare-and-set expectedPaymentMethod; same target is a no-op. Collectible or ambiguous attempts block a change. No deadline or reservation renewal.",
+  })
+  @ApiQuery(LOCALE_QUERY)
+  @ApiZodBody(guestPaymentMethodBodySchema)
+  @ApiZodResponse(200, storeOrderSchema, "Fresh order view.")
+  @ApiProblemResponses(400, 404, 409, 429, 503)
+  changePaymentMethod(
+    @Body(new ZodValidationPipe(guestPaymentMethodBodySchema)) body: GuestPaymentMethodBody,
+    @Query(new ZodValidationPipe(orderLocaleQuerySchema)) query: OrderLocaleQuery,
+  ): Promise<StoreOrder> {
+    return this.methods.change(
+      { kind: "guest", accessToken: body.accessToken },
+      body.number,
+      body,
+      query.locale,
+    );
+  }
 
   @Post("lookup")
   @RateLimit("orderLookup")

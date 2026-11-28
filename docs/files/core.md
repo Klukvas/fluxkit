@@ -266,3 +266,6 @@ Pure rules for personal data (privacy plan step 3): no I/O; the clock and the ra
 - `src/integrations/secrets.ts` — also builds separate length-prefixed `integrationMerchantBaselineAad`; merchant envelopes cannot be transplanted into secret envelopes.
 
 - Shipping port and managed provider context remain unchanged in PR 3; API runtime reuses the shipping registry port validator. Nova Post declares the existing managed environment descriptor.
+
+- `src/payments/limits.ts`, `attempt.ts` — reserved core `cod` method vocabulary, plugin-code exclusion, durable non-collection gate for new attempts; cancel/manual-paid guards remain separate.
+- `src/privacy/export.ts`, `src/privacy/anonymisation.ts`, `src/orders/read-port.ts` — additive stored payment intent on exported accounting orders and the order read port.

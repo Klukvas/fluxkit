@@ -6,6 +6,8 @@ import {
 } from "./admin/admin-payments.controller.js";
 import { AdminPaymentsService } from "./admin/admin-payments.service.js";
 import { PaymentAttemptsModule } from "./attempts/payment-attempts.module.js";
+import { PaymentMethodsService } from "./payment-methods.service.js";
+import { PaymentAttemptSafety } from "./attempts/payment-attempt-safety.js";
 import { PaymentCreateService } from "./payment-create.service.js";
 import { PaymentFactsService } from "./payment-facts.service.js";
 import { PaymentHandoffService } from "./payment-handoff.service.js";
@@ -49,6 +51,8 @@ export class PaymentsModule {
         { provide: PAYMENTS_CONFIG, useValue: config },
         PaymentFactsService,
         PaymentCreateService,
+        PaymentMethodsService,
+        PaymentAttemptSafety,
         PaymentHandoffService,
         PaymentRefundsService,
         PaymentReconcileService,
@@ -61,6 +65,8 @@ export class PaymentsModule {
         PAYMENTS_CONFIG,
         PaymentFactsService,
         PaymentCreateService,
+        PaymentMethodsService,
+        PaymentAttemptSafety,
         PaymentHandoffService,
         PaymentRefundsService,
         PaymentReconcileService,
