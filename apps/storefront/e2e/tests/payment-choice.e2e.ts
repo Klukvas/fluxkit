@@ -104,6 +104,12 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
     await expect(payment(page).getByRole("status")).toContainText("Loading payment methods");
     await expect(payment(page)).toHaveAttribute("aria-busy", "true");
     await expect(place(page)).toBeDisabled();
+    await tabTo(page, place(page));
+    await expect(place(page)).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(place(page)).toBeFocused();
+    await expect(place(page)).toHaveAccessibleDescription("Choose a payment method");
+    await expect(page).toHaveURL(/\/en\/checkout$/);
     finishLoading();
     await expect(payment(page).getByRole("alert")).toContainText(
       "Payment methods could not be loaded. Try again.",
@@ -239,7 +245,7 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
       );
       await page.getByRole("button", { name: "Use this payment method", exact: true }).click();
       expect((await reread).status()).toBe(200);
-      await expect(page.getByRole("alert").filter({ hasText: text })).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
       const message = page
         .locator('div[tabindex="-1"]')
         .filter({ has: page.getByText(text, { exact: true }) });

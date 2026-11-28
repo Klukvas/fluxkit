@@ -1,13 +1,38 @@
 import { Alert, Button, type Translator } from "@fluxkit/ui";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { failureText } from "../lib/failure";
 import {
   createMethodChangeStore,
   initialMethodChangeState,
   type MethodChangeSource,
+  type MethodChangeState,
 } from "../lib/payment-method-change";
 import { paymentMethodKey } from "../lib/payment-method-name";
 import { PaymentMethodRadios } from "./payment-method-choice";
+
+/** Conflict warnings are polite live messages; their wrapper receives focus even when switching becomes unavailable. */
+export function OrderMethodChangeMessage({
+  t,
+  state,
+  messageRef,
+}: {
+  t: Translator;
+  state: MethodChangeState;
+  messageRef: Ref<HTMLDivElement>;
+}) {
+  return (
+    <div
+      ref={messageRef}
+      tabIndex={-1}
+      className="rounded-control outline-offset-2 focus:outline-2 focus:outline-ring"
+    >
+      {state.messageKey === null ? null : <Alert variant="warning">{t(state.messageKey)}</Alert>}
+      {state.failure === null ? null : (
+        <Alert variant="danger">{failureText(t, state.failure)}</Alert>
+      )}
+    </div>
+  );
+}
 
 export function OrderMethodChange({
   t,
@@ -74,16 +99,7 @@ export function OrderMethodChange({
           {t("payment.method.change")}
         </Button>
       ) : null}
-      <div
-        ref={message}
-        tabIndex={-1}
-        className="rounded-control outline-offset-2 focus:outline-2 focus:outline-ring"
-      >
-        {state.messageKey === null ? null : <Alert variant="warning">{t(state.messageKey)}</Alert>}
-        {state.failure === null ? null : (
-          <Alert variant="danger">{failureText(t, state.failure)}</Alert>
-        )}
-      </div>
+      <OrderMethodChangeMessage t={t} state={state} messageRef={message} />
       {open && canChange ? (
         <div className="flex flex-col items-start gap-2" aria-busy={state.pending}>
           {codes.length === 0 ? (

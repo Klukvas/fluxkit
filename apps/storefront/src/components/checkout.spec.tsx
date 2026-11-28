@@ -1,11 +1,12 @@
 import { Button } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { FormEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
 import { messagesByLocale } from "../messages";
 import { createTranslator } from "@fluxkit/ui";
 import { checkoutPaymentContext } from "../lib/checkout-payment";
-import { initialPaymentMethodsState } from "../lib/payment-methods-store";
+import { initialPaymentMethodsState, type PaymentMethodsState } from "../lib/payment-methods-store";
 import { initialCartState, type CartState } from "../lib/cart-store";
 import { initialShippingState, type ShippingState } from "../lib/shipping-model";
 import { initialCheckoutValues } from "../lib/checkout-form";
@@ -308,6 +309,68 @@ describe("checkout page: the form", () => {
 });
 
 describe("checkout page: blocks and confirmations", () => {
+  it.each<[string, PaymentMethodsState]>([
+    ["loading", { ...initialPaymentMethodsState, pending: true }],
+    ["failed", { ...initialPaymentMethodsState, failure: clientFailure("errors.network") }],
+    [
+      "unselected",
+      {
+        ...initialPaymentMethodsState,
+        answer: {
+          methods: [
+            { code: "fake", kind: "online" as const, labelKey: "payment.method.fake" },
+            { code: "liqpay", kind: "online" as const, labelKey: "payment.method.liqpay" },
+          ],
+          manualFallback: false,
+          reasons: [],
+        },
+      },
+    ],
+    [
+      "stale context",
+      {
+        ...initialPaymentMethodsState,
+        context: { key: "old-cart", body: {} },
+        answer: { methods: [], manualFallback: true, reasons: [] },
+      },
+    ],
+  ])(
+    "keeps submit in the Tab order when payment methods are %s, but guards activation",
+    (_name, paymentMethods) => {
+      const onSubmit = vi.fn();
+      const element = CheckoutPageView(props({ paymentMethods, onSubmit }));
+      const html = renderToStaticMarkup(element);
+      const button = submitButton(html);
+      expect(button).not.toMatch(/\sdisabled(?:[\s=>])/);
+      expect(button).not.toContain('tabindex="-1"');
+      expect(button).toContain('aria-disabled="true"');
+      expect(button).toContain('aria-describedby="checkout-blocked-reason"');
+      expect(html).toMatch(/<p[^>]*id="checkout-blocked-reason"[^>]*role="status"/);
+      expect(html).toContain("§payment.method.required");
+      const preventDefault = vi.fn();
+      const event = {
+        preventDefault,
+      } as unknown as FormEvent<HTMLFormElement>;
+      const [form] = findElements(element, (node) => node.type === "form");
+      const submit = form?.props.onSubmit as (event: FormEvent<HTMLFormElement>) => void;
+      submit(event);
+      submit(event);
+      expect(preventDefault).toHaveBeenCalledTimes(2);
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      const readyView = CheckoutPageView(props({ onSubmit }));
+      const [readyForm] = findElements(readyView, (node) => node.type === "form");
+      (readyForm?.props.onSubmit as (event: FormEvent<HTMLFormElement>) => void)(event);
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith(event);
+    },
+  );
+
+  it("still natively disables submission while sending, even when payment discovery also blocks", () => {
+    const html = render({ pending: true, paymentMethods: initialPaymentMethodsState });
+    expect(submitButton(html)).toMatch(/\sdisabled(?:[\s=>])/);
+    expect(submitButton(html)).toContain('aria-busy="true"');
+  });
+
   it("blocks the submit while prices changed and offers OK (acknowledge)", () => {
     const changed = cartOf(
       [

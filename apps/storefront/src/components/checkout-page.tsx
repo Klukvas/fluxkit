@@ -602,7 +602,13 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
         </section>
         <form
           method="post"
-          onSubmit={props.onSubmit}
+          onSubmit={(event) => {
+            if (block === "paymentMethod") {
+              event.preventDefault();
+              return;
+            }
+            props.onSubmit(event);
+          }}
           noValidate
           aria-busy={props.pending}
           className="flex flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-start-1"
@@ -739,8 +745,12 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
             </p>
             <Button
               type="submit"
-              className="min-h-11 self-start max-lg:min-h-12 max-lg:self-stretch"
-              disabled={submitDisabled}
+              className="min-h-11 self-start aria-disabled:opacity-50 max-lg:min-h-12 max-lg:self-stretch"
+              // Payment discovery can still be loading when Tab reaches submit. Keep it reachable; the form guards it.
+              disabled={
+                props.pending || checkout.insecure || (block !== null && block !== "paymentMethod")
+              }
+              aria-disabled={submitDisabled || undefined}
               aria-busy={props.pending}
               {...(block !== null
                 ? { "aria-describedby": "checkout-blocked-reason" }
@@ -751,7 +761,11 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
               {props.pending ? t("checkout.submitting") : t("checkout.submit")}
             </Button>
             {block === null || block === "empty" ? null : (
-              <p id="checkout-blocked-reason" className="text-sm text-muted-foreground">
+              <p
+                id="checkout-blocked-reason"
+                role="status"
+                className="text-sm text-muted-foreground"
+              >
                 {t(BLOCK_KEYS[block])}
               </p>
             )}
