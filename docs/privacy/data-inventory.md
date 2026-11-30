@@ -37,12 +37,12 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `category` | all 9 columns | none | D24 | not_applicable | not_applicable | |
 | `cod_attention` | `id`, `order_id`, `shipment_id` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `cod_attention` | `code`, `amount`, `currency`, `created_at`, `resolved_at` | pseudonymous (Q) | D14 | excluded | keep | Internal cash-on-delivery work item for staff (ADR 0063 §10); shown in the admin only, never exported. |
-| `cod_attention` | `payout_reference` | free text (F) | D14 | excluded | keep | The payout reference of a payout that could not settle the order, kept like payment_reference; staff work item, not exported. |
-| `cod_attention` | `resolution_note` | free text (F) | D15 | excluded | keep | Admin free text that may name staff; admins are told not to type personal data. |
+| `cod_attention` | `payout_reference` | free text (F) | D14 | excluded | keep | The payout reference of a payout that could not settle the order; staff work item, cleared from view by resolution and never shown to the customer, so not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
+| `cod_attention` | `resolution_note` | free text (F) | D15 | excluded | keep | Admin free text that may name staff; admins are told not to type personal data. Staff work item, not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
 | `cod_attention` | `resolved_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `cod_payout` | `id`, `order_id`, `shipment_id` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `cod_payout` | `carrier`, `waybill`, `gross_amount`, `net_amount`, `currency`, `created_at` | pseudonymous (Q) | D14 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
-| `cod_payout` | `payout_reference` | free text (F) | D14 | included | keep | The carrier's payout reference, copied into sales_order.payment_reference and kept like it for accounting. |
+| `cod_payout` | `payout_reference` | free text (F) | D14 | included | keep | The carrier's payout reference, part of the settlement line (D14, not D10): exported in orders[].codPayout and kept for accounting; its copy in sales_order.payment_reference is classed with that column. |
 | `cod_payout` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `customer` | `id` | pseudonymous (Q) | D1 | included | delete_row |  |
 | `customer` | `email`, `first_name`, `last_name`, `phone` | personal (P) | D1 | included | delete_row |  |
@@ -157,7 +157,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `shipment_status_change` | `id`, `shipment_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `shipment_status_change` | `from_status`, `to_status`, `carrier_status_code`, `actor_type`, `created_at` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `shipment_status_change` | `actor_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
-| `shipment_status_change` | `reason` | free text (F) | D13 | excluded | keep | Operator's reason in the append-only shipment journal (ADR 0063 §6, confirmed absence), classified like cancellation_reason; the shipment journal is not exported and operators are told not to type personal data. |
+| `shipment_status_change` | `reason` | free text (F) | D13 | excluded | keep | Operator's reason in the append-only shipment journal (ADR 0063 §6, confirmed absence): journal text, unlike cancellation_reason not exported and not anonymised, because the journal is trigger-protected and is not part of the export; operators are told not to type personal data. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
 | `shipping_method` | all 15 columns | none | D24 | not_applicable | not_applicable | |
 | `shipping_provider_setting` | `provider_code`, `updated_at` | none | D22 | not_applicable | not_applicable |  |
 | `shipping_provider_setting` | `settings` | personal (P) | D22 | excluded | out_of_scope | Sender profile of the shop (name, phone, email, company); a sole proprietor is a natural person. The owner edits it; it is not data of a shopper. |
