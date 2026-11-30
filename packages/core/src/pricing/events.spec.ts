@@ -14,11 +14,12 @@ describe("discount events (discounts plan 9)", () => {
     }
   });
 
-  it("builds the payload from the three ids only, field by field", () => {
+  it("builds the payload from the three ids and the feature source only, field by field", () => {
     const payload = buildDiscountEventPayload({
       orderId: ORDER,
       discountSnapshotId: SNAPSHOT,
       discountId: DEFINITION,
+      source: "coupons",
       // Anything else a caller passes never reaches the outbox (a code, an amount, an email).
       ...({ code: "SPRING10", amount: 100, email: "a@example.test" } as object),
     });
@@ -26,16 +27,31 @@ describe("discount events (discounts plan 9)", () => {
       orderId: ORDER,
       discountSnapshotId: SNAPSHOT,
       discountId: DEFINITION,
+      source: "coupons",
     });
     expect(Object.isFrozen(payload)).toBe(true);
   });
 
   it("refuses a missing or malformed id (a bug, RangeError)", () => {
-    const valid = { orderId: ORDER, discountSnapshotId: SNAPSHOT, discountId: DEFINITION };
+    const valid = {
+      orderId: ORDER,
+      discountSnapshotId: SNAPSHOT,
+      discountId: DEFINITION,
+      source: "coupons",
+    };
     for (const key of ["orderId", "discountSnapshotId", "discountId"] as const) {
       expect(() => buildDiscountEventPayload({ ...valid, [key]: "SPRING10" })).toThrow(RangeError);
       expect(() =>
         buildDiscountEventPayload({ ...valid, [key]: undefined as unknown as string }),
+      ).toThrow(RangeError);
+    }
+  });
+
+  it("refuses a missing or malformed source (the feature's code, ^[a-z][a-z0-9_]{0,63}$)", () => {
+    const valid = { orderId: ORDER, discountSnapshotId: SNAPSHOT, discountId: DEFINITION };
+    for (const source of [undefined, "", "Coupons", "1coupons", "coupons-x", "a".repeat(65)]) {
+      expect(() =>
+        buildDiscountEventPayload({ ...valid, source: source as unknown as string }),
       ).toThrow(RangeError);
     }
   });

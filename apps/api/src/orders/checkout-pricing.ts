@@ -137,7 +137,10 @@ export class CheckoutPricing {
       shippingAddress: facts.input.shippingAddress,
       locale: facts.locale,
       prepared: facts.prepared,
-      discounted: facts.discount.selection !== null,
+      discount:
+        facts.discount.selection === null
+          ? null
+          : () => this.discounts.previewState(facts.context, facts.discount, tx),
     });
     if (decided.kind !== "priced") {
       // The cart's own change first, then the shipping (ADR 0029 decision 4); nothing is reserved either way.

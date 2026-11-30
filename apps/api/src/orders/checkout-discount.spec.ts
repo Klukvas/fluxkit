@@ -184,6 +184,7 @@ describe("checkout with a discount selection (real Postgres, fixture adjuster)",
             orderId,
             discountSnapshotId: rows.snapshots[0]?.id,
             discountId: definition.definitionId,
+            source: "promo",
           },
         },
         expect.objectContaining({ type: "order.placed" }),
@@ -512,6 +513,33 @@ describe("checkout with a discount selection (real Postgres, fixture adjuster)",
       expect(answer.body.code).toBe("cart_changed");
       await expectNothingPersisted();
     });
+
+    it.each([
+      ["percentage", "TENPCT", { type: "percentage", basisPoints: 1000 }, -100],
+      ["free shipping", "SHIPFREE", { type: "free_shipping" }, -70],
+    ] as const)(
+      "shipping_changed with a code (%s): the changed option is quoted with the cart's discount, exactly as the options list it",
+      async (_name, code, benefit, discountTotal) => {
+        definePromo(code, { benefit });
+        const flat = await methods.add({ type: "flat", amount: 70 });
+        await add((await catalog.simple({ price: 1000 })).variantId);
+        await apply(code);
+        const listed = (await optionsOf()).options.find((option) => option.methodCode === flat);
+        expect(listed).toMatchObject({ total: money(1070 + discountTotal) });
+        // A request shaped for another kind (a pickup point ref for an address method): the fresh option answers.
+        const answer = await place(
+          checkoutBody(1070 + discountTotal, {
+            shipping: { methodCode: flat, pickupPointRef: "test-city-kyiv-point-1" },
+            discountCode: code,
+            expectedDiscountTotal: money(discountTotal),
+          }),
+        );
+        expect(answer.status).toBe(409);
+        expect(answer.body.code).toBe("shipping_changed");
+        expect((answer.body as { shipping?: unknown }).shipping).toEqual(listed);
+        await expectNothingPersisted();
+      },
+    );
 
     it("feature off: a stale code echo is cart_changed, then a code-free submit at the refreshed full total succeeds", async () => {
       const { flat } = await tenPercentCart();

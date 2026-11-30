@@ -15,6 +15,7 @@ import {
   type StoreLocale,
   type ShippingProviderPort,
 } from "@fluxkit/core";
+import type { CartDiscountState } from "../../cart/cart-discount.js";
 import { PRICING_CONFIG, type PricingConfig } from "../../common/pricing-config.js";
 import { findPostgresError } from "../../common/postgres-errors.js";
 import {
@@ -24,10 +25,12 @@ import {
   validationFailed,
 } from "../../common/problem.js";
 import type { Transaction } from "../../common/transaction.js";
+import { DiscountEvaluator } from "../../pricing/discount-evaluator.js";
 import {
   ShippingDirectoryService,
   type PickupPointResolution,
 } from "./shipping-directory.service.js";
+import { quoteForCart, waiverCheck } from "./shipping-discount.js";
 import {
   methodKind,
   notOffered,
@@ -82,11 +85,13 @@ export interface ShippingDecisionInput {
   readonly locale: StoreLocale;
   readonly prepared: PreparedShipping;
   /**
-   * The cart has a discount selection: the method is quoted for its gross charge only (core `quoteShippingCharge`) and
-   * the caller checks the payable range once, after the discount (`computeOrderTotals`), as the options endpoint does
-   * (discounts plan 5.2). Without one, today's `quoteShippingMethod` and its `total_out_of_range`.
+   * The cart's discount selection as the options endpoint prices it, read only when needed; `null` without a selection.
+   * With one, the method is quoted for its gross charge only (core `quoteShippingCharge`) and the caller checks the
+   * payable range once, after the discount (`computeOrderTotals`), as the options endpoint does (discounts plan 5.2), and
+   * a changed option (`shipping_changed`) is quoted with this discount, exactly as the options list it. Without one,
+   * today's `quoteShippingMethod`, its `total_out_of_range` and the code-free changed option.
    */
-  readonly discounted: boolean;
+  readonly discount: (() => Promise<CartDiscountState>) | null;
 }
 
 /**
@@ -105,6 +110,7 @@ export class ShippingCheckoutService {
     @Inject(ShippingStoreRepository) private readonly repository: ShippingStoreRepository,
     @Inject(ShippingDirectoryService) private readonly directory: ShippingDirectoryService,
     @Inject(PRICING_CONFIG) private readonly pricing: PricingConfig,
+    @Inject(DiscountEvaluator) private readonly evaluator: DiscountEvaluator,
   ) {}
 
   /**
@@ -178,10 +184,16 @@ export class ShippingCheckoutService {
       (kind === "address" && input.shippingAddress === null) ||
       (kind === "pickup_point" && input.shippingAddress !== null)
     ) {
-      const fresh = quoteShippingMethod(
-        this.quoteInput(method, provider, input.shippingAddress?.countryCode, input.subtotal),
+      const freshInput = this.quoteInput(
+        method,
+        provider,
+        input.shippingAddress?.countryCode,
+        input.subtotal,
       );
-      return { kind: "unavailable", changed: toShippingOption(method, fresh, locale, null) };
+      return {
+        kind: "unavailable",
+        changed: await this.changedOption(tx, method, freshInput, input),
+      };
     }
 
     let point: PickupPoint | null = null;
@@ -191,7 +203,7 @@ export class ShippingCheckoutService {
     const countryCode =
       kind === "pickup_point" ? point?.countryCode : input.shippingAddress?.countryCode;
     const quoteInput = this.quoteInput(method, provider, countryCode, input.subtotal);
-    const codeFree = input.discounted ? undefined : quoteShippingMethod(quoteInput);
+    const codeFree = input.discount === null ? quoteShippingMethod(quoteInput) : undefined;
     const quote = codeFree ?? quoteShippingCharge(quoteInput);
     if (!quote.available) {
       if (quote.reason === "total_out_of_range") {
@@ -200,7 +212,10 @@ export class ShippingCheckoutService {
           "total_out_of_range",
         );
       }
-      return { kind: "unavailable", changed: toShippingOption(method, quote, locale, null) };
+      return {
+        kind: "unavailable",
+        changed: await this.changedOption(tx, method, quoteInput, input),
+      };
     }
     const estimate =
       point === null || provider === undefined
@@ -284,6 +299,29 @@ export class ShippingCheckoutService {
       includedInPrice: adjustment.includedInPrice,
       source: adjustment.source,
     });
+  }
+
+  /**
+   * The `shipping` member of `shipping_changed`: the method as the options endpoint lists it for this cart. Code-free,
+   * today's `quoteShippingMethod`; with a selection, quoted with the cart's discount (`quoteForCart`, the options' helper),
+   * so the total the shopper is shown is the one a resubmit with the code is placed at.
+   */
+  private async changedOption(
+    tx: Transaction,
+    method: StoreShippingMethodRow,
+    quoteInput: ShippingQuoteInput,
+    input: ShippingDecisionInput,
+  ): Promise<ShippingOption> {
+    if (input.discount === null) {
+      return toShippingOption(method, quoteShippingMethod(quoteInput), input.locale, null);
+    }
+    const discount = await input.discount();
+    const quoted = await quoteForCart(
+      quoteInput,
+      discount,
+      waiverCheck(this.evaluator, tx, discount),
+    );
+    return toShippingOption(method, quoted.quote, input.locale, null, quoted.discount);
   }
 
   /** What core quotes a method from: its stored facts, whether its provider is loaded, the destination and the subtotal. */

@@ -9,7 +9,12 @@ import type {
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import { CartPricingService, type PricedCart } from "../cart/cart-pricing.service.js";
-import { readDiscountSelection, type CartDiscountRequest } from "../cart/cart-discount.js";
+import {
+  NO_CART_DISCOUNT,
+  readDiscountSelection,
+  type CartDiscountRequest,
+  type CartDiscountState,
+} from "../cart/cart-discount.js";
 import type { CartRow } from "../cart/cart.repository.js";
 import type { CartOwner } from "../cart/cart.service.js";
 import type { CartResponse } from "../cart/cart.schemas.js";
@@ -21,6 +26,7 @@ import { DiscountEvaluator, type DiscountSelectionRef } from "../pricing/discoun
 import { DiscountEvents } from "../pricing/discount-events.js";
 import { discountAdjustmentLabel } from "../pricing/discount-label.js";
 import { allocationOf, DiscountSnapshotWriter } from "../pricing/discount-snapshot.writer.js";
+import { discountForShipping, waiverCheck } from "../shipping/store/shipping-discount.js";
 
 /** What the placement decided about the cart's discount selection (discounts plan 6.1 steps 3 to 5). */
 export interface PlacedDiscount {
@@ -127,22 +133,40 @@ export class CheckoutDiscounts {
   }
 
   /**
-   * The cart's merchandise discount as a preview (reads only, no lock, no use reserved): the adjustment the payment method
-   * discovery adds, so a code that makes the order free shows the manual fallback. A shipping waiver is never in it (the
-   * cart preview has no chosen method), which cannot turn a total into zero: the merchandise part does that alone.
+   * The cart's selection priced as a preview (reads only, no lock, no use reserved), as `GET /store/cart` and the
+   * shipping options price it. `none` without an active selection.
    */
-  async previewAdjustments(
+  async previewState(
     context: PricedCart,
     request: CartDiscountRequest,
     tx: Transaction,
-  ): Promise<TotalsAdjustment[]> {
+  ): Promise<CartDiscountState> {
     if (request.selection === null) {
+      return NO_CART_DISCOUNT;
+    }
+    return (await this.pricing.withDiscount(context, request, tx)).discount;
+  }
+
+  /**
+   * The preview's discount with the order's shipping facts (the chosen method's payer and price, `no_method` or
+   * `digital_only`), exactly as the shipping options decide it (`discountForShipping`, a spent waiver gives none): the
+   * adjustment the payment method discovery adds, so it prices what the placement will charge (a free-shipping code
+   * included).
+   */
+  async previewAdjustments(
+    state: CartDiscountState,
+    shipping: DiscountShippingFacts,
+    tx: Transaction,
+  ): Promise<TotalsAdjustment[]> {
+    if (state.kind !== "evaluated") {
       return [];
     }
-    const { discount } = await this.pricing.withDiscount(context, request, tx);
-    return discount.kind === "evaluated" && discount.decision.adjustment !== null
-      ? [discount.decision.adjustment]
-      : [];
+    const { adjustment } = await discountForShipping(
+      state,
+      shipping,
+      waiverCheck(this.evaluator, tx, state),
+    );
+    return adjustment === null ? [] : [adjustment];
   }
 
   /** The adjustment the order totals take: one negative discount adjustment, or none without a benefit. */
@@ -190,6 +214,7 @@ export class CheckoutDiscounts {
       orderId,
       snapshotId: written.snapshotId,
       discountId: candidate.definitionId,
+      source: candidate.source,
     });
   }
 }

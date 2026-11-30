@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { MAX_AMOUNT } from "@fluxkit/core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { cleanupOrders, definePromo, money, snapshotOrdersOf } from "../test/discount-checkout.js";
+import {
+  cleanupOrders,
+  definePromo,
+  discountRowsOf,
+  money,
+  snapshotOrdersOf,
+  TestShippingMethods,
+} from "../test/discount-checkout.js";
 import { fixturePromo } from "../test/fixtures/features/promo/index.js";
 import { http } from "../test/http.js";
 import { FIXTURE_FEATURES_DIR } from "../test/notebook-feature.js";
@@ -178,6 +186,114 @@ describe("payments of discounted orders (real Postgres, test payment provider, f
       manualFallback: true,
       reasons: [{ code: null, reason: "zero_total" }],
     });
+  });
+
+  describe("discovery prices the cart's code with the chosen method (as the placement does)", () => {
+    let methods: TestShippingMethods;
+    const shippingTo = (methodCode: string) => ({
+      shipping: { methodCode },
+      shippingAddress: checkoutBody(0).shippingAddress,
+    });
+
+    beforeEach(async () => {
+      methods = new TestShippingMethods(world.pool);
+      await methods.isolate();
+    });
+    afterEach(async () => {
+      await methods.restore();
+    });
+
+    async function cartWithCode(price: number, code: string): Promise<Shopper> {
+      const who = new Shopper(world.app.baseUrl);
+      const { variantId } = await world.orders.catalog.simple({ price });
+      expect((await who.post("/store/cart/items", { variantId, quantity: 1 })).status).toBe(200);
+      expect((await who.request("PUT", "/store/cart/promo", { body: { code } })).status).toBe(200);
+      return who;
+    }
+
+    async function placeWith(who: Shopper, body: Record<string, unknown>) {
+      const answer = await checkoutAs(who, body);
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201);
+      const row = await orderRow(world.pool, answer.body.order?.number ?? "");
+      orderIds.push(row.id);
+      return row;
+    }
+
+    it("subtotal MAX_AMOUNT + shipping 1 + a free-shipping code: discovery offers the online method the placement accepts", async () => {
+      definePromo("SHIPFREE", { benefit: { type: "free_shipping" } });
+      const flat = await methods.add({ type: "flat", amount: 1 });
+      const who = await cartWithCode(MAX_AMOUNT, "SHIPFREE");
+      const discovery = await who.post("/store/checkout/payment-methods", shippingTo(flat));
+      expect(discovery.status, JSON.stringify(discovery.body)).toBe(200);
+      expect(discovery.body).toMatchObject({ methods: [{ code: "fake" }], manualFallback: false });
+      const row = await placeWith(
+        who,
+        checkoutBody(MAX_AMOUNT, {
+          ...shippingTo(flat),
+          email: `discovery-${randomUUID()}@example.test`,
+          paymentMethod: "fake",
+          discountCode: "SHIPFREE",
+          expectedDiscountTotal: money(-1),
+        }),
+      );
+      expect(row).toMatchObject({ total_amount: String(MAX_AMOUNT) });
+      expect(await paymentMethodOf(row.id)).toBe("fake");
+    });
+
+    it("zero-priced goods + a positive shop charge + a free-shipping code: discovery is total 0 and manual only, as the placement", async () => {
+      definePromo("SHIPFREE", { benefit: { type: "free_shipping" } });
+      const flat = await methods.add({ type: "flat", amount: 70 });
+      const who = await cartWithCode(0, "SHIPFREE");
+      const discovery = await who.post("/store/checkout/payment-methods", shippingTo(flat));
+      expect(discovery.status, JSON.stringify(discovery.body)).toBe(200);
+      expect(discovery.body).toEqual({
+        methods: [],
+        manualFallback: true,
+        reasons: [{ code: null, reason: "zero_total" }],
+      });
+      const row = await placeWith(
+        who,
+        checkoutBody(0, {
+          ...shippingTo(flat),
+          email: `discovery-${randomUUID()}@example.test`,
+          paymentMethod: "fake",
+          discountCode: "SHIPFREE",
+          expectedDiscountTotal: money(-70),
+        }),
+      );
+      expect(row).toMatchObject({ total_amount: "0" });
+      expect(await paymentMethodOf(row.id)).toBeNull();
+    });
+  });
+
+  it("a late success on an unpaid-cancelled discounted order: refunded as before, no use taken again, no second discount.redeemed", async () => {
+    fixturePromo.define("ONCE", {
+      definitionId: randomUUID(),
+      revision: 1,
+      benefit: { type: "percentage", basisPoints: 1000 },
+      limits: { totalUses: 1, usesPerCustomer: null },
+    });
+    const placed = await placeDiscounted("ONCE", 300);
+    const { paymentId, invoiceId } = await world.created(placed);
+    expect((await world.orders.cancel(placed.id)).status).toBe(200);
+    world.provider().setStatus(invoiceId, "succeeded");
+    await world.notify(invoiceId);
+    expect(await world.payment(paymentId)).toMatchObject({
+      status: "succeeded",
+      order_outcome: "order_not_payable",
+      attention_code: "late_payment",
+    });
+    expect(await world.refundsOf(paymentId)).toEqual([
+      expect.objectContaining({ amount: 2_700, status: "requested", reason: "late_payment" }),
+    ]);
+    expect(await world.orderStatus(placed.id)).toMatchObject({ status: "cancelled" });
+    const types = (await discountRowsOf(world.pool, placed.id)).events.map((event) => event.type);
+    expect(types.filter((type) => type === "discount.redeemed")).toHaveLength(1);
+    expect(types.filter((type) => type === "discount.released")).toHaveLength(1);
+    expect(types).not.toContain("order.paid");
+    // The one use stays released: another cart can still apply the code and place an order with it.
+    const again = await placeDiscounted("ONCE", 300);
+    expect((await discountRowsOf(world.pool, again.id)).snapshots).toHaveLength(1);
   });
 
   describe("a code with each payment choice of #372", () => {

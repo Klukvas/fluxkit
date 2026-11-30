@@ -137,9 +137,15 @@ export class OrderDiscountsRepository {
   async snapshotOfOrder(
     db: DbExecutor,
     orderId: string,
-  ): Promise<{ readonly id: string; readonly sourceId: string } | undefined> {
+  ): Promise<
+    { readonly id: string; readonly source: string; readonly sourceId: string } | undefined
+  > {
     const [row] = await db
-      .select({ id: orderDiscount.id, sourceId: orderDiscount.sourceId })
+      .select({
+        id: orderDiscount.id,
+        source: orderDiscount.source,
+        sourceId: orderDiscount.sourceId,
+      })
       .from(orderDiscount)
       .where(eq(orderDiscount.orderId, orderId));
     return row;

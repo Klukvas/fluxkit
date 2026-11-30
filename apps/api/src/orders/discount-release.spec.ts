@@ -115,6 +115,7 @@ describe("discount.released on unpaid cancellation and expiry (real Postgres)", 
         orderId: placed.id,
         discountSnapshotId: rows.snapshots[0]?.id,
         discountId: definition.definitionId,
+        source: "promo",
       },
     });
   });

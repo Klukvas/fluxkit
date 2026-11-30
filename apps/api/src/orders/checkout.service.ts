@@ -14,11 +14,10 @@ import {
   type Money,
   type OrderLineSnapshot,
   type StoreLocale,
-  type TotalsAdjustment,
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import { hashSessionToken } from "../auth/session-token.js";
-import type { CartDiscountRequest } from "../cart/cart-discount.js";
+import type { CartDiscountRequest, CartDiscountState } from "../cart/cart-discount.js";
 import { CartPricingService, type PricedCart } from "../cart/cart-pricing.service.js";
 import { CART_CONFIG, cartExpiry, type CartConfig } from "../cart/cart-config.js";
 import { CartRepository, type CartRow } from "../cart/cart.repository.js";
@@ -182,14 +181,13 @@ export class CheckoutService {
           context.present.length !== stored.length
         )
           throw cartChanged(this.pricing.toResponse(context, locale));
-        const discount = await this.discounts.previewAdjustments(
-          context,
-          this.discounts.requestOf(cart, owner),
-          tx,
-        );
         const total = await this.discoveryTotal(tx, {
           lines: this.snapshotLines(context),
-          discount,
+          discount: await this.discounts.previewState(
+            context,
+            this.discounts.requestOf(cart, owner),
+            tx,
+          ),
           shipping: input,
           locale,
         });
@@ -199,12 +197,18 @@ export class CheckoutService {
     );
   }
 
-  /** The payable total of the discovery: the shipping decision on the gross subtotal, then the cart's discount. */
+  /**
+   * The payable total of the discovery, priced as the placement prices it (discounts plan 5.2): the shipping decision on
+   * the gross subtotal, then the cart's discount decided with that shipping's facts (the chosen method's payer and
+   * price, `no_method` or `digital_only`), then core `computeOrderTotals` over the gross lines, the gross shipping and
+   * the ONE negative discount adjustment. So a free-shipping code that makes the order free shows the manual fallback,
+   * and one that brings a total back into range offers the methods the placement accepts.
+   */
   private async discoveryTotal(
     tx: Transaction,
     facts: {
       readonly lines: readonly OrderLineSnapshot[];
-      readonly discount: readonly TotalsAdjustment[];
+      readonly discount: CartDiscountState;
       readonly shipping: ReturnType<typeof parseCheckoutShipping>;
       readonly locale: StoreLocale;
     },
@@ -223,20 +227,34 @@ export class CheckoutService {
       throw requirement.reason === "shipping_not_applicable"
         ? shippingNotApplicable()
         : shippingMethodRequired();
-    const base = computeOrderTotals(lines, [...discount]);
-    if (!base.ok) throw new Error(`Payment discovery totals refused: ${base.reason}`);
-    if (requirement.mode === "none") return base.totals.total;
+    if (requirement.mode === "none") {
+      const adjustments = await this.discounts.previewAdjustments(
+        discount,
+        { mode: requiresShipping ? "no_method" : "digital_only" },
+        tx,
+      );
+      const base = computeOrderTotals(lines, adjustments);
+      if (!base.ok) throw new Error(`Payment discovery totals refused: ${base.reason}`);
+      return base.totals.total;
+    }
+    const gross = computeOrderTotals(lines, []);
+    if (!gross.ok) throw new Error(`Payment discovery totals refused: ${gross.reason}`);
     const decided = await this.shipping.decide(tx, {
       selection: requirement.selection,
-      subtotal: base.totals.subtotal,
+      subtotal: gross.totals.subtotal,
       shippingAddress: shipping.shippingAddress,
       locale: facts.locale,
       prepared: NOTHING_PREPARED,
-      // As at placement: with a discount the range is checked once, after it, by `computeOrderTotals` below.
-      discounted: discount.length > 0,
+      // As at placement: with a selection the range is checked once, after the discount, by `computeOrderTotals` below.
+      discount: discount.kind === "none" ? null : () => Promise.resolve(discount),
     });
     if (decided.kind !== "priced") throw shippingChanged(decided.changed);
-    const computed = computeOrderTotals(lines, [decided.adjustment, ...discount]);
+    const adjustments = await this.discounts.previewAdjustments(
+      discount,
+      { mode: "method", payer: decided.payer, price: decided.price },
+      tx,
+    );
+    const computed = computeOrderTotals(lines, [decided.adjustment, ...adjustments]);
     if (!computed.ok)
       throw ruleViolation("The order total with shipping is too large.", computed.reason);
     return computed.totals.total;
