@@ -179,6 +179,15 @@ export interface AdminOrderShipmentView {
   readonly declaredValue: AdminOrderMoney;
   /** The carrier's own price of the waybill: informational, never charged. */
   readonly carrierCost: AdminOrderMoney | null;
+  /** Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect; null without COD. */
+  readonly cod?: AdminOrderMoney | null;
+  /** The COD amount the carrier confirmed when it accepted the waybill (ADR 0063 §8); null until then. */
+  readonly codConfirmed?: AdminOrderMoney | null;
+  /** The open carrier operation claim of a COD shipment (ADR 0063 §6); null when none. Never the fencing token. */
+  readonly operation?: {
+    readonly kind: "create" | "cancel";
+    readonly claimedAt: string;
+  } | null;
   readonly payer: ShipmentPayer;
   readonly weightGrams: number;
   readonly lengthMm: number;

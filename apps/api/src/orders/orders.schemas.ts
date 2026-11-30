@@ -356,6 +356,9 @@ export const storeShipmentSchema = z.object({
   cancelledAt: timestampSchema.nullable(),
 });
 
+/** The carrier operation a COD shipment's open claim stands for (CHECK `shipment_operation_check`, ADR 0063 §6). */
+export const SHIPMENT_OPERATION_KINDS = Object.freeze(["create", "cancel"] as const);
+
 /**
  * A carrier waybill as an admin (and `OrderReadPort`) sees it (ADR 0029 decision 10). No recipient name or phone and no
  * carrier text: the raw carrier code only. `unknown`: the carrier's answer to the creation was lost; settle it with
@@ -377,6 +380,24 @@ export const adminShipmentSchema = z.object({
   carrierCost: moneySchemaOf()
     .nullable()
     .meta({ description: "The carrier's price of the waybill: informational, never charged." }),
+  cod: moneySchemaOf().nullable().meta({
+    description:
+      "Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect (the order total); null for a shipment without COD.",
+  }),
+  codConfirmed: moneySchemaOf().nullable().meta({
+    description:
+      "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+  }),
+  operation: z
+    .object({
+      kind: z.enum(SHIPMENT_OPERATION_KINDS),
+      claimedAt: timestampSchema,
+    })
+    .nullable()
+    .meta({
+      description:
+        "The open carrier operation claim of a COD shipment (ADR 0063 §6): a create or cancel in flight or uncertain; null when none. Overdue claims are listed by `GET /admin/cod-attention`.",
+    }),
   payer: z.enum(SHIPMENT_PAYERS),
   weightGrams: z.number().int().min(1),
   lengthMm: z.number().int().min(1),

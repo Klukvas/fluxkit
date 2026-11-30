@@ -305,6 +305,37 @@ describe("COD dispatch and the COD guards (real Postgres)", () => {
       expect(await service.expireOne(order.id, new Date())).toBe("waybill_pending");
     });
 
+    it("shows the COD amounts and the open claim (never its token) in the admin shipment view", async () => {
+      const order = await world.cod();
+      await world.waybill(order, { status: "pending", trackingNumber: null, operation: "create" });
+      const view = await http<{ shipments: Record<string, unknown>[] }>(
+        world.owner.baseUrl,
+        "GET",
+        `/admin/orders/${order.id}`,
+      );
+      expect(view.status).toBe(200);
+      const [shipment] = view.body.shipments;
+      expect(shipment).toMatchObject({
+        cod: { amount: order.total, currency: "UAH" },
+        codConfirmed: { amount: order.total, currency: "UAH" },
+        operation: { kind: "create", claimedAt: expect.any(String) },
+      });
+      expect(JSON.stringify(view.body)).not.toMatch(/operation_?token/i);
+
+      const plain = await world.cod();
+      await world.waybill(plain, { codAmount: null, confirmedAmount: null });
+      const plainView = await http<{ shipments: Record<string, unknown>[] }>(
+        world.owner.baseUrl,
+        "GET",
+        `/admin/orders/${plain.id}`,
+      );
+      expect(plainView.body.shipments[0]).toMatchObject({
+        cod: null,
+        codConfirmed: null,
+        operation: null,
+      });
+    });
+
     it("generic admin cancel of a dispatched COD order is cod_dispatched", async () => {
       const order = await world.dispatched();
       const before = await world.snapshot(order);

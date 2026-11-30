@@ -37,6 +37,11 @@ export const shipment: Shape<AdminShipment> = {
     clientReference: "string",
     declaredValue: money,
     carrierCost: { nullable: money },
+    cod: { nullable: money },
+    codConfirmed: { nullable: money },
+    operation: {
+      nullable: { object: { kind: { enum: ["create", "cancel"] }, claimedAt: "string" } },
+    },
     payer: { enum: ["sender", "recipient"] },
     weightGrams: "integer",
     lengthMm: "integer",
