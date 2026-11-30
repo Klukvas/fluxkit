@@ -27,6 +27,7 @@ export const ADMIN_AUDIT_ACTIONS = Object.freeze([
   "integration.route_changed",
   "integration.check_requested",
   "integration.check_completed",
+  "cod_attention.resolved",
 ] as const);
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];

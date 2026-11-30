@@ -327,6 +327,37 @@ export interface AdminOrderView {
   readonly expiredAt: string | null;
   readonly cancellationReason: string | null;
   readonly paymentReference: string | null;
+  /** Cash on delivery (ADR 0063 §9): the shipment the order was dispatched on; null before dispatch and for other orders. */
+  readonly codShipmentId?: string | null;
+  /** A closed COD order: `returned` or `lost`; null otherwise. */
+  readonly codClosureDisposition?: "returned" | "lost" | null;
+  /** A closed COD order: the carrier's return or loss confirmation (operator free text); null otherwise. */
+  readonly codClosureEvidence?: string | null;
+  /** The payout line of a settled COD order; null otherwise. */
+  readonly codPayout?: AdminOrderCodPayoutView | null;
+  /** COD attention items of the order (open and resolved), oldest first. */
+  readonly codAttention?: readonly AdminOrderCodAttentionView[];
+}
+
+/** The payout line that settled a COD order (`cod_payout`, ADR 0063 §4). */
+export interface AdminOrderCodPayoutView {
+  readonly payoutReference: string;
+  readonly gross: AdminOrderMoney;
+  readonly net: AdminOrderMoney | null;
+  readonly createdAt: string;
+}
+
+/** A COD attention item (`cod_attention`, ADR 0063 §10): work for a person, resolved with a note and kept. */
+export interface AdminOrderCodAttentionView {
+  readonly id: string;
+  readonly code: string;
+  readonly shipmentId: string | null;
+  readonly payoutReference: string | null;
+  readonly amount: AdminOrderMoney | null;
+  readonly createdAt: string;
+  readonly resolvedAt: string | null;
+  readonly resolvedBy: string | null;
+  readonly resolutionNote: string | null;
 }
 
 /**
