@@ -42,6 +42,7 @@ const ACTION_VERBS = {
     "check_completed",
   ],
   cod_attention: ["resolved"],
+  shipment: ["confirmed_absent"],
 } as const;
 
 type DerivedAction = {

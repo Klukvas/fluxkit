@@ -67,5 +67,6 @@
   "audit.action.integration.route_changed": "Email sharing changed",
   "audit.action.integration.check_requested": "Integration credential check requested",
   "audit.action.cod_attention.resolved": "Cash-on-delivery attention item resolved",
+  "audit.action.shipment.confirmed_absent": "Cash-on-delivery waybill confirmed absent",
   "audit.action.integration.check_completed": "Integration credential check completed"
 }

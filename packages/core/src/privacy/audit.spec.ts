@@ -35,6 +35,7 @@ describe("the admin audit action list (ADR 0033 decision 9)", () => {
       "integration.check_requested",
       "integration.check_completed",
       "cod_attention.resolved",
+      "shipment.confirmed_absent",
     ]);
     expect(ADMIN_AUDIT_ACTIONS.some((action) => action.endsWith(".viewed"))).toBe(false);
     expect([...ADMIN_AUDIT_TARGET_KINDS]).toEqual([

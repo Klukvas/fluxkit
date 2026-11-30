@@ -314,6 +314,22 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
       expect(await cod.orderStatus(order.id)).toBe("awaiting_payment");
       expect(world.provider().calls.findWaybill).toBe(0);
+      // Audited with ids and codes only: never the reason.
+      const audit = await world.pool.query<{
+        action: string;
+        target_kind: string;
+        detail: unknown;
+      }>(
+        "select action, target_kind, detail from admin_audit_event where target_id = $1 and action = 'shipment.confirmed_absent'",
+        [order.id],
+      );
+      expect(audit.rows).toEqual([
+        {
+          action: "shipment.confirmed_absent",
+          target_kind: "order",
+          detail: { shipmentId: unknown.id, operation: "create", toStatus: "failed" },
+        },
+      ]);
       // A new label may be prepared now.
       world.clock.advanceMinutes(1);
       expect((await world.create(order.id)).status).toBe(201);
@@ -337,6 +353,13 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       const confirmed = await cod.confirmAbsent(order.id, shipment.id);
       expect(confirmed.status).toBe(200);
       expect(confirmed.body.status).toBe("cancelled");
+      const audit = await world.pool.query<{ detail: unknown }>(
+        "select detail from admin_audit_event where target_id = $1 and action = 'shipment.confirmed_absent'",
+        [order.id],
+      );
+      expect(audit.rows).toEqual([
+        { detail: { shipmentId: shipment.id, operation: "cancel", toStatus: "cancelled" } },
+      ]);
       expect(await cod.shipment(shipment.id)).toMatchObject({ operation: null });
       expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
     });
@@ -347,6 +370,12 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       const noClaim = await cod.confirmAbsent(order.id, shipment.id);
       expect(noClaim.status).toBe(409);
       expect(noClaim.body.rule).toBe("no_open_operation");
+      // A refusal records nothing.
+      const audit = await world.pool.query(
+        "select 1 from admin_audit_event where target_id = $1 and action = 'shipment.confirmed_absent'",
+        [order.id],
+      );
+      expect(audit.rowCount).toBe(0);
 
       const paid = await world.paid("pickup");
       const plain = await world.created(paid.id);

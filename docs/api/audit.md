@@ -27,6 +27,7 @@ There is no write route: events are written by the services they audit, in the s
 | `integration.check_completed` | After the check, in its own transaction | `integration` | `{kind, provider, version, code}`; code-only outcome |
 | `integration.route_changed` | `PUT /admin/integrations/email-route` | `integration` | `{mode}` (`equal` or `resend`) |
 | `cod_attention.resolved` | `POST /admin/orders/{id}/cod-attention/{attentionId}/resolve` (ADR 0063 §10), in the transaction of the resolution | `order` | `{code}` (the attention code); never the note, the reference or the amount |
+| `shipment.confirmed_absent` | `POST /admin/orders/{id}/shipments/{shipmentId}/confirm-absent` (ADR 0063 §6, owner decision 1), in the transaction that settles the shipment | `order` | `{shipmentId, operation, toStatus}` (`create` -> `failed`, `cancel` -> `cancelled`); never the reason (it stays in the shipment journal) |
 | `privacy.lookup`, `privacy.exported`, `privacy.erased`, `privacy.request_changed` | the privacy routes (`docs/api/privacy.md`, later steps) | `privacy_request` or `customer` | codes and counts |
 
 - `detail` holds codes, counts, flags and lists of codes only (core `buildAdminAuditEvent`, at most 2 KiB); never an email, name, phone, address or free text. An audit row therefore survives the erasure of the person it is about.

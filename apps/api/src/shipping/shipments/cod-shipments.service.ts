@@ -20,6 +20,7 @@ import {
   type ShipmentRow,
 } from "../../orders/orders.repository.js";
 import { OrdersService } from "../../orders/orders.service.js";
+import { AdminAuditWriter } from "../../privacy/audit/admin-audit.writer.js";
 import { raiseCodShipmentAttention } from "./cod-shipment-attention.js";
 import type { ProviderCallOutcome } from "./provider-call.js";
 import { ShipmentChanges, type ShipmentActorRef } from "./shipment-changes.js";
@@ -95,6 +96,7 @@ export class CodShipmentsService {
     @Inject(ShipmentsRepository) private readonly shipments: ShipmentsRepository,
     @Inject(ShipmentChanges) private readonly changes: ShipmentChanges,
     @Inject(ReservationsService) private readonly reservations: ReservationsService,
+    @Inject(AdminAuditWriter) private readonly audit: AdminAuditWriter,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -257,7 +259,8 @@ export class CodShipmentsService {
    * Operator-confirmed absence (ADR 0063 §6, owner decision 1): for a COD shipment of an awaiting order with an open claim,
    * fenced by the current token under order -> shipment -> inventory locks. A create claim settles `failed`, a cancel claim
    * `cancelled`; the claim and the holds clear as for a definitive failure or a confirmed cancellation. The reason goes to
-   * the shipment journal with the acting admin (the audit trail); events carry ids only.
+   * the shipment journal with the acting admin; the admin audit log records `shipment.confirmed_absent` with ids and codes
+   * only (never the reason) in the same transaction; events carry ids only.
    */
   async confirmAbsent(
     orderId: string,
@@ -290,6 +293,12 @@ export class CodShipmentsService {
         },
       );
       await this.releaseHolds(tx, order, now);
+      await this.audit.record(tx, adminId, {
+        action: "shipment.confirmed_absent",
+        targetKind: "order",
+        targetId: order.id,
+        detail: { shipmentId: locked.id, operation: locked.operation, toStatus: to },
+      });
       this.logger.log(`Shipment ${locked.id}: absence confirmed by admin ${adminId}; now ${to}`);
       return settled;
     });
