@@ -173,11 +173,12 @@ describe("discounted checkout: contention, clock after lock and replay (real Pos
       const waiting = checkoutAs(who, digitalBody(900, "ONEEACH", -100));
       await waitForLockWaiters(1);
       // The customer's other placement commits its use first (READ COMMITTED: the count after the lock sees it).
-      await insertDiscountedOrder(pool, {
+      const other = await insertDiscountedOrder(pool, {
         source: "promo",
         sourceId: definition.definitionId,
         customerId: account.id,
       });
+      orderIds.push(other.orderId);
       await release();
       const answer = await track(await waiting);
       expect(answer.status).toBe(409);

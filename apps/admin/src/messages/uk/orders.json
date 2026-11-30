@@ -119,7 +119,6 @@
   "order.totals.adjustmentIncluded": "{label}: {amount} (входить у ціни)",
   "order.totals.merchandiseDiscount": "Знижка ({code})",
   "order.totals.shippingDiscount": "Знижка на доставку",
-  "order.totals.negative": "-{amount}",
   "order.lines.afterDiscount": "зі знижкою {amount}",
   "order.discount.allocationUnavailable": "Розподіл знижки недоступний (замовлення створене до знімків знижок)",
   "order.detail.discount": "Знижка",

@@ -1,4 +1,4 @@
-import type { Cart, Money, ShippingOption } from "@fluxkit/api-client";
+import type { Cart, ShippingOption } from "@fluxkit/api-client";
 import type { Translator } from "@fluxkit/ui";
 import {
   checkoutDiscountRows,
@@ -6,6 +6,7 @@ import {
   discountStatusNote,
   optionShippingDiscountDetail,
 } from "../lib/discount-lines";
+import type { MoneyText } from "../lib/money";
 import { DiscountDetailView, DiscountNoteView, DiscountRowView } from "./discount-rows";
 
 interface CheckoutDiscountProps {
@@ -15,7 +16,7 @@ interface CheckoutDiscountProps {
     ShippingOption,
     "discountAmount" | "payablePrice" | "discountTotal" | "discountStatus"
   > | null;
-  money: (amount: Money) => string;
+  money: MoneyText;
   t: Translator;
 }
 

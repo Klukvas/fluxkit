@@ -197,6 +197,27 @@ describe("formatMoney", () => {
     expect(plain(formatMoney({ amount: 1234, currency: "UAH" }, 3, "en"))).toBe("UAH 1.234");
   });
 
+  it("shows a positive saving as a reduction with exactly the minus sign (U+002D) of a negative amount", () => {
+    for (const locale of locales) {
+      const reduction = formatMoney({ amount: 199, currency: "UAH" }, 2, locale, "reduction");
+      expect(reduction).toBe(formatMoney({ amount: -199, currency: "UAH" }, 2, locale));
+      expect(reduction.codePointAt(0)).toBe(0x2d);
+    }
+    expect(formatMoney({ amount: 199, currency: "UAH" }, 2, "uk", "reduction")).toBe(
+      "-1,99\u00a0₴",
+    );
+    expect(formatMoney({ amount: 199, currency: "UAH" }, 2, "en", "reduction")).toBe(
+      "-UAH\u00a01.99",
+    );
+  });
+
+  it("shows a zero reduction without a sign and refuses a negative one (a caller bug)", () => {
+    expect(formatMoney({ amount: 0, currency: "UAH" }, 2, "en", "reduction")).toBe("UAH\u00a00.00");
+    expect(() => formatMoney({ amount: -1, currency: "UAH" }, 2, "en", "reduction")).toThrow(
+      RangeError,
+    );
+  });
+
   it("formats zero and negative amounts", () => {
     expect(plain(formatMoney({ amount: 0, currency: "UAH" }, 2, "en"))).toBe("UAH 0.00");
     expect(plain(formatMoney({ amount: -250, currency: "USD" }, 2, "en"))).toBe("-$2.50");

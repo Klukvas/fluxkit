@@ -81,7 +81,7 @@ import {
 import { clientFailure, failureText, type Failure } from "../lib/failure";
 import { localizedHref } from "../lib/locale-path";
 import { LegalNotice, noticeLinks } from "./legal-notice";
-import { formatMoney } from "../lib/money";
+import { formatMoney, type MoneyText } from "../lib/money";
 import { checkPhone, formatPhoneTyping, phoneFailure } from "../lib/phone";
 import { loginHref } from "../lib/safe-next";
 import {
@@ -396,7 +396,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   // The chosen option for DISPLAY, also while a newer read runs (no flicker); only the submit waits for the new price.
   const shownOption = deliveryOptions.find((option) => option.methodCode === methodCode);
   const shown = isOrderable(shownOption) ? shownOption : null;
-  const money = (value: Parameters<typeof formatMoney>[0]) => formatMoney(value, exponent, locale);
+  const money: MoneyText = (value, display) => formatMoney(value, exponent, locale, display);
   // The total of the cart without any delivery. With delivery in the shop the order total is the option's (below).
   const itemsTotal = deliveryActive ? cart.subtotal : cart.total;
   const labels = checkoutLabels(t, config);

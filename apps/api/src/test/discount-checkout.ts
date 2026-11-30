@@ -137,12 +137,15 @@ export async function snapshotOrdersOf(pool: pg.Pool, definitionId: string): Pro
 }
 
 /**
- * Removes what a spec's orders left that other specs could see: outbox rows and payments of every order, and the orders
- * themselves when they have no discount snapshot. Orders with a snapshot stay (they cannot be deleted).
+ * Removes what a spec's orders left that other specs could see: outbox rows, queued mails and payments of every order, and
+ * the orders themselves when they have no discount snapshot. Orders with a snapshot stay (they cannot be deleted), so one
+ * still awaiting payment is settled to `cancelled` (directly, no event): left open, any later spec whose clock passes its
+ * expiry would expire it in `expire-orders` and mail its shopper (the `send-emails` "runAll sends the due mail" flake).
  */
 export async function cleanupOrders(pool: pg.Pool, orderIds: readonly string[]): Promise<void> {
   if (orderIds.length === 0) return;
   await pool.query("delete from domain_event where aggregate_id = any($1::uuid[])", [orderIds]);
+  await pool.query("delete from email_message where order_id = any($1::uuid[])", [orderIds]);
   await deletePaymentsOfOrders(pool, orderIds);
   await pool.query(
     "delete from order_item_reservation where order_item_id in (select id from order_item where order_id = any($1::uuid[]))",
@@ -151,6 +154,10 @@ export async function cleanupOrders(pool: pg.Pool, orderIds: readonly string[]):
   await pool.query(
     `delete from sales_order where id = any($1::uuid[])
         and not exists (select 1 from order_discount where order_discount.order_id = sales_order.id)`,
+    [orderIds],
+  );
+  await pool.query(
+    "update sales_order set status = 'cancelled' where id = any($1::uuid[]) and status = 'awaiting_payment'",
     [orderIds],
   );
 }

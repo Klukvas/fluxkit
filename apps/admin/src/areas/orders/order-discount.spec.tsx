@@ -175,8 +175,7 @@ describe("admin order totals with discounts", () => {
     ]);
     expect(plain(orderTotalRows(percentage, money))[2]).toEqual({
       id: "merchandiseDiscount",
-      text: "UAH 2.01",
-      negative: true,
+      text: "-UAH 2.01",
       code: "SAVE10",
     });
   });
@@ -214,7 +213,8 @@ describe("admin order detail with discounts", () => {
     const t = await english();
     const html = detail(t, percentage);
     expect(html).toContain("Discount (SAVE10)");
-    expect(html).toContain("-UAH 2.01");
+    // The saving is drawn by the money formatter with the signed amounts' own minus (U+002D in en), not by a message.
+    expect(html).toContain("\u002dUAH 2.01");
     expect(html).toContain("after discount UAH 17.99");
     expect(html).toContain('id="order-discount"');
     for (const text of [
@@ -233,7 +233,7 @@ describe("admin order detail with discounts", () => {
     const html = detail(t, freeShipping);
     expect(html).toContain("UAH 50.00");
     expect(html).toContain("Shipping discount");
-    expect(html).toContain("-UAH 50.00");
+    expect(html).toContain("\u002dUAH 50.00");
     expect(html).toContain("Free shipping");
   });
 
@@ -259,7 +259,6 @@ describe("admin order detail with discounts", () => {
       for (const key of [
         "order.totals.merchandiseDiscount",
         "order.totals.shippingDiscount",
-        "order.totals.negative",
         "order.lines.afterDiscount",
         "order.discount.allocationUnavailable",
         "order.detail.discount",

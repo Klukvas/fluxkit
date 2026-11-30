@@ -35,7 +35,6 @@
   "order.placed.discount": "Знижка",
   "order.placed.discount_code": "Знижка ({code})",
   "order.placed.shipping_discount": "Знижка на доставку",
-  "order.placed.negative_amount": "-{amount}",
   "order.placed.total": "Разом",
   "order.placed.delivery_heading": "Доставка",
   "order.placed.delivery_method": "Спосіб: {method}",

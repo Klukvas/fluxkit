@@ -380,15 +380,11 @@ export function OrderDetailView({
     },
   ];
 
-  const totals: DescriptionListItem[] = orderTotalRows(order, money).map((row) => {
-    const text =
-      row.negative === true ? t("order.totals.negative", { amount: row.text }) : row.text;
-    return {
-      id: row.id,
-      term: t(`order.totals.${row.id}`, row.code === undefined ? undefined : { code: row.code }),
-      description: row.id === "total" ? <strong>{text}</strong> : text,
-    };
-  });
+  const totals: DescriptionListItem[] = orderTotalRows(order, money).map((row) => ({
+    id: row.id,
+    term: t(`order.totals.${row.id}`, row.code === undefined ? undefined : { code: row.code }),
+    description: row.id === "total" ? <strong>{row.text}</strong> : row.text,
+  }));
   const discount = orderDiscountPanel(order, t, money);
 
   const historyColumns: DataTableColumn<HistoryRow>[] = [

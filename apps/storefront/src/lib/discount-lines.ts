@@ -7,16 +7,15 @@ import type {
   ShippingOptionDiscountStatus,
 } from "@fluxkit/api-client";
 import type { Translator } from "@fluxkit/ui";
+import type { MoneyText } from "./money";
 
 /**
  * The discount lines of the cart, checkout and order views (discounts plan 11): gross lines and gross shipping, then a
  * separate negative merchandise discount line (labelled with the code), a separate negative shipping discount line, then the
  * payable total. Every amount is a field of the API; this file only CHOOSES which one to show and how to label it. No
- * amount is added, subtracted or negated: a positive saving of the API is shown negative through a message
- * (`order.discount.negative`), a signed amount is formatted as it is.
+ * amount is added, subtracted or negated: a positive saving of the API is formatted as a `reduction` (the formatter's own
+ * minus sign, the one a signed amount gets), a signed amount is formatted as it is.
  */
-
-type MoneyText = (amount: Money) => string;
 
 /** One row of a totals list: the label and the formatted amount. */
 export interface DiscountRow {
@@ -28,11 +27,6 @@ export interface DiscountRow {
 
 function isZero(amount: Money): boolean {
   return amount.amount === 0;
-}
-
-/** A positive saving of the API, shown as a reduction. */
-function savingText(t: Translator, money: MoneyText, saving: Money): string {
-  return t("order.discount.negative", { amount: money(saving) });
 }
 
 function codeLabel(t: Translator, code: string | null): string {
@@ -74,7 +68,7 @@ export function orderDiscountRows(
           {
             id: "merchandise" as const,
             label: codeLabel(t, code),
-            value: savingText(t, money, merchandise),
+            value: money(merchandise, "reduction"),
           },
         ]),
     ...(isZero(shipping)
@@ -83,7 +77,7 @@ export function orderDiscountRows(
           {
             id: "shipping" as const,
             label: t("order.discount.shipping"),
-            value: savingText(t, money, shipping),
+            value: money(shipping, "reduction"),
           },
         ]),
   ];
@@ -193,7 +187,7 @@ export function checkoutDiscountRows(
           {
             id: "shipping" as const,
             label: t("order.discount.shipping"),
-            value: savingText(t, money, waiver),
+            value: money(waiver, "reduction"),
           },
         ]),
   ];

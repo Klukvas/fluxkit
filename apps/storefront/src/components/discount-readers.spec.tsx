@@ -15,7 +15,7 @@ import { messagesByLocale } from "../messages";
 import { CartDrawerView } from "./cart-drawer-view";
 import { CartPageView } from "./cart-page";
 import { CheckoutPageView, type CheckoutPageViewProps } from "./checkout-page";
-import { OrderDetailsView } from "./order-details";
+import { OrderDetailsView, orderTotalsRows } from "./order-details";
 
 /*
  * The generic discount readers of the storefront (discounts plan 11, PR 2 stage B): cart drawer, cart page, checkout
@@ -79,12 +79,11 @@ function cartPage(cart: Cart): string {
 }
 
 describe("cart drawer", () => {
-  it("shows the server's savings and a link to the cart when a discount applies", () => {
+  it("shows the server's signed discount next to a plain label, and only the one link to the cart", () => {
     const html = drawer(discountedCart);
-    expect(html).toContain("Your saving");
-    expect(html).toContain(text(-199));
-    expect(html).toContain("See the discount in the cart");
-    expect(html).toContain('href="/en/cart"');
+    expect(html).toMatch(/<dt>Discount<\/dt><dd>-UAH\u00a01\.99<\/dd>/);
+    // "View cart" already opens the cart page; the discount row adds no second link to it.
+    expect(html.split('href="/en/cart"').length - 1).toBe(1);
   });
 
   it("shows nothing of it without a code or without a saving", () => {
@@ -93,8 +92,7 @@ describe("cart drawer", () => {
       { ...discountedCart, discountTotal: UAH(0), total: UAH(2000) },
     ]) {
       const html = drawer(cart);
-      expect(html).not.toContain("Your saving");
-      expect(html).not.toContain("See the discount in the cart");
+      expect(html).not.toContain("<dt>Discount</dt>");
     }
   });
 });
@@ -200,7 +198,11 @@ describe("checkout summary", () => {
     const html = checkout(cart, answered([waived]), "courier");
     expect(html).toContain(text(5000));
     expect(html).toContain("Delivery discount");
-    expect(html).toContain(`-${text(5000)}`);
+    // The positive saving is shown with exactly the minus sign (U+002D) of a signed amount: one form everywhere.
+    expect(html).toMatch(
+      /data-discount-row="shipping"><dt[^>]*>Delivery discount<\/dt><dd[^>]*>-UAH\u00a050\.00</,
+    );
+    expect(text(-5000)).toBe("\u002dUAH\u00a050.00");
     expect(html).toContain("Delivery after the discount");
     expect(html).toContain(text(0));
     expect(html).toContain(`Discounts included: ${text(-5000)}`);
@@ -327,7 +329,8 @@ describe("order details", () => {
     const html = orderHtml(order);
     expect(html).toContain(text(2000));
     expect(html).toContain("Discount (SAVE10)");
-    expect(html).toContain(`-${text(201)}`);
+    expect(html).toMatch(/<dt[^>]*>Discount \(SAVE10\)<\/dt><dd[^>]*>-UAH\u00a02\.01</);
+    expect(html).toContain(text(-201));
     expect(html).toContain("After the discount");
     expect(html).toContain(text(1799));
     expect(html).not.toContain("Delivery discount");
@@ -353,7 +356,7 @@ describe("order details", () => {
     });
     const html = orderHtml(order);
     expect(html).toContain("Delivery discount");
-    expect(html).toContain(`-${text(5000)}`);
+    expect(html).toMatch(/<dt[^>]*>Delivery discount<\/dt><dd[^>]*>-UAH\u00a050\.00</);
     expect(html).toContain("Delivery after the discount");
     expect(html).not.toContain("Discount (FREESHIP)");
     expect(html).not.toContain("After the discount</dt>");
@@ -395,6 +398,33 @@ describe("order details", () => {
       }),
     );
     expect(html).toMatch(/<dt[^>]*>Discount<\/dt><dd[^>]*>-UAH/);
+  });
+
+  it("keys the totals rows by kind, so a legacy discount label equal to another row's label keeps both rows", () => {
+    const order = anOrder({
+      items: [{ ...firstItem(), discountAmount: null, paidLineTotal: null }],
+      taxTotal: UAH(100),
+      discountTotal: UAH(-300),
+      total: UAH(1800),
+      adjustments: [
+        {
+          kind: "discount",
+          code: "OLD",
+          label: "Subtotal",
+          amount: UAH(-300),
+          includedInPrice: false,
+        },
+      ],
+      merchandiseDiscountTotal: null,
+      shippingDiscountTotal: null,
+    });
+    const money = (value: Order["total"]) => formatMoney(value, 2, "en");
+    const rows = orderTotalsRows(t, order, money);
+    expect(rows.map((row) => row.label)).toEqual(["Subtotal", "Subtotal", "Tax"]);
+    expect(rows.map((row) => row.id)).toEqual(["subtotal", "discount-aggregate", "tax"]);
+    const html = orderHtml(order);
+    expect(html.split(">Subtotal</dt>").length - 1).toBe(2);
+    expect(html).toContain(text(-300));
   });
 
   it("a code-free order shows no discount row and no per-line or delivery detail", () => {

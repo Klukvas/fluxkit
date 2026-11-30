@@ -33,6 +33,29 @@ describe("formatMoney", () => {
     );
   });
 
+  it("shows a positive saving as a reduction with exactly the formatter's minus sign of a negative amount", () => {
+    // `sv` is not an admin language; Intl draws its minus as U+2212, which shows the sign is the formatter's, not ours.
+    for (const locale of ["uk", "en", "sv"]) {
+      expect(formatMoney({ amount: 199, currency: "UAH" }, 2, locale, "reduction")).toBe(
+        formatMoney({ amount: -199, currency: "UAH" }, 2, locale),
+      );
+    }
+    expect(formatMoney({ amount: 199, currency: "UAH" }, 2, "en", "reduction")).toBe(
+      "\u002dUAH\u00a01.99",
+    );
+    expect(formatMoney({ amount: 199, currency: "UAH" }, 2, "uk", "reduction")).toBe(
+      "\u002d1,99\u00a0₴",
+    );
+    expect(formatMoney({ amount: 199, currency: "UAH" }, 2, "sv", "reduction")).toMatch(/^\u2212/);
+  });
+
+  it("shows a zero reduction without a sign and refuses a negative one (a caller bug)", () => {
+    expect(formatMoney({ amount: 0, currency: "UAH" }, 2, "en", "reduction")).toBe("UAH\u00a00.00");
+    expect(() => formatMoney({ amount: -1, currency: "UAH" }, 2, "en", "reduction")).toThrow(
+      RangeError,
+    );
+  });
+
   it("uses the UI language's separators", () => {
     const text = formatMoney({ amount: 123456, currency: "UAH" }, 2, "uk");
     expect(text.replace(/\s/g, " ")).toMatch(/1 234,56/);

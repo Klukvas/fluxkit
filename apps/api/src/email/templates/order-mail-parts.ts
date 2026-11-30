@@ -66,12 +66,12 @@ export interface TotalRow {
   readonly label: string;
   readonly amount: number;
   readonly strong?: boolean;
-  /** The amount's text when it is not the plain formatted `amount` (a saving shown as a reduction). */
-  readonly text?: string;
+  /** A saving shown as a reduction (`formatOrderMoney`'s minus sign); the `amount` itself stays positive. */
+  readonly reduction?: boolean;
 }
 
 function amountText(row: TotalRow, currency: string): string {
-  return row.text ?? formatOrderMoney(row.amount, currency);
+  return formatOrderMoney(row.amount, currency, row.reduction === true ? "reduction" : "plain");
 }
 
 /** Label and amount rows (subtotal, shipping, discount lines, total). */

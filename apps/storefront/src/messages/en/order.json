@@ -23,7 +23,6 @@
   "order.totals.discount": "Discount",
   "order.discount.code": "Discount ({code})",
   "order.discount.shipping": "Delivery discount",
-  "order.discount.negative": "-{amount}",
   "order.discount.linePaid": "After the discount",
   "order.discount.shippingPaid": "Delivery after the discount",
   "order.discount.share": "Discount share",

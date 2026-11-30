@@ -119,7 +119,6 @@
   "order.totals.adjustmentIncluded": "{label}: {amount} (included in the prices)",
   "order.totals.merchandiseDiscount": "Discount ({code})",
   "order.totals.shippingDiscount": "Shipping discount",
-  "order.totals.negative": "-{amount}",
   "order.lines.afterDiscount": "after discount {amount}",
   "order.discount.allocationUnavailable": "Discount allocation unavailable (placed before discount snapshots)",
   "order.detail.discount": "Discount",

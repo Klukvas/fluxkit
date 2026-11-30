@@ -109,20 +109,12 @@ export function CartDrawerView({
               <dt>{t("cart.summary.subtotal")}</dt>
               <dd>{money(cart.subtotal)}</dd>
             </dl>
+            {/* The code and the details are on the cart page, which the "View cart" link below opens. */}
             {cartDiscountRow(t, cart, money) === null ? null : (
-              <div className="flex flex-col gap-1 text-sm">
-                <dl className="flex justify-between gap-3 tabular-nums">
-                  <dt>{t("cart.discount.savings")}</dt>
-                  <dd>{money(cart.discountTotal)}</dd>
-                </dl>
-                <Link
-                  href={localizedHref(locale, "/cart")}
-                  className={`self-start underline underline-offset-4 ${focusRing}`}
-                  onClick={onViewCart}
-                >
-                  {t("cart.discount.details")}
-                </Link>
-              </div>
+              <dl className="flex justify-between gap-3 text-sm tabular-nums">
+                <dt>{t("cart.discount.savings")}</dt>
+                <dd>{money(cart.discountTotal)}</dd>
+              </dl>
             )}
             <Link
               href={localizedHref(locale, "/cart")}

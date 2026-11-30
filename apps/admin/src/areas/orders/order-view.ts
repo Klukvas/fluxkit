@@ -10,7 +10,7 @@ import type {
 import type { StatusTone } from "@fluxkit/ui";
 import { actorLabel, type ActorLabel } from "../../lib/actor-label";
 import { exponentOf } from "../../lib/currency-exponent";
-import { formatMoney } from "../../lib/format";
+import { formatMoney, type MoneyDisplay } from "../../lib/format";
 import { safeHttpUrl } from "../../lib/safe-http-url";
 import { canRun } from "../../permissions";
 import { PATHS } from "../../router/paths";
@@ -78,8 +78,8 @@ export interface MoneyContext {
 /** Moved to `lib/currency-exponent.ts` (the shipping area needs it too); kept here for the orders screens and specs. */
 export { exponentOf };
 
-export function moneyText(money: Money, context: MoneyContext): string {
-  return formatMoney(money, exponentOf(context.config, money.currency), context.locale);
+export function moneyText(money: Money, context: MoneyContext, display?: MoneyDisplay): string {
+  return formatMoney(money, exponentOf(context.config, money.currency), context.locale, display);
 }
 
 export interface LineRow {
@@ -151,8 +151,6 @@ export type TotalId =
 export interface TotalRow {
   id: TotalId;
   text: string;
-  /** A positive saving of the API shown as a reduction (`order.totals.negative`); never negated here. */
-  negative?: boolean;
   /** The order's discount code, for the merchandise discount's label. */
   code?: string;
 }
@@ -186,14 +184,13 @@ function discountTotalRows(order: AdminOrder, context: MoneyContext): TotalRow[]
       : [
           {
             id: "merchandiseDiscount" as const,
-            text: moneyText(merchandise, context),
-            negative: true,
+            text: moneyText(merchandise, context, "reduction"),
             code: snapshot.code,
           },
         ]),
     ...(shipping.amount === 0
       ? []
-      : [{ id: "shippingDiscount" as const, text: moneyText(shipping, context), negative: true }]),
+      : [{ id: "shippingDiscount" as const, text: moneyText(shipping, context, "reduction") }]),
   ];
 }
 

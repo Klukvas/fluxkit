@@ -11,7 +11,6 @@ import { headingHtml, noteHtml, paragraphHtml } from "./account-mail-parts.js";
 import { BUILT_IN_EMAIL_CATALOGS, catalogsWithPrefix, formatMessage } from "./email-messages.js";
 import { shopNameOf } from "./email-layout.js";
 import type { EmailTemplateProvider } from "./email-template-provider.js";
-import { formatOrderMoney } from "./order-mail-money.js";
 import {
   paymentMethodParts,
   orderLinesHtml,
@@ -55,15 +54,11 @@ function deliveryLines(context: EmailRenderContext, variables: OrderPlacedVariab
 /**
  * The discount rows (discounts plan 11): gross subtotal and shipping above them, the payable total below. With the split of
  * a discount snapshot: the merchandise saving labelled with the code and the shipping saving, each only when not zero. A
- * legacy order (no split): the one discount line of the stored total. Savings are shown as reductions through a message;
- * no amount is computed. A code-free order has no row.
+ * legacy order (no split): the one discount line of the stored total. Savings are shown as reductions (the money
+ * formatter's minus sign); no amount is computed. A code-free order has no row.
  */
 function discountRows(context: EmailRenderContext, variables: OrderPlacedVariables): TotalRow[] {
   const { messages } = context;
-  const reduction = (amount: number): TotalRow["text"] =>
-    formatMessage(messages, `${KEY}.negative_amount`, {
-      amount: formatOrderMoney(amount, variables.currency),
-    });
   const split = variables.discountLines;
   if (split === undefined) {
     return variables.discount > 0
@@ -71,7 +66,7 @@ function discountRows(context: EmailRenderContext, variables: OrderPlacedVariabl
           {
             label: formatMessage(messages, `${KEY}.discount`),
             amount: variables.discount,
-            text: reduction(variables.discount),
+            reduction: true,
           },
         ]
       : [];
@@ -82,7 +77,7 @@ function discountRows(context: EmailRenderContext, variables: OrderPlacedVariabl
           {
             label: formatMessage(messages, `${KEY}.discount_code`, { code: split.code }),
             amount: split.merchandise,
-            text: reduction(split.merchandise),
+            reduction: true,
           },
         ]
       : []),
@@ -91,7 +86,7 @@ function discountRows(context: EmailRenderContext, variables: OrderPlacedVariabl
           {
             label: formatMessage(messages, `${KEY}.shipping_discount`),
             amount: split.shipping,
-            text: reduction(split.shipping),
+            reduction: true,
           },
         ]
       : []),
