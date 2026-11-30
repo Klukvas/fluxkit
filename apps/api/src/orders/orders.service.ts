@@ -265,6 +265,9 @@ export class OrdersService implements OrderPaymentsPort {
       return { ok: false, reason: "order_not_found" };
     }
     const status = toStatus(order.status);
+    // TODO(fluxkit): ADR 0063 step 3 must refuse a COD order here in ANY status with `order_not_payable`, before checkout
+    // can admit COD. Today a settled COD order with the same reference answers `alreadyPaid: true`, and a verified online
+    // success bound to an awaiting COD order fails `invalid_transition`, which throws and rolls the payment fact back.
     if (status === "cancelled" || status === "expired") {
       return { ok: false, reason: "order_not_payable" };
     }
@@ -336,6 +339,8 @@ export class OrdersService implements OrderPaymentsPort {
       if (order === undefined) {
         return { ok: false, reason: "not_found" };
       }
+      // TODO(fluxkit): ADR 0063 step 3: a COD order targets `fulfilled_unpaid` (dispatch, with its waybill checks) and
+      // answers idempotently with the unchanged order when it is already there; today it always targets `fulfilled`.
       const result = await this.transition(tx, order, "fulfilled", actor, { now });
       if (result.ok) {
         return { ok: true, order: result.order };
@@ -419,6 +424,8 @@ export class OrdersService implements OrderPaymentsPort {
       if (order === undefined) {
         return { ok: false, reason: "not_found" };
       }
+      // TODO(fluxkit): ADR 0063 step 3: refuse a `fulfilled_unpaid` order with `cod_dispatched`; only the COD closure
+      // (operation `cod_closure`) leaves that status. Core already refuses it here as `invalid_transition`.
       return this.changeStatus(
         tx,
         order,
