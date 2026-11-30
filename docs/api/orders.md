@@ -95,18 +95,23 @@ A deadlock (`40P01`) is retried once by re-running the transaction; a second one
 
 Legacy orders: an order placed before discount snapshots (migration 0028) with a nonzero `discountTotal` has no snapshot, so its allocation is unavailable: the item and shipping `discountAmount`, `paidLineTotal` and `shippingPayableTotal` and both split totals are `null` (never inferred from the stored zero defaults), `discounts` is empty and `discountTotal` keeps the signed sum. An order without any discount shows zeros and the gross figures. Everything is read from core tables (`order_discount`, the item and shipping allocations): history renders the same with the discount feature on, off or deleted. Reads stay a fixed number of statements: one more for the detail, one more per list page (tested).
 
-## Statuses and transitions (ADR 0017)
+## Statuses and transitions (ADR 0017, ADR 0063 §2)
 
-`awaiting_payment`, `paid`, `fulfilled`, `cancelled`, `expired`; `fulfilled`, `cancelled` and `expired` are terminal. The core table is the only authority (`decideTransition`); every change is a row of the append-only journal `order_status_change` and an outbox row (`order.paid`, `order.cancelled`, `order.expired`, `order.fulfilled`; no personal data).
+`awaiting_payment`, `paid`, `fulfilled`, `fulfilled_unpaid`, `cancelled`, `expired`; `fulfilled`, `cancelled` and `expired` are terminal. `fulfilled_unpaid` (cash on delivery only: dispatched, stock sold, the carrier's payout not confirmed yet) is not terminal. The core table is the only authority (`decideTransition(from, to, actor, method, operation?)`, `method` = the stored `payment_method`); every change is a row of the append-only journal `order_status_change` and an outbox row (`order.paid`, `order.cancelled`, `order.expired`, `order.fulfilled`, and for cash on delivery `order.cod_dispatched` and `order.cod_settled`; no personal data).
 
-| From | To | Who | Stock effect |
-|---|---|---|---|
-| (new) | `awaiting_payment` | checkout | reservations created |
-| `awaiting_payment` | `paid` | admin or system (`markPaid`) | commit every reservation that is on hand; backordered ones are held 365 days |
-| `awaiting_payment` | `cancelled` | the owner (customer, or guest with the token), admin | release every reservation |
-| `awaiting_payment` | `expired` | system (`expireOne`) | release every reservation |
-| `paid` | `fulfilled` | admin or system | commit the reservations still active; `awaiting_stock` while one is not on hand |
-| `paid` | `cancelled` | admin only, with a reason | `release_unsold` (ADR 0022): still-`active` reservations (the held remainder of a backordered line) are released; `committed` ones are sold units and stay sold, restock is an inventory `return` |
+| From | To | Who | Method | Stock effect |
+|---|---|---|---|---|
+| (new) | `awaiting_payment` | checkout | any | reservations created |
+| `awaiting_payment` | `paid` | admin or system (`markPaid`) | not `cod` | commit every reservation that is on hand; backordered ones are held 365 days |
+| `awaiting_payment` | `fulfilled_unpaid` | admin (COD dispatch) | `cod` | `commit_all`: commit every reservation at once, or refuse (`reservation_not_active`, `awaiting_stock`) |
+| `fulfilled_unpaid` | `fulfilled` | admin, operation `cod_settlement` only | `cod` | none (stock was sold at dispatch) |
+| `fulfilled_unpaid` | `cancelled` | admin, operation `cod_closure` only | `cod` | `release_unsold` (nothing is active, so nothing is released) |
+| `awaiting_payment` | `cancelled` | the owner (customer, or guest with the token), admin | any | release every reservation |
+| `awaiting_payment` | `expired` | system (`expireOne`) | any | release every reservation |
+| `paid` | `fulfilled` | admin or system | not `cod` | commit the reservations still active; `awaiting_stock` while one is not on hand |
+| `paid` | `cancelled` | admin only, with a reason | not `cod` | `release_unsold` (ADR 0022): still-`active` reservations (the held remainder of a backordered line) are released; `committed` ones are sold units and stay sold, restock is an inventory `return` |
+
+A rule for `cod` refuses an order of another method, a `not cod` rule refuses a `cod` order, and a rule with an operation refuses a call that does not name exactly that operation (the generic fulfil and cancel name none): all `invalid_transition`. The COD rows are core rules only: no route dispatches, settles or closes a COD order yet, and checkout does not admit `cod` (routes land in a later step, ADR 0063 step 3). A COD order never emits `order.paid` or `order.fulfilled`: dispatch emits `order.cod_dispatched`, settlement `order.cod_settled` (core `orderEventTypeForTransition`).
 
 Discount uses (owner answer 1A, discounts plan 6.2): an `awaiting_payment -> cancelled` or `awaiting_payment -> expired` transition of an order with a discount snapshot (table order_discount) also writes `discount.released` in the same transaction; its use no longer counts against the code's limits. A paid cancellation keeps the use and writes nothing; a refund never gives a use back. Wall-clock expiry alone does not release a use: only the committed transition does.
 
