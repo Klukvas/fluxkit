@@ -1,0 +1,399 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { IntegrationTransportGate, ProviderPaymentFact } from "@fluxkit/core";
+import { WayForPayHttp } from "./http.js";
+import { WayForPayPaymentProvider } from "./wayforpay-provider.js";
+import {
+  createInput,
+  live,
+  aborted,
+  NOW,
+  PAYMENT_ID,
+  gate,
+  REFUND_ID,
+} from "./test-support/fixtures.js";
+import {
+  STUB_MERCHANT,
+  STUB_SECRET,
+  syntheticFact,
+  syntheticSignature,
+  syntheticRefund,
+} from "./test-support/stub-wayforpay.js";
+import { parseRawObject } from "./signature.js";
+import { factOf } from "./payload.js";
+
+function pausedGate(): { transport: IntegrationTransportGate; resume: () => void } {
+  let resume: () => void = () => {
+    throw new Error("Gate not initialized");
+  };
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  return {
+    transport: {
+      start: async (_signal, begin) => {
+        await paused;
+        return begin().completion;
+      },
+    },
+    resume: () => resume(),
+  };
+}
+
+/** Mocked external fetch boundary; these tests do not claim real socket/redirect behavior. */
+describe("operations through the fetch boundary (synthetic)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  function provider(
+    options: {
+      transport?: IntegrationTransportGate;
+      providerTimeoutMs?: number;
+      clock?: () => Date;
+      production?: boolean;
+    } = {},
+  ) {
+    return new WayForPayPaymentProvider(
+      new WayForPayHttp({
+        merchantAccount: STUB_MERCHANT,
+        secretKey: STUB_SECRET,
+        ...(options.production ? {} : { origin: "http://127.0.0.1:12345" }),
+        ...options,
+      }),
+      options.clock ?? (() => NOW),
+    );
+  }
+  const answer = (body: unknown) => {
+    const send = vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
+    vi.stubGlobal("fetch", send);
+    return send;
+  };
+  it("constructs without network and refuses production transport with complete credentials", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    const port = provider({ production: true });
+    expect(send).not.toHaveBeenCalled();
+    expect(await port.createPayment(createInput(), live())).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+      providerCodes: ["wayforpay_stub_only"],
+    });
+    expect(await port.getPayment(PAYMENT_ID, live())).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+    });
+    expect(
+      await port.refund(
+        {
+          providerPaymentId: PAYMENT_ID,
+          refundId: REFUND_ID,
+          amount: { amount: 125000, currency: "UAH" },
+          full: true,
+        },
+        live(),
+        gate,
+      ),
+    ).toMatchObject({ ok: false, reason: "not_sent" });
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("creates apiVersion1 with exact array signature, no contact/return URL", async () => {
+    const send = answer({ invoiceUrl: "https://secure.wayforpay.com/invoice/synthetic" });
+    expect(await provider().createPayment(createInput(), live())).toEqual({
+      ok: true,
+      value: {
+        providerPaymentId: PAYMENT_ID,
+        redirectUrl: "https://secure.wayforpay.com/invoice/synthetic",
+      },
+    });
+    const init = send.mock.calls[0]?.[1] as RequestInit;
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      transactionType: "CREATE_INVOICE",
+      apiVersion: 1,
+      merchantDomainName: "shop.example",
+      orderReference: PAYMENT_ID,
+      orderDate: Math.floor(NOW.getTime() / 1000),
+      orderTimeout: 590,
+      amount: "1250.00",
+      currency: "UAH",
+      productName: ["Демо товар"],
+      productCount: [2],
+      productPrice: ["625.00"],
+      paymentSystems: "card;applePay;googlePay",
+      serviceUrl: createInput().webhookUrl,
+    });
+    expect(body.merchantSignature).toBe(
+      syntheticSignature([
+        STUB_MERCHANT,
+        "shop.example",
+        PAYMENT_ID,
+        String(body.orderDate),
+        "1250.00",
+        "UAH",
+        "Демо товар",
+        "2",
+        "625.00",
+      ]),
+    );
+    for (const key of [
+      "returnUrl",
+      "clientEmail",
+      "clientPhone",
+      "clientFirstName",
+      "clientLastName",
+    ])
+      expect(body).not.toHaveProperty(key);
+    expect(init.redirect).toBe("error");
+    expect(send.mock.calls[0]?.[0]).toBe("http://127.0.0.1:12345/api");
+  });
+  it("accepts trusted HTTP local storefront and callback without changing the invoice allowlist", async () => {
+    const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
+    expect(
+      (
+        await provider().createPayment(
+          createInput({
+            returnUrl: "http://localhost:3000/return",
+            webhookUrl: "http://127.0.0.1:3001/webhook",
+          }),
+          live(),
+        )
+      ).ok,
+    ).toBe(true);
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
+      merchantDomainName: "localhost",
+    });
+  });
+  it("recomputes the create window inside the managed gate after suspension, flooring seconds", async () => {
+    const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
+    let now = NOW.getTime();
+    const admission = pausedGate();
+    const pending = provider({
+      transport: admission.transport,
+      clock: () => new Date(now),
+      providerTimeoutMs: 20000,
+    }).createPayment(createInput(), live());
+    expect(send).not.toHaveBeenCalled();
+    now += 201999;
+    admission.resume();
+    expect((await pending).ok).toBe(true);
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
+      orderTimeout: 378,
+      orderDate: Math.floor(now / 1000),
+    });
+  });
+  it("refuses at the last transport gate below 300s and never rounds up", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    let now = NOW.getTime();
+    const admission = pausedGate();
+    const pending = provider({
+      transport: admission.transport,
+      clock: () => new Date(now),
+    }).createPayment(createInput(), live());
+    expect(send).not.toHaveBeenCalled();
+    now += 290001;
+    admission.resume();
+    expect(await pending).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+      providerCodes: ["payment_window_too_short"],
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("allows exactly 300s after reserving budget", async () => {
+    const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
+    expect(
+      (
+        await provider().createPayment(
+          createInput({ expiresAt: new Date(NOW.getTime() + 310000) }),
+          live(),
+        )
+      ).ok,
+    ).toBe(true);
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).orderTimeout).toBe(300);
+  });
+  it("rechecks abort inside a suspended gate", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    const controller = new AbortController();
+    const admission = pausedGate();
+    const pending = provider({ transport: admission.transport }).createPayment(
+      createInput(),
+      controller.signal,
+    );
+    expect(send).not.toHaveBeenCalled();
+    controller.abort();
+    admission.resume();
+    expect(await pending).toMatchObject({ ok: false, reason: "not_sent" });
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("overrides the default managed gate with the complete refund dispatch gate", async () => {
+    answer(syntheticRefund(PAYMENT_ID));
+    let defaultCalls = 0,
+      dispatchCalls = 0;
+    const transport: IntegrationTransportGate = {
+      start: async (_signal, begin) => {
+        defaultCalls++;
+        return begin().completion;
+      },
+    };
+    const dispatch: IntegrationTransportGate = {
+      start: async (_signal, begin) => {
+        dispatchCalls++;
+        return begin().completion;
+      },
+    };
+    expect(
+      (
+        await provider({ transport }).refund(
+          {
+            providerPaymentId: PAYMENT_ID,
+            refundId: REFUND_ID,
+            amount: { amount: 125000, currency: "UAH" },
+            full: true,
+          },
+          live(),
+          dispatch,
+        )
+      ).ok,
+    ).toBe(true);
+    expect([defaultCalls, dispatchCalls]).toEqual([0, 1]);
+  });
+  it("signs CHECK_STATUS and verifies returned identity/money/currency", async () => {
+    const send = answer(syntheticFact(PAYMENT_ID));
+    const result = await provider().getPayment(PAYMENT_ID, live());
+    expect(result).toMatchObject({
+      ok: true,
+      value: { amount: { amount: 125000, currency: "UAH" } },
+    });
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toEqual({
+      transactionType: "CHECK_STATUS",
+      apiVersion: 1,
+      merchantAccount: STUB_MERCHANT,
+      orderReference: PAYMENT_ID,
+      merchantSignature: syntheticSignature([STUB_MERCHANT, PAYMENT_ID]),
+    });
+  });
+  it.each([
+    { orderReference: REFUND_ID },
+    { merchantAccount: "other_merchant" },
+    { currency: "EUR" },
+    { amount: "1.001" },
+    { reasonCode: 1127, transactionStatus: "" },
+  ])("refuses bad signed status binding", async (overrides) => {
+    answer(syntheticFact(PAYMENT_ID, overrides));
+    expect(await provider().getPayment(PAYMENT_ID, live())).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+  });
+  it("does not treat unsigned 1127 as conclusive absence", async () => {
+    answer({ reasonCode: 1127 });
+    expect(await provider().getPayment(PAYMENT_ID, live())).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+  });
+  it.each(["https://evil.example/x", "https://secure.wayforpay.com:444/x"])(
+    "refuses untrusted invoice URL",
+    async (invoiceUrl) => {
+      answer({ invoiceUrl });
+      expect(await provider().createPayment(createInput(), live())).toMatchObject({
+        ok: false,
+        reason: "unavailable",
+      });
+    },
+  );
+  it("enforces streamed and declared 64-KiB response caps", async () => {
+    for (const response of [
+      new Response("x".repeat(65537)),
+      new Response("{}", { headers: { "content-length": "65537" } }),
+    ]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+      expect(await provider().getPayment(PAYMENT_ID, live())).toMatchObject({
+        ok: false,
+        reason: "unavailable",
+        providerCodes: ["response_too_large"],
+      });
+    }
+  });
+  it("forwards abort to fetch and retains post-send uncertainty", async () => {
+    const controller = new AbortController();
+    let forwarded: AbortSignal | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            forwarded = init.signal as AbortSignal;
+            forwarded.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+            controller.abort();
+          }),
+      ),
+    );
+    expect(await provider().getPayment(PAYMENT_ID, controller.signal)).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+      providerCodes: ["aborted_after_send"],
+    });
+    expect(forwarded?.aborted).toBe(true);
+  });
+  it("keeps unsupported operations local and all aborted paths unsent", async () => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    const port = provider();
+    expect(await port.invalidatePayment(PAYMENT_ID, live())).toEqual({
+      ok: true,
+      value: { invalidated: false },
+    });
+    expect(await port.buildCheckoutHandoff(createInput(), live())).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+      providerCodes: ["handoff_unsupported"],
+    });
+    expect(await port.createPayment(createInput(), aborted())).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+    });
+    expect(await port.getPayment(PAYMENT_ID, aborted())).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+    });
+    expect(await port.invalidatePayment(PAYMENT_ID, aborted())).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("acknowledges verified facts with exact bounded JSON and injected seconds", async () => {
+    const port = provider();
+    const fact = factOf(
+      parseRawObject(Buffer.from(JSON.stringify(syntheticFact(PAYMENT_ID)))),
+      STUB_MERCHANT,
+      STUB_SECRET,
+    ) as ProviderPaymentFact;
+    const result = await port.webhookAcknowledgement(fact, 1234567890);
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        orderReference: PAYMENT_ID,
+        status: "accept",
+        time: 1234567890,
+        signature: syntheticSignature([PAYMENT_ID, "accept", "1234567890"]),
+      },
+    });
+    if (result.ok) {
+      expect(Object.keys(result.value)).toHaveLength(4);
+      expect(Buffer.byteLength(JSON.stringify(result.value))).toBeLessThanOrEqual(2048);
+      expect(
+        Object.values(result.value).every((v) => typeof v !== "string" || v.length <= 256),
+      ).toBe(true);
+    }
+    for (const now of [-1, 1.1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])
+      expect(await port.webhookAcknowledgement(fact, now)).toMatchObject({
+        ok: false,
+        reason: "not_sent",
+      });
+    expect(await port.webhookAcknowledgement({ ...fact, reference: REFUND_ID }, 0)).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+    });
+  });
+});
