@@ -243,6 +243,11 @@ must not run against COD orders.
 - Payout uniqueness is `(carrier, waybill)` plus `order_id`, stricter than the plan's `(carrier, payout_reference, waybill)`.
 - COD requires every line on hand (`backorder_lines`), a restriction the plan did not state; the orchestrator informs the owner.
 - Operator-confirmed absence replaces "authoritative carrier evidence" (owner decision 1).
+- Core settlement refusals beyond the ADR text (step 1 review): `invalid_payout_reference` (the reference fails canonicalisation) and `invalid_amount` (not a
+  positive safe integer). The gross check is split into `amount_below_total` (a partial payout, which the API records as `partial_payout`) and
+  `amount_above_total`; the admin route reports both as 409 `rule_violation` `amount_mismatch`. A request on an order that already has a payout line is compared
+  with that line first: identical answers the replay, any difference is `cod_payout_conflict`, never an amount reason.
+- Eligibility reasons keep the §7 names and order (`store_pickup`, not a new name); they are public discovery values from step 4 on.
 
 ## Implementation order (PR3a)
 
