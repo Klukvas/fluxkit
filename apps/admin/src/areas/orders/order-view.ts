@@ -34,6 +34,25 @@ export function orderStatusLabelKey(status: OrderStatus): string {
   return `order.status.${status}`;
 }
 
+/** Historical intent remains readable after a provider is removed; never echo an unknown code. */
+export function orderPaymentMethodLabelKey(method: string | null | undefined): string {
+  switch (method) {
+    case "monobank":
+      return "order.paymentMethod.monobank";
+    case "liqpay":
+      return "order.paymentMethod.liqpay";
+    case "wayforpay":
+      return "order.paymentMethod.wayforpay";
+    case "fake":
+      return "order.paymentMethod.fake";
+    case null:
+    case undefined:
+      return "order.paymentMethod.unspecified";
+    default:
+      return "order.paymentMethod.unknown";
+  }
+}
+
 /**
  * A snapshot text (product title, variant title, option name or value) in the UI language, else in the order's language,
  * else the first non-empty text by locale code (a stable choice), else `""`. Rendered as text only.

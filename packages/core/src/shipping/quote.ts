@@ -54,7 +54,16 @@ export type ShippingQuote =
     }
   | { readonly available: false; readonly reason: ShippingQuoteUnavailableReason };
 
-function unavailable(reason: ShippingQuoteUnavailableReason): ShippingQuote {
+export type ShippingChargeQuote =
+  | { readonly available: true; readonly price: Money; readonly payer: ShippingPayer }
+  | {
+      readonly available: false;
+      readonly reason: Exclude<ShippingQuoteUnavailableReason, "total_out_of_range">;
+    };
+
+function unavailable<Reason extends ShippingQuoteUnavailableReason>(
+  reason: Reason,
+): { readonly available: false; readonly reason: Reason } {
   return Object.freeze({ available: false as const, reason });
 }
 
@@ -83,10 +92,11 @@ export function isShippingMethodOffered(input: ShippingOfferInput): boolean {
 
 /**
  * Reasons in this order: `inactive`, `currency_not_offered`, `provider_not_enabled` (kind `pickup_point` only: an address
- * method's provider only estimates), `country_required`, `country_not_served`, `pricing_invalid`, `total_out_of_range`.
+ * method's provider only estimates), `country_required`, `country_not_served`, `pricing_invalid`.
  * A subtotal that is not valid, non-negative money in the shop currency is a bug of the caller (RangeError).
+ * Uses original gross merchandise for thresholds/tiers; leaves payable-range validation until after discounts.
  */
-export function quoteShippingMethod(input: ShippingQuoteInput): ShippingQuote {
+export function quoteShippingCharge(input: ShippingQuoteInput): ShippingChargeQuote {
   const { method, shopCurrency } = input;
   if (!isSupportedCurrency(shopCurrency)) {
     throw new RangeError(`Unsupported shop currency: ${String(shopCurrency)}`);
@@ -141,7 +151,18 @@ export function quoteShippingMethod(input: ShippingQuoteInput): ShippingQuote {
     // The method currency equals the shop currency (checked above) and so does the subtotal.
     throw new RangeError(`Unexpected shipping price refusal: ${decided.reason}`);
   }
-  const total = addMoney(subtotal.money, decided.price);
+  return Object.freeze({
+    available: true as const,
+    price: decided.price,
+    payer: decided.payer,
+  });
+}
+
+/** Legacy code-free quote: preserves the charge's refusal order, then checks subtotal + gross shipping. */
+export function quoteShippingMethod(input: ShippingQuoteInput): ShippingQuote {
+  const charge = quoteShippingCharge(input);
+  if (!charge.available) return charge;
+  const total = addMoney(input.subtotal, charge.price);
   if (!total.ok) {
     if (total.reason === "amount_out_of_range") {
       return unavailable("total_out_of_range");
@@ -150,8 +171,8 @@ export function quoteShippingMethod(input: ShippingQuoteInput): ShippingQuote {
   }
   return Object.freeze({
     available: true as const,
-    price: decided.price,
-    payer: decided.payer,
+    price: charge.price,
+    payer: charge.payer,
     total: total.money,
   });
 }

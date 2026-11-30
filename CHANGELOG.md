@@ -1,5 +1,7 @@
 # Changelog
 
+- Automatic deployments finish or roll back after an SSH disconnect. The client streams status lines and a host log path while Compose and migration output stays in private host logs.
+
 - Automatic deployment refuses to proceed without an executable backup command. On throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.
 - Production example: the Postgres, Redis and Meilisearch images are pinned by tag and digest (dev and production Compose files), so a deploy no longer swaps them when an upstream tag moves; Dependabot now watches the Compose files (deploy review D13).
 
@@ -29,7 +31,11 @@ One line per user-visible or schema change.
 ## Unreleased
 
 - Deployment (review D4): add daily Postgres and published-media backups, a local pre-deploy gate at `FLUXKIT_DEPLOY_BACKUP`, timer-driven encrypted restic copies, and an isolated Postgres restore drill. On 2026-11-30, the orchestrator ran the scripts on the test host from an uninstalled temporary copy (twice, the second time the round-3 version): backup and drill exited 0, all 98 published media files were archived with no `.tmp` entry, the migration journal matched (26 rows each), all 14 core table counts matched, and no drill container or volume remained. The Bash spec passes with fake Docker and restic. Pending: the installed systemd timer, real restic and CI smoke.
+- Checkout payment choice (PR1 UI): delivery-aware online method selection before placement, explicit reselection after stale choices, localized stored intent with guarded order-method changes, and intended payment method on admin order lists/details. Legacy NULL orders keep provider selection; manual and free orders keep contact instructions.
+- Pre-first-release checkout payment choice (PR1 API): nullable `sales_order.payment_method` with syntax CHECK and guarded migration 0026 rollback; read-only payment-method discovery and guest/customer CAS setters, additive store/admin order intent and privacy export, method-change outbox event, compatible optional email variables and typed client methods. New positive old-client checkout now refuses configured-but-unavailable methods; every new invoice waits for conclusive non-collection of all prior attempts. Legacy checkout fingerprints and invoice-key replays survive; COD remains unavailable.
+- Production example: every container's memory limit is a host setting (`FLUXKIT_<SERVICE>_MEM_LIMIT`, defaults unchanged for the API, storefront, Meilisearch and Redis; new limits for Postgres 1g, migrate 512m, edge 128m), and Postgres gets `oom_score_adj: -500` (deploy review D7).
 - Production images exclude checkout env files and their backups at any depth, including `infra/meilisearch.env`.
+- Pricing (discounts plan PR 1): add pure single-discount evaluation and exact deterministic line allocation, plus a gross shipping-charge quote before the final payable-range check; existing app pricing and code-free quote behavior remain unchanged.
 - Integrations operations: `pnpm integrations:rewrap [--dry-run]` rotates master-key envelopes with resumable batches and an advisory lock, preserving bound credential versions and permanent merchant identity. Migration `0025_integration_baseline_rewrap` permits envelope-only baseline updates under a transaction flag; rollback restores the strict guard.
 - Integrations retention: scheduled cleanup retires at most 100 unused candidates older than 90 days with a system audit event. Admin version metadata shows payment/refund, shipment and email dependency counts/oldest open work; non-candidate retirement stays unavailable pending owner-approved service windows.
 

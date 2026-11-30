@@ -28,6 +28,7 @@ import {
 } from "../lib/order-store";
 import { useI18n } from "./i18n-provider";
 import { OrderDetailsView } from "./order-details";
+import { guestMethodChangeSource } from "../lib/payment-method-change";
 import { OrderPayment } from "./order-payment";
 import { useCancelFocus } from "./use-cancel-focus";
 import { useStoreClient } from "./session-provider";
@@ -256,7 +257,8 @@ export function GuestOrderPage({
               model={payment}
               orderExpiresAt={state.load.order.expiresAt}
               makeSource={makePaySource}
-              onOrderChanged={() => void store.load()}
+              changeSource={guestMethodChangeSource(client, number, guestToken as string, locale)}
+              onOrderChanged={() => store.load()}
             />
           )
         }

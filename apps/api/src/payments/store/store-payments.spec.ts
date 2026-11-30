@@ -243,7 +243,7 @@ describe("payments: store routes (real Postgres)", () => {
         failureCategory: null,
         expiresAt: created.body.expiresAt,
         orderStatus: "awaiting_payment",
-        canRetry: true,
+        canRetry: false,
       });
       expect(world.provider().calls.getPayment).toBe(1);
 
@@ -395,7 +395,7 @@ describe("payments: store routes (real Postgres)", () => {
       });
       const created = await guestCreate({ number: placed.number, accessToken: placed.accessToken });
       expect((await lookup()).body.payment).toEqual({
-        canPay: true,
+        canPay: false,
         providers: ["fake"],
         latest: {
           paymentId: created.body.paymentId,

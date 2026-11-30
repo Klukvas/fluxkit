@@ -1,4 +1,4 @@
-import { Body, Headers, Inject, Post, Req, Res } from "@nestjs/common";
+import { Body, HttpCode, Headers, Inject, Post, Req, Res } from "@nestjs/common";
 import { ApiHeader, ApiOperation } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { setCartCookie } from "../cart/cart-cookie.js";
@@ -18,6 +18,10 @@ import {
 import { RateLimit } from "../rate-limit/rate-limit.decorator.js";
 import { CheckoutService } from "./checkout.service.js";
 import {
+  paymentMethodsBodySchema,
+  paymentMethodsResponseSchema,
+  type PaymentMethodsBody,
+  type PaymentMethodsResponse,
   checkoutBodySchema,
   checkoutResponseSchema,
   type CheckoutBody,
@@ -40,6 +44,29 @@ export class CheckoutController {
     @Inject(CUSTOMER_AUTH_CONFIG) private readonly auth: CustomerAuthConfig,
     @Inject(CART_CONFIG) private readonly cartConfig: CartConfig,
   ) {}
+
+  @Post("payment-methods")
+  @HttpCode(200)
+  @RateLimit("checkout")
+  @ApiOperation({
+    summary: "Discover eligible payment methods for the current cart",
+    description:
+      "Read-only authoritative cart/shipping pricing. No reservation, payment or network call; pickup points use prepared directory cache facts.",
+  })
+  @ApiZodBody(paymentMethodsBodySchema)
+  @ApiZodResponse(
+    200,
+    paymentMethodsResponseSchema,
+    "Methods in registry order, manual fallback and bounded eligibility reasons.",
+  )
+  @ApiProblemResponses(400, 409, 429, 503)
+  async paymentMethods(
+    @Req() request: Request,
+    @Body(new ZodValidationPipe(paymentMethodsBodySchema)) body: PaymentMethodsBody,
+  ): Promise<PaymentMethodsResponse> {
+    const shopper = await resolveShopper(this.authenticator, request);
+    return this.checkout.discoverPaymentMethods(shopper.owner, body);
+  }
 
   @Post()
   @RateLimit("checkout")

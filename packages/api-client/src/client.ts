@@ -10,6 +10,10 @@ import type {
   CategoryList,
   HomeBannerList,
   ChangePasswordBody,
+  PaymentMethodsBody,
+  PaymentMethods,
+  PaymentMethodBody,
+  GuestPaymentMethodBody,
   CheckoutBody,
   CheckoutResult,
   CreateAccountOrderPaymentBody,
@@ -156,6 +160,13 @@ export interface StoreClient {
   acknowledgeCart(options?: LocaleOptions): Result<Cart>;
   /** Refuses (throws) a missing or empty `idempotencyKey` before anything is sent. */
   checkout(body: CheckoutBody, options: CheckoutOptions): Result<CheckoutResult>;
+  getPaymentMethods(body: PaymentMethodsBody, options?: CallOptions): Result<PaymentMethods>;
+  setOrderPaymentMethod(body: GuestPaymentMethodBody, options?: LocaleOptions): Result<Order>;
+  setAccountOrderPaymentMethod(
+    number: string,
+    body: PaymentMethodBody,
+    options?: LocaleOptions,
+  ): Result<Order>;
   /** Guest order lookup. The access token travels in the POST body only. */
   lookupOrder(body: OrderAccessBody, options?: LocaleOptions): Result<Order>;
   /** Guest order cancel. The access token travels in the POST body only. */
@@ -274,6 +285,10 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
       return call("checkout", { body, headers: { "Idempotency-Key": key }, options: opts });
     },
     lookupOrder: (body, opts) => call("lookupOrder", { body, options: opts }),
+    getPaymentMethods: (body, opts) => call("getPaymentMethods", { body, options: opts }),
+    setOrderPaymentMethod: (body, opts) => call("setOrderPaymentMethod", { body, options: opts }),
+    setAccountOrderPaymentMethod: (number, body, opts) =>
+      call("setAccountOrderPaymentMethod", { pathParams: { number }, body, options: opts }),
     cancelOrder: (body, opts) => call("cancelOrder", { body, options: opts }),
     listAccountOrders: (opts) => call("listAccountOrders", { options: opts }),
     getAccountOrder: (number, opts) =>

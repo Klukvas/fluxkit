@@ -316,6 +316,7 @@ describe("store orders: guest lookup and cancel, customer history (real app, rea
           "latest",
           "line1",
           "lineTotal",
+          "paymentMethod",
           "number",
           "optionValues",
           "payment",
@@ -569,6 +570,7 @@ describe("store orders: guest lookup and cancel, customer history (real app, rea
       expect(all.body.total).toBe(5);
       expect(all.body.items.map((item) => item.number)).toEqual([...numbers].reverse());
       expect(all.body.items[0]).toEqual({
+        paymentMethod: null,
         number: numbers[4],
         status: "awaiting_payment",
         placedAt: expect.any(String),

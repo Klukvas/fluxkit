@@ -155,6 +155,7 @@ export class StoreApi {
     email?: string;
     idempotencyKey: string;
     shipping: boolean;
+    paymentMethod?: "fake";
   }): Promise<PlacedOrder> {
     const total = await this.cartTotal();
     const response = await this.context.post("/store/checkout", {
@@ -166,6 +167,7 @@ export class StoreApi {
         lastName: "Shopper",
         ...(options.shipping ? { shippingAddress: SHIPPING_ADDRESS } : {}),
         expectedTotal: total,
+        ...(options.paymentMethod === undefined ? {} : { paymentMethod: options.paymentMethod }),
       },
     });
     const result = await json<{ order: { number: string; total: Money }; accessToken?: string }>(
