@@ -14,6 +14,7 @@ export const ORDER_STATUSES: readonly OrderStatus[] = [
   "fulfilled",
   "cancelled",
   "expired",
+  "fulfilled_unpaid",
 ];
 
 /** `order.status.<status>`; a status the storefront does not know yet gets a neutral text instead of a broken key. */
@@ -29,8 +30,8 @@ export function orderStatusKey(status: OrderStatus): string {
  * - `awaiting_payment`: as the payment model decides (pay, continue, check the status, the last attempt's failure);
  * - `paid`, `fulfilled`: only a `paid` attempt, as the confirmation; an older failed or expired attempt is history, and an
  *   order paid another way (an admin marked it) shows no payment block;
- * - `cancelled`, `expired` (and a status the storefront does not know yet): nothing, so no "pay" action or "start a new
- *   payment" text can appear on a closed order;
+ * - `cancelled`, `expired`, `fulfilled_unpaid` (a dispatched COD order, paid to the carrier) and a status the storefront
+ *   does not know yet: nothing, so no "pay" action or "start a new payment" text can appear;
  * - except on every closed order (`cancelled`, `expired`, `paid`, `fulfilled`): a `failed` attempt with the category
  *   `not_accepted` (core `payments/shopper.ts`: the provider took the money, the order could not take it) keeps its block. Its
  *   text ("a payment arrived ... it is refunded or settled by the shop") is the shopper's only notice of that money; the
@@ -48,8 +49,10 @@ export function orderPaymentSection(
     case "paid":
     case "fulfilled":
       return latest?.status === "paid" || notAccepted ? paymentSection(order, onlinePayment) : null;
+    // A dispatched cash-on-delivery order (`fulfilled_unpaid`) is paid to the carrier, never online (ADR 0063).
     case "cancelled":
     case "expired":
+    case "fulfilled_unpaid":
       return notAccepted ? paymentSection(order, onlinePayment) : null;
     default:
       return null;

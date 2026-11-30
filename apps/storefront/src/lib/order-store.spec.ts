@@ -104,6 +104,7 @@ describe("order model", () => {
       "fulfilled",
       "cancelled",
       "expired",
+      "fulfilled_unpaid",
     ]);
     expect(orderStatusKey("paid")).toBe("order.status.paid");
     expect(orderStatusKey("refunded" as never)).toBe("order.status.unknown");

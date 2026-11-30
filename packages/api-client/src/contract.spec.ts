@@ -79,7 +79,7 @@ const cartNotices = {
 const image = { nullable: { object: { url: "string", alt: { nullable: "string" } } } } as const;
 const availability = { enum: ["in_stock", "low_stock", "out_of_stock"] } as const;
 const orderStatus = {
-  enum: ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"],
+  enum: ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired", "fulfilled_unpaid"],
 } as const;
 
 const lineNotice: Shape<CartLineNotice> = {
@@ -1187,7 +1187,7 @@ describe("types the storefront relies on", () => {
     expectTypeOf<ProblemDetails["cart"]>().toEqualTypeOf<Cart | undefined>();
     expectTypeOf<CheckoutResult["accessToken"]>().toEqualTypeOf<string | undefined>();
     expectTypeOf<Order["status"]>().toEqualTypeOf<
-      "awaiting_payment" | "paid" | "fulfilled" | "cancelled" | "expired"
+      "awaiting_payment" | "paid" | "fulfilled" | "cancelled" | "expired" | "fulfilled_unpaid"
     >();
     expectTypeOf<Awaited<ReturnType<StoreClient["getCart"]>>>().toEqualTypeOf<StoreResult<Cart>>();
   });

@@ -10594,7 +10594,14 @@
                         },
                         "status": {
                           "type": "string",
-                          "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                          "enum": [
+                            "awaiting_payment",
+                            "paid",
+                            "fulfilled",
+                            "cancelled",
+                            "expired",
+                            "fulfilled_unpaid"
+                          ]
                         },
                         "placedAt": {
                           "type": "string",
@@ -11094,7 +11101,8 @@
                                   "paid",
                                   "fulfilled",
                                   "cancelled",
-                                  "expired"
+                                  "expired",
+                                  "fulfilled_unpaid"
                                 ]
                               },
                               "at": {
@@ -11227,7 +11235,14 @@
                         },
                         "status": {
                           "type": "string",
-                          "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                          "enum": [
+                            "awaiting_payment",
+                            "paid",
+                            "fulfilled",
+                            "cancelled",
+                            "expired",
+                            "fulfilled_unpaid"
+                          ]
                         },
                         "placedAt": {
                           "type": "string",
@@ -11727,7 +11742,8 @@
                                   "paid",
                                   "fulfilled",
                                   "cancelled",
-                                  "expired"
+                                  "expired",
+                                  "fulfilled_unpaid"
                                 ]
                               },
                               "at": {
@@ -11978,7 +11994,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "placedAt": {
                       "type": "string",
@@ -12478,7 +12501,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "at": {
@@ -12722,7 +12746,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "placedAt": {
                       "type": "string",
@@ -13222,7 +13253,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "at": {
@@ -13446,7 +13478,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "placedAt": {
                       "type": "string",
@@ -13946,7 +13985,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "at": {
@@ -14190,7 +14230,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "placedAt": {
                       "type": "string",
@@ -14690,7 +14737,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "at": {
@@ -14942,7 +14990,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "placedAt": {
@@ -15088,7 +15137,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "placedAt": {
                       "type": "string",
@@ -15588,7 +15644,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "at": {
@@ -15789,7 +15846,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "placedAt": {
                       "type": "string",
@@ -16289,7 +16353,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "at": {
@@ -16509,7 +16574,14 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+              "enum": [
+                "awaiting_payment",
+                "paid",
+                "fulfilled",
+                "cancelled",
+                "expired",
+                "fulfilled_unpaid"
+              ]
             }
           },
           {
@@ -16566,7 +16638,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "placedAt": {
@@ -16737,7 +16810,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "locale": {
                       "type": "string"
@@ -17902,7 +17982,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "toStatus": {
@@ -17912,7 +17993,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "actorType": {
@@ -18147,7 +18229,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "locale": {
                       "type": "string"
@@ -19312,7 +19401,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "toStatus": {
@@ -19322,7 +19412,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "actorType": {
@@ -19583,7 +19674,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "locale": {
                       "type": "string"
@@ -20748,7 +20846,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "toStatus": {
@@ -20758,7 +20857,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "actorType": {
@@ -20985,7 +21085,14 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "locale": {
                       "type": "string"
@@ -22150,7 +22257,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "toStatus": {
@@ -22160,7 +22268,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "actorType": {
@@ -26555,7 +26664,14 @@
                     },
                     "orderStatus": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "canRetry": {
                       "type": "boolean",
@@ -27047,7 +27163,14 @@
                     },
                     "orderStatus": {
                       "type": "string",
-                      "enum": ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"]
+                      "enum": [
+                        "awaiting_payment",
+                        "paid",
+                        "fulfilled",
+                        "cancelled",
+                        "expired",
+                        "fulfilled_unpaid"
+                      ]
                     },
                     "canRetry": {
                       "type": "boolean",
@@ -36392,7 +36515,8 @@
                               "paid",
                               "fulfilled",
                               "cancelled",
-                              "expired"
+                              "expired",
+                              "fulfilled_unpaid"
                             ]
                           },
                           "placedAt": {

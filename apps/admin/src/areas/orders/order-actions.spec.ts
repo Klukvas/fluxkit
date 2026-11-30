@@ -35,7 +35,7 @@ describe("order actions offered per status (hints: the server decides)", () => {
   it("offers exactly what core's status table lets an admin do", () => {
     for (const status of ORDER_STATUSES) {
       const expected = ORDER_ACTIONS.filter(
-        (action) => decideTransition(status, ORDER_ACTION_TARGETS[action], "admin").ok,
+        (action) => decideTransition(status, ORDER_ACTION_TARGETS[action], "admin", null).ok,
       );
       expect(offeredActions(status, OWNER), status).toEqual(expected);
     }
@@ -48,6 +48,7 @@ describe("order actions offered per status (hints: the server decides)", () => {
       fulfilled: [],
       cancelled: [],
       expired: [],
+      fulfilled_unpaid: [],
     };
     for (const status of ORDER_STATUSES) {
       expect(offeredActions(status, MANAGER), status).toEqual(table[status]);

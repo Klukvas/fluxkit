@@ -66,6 +66,8 @@ export class PrivacyRetentionService {
           cancelledAt: order.cancelledAt,
           expiredAt: order.expiredAt,
           lastRefundAt: lastRefundAt.get(order.id) ?? null,
+          paidAt: order.paidAt,
+          paymentMethod: order.paymentMethod,
         },
         cutoff,
       );

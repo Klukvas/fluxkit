@@ -8,6 +8,7 @@
   "order.status.fulfilled": "Completed",
   "order.status.cancelled": "Cancelled",
   "order.status.expired": "Expired (not paid in time)",
+  "order.status.fulfilled_unpaid": "Shipped, awaiting payment",
   "order.status.unknown": "In progress",
   "order.placedAt": "Placed",
   "order.payment.title": "Payment",

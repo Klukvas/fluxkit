@@ -8,6 +8,7 @@
   "order.status.fulfilled": "Виконано",
   "order.status.cancelled": "Скасовано",
   "order.status.expired": "Прострочено (не оплачено вчасно)",
+  "order.status.fulfilled_unpaid": "Відправлено, очікує оплати",
   "order.status.unknown": "В обробці",
   "order.placedAt": "Оформлено",
   "order.payment.title": "Оплата",

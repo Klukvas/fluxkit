@@ -87,8 +87,10 @@ export function markPaidCheckAfterUnknown(
     case "paid":
     case "fulfilled":
       return order.paymentReference === sentReference ? "recorded" : "paid_with_other_reference";
+    // A cash-on-delivery order (`fulfilled_unpaid`) is never marked paid by hand (ADR 0063 §2).
     case "cancelled":
     case "expired":
+    case "fulfilled_unpaid":
       return "not_payable";
   }
 }

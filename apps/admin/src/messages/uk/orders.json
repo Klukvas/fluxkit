@@ -4,6 +4,7 @@
   "order.status.fulfilled": "Виконано",
   "order.status.cancelled": "Скасовано",
   "order.status.expired": "Прострочено",
+  "order.status.fulfilled_unpaid": "Відправлено, очікує оплати",
   "order.list.filtersLabel": "Фільтр замовлень",
   "order.list.search": "Номер замовлення або email",
   "order.list.searchHint": "Точний номер замовлення (наприклад 7K3M-9QX2; малі літери й пропущений дефіс підходять) або точний email, з яким оформлено замовлення; не більше {max} символів. Часткових збігів немає.",

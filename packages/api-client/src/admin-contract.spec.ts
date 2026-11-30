@@ -98,7 +98,7 @@ const money: Shape<Money> = { object: { amount: "integer", currency: "string" } 
 /** Request bodies send `amount` as `number` in the document (the API checks the integer range itself). */
 const moneyInput: Shape<Money> = { object: { amount: "number", currency: "string" } };
 const orderStatus = {
-  enum: ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"],
+  enum: ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired", "fulfilled_unpaid"],
 } as const;
 const inputType = {
   enum: ["text", "number", "boolean", "select", "multiselect", "date"],

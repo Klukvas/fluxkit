@@ -9,7 +9,7 @@ import {
   decideTransition,
   isGuestAccessCurrent,
   isLivePaymentStatus,
-  orderEventTypeFor,
+  orderEventTypeForTransition,
   reservationExpiresAt,
   type MarkPaidOutcome,
   type MarkPaidRequest,
@@ -112,7 +112,9 @@ function assertPaymentReference(reference: unknown): asserts reference is string
   }
 }
 
+/** The timestamps a transition writes; per (from, to), because `fulfilled` is reached by fulfilment or COD settlement. */
 function statusColumnsFor(
+  from: OrderStatus,
   to: OrderStatus,
   options: TransitionOptions,
 ): Omit<OrderStatusUpdate, "status"> {
@@ -120,6 +122,11 @@ function statusColumnsFor(
     case "paid":
       return { paidAt: options.now, paymentReference: options.paymentReference ?? null };
     case "fulfilled":
+      // A COD settlement (ADR 0063) records the payout; `fulfilled_at` was set at dispatch and stays.
+      return from === "fulfilled_unpaid"
+        ? { paidAt: options.now, paymentReference: requiredPayoutReference(options) }
+        : { fulfilledAt: options.now };
+    case "fulfilled_unpaid":
       return { fulfilledAt: options.now };
     case "cancelled":
       return { cancelledAt: options.now, cancellationReason: options.reason ?? null };
@@ -128,6 +135,13 @@ function statusColumnsFor(
     case "awaiting_payment":
       throw new RangeError("An order enters awaiting_payment only at placement");
   }
+}
+
+function requiredPayoutReference(options: TransitionOptions): string {
+  if (options.paymentReference === undefined) {
+    throw new RangeError("A COD settlement needs the payout reference");
+  }
+  return options.paymentReference;
 }
 
 @Injectable()
@@ -171,7 +185,13 @@ export class OrdersService implements OrderPaymentsPort {
     options: TransitionOptions,
   ): Promise<TransitionResult> {
     const from = toStatus(order.status);
-    const decision = decideTransition(from, to, actor.type satisfies OrderActor);
+    // The method is read from the row locked by the caller, so the COD rules see the order as it is (ADR 0063 §2).
+    const decision = decideTransition(
+      from,
+      to,
+      actor.type satisfies OrderActor,
+      order.paymentMethod,
+    );
     if (!decision.ok) {
       return { ok: false, reason: decision.reason };
     }
@@ -188,7 +208,7 @@ export class OrdersService implements OrderPaymentsPort {
         );
         const row = await this.orders.updateStatus(savepoint, order.id, {
           status: to,
-          ...statusColumnsFor(to, options),
+          ...statusColumnsFor(from, to, options),
         });
         await this.record(savepoint, row, from, to, actor, options.reason ?? null);
         return row;
@@ -494,7 +514,7 @@ export class OrdersService implements OrderPaymentsPort {
   ): Promise<OrderChangeResult> {
     if (
       to === "cancelled" &&
-      decideTransition(toStatus(order.status), to, actor.type).ok &&
+      decideTransition(toStatus(order.status), to, actor.type, order.paymentMethod).ok &&
       !(await this.guardOnlinePayments(tx, order, actor, options.now))
     ) {
       return { ok: false, reason: "payment_in_progress" };
@@ -606,6 +626,10 @@ export class OrdersService implements OrderPaymentsPort {
     if (effect === "reserve") {
       throw new RangeError("Reservations are created by the checkout, not by a transition");
     }
+    if (effect === "commit_all" || effect === "none") {
+      // TODO(fluxkit): ADR 0063 step 3 wires COD dispatch and settlement; no route reaches these effects yet.
+      throw new Error(`The stock effect ${effect} of order ${order.number} is not wired yet`);
+    }
     const held = await this.orders.listReservationsOfOrder(tx, order.id);
     const active = held.filter((entry) => entry.status === "active");
     if (effect === "release" || effect === "release_unsold") {
@@ -706,7 +730,7 @@ export class OrdersService implements OrderPaymentsPort {
       reason,
     });
     await this.orders.insertEvent(tx, {
-      type: orderEventTypeFor(to),
+      type: orderEventTypeForTransition(from, to, order.paymentMethod),
       aggregateId: order.id,
       payload: buildOrderEventPayload({
         orderId: order.id,

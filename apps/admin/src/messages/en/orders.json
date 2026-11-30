@@ -4,6 +4,7 @@
   "order.status.fulfilled": "Fulfilled",
   "order.status.cancelled": "Cancelled",
   "order.status.expired": "Expired",
+  "order.status.fulfilled_unpaid": "Shipped, awaiting payment",
   "order.list.filtersLabel": "Filter orders",
   "order.list.search": "Order number or email",
   "order.list.searchHint": "An exact order number (for example 7K3M-9QX2; lower case and a missing dash are fine) or the exact email the order was placed with; at most {max} characters. No partial matches.",
