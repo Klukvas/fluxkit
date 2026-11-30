@@ -7,41 +7,19 @@ import { ensureMigrated } from "../../test/migrate.js";
 import { testPaymentProviders } from "../../test/test-payment-provider.js";
 import { withTransaction } from "../../common/transaction.js";
 import { PaymentMethodsService } from "../payment-methods.service.js";
-import {
-  DEFAULT_PAYMENT_PROVIDERS_DIR,
-  loadPaymentProviders,
-  type LoadedPaymentProvider,
-} from "./payment-provider-loader.js";
+import { referenceTestPaymentProviders } from "../../test/reference-provider.js";
+import type { LoadedPaymentProvider } from "./payment-provider-loader.js";
 import { PaymentProviderRegistry } from "./payment-provider-registry.js";
 import { PaymentProviders } from "./payment-providers.js";
 
-// Invented, well-formed values: the plugin needs both to load. Neither may reach a response or a refusal.
-const DUMMY_CREDENTIALS = {
-  WAYFORPAY_MERCHANT_ACCOUNT: "stub_only_merchant_account",
-  WAYFORPAY_SECRET_KEY: "stub_only_secret_key_0123456789",
-} as const;
-
 /**
- * Mounts the real WayForPay package as if `PAYMENT_PROVIDERS_ENABLED` named it. Its Nest factory reads the credentials
- * from `process.env` while the app is created, so they are set only for that call.
+ * The gate is keyed by the provider code, not by the package (ADR 0062 §7), so a TEST ONLY provider registered as
+ * "wayforpay" exercises it. Core tests never load the real package: `providers-deleted` removes it. Loading the real
+ * package with invented credentials, without network and without leaking them, is the `providers-payment-wayforpay`
+ * feature-matrix mode.
  */
 async function startWithWayForPay(extra: LoadedPaymentProvider[]): Promise<RunningApp> {
-  const wayforpay = await loadPaymentProviders({
-    enabled: ["wayforpay"],
-    providersDir: DEFAULT_PAYMENT_PROVIDERS_DIR,
-  });
-  const previous = Object.fromEntries(
-    Object.keys(DUMMY_CREDENTIALS).map((name) => [name, process.env[name]]),
-  );
-  Object.assign(process.env, DUMMY_CREDENTIALS);
-  try {
-    return await startApp({ extraPaymentProviders: [...wayforpay, ...extra] });
-  } finally {
-    for (const [name, value] of Object.entries(previous)) {
-      if (value === undefined) Reflect.deleteProperty(process.env, name);
-      else process.env[name] = value;
-    }
-  }
+  return startApp({ extraPaymentProviders: [...referenceTestPaymentProviders(), ...extra] });
 }
 
 const TOTAL = { amount: 1000, currency: "UAH" } as const;
@@ -119,17 +97,5 @@ describe("stub-only WayForPay in env mode (ADR 0062 section 7; real app, real Po
     ).toBe("fake");
     const config = await http<{ onlinePayment: boolean }>(beside.baseUrl, "GET", "/store/config");
     expect(config.body.onlinePayment).toBe(true);
-  });
-
-  it("never puts the credentials into an answer", async () => {
-    const db = alone.app.get<Database>(DRIZZLE);
-    const view = JSON.stringify(await alone.app.get(PaymentMethodsService).discover(TOTAL, db));
-    const config = JSON.stringify(
-      (await http(alone.baseUrl, "GET", "/store/config")).body as object,
-    );
-    for (const value of Object.values(DUMMY_CREDENTIALS)) {
-      expect(view).not.toContain(value);
-      expect(config).not.toContain(value);
-    }
   });
 });

@@ -500,6 +500,8 @@ GUARD
     echo "store/config -> $config"
     echo "$config" | grep -q '"onlinePayment":false' \
       || { echo "expected onlinePayment false: a stub-only provider is never active" >&2; exit 1; }
+    ! echo "$config" | grep -qF -e "$invented_merchant" -e "$invented_secret" \
+      || { echo "store/config contains a WayForPay credential" >&2; exit 1; }
     ! grep -qF -e "$invented_merchant" -e "$invented_secret" /tmp/fluxkit-matrix-api.log \
       || { echo "the API log contains a WayForPay credential" >&2; exit 1; }
     grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \

@@ -34,7 +34,7 @@ const RAW_STATUS = {
   reversed: "Voided",
 } as const;
 
-/** Mirrors the real adapter's table (packages/providers/wayforpay/src/payload.ts): any other raw word is `null`. */
+/** Mirrors the real adapter's table (its payload module): any other raw word is `null`. */
 const ADAPTER_STATUSES: Readonly<Record<string, ProviderPaymentStatus>> = Object.freeze({
   InProcessing: "processing",
   Pending: "processing",
