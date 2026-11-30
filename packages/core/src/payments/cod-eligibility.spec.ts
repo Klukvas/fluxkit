@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import {
+  COD_INELIGIBLE_REASONS,
+  decideCodEligibility,
+  type CodEligibilityInput,
+  type CodShippingMethodFacts,
+} from "./cod-eligibility.js";
+import { isCodPaymentMethod } from "./limits.js";
+
+const method = (overrides: Partial<CodShippingMethodFacts> = {}): CodShippingMethodFacts => ({
+  codEnabled: true,
+  kind: "pickup_point",
+  providerCodCurrencies: ["UAH"],
+  ...overrides,
+});
+
+const input = (overrides: Partial<CodEligibilityInput> = {}): CodEligibilityInput => ({
+  codEnabled: true,
+  maxAmount: 1_000_000,
+  total: 125_050,
+  currency: "UAH",
+  allLinesOnHand: true,
+  shippingMethod: method(),
+  ...overrides,
+});
+
+const ELIGIBLE = { eligible: true };
+const refused = (reason: string) => ({ eligible: false, reason });
+
+describe("decideCodEligibility (ADR 0063 §7)", () => {
+  it("lists its reasons as a frozen tuple", () => {
+    expect([...COD_INELIGIBLE_REASONS]).toEqual([
+      "cod_disabled",
+      "no_shipping_method",
+      "no_carrier_delivery",
+      "shipping_not_cod",
+      "carrier_no_cod",
+      "currency_not_supported",
+      "backorder_lines",
+      "zero_total",
+      "cod_amount_limit",
+    ]);
+    expect(Object.isFrozen(COD_INELIGIBLE_REASONS)).toBe(true);
+  });
+
+  it("is eligible for a COD method of a COD carrier in the order currency, total within the cap", () => {
+    expect(decideCodEligibility(input())).toEqual(ELIGIBLE);
+    expect(decideCodEligibility(input({ shippingMethod: method({ kind: "address" }) }))).toEqual(
+      ELIGIBLE,
+    );
+    expect(Object.isFrozen(decideCodEligibility(input()))).toBe(true);
+  });
+
+  it("is eligible at exactly the cap and refused one minor unit above it", () => {
+    expect(decideCodEligibility(input({ total: 1_000_000 }))).toEqual(ELIGIBLE);
+    expect(decideCodEligibility(input({ total: 1_000_001 }))).toEqual(refused("cod_amount_limit"));
+    expect(decideCodEligibility(input({ total: 1, maxAmount: 1 }))).toEqual(ELIGIBLE);
+  });
+
+  it("refuses a free order (nothing to collect)", () => {
+    expect(decideCodEligibility(input({ total: 0 }))).toEqual(refused("zero_total"));
+  });
+
+  it("refuses everything when COD is switched off for the shop, without needing a cap", () => {
+    expect(decideCodEligibility(input({ codEnabled: false, maxAmount: null }))).toEqual(
+      refused("cod_disabled"),
+    );
+    expect(decideCodEligibility(input({ codEnabled: false, total: 0 }))).toEqual(
+      refused("cod_disabled"),
+    );
+  });
+
+  it("refuses an order without a shipping method (digital goods only) and a method without COD", () => {
+    expect(decideCodEligibility(input({ shippingMethod: null }))).toEqual(
+      refused("no_shipping_method"),
+    );
+    expect(decideCodEligibility(input({ shippingMethod: method({ codEnabled: false }) }))).toEqual(
+      refused("shipping_not_cod"),
+    );
+  });
+
+  it("refuses store pickup (no carrier collects) even when the method is marked for COD", () => {
+    expect(
+      decideCodEligibility(
+        input({ shippingMethod: method({ kind: "store_pickup", providerCodCurrencies: null }) }),
+      ),
+    ).toEqual(refused("no_carrier_delivery"));
+    expect(
+      decideCodEligibility(input({ shippingMethod: method({ kind: "store_pickup" }) })),
+    ).toEqual(refused("no_carrier_delivery"));
+  });
+
+  it("refuses a carrier that does not declare COD, or not for the order currency", () => {
+    expect(
+      decideCodEligibility(input({ shippingMethod: method({ providerCodCurrencies: null }) })),
+    ).toEqual(refused("carrier_no_cod"));
+    expect(
+      decideCodEligibility(input({ shippingMethod: method({ providerCodCurrencies: ["EUR"] }) })),
+    ).toEqual(refused("currency_not_supported"));
+    expect(
+      decideCodEligibility(input({ shippingMethod: method({ providerCodCurrencies: [] }) })),
+    ).toEqual(refused("currency_not_supported"));
+    expect(decideCodEligibility(input({ currency: "EUR" }))).toEqual(
+      refused("currency_not_supported"),
+    );
+  });
+
+  it("refuses an order with a backordered line: dispatch must commit every line at once", () => {
+    expect(decideCodEligibility(input({ allLinesOnHand: false }))).toEqual(
+      refused("backorder_lines"),
+    );
+  });
+
+  it("answers the first reason in the order of the tuple", () => {
+    expect(
+      decideCodEligibility(
+        input({
+          total: 0,
+          shippingMethod: method({ codEnabled: false, providerCodCurrencies: null }),
+        }),
+      ),
+    ).toEqual(refused("shipping_not_cod"));
+    expect(
+      decideCodEligibility(
+        input({ total: 9_999_999, shippingMethod: method({ providerCodCurrencies: ["EUR"] }) }),
+      ),
+    ).toEqual(refused("currency_not_supported"));
+  });
+
+  it("treats a missing or malformed cap, a malformed total and unknown facts as bugs (RangeError)", () => {
+    for (const maxAmount of [null, 0, -1, 1.5, Number.MAX_SAFE_INTEGER, Number.NaN]) {
+      expect(() => decideCodEligibility(input({ maxAmount })), String(maxAmount)).toThrow(
+        RangeError,
+      );
+    }
+    for (const total of [-1, 0.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => decideCodEligibility(input({ total })), String(total)).toThrow(RangeError);
+    }
+    expect(() => decideCodEligibility(input({ codEnabled: "yes" as unknown as boolean }))).toThrow(
+      RangeError,
+    );
+    expect(() =>
+      decideCodEligibility(input({ allLinesOnHand: undefined as unknown as boolean })),
+    ).toThrow(RangeError);
+    expect(() =>
+      decideCodEligibility(input({ shippingMethod: method({ kind: "drone" as never }) })),
+    ).toThrow(RangeError);
+    expect(() =>
+      decideCodEligibility(
+        input({ shippingMethod: method({ providerCodCurrencies: "UAH" as unknown as string[] }) }),
+      ),
+    ).toThrow(RangeError);
+  });
+});
+
+describe("isCodPaymentMethod", () => {
+  it("is true for the stored method code `cod` only, exactly", () => {
+    expect(isCodPaymentMethod("cod")).toBe(true);
+    for (const value of ["COD", " cod", "monobank", "", null, undefined, 1]) {
+      expect(isCodPaymentMethod(value), String(value)).toBe(false);
+    }
+  });
+});

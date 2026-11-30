@@ -1,4 +1,5 @@
 import { ORDER_STATUSES, type OrderStatus } from "../orders/status.js";
+import { isCodPaymentMethod } from "../payments/limits.js";
 
 /*
  * Retention cut-offs (ADR 0033 decision 8). Pure date arithmetic in UTC milliseconds: a day is 24 hours, so a cut-off never
@@ -35,15 +36,23 @@ export interface RetentionOrderFacts {
   readonly expiredAt: Date | null;
   /** The time of the newest refund of the order's payments, if any. */
   readonly lastRefundAt: Date | null;
+  /** `sales_order.payment_method`; a fulfilled cash-on-delivery order closes at its settlement (ADR 0063 §9). */
+  readonly paymentMethod: string | null;
+  /** `sales_order.paid_at`; read only for a fulfilled cash-on-delivery order. */
+  readonly paidAt: Date | null;
 }
 
 function closingTime(facts: RetentionOrderFacts): Date | null {
   switch (facts.status) {
     case "awaiting_payment":
     case "paid":
+    case "fulfilled_unpaid":
       return null;
     case "fulfilled":
-      return required(facts.fulfilledAt, "fulfilled_at");
+      // A COD order is dispatched before it is paid; it stops changing when the payout is confirmed, not at dispatch.
+      return isCodPaymentMethod(facts.paymentMethod)
+        ? required(facts.paidAt, "paid_at")
+        : required(facts.fulfilledAt, "fulfilled_at");
     case "cancelled":
       return required(facts.cancelledAt, "cancelled_at");
     case "expired":

@@ -1,3 +1,4 @@
+import { isCodPaymentMethod } from "../payments/limits.js";
 import type { Money } from "../pricing/money.js";
 import { ORDER_NUMBER_PATTERN } from "./number.js";
 import { ORDER_STATUSES } from "./status.js";
@@ -10,13 +11,19 @@ import type { OrderStatus } from "./status.js";
  * carry ids and the order number only, never personal data: a handler reads what it needs through a port.
  */
 
-/** The events an order emits: one per status it can enter (the first one, `order.placed`, is the creation). */
+/**
+ * The events an order emits, one per transition (the first one, `order.placed`, is the creation). A cash-on-delivery
+ * order emits `order.cod_dispatched` and `order.cod_settled` instead of `order.paid` and `order.fulfilled` (ADR 0063 §2),
+ * so a handler of those never mistakes a dispatch for a payment.
+ */
 export const ORDER_EVENT_TYPES = Object.freeze([
   "order.placed",
   "order.paid",
   "order.cancelled",
   "order.expired",
   "order.fulfilled",
+  "order.cod_dispatched",
+  "order.cod_settled",
 ] as const);
 
 export type OrderEventType = (typeof ORDER_EVENT_TYPES)[number];
@@ -87,14 +94,47 @@ const EVENT_BY_STATUS: Readonly<Record<OrderStatus, OrderEventType>> = Object.fr
   fulfilled: "order.fulfilled",
   cancelled: "order.cancelled",
   expired: "order.expired",
+  fulfilled_unpaid: "order.cod_dispatched",
 });
+
+function assertStatus(value: unknown): asserts value is OrderStatus {
+  if (!ORDER_STATUSES.includes(value as OrderStatus)) {
+    throw new RangeError(`Unknown order status: ${String(value)}`);
+  }
+}
 
 /** The event for the status an order has just entered. An unknown status is a bug (RangeError). */
 export function orderEventTypeFor(status: OrderStatus): OrderEventType {
-  if (!ORDER_STATUSES.includes(status)) {
-    throw new RangeError(`Unknown order status: ${String(status)}`);
-  }
+  assertStatus(status);
   return EVENT_BY_STATUS[status];
+}
+
+/**
+ * The event of a transition (`from` is `null` for the creation); `method` is the order's stored payment method. Only the
+ * source tells a COD settlement (`fulfilled_unpaid -> fulfilled`, `order.cod_settled`) from an online fulfilment
+ * (`order.fulfilled`); everything else is the event of the status entered. A COD status on an order that is not COD
+ * is a bug, as is an unknown status (RangeError).
+ */
+export function orderEventTypeForTransition(
+  from: OrderStatus | null,
+  to: OrderStatus,
+  method: string | null,
+): OrderEventType {
+  if (from !== null) {
+    assertStatus(from);
+  }
+  assertStatus(to);
+  if (method !== null && typeof method !== "string") {
+    throw new RangeError(`A payment method is a string or null, got ${typeof method}`);
+  }
+  const touchesCodStatus = from === "fulfilled_unpaid" || to === "fulfilled_unpaid";
+  if (touchesCodStatus && !isCodPaymentMethod(method)) {
+    throw new RangeError("Only a cash-on-delivery order enters or leaves fulfilled_unpaid");
+  }
+  if (from === "fulfilled_unpaid" && to === "fulfilled") {
+    return "order.cod_settled";
+  }
+  return orderEventTypeFor(to);
 }
 
 export interface OrderEventPayload {

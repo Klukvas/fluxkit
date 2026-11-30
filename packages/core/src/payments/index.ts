@@ -3,6 +3,8 @@ export * from "./apply.js";
 export * from "./attempt.js";
 export * from "./basket.js";
 export * from "./binding.js";
+export * from "./cod-eligibility.js";
+export * from "./cod-payout.js";
 export * from "./events.js";
 export * from "./expiry.js";
 export * from "./fact.js";
