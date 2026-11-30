@@ -101,10 +101,23 @@ describe("HTTP drain before Nest lifecycle teardown", () => {
       new DrainingExpressAdapter(),
       { logger: false },
     );
-    app.use("/busy", (_req: unknown, res: { end: (body: string) => void }) => {
-      setTimeout(() => res.end("ok"), 10);
+    // close() must start while a request is in flight: started on an idle socket, closeIdleConnections() ends the
+    // connection itself and no answer ever needs `Connection: close` (the CI flake this hold removes).
+    const arrived = deferred();
+    const release = deferred();
+    let isHoldingNext = false;
+    app.use("/busy", async (_req: unknown, res: { end: (body: string) => void }) => {
+      if (isHoldingNext) {
+        isHoldingNext = false;
+        arrived.resolve();
+        await release.promise;
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      res.end("ok");
     });
     await app.listen(0, "127.0.0.1");
+    const server: Server = app.getHttpServer();
     const url = await app.getUrl();
     const busy = new Agent({ keepAlive: true, maxSockets: 1 });
     let sending = true;
@@ -130,8 +143,13 @@ describe("HTTP drain before Nest lifecycle teardown", () => {
     })();
     try {
       await vi.waitFor(() => expect(answered).toBeGreaterThan(3), { timeout: 5000 });
+      isHoldingNext = true;
+      await arrived.promise;
       const started = Date.now();
-      await app.close();
+      const closing = app.close();
+      await vi.waitFor(() => expect(server.listening).toBe(false));
+      release.resolve();
+      await closing;
       // Without the Connection: close answers, close() waits until the client stops (here: never; Docker would SIGKILL).
       expect(Date.now() - started).toBeLessThan(5000);
       // The loop ends at the refused connection that follows the last answer.
@@ -139,6 +157,7 @@ describe("HTTP drain before Nest lifecycle teardown", () => {
       expect(closeAnswers).toBeGreaterThan(0);
     } finally {
       sending = false;
+      release.resolve();
       await loop;
       busy.destroy();
     }
