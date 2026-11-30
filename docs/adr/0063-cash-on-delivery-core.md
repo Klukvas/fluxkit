@@ -1,17 +1,19 @@
 # 0063. Cash on delivery: core status, stock, holds and settlement
 
-Status: accepted pending orchestrator review (2026-11-30, payment-choice plan PR3a).
+Status: proposed; owner items pending (Open questions 1-4). Review round 1 (2026-11-30, two reviewers) applied.
 
-Design for PR3a of the owner-approved [payment-choice plan](../plans/2026-11-27-payment-choice.md), Part C and quiz answers 1, 4, 5, 7 and 8. The plan calls this
-ADR "0061"; that number went to the deploy ADR and 0062 to WayForPay, so COD takes 0063. Supersedes in part [ADR 0032](0032-online-payments.md) §4 ("cash on
-delivery gets its own ADR") and [ADR 0017](0017-orders.md) / [ADR 0029](0029-shipping.md) for the COD-only status and transitions below. Nova Post
-COD fields, the restricted bank profile and S1 are PR3b; PR3a has no real carrier that offers COD, so no production shop can sell with COD after PR3a.
+Design for PR3a of the owner-approved [payment-choice plan](../plans/2026-11-27-payment-choice.md), Part C and quiz answers 1, 4, 5, 7 and 8. Erratum to the plan: it
+calls this ADR "0061"; that number went to the deploy ADR and 0062 to WayForPay, so COD is 0063. Supersedes in part [ADR 0032](0032-online-payments.md) §4 ("cash on
+delivery gets its own ADR"), [ADR 0017](0017-orders.md) and [ADR 0029](0029-shipping.md) for the COD-only status and transitions, [ADR 0018](0018-scheduler-domain-events-and-ports.md)
+for the two new order events, and [ADR 0033](0033-personal-data.md) decision 8 for when a COD order counts as closed. Nova Post COD fields, the restricted bank
+profile and S1 are PR3b; PR3a has no real carrier that offers COD, so no production shop can sell with COD after PR3a.
 
 ## Context
 
 Facts in the code at `33bdbbe7`:
 - The order has one status (`packages/core/src/orders/status.ts`): `awaiting_payment -> paid -> fulfilled`, plus `cancelled`/`expired`. The transition table picks one
-  stock effect per pair; `OrdersService` is the only status writer; `EVENT_BY_STATUS` maps a target status to one event; `statusColumnsFor` writes timestamps.
+  stock effect per pair; `OrdersService` is the only status writer; `EVENT_BY_STATUS` maps a target status to one event; `statusColumnsFor` writes timestamps by target.
+- `OrdersService.markFulfilled` always targets `fulfilled`; admin cancel targets `cancelled` from any status the table allows.
 - No DB CHECK ties status to `paid_at`/`fulfilled_at`; only code and retention (`closingTime`) assume "fulfilled implies paid".
 - `markPaidIn` never looks at `sales_order.payment_method`. A verified online success maps `order_not_payable` to late-payment attention and an automatic refund
   (`decideOrderOutcome`); any refusal it does not map (`invalid_transition`) throws and rolls the fact back.
@@ -29,139 +31,183 @@ Facts in the code at `33bdbbe7`:
 
 - No `PaymentProviderPort`, attempt, invoice, webhook or online refund. Collection happens through a shipping provider that declares the optional COD capability (§8);
   intent, deadline, stock, status, settlement and mail belong to core orders.
-- `PAYMENT_COD_ENABLED` (default `false`) switches NEW COD checkouts only, independent of `PAYMENT_PROVIDERS_ENABLED` and `FEATURES_ENABLED`. Existing COD orders
-  always drain (label, dispatch, settlement, cancellation, closure keep working with the flag off).
+- `PAYMENT_COD_ENABLED` (strict `true`/`false`, default `false`) switches NEW COD checkouts only, independent of `PAYMENT_PROVIDERS_ENABLED` and `FEATURES_ENABLED`.
+  Existing COD orders always drain (label, dispatch, settlement, closure keep working with the flag off).
 
 ### 2. One new status, `fulfilled_unpaid`, COD only
 
 `fulfilled_unpaid` = dispatched (stock sold, `fulfilled_at` set), collection not confirmed (`paid_at` NULL). It is not terminal.
 
-| Transition | Actor | Method | Stock effect | Columns | Event |
-|---|---|---|---|---|---|
-| null -> `awaiting_payment` | customer, guest | any | `reserve` | as today | `order.placed` |
-| `awaiting_payment` -> `paid` | admin, system | **not cod** | `commit` | as today | `order.paid` |
-| `awaiting_payment` -> `fulfilled_unpaid` | admin | **cod only** | `commit_all` | `fulfilled_at` | `order.cod_dispatched` |
-| `fulfilled_unpaid` -> `fulfilled` | admin | **cod only** | `none` | `paid_at`, `payment_reference` | `order.cod_settled` |
-| `awaiting_payment` -> `cancelled` | customer, guest, admin | any | `release` | as today | `order.cancelled` |
-| `awaiting_payment` -> `expired` | system | any | `release` | as today | `order.expired` |
-| `paid` -> `fulfilled` | admin, system | not cod | `commit` | as today | `order.fulfilled` |
-| `paid` -> `cancelled` | admin | not cod | `release_unsold` | as today | `order.cancelled` |
-| `fulfilled_unpaid` -> `cancelled` | admin | **cod only** | `release_unsold` | `cancelled_at`, reason | `order.cancelled` |
+| Transition | Actor | Method | Operation | Stock effect | Columns | Event |
+|---|---|---|---|---|---|---|
+| null -> `awaiting_payment` | customer, guest | any | - | `reserve` | as today | `order.placed` |
+| `awaiting_payment` -> `paid` | admin, system | not cod | - | `commit` | as today | `order.paid` |
+| `awaiting_payment` -> `fulfilled_unpaid` | admin | cod | - | `commit_all` | `fulfilled_at`, `cod_shipment_id` | `order.cod_dispatched` |
+| `fulfilled_unpaid` -> `fulfilled` | admin | cod | `cod_settlement` | `none` | `paid_at`, `payment_reference` | `order.cod_settled` |
+| `fulfilled_unpaid` -> `cancelled` | admin | cod | `cod_closure` | `release_unsold` | `cancelled_at`, reason, `cod_closure_disposition` | `order.cancelled` |
+| `awaiting_payment` -> `cancelled` | customer, guest, admin | any | - | `release` | as today | `order.cancelled` |
+| `awaiting_payment` -> `expired` | system | any | - | `release` | as today | `order.expired` |
+| `paid` -> `fulfilled` | admin, system | not cod | - | `commit` | as today | `order.fulfilled` |
+| `paid` -> `cancelled` | admin | not cod | - | `release_unsold` | as today | `order.cancelled` |
 
-- Core `decideTransition(from, to, actor, method?)` gains an optional method argument (omitted = not COD). A COD-only rule refuses a non-COD order and
-  `awaiting_payment -> paid` refuses a COD order, both `invalid_transition`, decided before any write. Existing callers keep their behaviour.
-- The event is decided per transition (`orderEventTypeFor(from, to)`). COD emits the two new events once each, payload `{orderId, orderNumber, status}`, and never
-  `order.paid`/`order.fulfilled`; the existing events keep their payloads and timing for online and manual orders.
-- `commit_all` commits every reservation of the order in one transaction (existing lock order). Any non-`active` reservation or `insufficient_stock` refuses with
-  `awaiting_stock` and rolls back the whole transition; there is no backorder deferral. Dispatch also clears the hold markers (§5).
+- Core `decideTransition(from, to, actor, method, operation?)`: `method` is **required** (`string | null`, the stored `sales_order.payment_method`); `OrdersService`
+  always passes the value read under the order lock. A COD rule refuses a non-COD order, a not-cod rule refuses a COD order, and a rule with an operation refuses
+  a call without exactly that operation: all `invalid_transition`, decided before any write.
+- **Settlement and closure are not generic transitions.** `fulfilled_unpaid -> fulfilled` is reachable only through the settlement service (operation
+  `cod_settlement`, §4) and `fulfilled_unpaid -> cancelled` only through the closure service (operation `cod_closure`, §3). Generic `markFulfilled` on a COD order
+  targets `fulfilled_unpaid` and answers idempotently (200, unchanged order) when the order is already there; generic admin cancel refuses `fulfilled_unpaid`
+  (`cod_dispatched`). Tests cover a repeated `mark-fulfilled` and a generic cancel on a dispatched COD order.
+- Columns are chosen per (from, to), not per target. Optional DB CHECKs after a data check in the migration: status `paid`/`fulfilled` => `paid_at` not null;
+  `fulfilled`/`fulfilled_unpaid` => `fulfilled_at` not null (the migration refuses, it never repairs, if existing rows violate them).
+- Events: `orderEventTypeFor(status)` (public, `docs/contracts/events.md`) keeps its signature and maps `fulfilled_unpaid -> order.cod_dispatched`. New
+  `orderEventTypeForTransition(from, to, method)` picks `order.cod_settled` for the settlement and is listed in `events.md`. Payload `{orderId, orderNumber, status}`.
+  COD never emits `order.paid`/`order.fulfilled`; the existing events keep their payloads and timing for online and manual orders.
+- `commit_all` commits every reservation of the order in one transaction (existing lock order, through `ReservationsService`). A non-`active` reservation refuses
+  `reservation_not_active`; `insufficient_stock` refuses `awaiting_stock`; both roll back the whole transition, with no backorder deferral. Dispatch clears the
+  hold markers (§5).
 - `none` changes only payment columns, status, journal and event: `fulfilled_at` and stock are untouched. Tests prove payment never commits stock twice.
-- `markPaidIn` refuses every COD order, in any status, under the order lock with `order_not_payable`. A verified online success bound to a COD order therefore keeps
-  its fact and goes to late-payment attention and a full refund, never `invalid_transition` or a rollback. `markPaidManually` inherits it. Attempt creation keeps its
-  existing `payment_not_available` for `cod`.
+- `markPaidIn` refuses every COD order, in any status, under the order lock, with `order_not_payable` and the COD-specific rule code `cod_not_payable` (not the
+  "expired or cancelled" message). A verified online success bound to a COD order therefore keeps its fact and goes to late-payment attention and a full refund,
+  never `invalid_transition` or a rollback. `markPaidManually` inherits it. Attempt creation keeps its existing `payment_not_available` for `cod`.
 
 ### 3. Admin actions
 
-- **Dispatch COD order** reuses `POST /admin/orders/{id}/mark-fulfilled` (`orders.write`) with method-aware admission: for a `cod` order in `awaiting_payment` it
-  requires an active shipment with a waybill (`created` or later, not `cancelled`/`failed`), no open operation claim (§6) and all reservations `active`; refusal
-  `cod_waybill_required` (409). A non-COD order behaves as today.
-- **Confirm COD payout**: new `POST /admin/orders/{id}/cod-settlement` (`orders.write`), only in `fulfilled_unpaid`. Body `{payoutReference, grossAmount, currency,
-  netAmount?}` (integer minor units). Gross must equal `total_amount` in the order currency (`amount_mismatch`); net is optional, same currency, `0 <= net <= gross`.
-  A carrier fee never makes a fully collected order look underpaid.
-- **Close COD refusal/return**: new `POST /admin/orders/{id}/cod-closure` (`orders.write`), only in `fulfilled_unpaid`. Body `{disposition: "returned" | "lost" |
-  "not_collected", reason}` (reason 1-500, stored as the cancellation reason). Moves to `cancelled` with `release_unsold`; nothing is active, so it never restocks.
-  Physical stock stays the existing manual inventory `return` adjustment with the checklist in the admin guide (quiz answer 5); the known double-adjust risk is
-  documented.
+- **Dispatch COD order** reuses `POST /admin/orders/{id}/mark-fulfilled` (`orders.write`). For a `cod` order in `awaiting_payment` it requires: exactly one active
+  shipment with a waybill (`created` or later, not `cancelled`/`failed`) whose `cod_amount`/`cod_currency` equal the order total and the carrier's echoed COD amount
+  (§8); no open operation claim (§6); all reservations `active`. Refusals (409 `rule_violation`): `cod_waybill_required`, `cod_amount_mismatch`,
+  `cod_waybill_pending`, `reservation_not_active`, `awaiting_stock`. Dispatch stores that shipment's id in `sales_order.cod_shipment_id`; settlement, closure and
+  the payout line bind to it. A non-COD order behaves as today.
+- **Confirm COD payout**: new `POST /admin/orders/{id}/cod-settlement` (`orders.write`), only in `fulfilled_unpaid`. Body `{payoutReference, gross: Money, net?: Money}`
+  (integer minor units). Gross must equal the order total in the order currency (`amount_mismatch`); a partial collection is never settlement (it goes to closure).
+  `0 <= net <= gross`, same currency. A carrier fee never makes a fully collected order look underpaid.
+- **Close COD refusal/return**: new `POST /admin/orders/{id}/cod-closure` (`orders.write`), only in `fulfilled_unpaid`, the only way out of that status besides
+  settlement. Body `{disposition, reason}` (reason 1-500, stored as the cancellation reason); disposition is stored in `sales_order.cod_closure_disposition` (CHECK,
+  internal operational data). `returned` requires the pinned shipment in `returning`/`returned` or recorded operator evidence; `lost` requires carrier evidence
+  recorded on the shipment. The disposition set itself is Open question 2. Moves to `cancelled` with `release_unsold`; nothing is active, so it never restocks.
+  Physical stock stays the existing manual inventory `return` adjustment with the checklist in the admin guide (quiz answer 5); the double-adjust risk is documented.
 - No permission changes; server guards mirror the UI hints. Generic mark-paid is never relaxed for COD.
 
 ### 4. Payout line
 
-- New table `cod_payout`: one row per COD order (`order_id` unique, FK RESTRICT), `shipment_id` (FK RESTRICT), `carrier` and `waybill` copied from the locked
-  shipment (never caller-selected), canonical `payout_reference` (trimmed, NFC, 1-128 visible characters, case preserved), `gross_amount`, optional `net_amount`,
-  `currency`, `created_by` (staff, FK SET NULL), `created_at`. Unique `(carrier, payout_reference, waybill)` and `order_id`: one batch reference may cover several
-  waybills, but one line cannot settle two orders.
-- Payout insert, the order's `paid_at`/`payment_reference` (the canonical payout reference), status, journal and `order.cod_settled` commit in one transaction under
-  `sales_order -> shipment` locks. A replay with the same line and amounts answers the settled order; different data refuses `cod_payout_conflict` (409).
-- References and amounts never appear in event payloads or logs.
+- New table `cod_payout`: one row per COD order (`order_id` unique, FK RESTRICT), `shipment_id` = the order's `cod_shipment_id` (FK RESTRICT), `carrier` and `waybill`
+  copied from that locked shipment (never caller-selected), canonical `payout_reference` (trimmed, NFC, 1-128 visible characters, case preserved), `gross_amount`,
+  optional `net_amount`, `currency`, `created_by` (staff, FK SET NULL), `created_at`. CHECKs: gross > 0, 0 <= net <= gross. Unique `order_id` and `(carrier, waybill)`
+  (one waybill settles one order; one batch reference may cover several waybills).
+- Payout insert, `paid_at`/`payment_reference` (the canonical payout reference), status, journal and `order.cod_settled` commit in one transaction under
+  `sales_order -> shipment` locks.
+- Replay: on a `fulfilled` COD order, a request with the identical canonical reference, gross and net answers 200 with the order (an omitted net equals a stored
+  NULL; a stored net with an omitted net is a conflict). Any difference refuses `cod_payout_conflict`; any other status refuses `invalid_transition`.
+- Privacy: the payout reference is copied into `payment_reference`, already classified as free text (D10); `cod_payout.payout_reference` gets the same class, amounts
+  are accounting data (D8/D13). References and amounts never appear in event payloads or logs. A payout that arrives after closure is Open question 4.
 
 ### 5. Dispatch deadline and reservation hold
 
 - `ORDER_COD_DISPATCH_TTL_HOURS`, integer 1..720, default 72 (quiz answer 7). At placement a COD order snapshots `expires_at = placed_at + TTL`; reservations expire
   at that plus the existing 10-minute grace. It is a dispatch deadline, not a payment deadline: the online TTL, invoice margin and expiry deferral (`decideExpiry`)
   never apply to COD. `MAX_OPEN_ORDERS` counts awaiting COD orders as today.
-- `reservation.expiry_held boolean not null default false`. `ReservationsService.expireOne` reads it under the reservation row lock it already takes and skips a held
-  reservation, also when the row came from a stale candidate page; the candidate query also excludes held rows, only as an optimisation. The sweep never reads the
-  order while holding inventory locks. A hold has no time limit; elapsed time never releases it.
-- Order expiry (job 1) and customer/guest/admin cancellation refuse a COD order while its shipment has an open claim or a live or uncertain waybill (new
-  `cod_waybill_pending`, 409; job 1 skips and reports it). `fulfilled_unpaid` has no active reservations, so nothing in it expires.
+- `reservation.expiry_held boolean not null default false`, CHECK `expiry_held => status = 'active'`. Holds are set and cleared only through `ReservationsService`
+  under its level -> reservation locks. `expireOne` reads the flag under the reservation row lock it already takes and skips a held reservation, also when the row
+  came from a stale candidate page; the candidate query also excludes held rows, only as an optimisation. The sweep never reads the order while holding inventory
+  locks. A hold has no time limit; elapsed time never releases it.
+- Order expiry (job 1) and customer/guest/admin cancellation refuse a COD order while its shipment has an open claim or a live or uncertain waybill
+  (`cod_waybill_pending`, 409). The job 1 candidate query excludes such orders, so they cannot starve the page; they appear in the admin attention list as
+  "past dispatch deadline, waybill live, not dispatched". `fulfilled_unpaid` has no active reservations, so nothing in it expires.
 
-### 6. Shipment operation claim (COD create and cancel)
+### 6. Shipment operation claim (COD shipments only; non-COD unchanged, ADR 0029)
 
-- New shipment columns: `operation` (`create` | `cancel` | null), `operation_token` (uuid), `operation_claimed_at`, and the snapshot `cod_amount`/`cod_currency`
-  (null for non-COD).
-- COD lock order: `sales_order -> shipment -> inventory` (existing product/variant/level/reservation order inside), for claim, dispatch, settlement, reconcile, cancel
-  and their result transactions. Carrier I/O is always outside transactions.
-- **Create**: in one transaction before any carrier call, check the order is `awaiting_payment`, `cod`, not past its deadline and all reservations `active`; dry-run
-  `commit_all`; set `expiry_held` on every reservation; insert the `pending` shipment with `operation=create`, a fresh token and the COD amount = `total_amount` in the
-  order currency. If the sweep expired a reservation first, the claim fails and no carrier call happens. For COD a waybill label admits an eligible
-  `awaiting_payment` order; online orders still require `paid`.
+- New shipment columns: `operation` (`create` | `cancel` | null), `operation_token` (uuid), `operation_claimed_at`, CHECK all three null or all three set; and the
+  snapshot `cod_amount`/`cod_currency` (both null for non-COD, else both set, amount positive).
+- COD lock order: `sales_order -> shipment -> inventory` (existing product/variant/level/reservation order inside), for claim, dispatch, settlement, closure, reconcile,
+  cancel, tracking (job 8) and their result transactions. Carrier I/O is always outside transactions.
+- **Create**: in one transaction before any carrier call, check the order is `awaiting_payment`, `cod`, not past its deadline, every line on hand and all
+  reservations `active`; dry-run `commit_all`; set `expiry_held` on every reservation; insert the `pending` shipment with `operation=create`, a fresh token and the
+  COD amount = `total_amount` in the order currency. If the sweep expired a reservation first, the claim fails and no carrier call happens. For COD a waybill label
+  admits an eligible `awaiting_payment` order; online orders still require `paid`.
 - **Cancel**: an `operation=cancel` claim is persisted under `sales_order -> shipment` locks before I/O. It is admitted only while the COD order is
-  `awaiting_payment` (dispatch first); once dispatched the generic cancel refuses `cod_dispatched` even if the shipment still reads `created`, and only closure (§3)
-  applies. A claim blocks dispatch, a second create and competing results.
-- **Fenced completions**: create, reconcile, cancel and tracking results apply only for the matching shipment ID, token and expected status. A stale answer may
-  raise attention but cannot clear a newer claim or hold, or restore a cancelled waybill. An uncertain external write is never repeated without proof it was not
-  accepted.
-- Holds clear, under inventory locks, on a definitive create failure, a confirmed cancellation or a dispatch. If the order deadline already passed, the order's active
-  reservations are released in that transaction and the order expires; otherwise they return to deadline expiry.
+  `awaiting_payment` (dispatch first); once dispatched, cancel refuses `cod_dispatched` even if the shipment still reads `created`, and only closure (§3) applies.
+- **Fencing**: create, reconcile, cancel and tracking results apply only for the matching shipment ID, token (when a claim is open) and expected status. A stale answer
+  may raise attention but cannot clear a newer claim or hold, or restore a cancelled waybill. An uncertain external write is never repeated without proof it was not
+  accepted. A claim blocks dispatch, a second create and competing results.
+- **Claim clears** (operation/token/claimed_at to null) in the result transaction on: a `created` result (create), a definitive create failure, a confirmed
+  cancellation. An unknown result keeps it.
+- **Holds clear**, under inventory locks, on a definitive create failure or a confirmed cancellation (if the order deadline already passed, the order's active
+  reservations are released in that transaction and the order expires; otherwise they return to deadline expiry), and on dispatch (committed).
+- **Carrier-reported cancellation** (tracking moves the waybill to `cancelled`): before dispatch it counts as a confirmed cancellation (claim and holds clear as
+  above); after dispatch it never changes the order: it raises attention on the order ("dispatched COD waybill cancelled by carrier"), never silently.
 - For COD shipments the 5-minute `not_found` fallback is suppressed: a missing waybill is not conclusive. An ambiguous create/cancel/lookup keeps the claim and holds
-  until the carrier shows the waybill (recovered) or an operator records absence with new `POST /admin/shipments/{id}/confirm-absent` (`shipping.manage`, reason
-  required, journalled). Overdue claims show in the admin attention queue; elapsed time is never evidence.
+  until the carrier shows the waybill (recovered) or absence is confirmed by the operator mechanism of Open question 1. Overdue claims show in the admin attention
+  list; elapsed time is never evidence.
 
 ### 7. Checkout eligibility
 
-- Discovery returns `{code:"cod", kind:"cod", labelKey:"payment.method.cod"}` last, only when COD is enabled, the selected shipping method has `cod_enabled` (new
-  `shipping_method.cod_enabled boolean not null default false`), its provider is enabled and declares the COD capability for the order currency, the method is not
-  store pickup or digital, and `0 < total <= PAYMENT_COD_MAX_AMOUNT` (integer minor units, required when COD is enabled, no default). Admin can set `cod_enabled` only
-  on a method whose provider declares the capability.
-- Placement rechecks all of it under the checkout locks, without network (`payment_method_unavailable`, or `cod_amount_limit` 409). The COD-only omission rule from
-  PR1 (`payment_method_required`) applies. The checkout fingerprint is unchanged (PR1 already includes the method).
-- The COD amount is the locked `sales_order.total_amount` (after discounts); it excludes the carrier's own on-delivery charges/fees and is never `declaredValue`.
+- Discovery returns `{code:"cod", kind:"cod", labelKey:"payment.method.cod"}` last, only when COD is enabled, the order has a shipping method (orders without one never
+  get COD) with `cod_enabled` (new `shipping_method.cod_enabled boolean not null default false`), its provider is enabled and declares the COD capability for the order
+  currency, the method is not store pickup, every line is on hand (no backorder), and `0 < total <= PAYMENT_COD_MAX_AMOUNT`. Otherwise discovery reports a reason:
+  `cod_disabled`, `no_shipping_method`, `shipping_not_cod`, `carrier_no_cod`, `currency_not_supported`, `store_pickup`, `backorder_lines`, `zero_total`,
+  `cod_amount_limit`.
+- `PAYMENT_COD_MAX_AMOUNT`: integer minor units 1..`MAX_AMOUNT` (`packages/core/src/pricing/limits.ts`), in the shop's single currency, required when COD is enabled, no default. Admin can set
+  `cod_enabled` only on a method whose provider declares the capability.
+- Placement rechecks all of it under the checkout locks, without network: 409 `rule_violation` with `payment_method_unavailable`, `cod_amount_limit` or
+  `backorder_lines`. The COD-only omission rule from PR1 (`payment_method_required`) applies. The checkout fingerprint is unchanged (PR1 already includes the method).
+- The COD amount is the locked `sales_order.total_amount` (after discounts); it excludes the carrier's own on-delivery charges/fees and is never `declaredValue`
+  (PR3b keeps the existing declared-value default unless S1 shows otherwise).
 
 ### 8. Shipping port extension (additive)
 
-- Optional `cashOnDelivery?: { currencies: readonly string[] }` on the provider's capability metadata, and optional `WaybillRequest.cod?: { amount: number; currency:
-  string }` (integer minor units). Absent means no COD; a provider without the capability never receives `cod` (core refuses before I/O).
-- The fake shipping provider (test only) declares the capability for UAH and records `cod` on its waybills. Nova Post gains it in PR3b.
+- `cashOnDelivery?: { currencies: readonly string[] }`, a non-boolean capability member next to the boolean `SHIPPING_CAPABILITIES`, validated separately when a
+  provider loads (also through managed `createOutboundClient`), registered in `docs/contracts/README.md` and `docs/contracts/config.md`.
+- Optional `WaybillRequest.cod?: { amount: number; currency: string }` (integer minor units). `WaybillCreated` echoes the accepted `cod` the carrier confirmed; the
+  shipment stores it, and dispatch refuses `cod_amount_mismatch` when the echo is missing or differs. A provider without the capability never receives `cod` (core
+  refuses before I/O). `provider-contract.ts` gains a COD scenario.
+- The fake shipping provider (test only) declares the capability for UAH and echoes `cod`. Nova Post gains it in PR3b.
 
 ### 9. Consumers of the new status
 
-`fulfilled_unpaid` is unresolved operational work everywhere: erasure's open statuses (account erasure cannot orphan a live COD receivable), retention (settled COD
-ages from `paid_at`, cancelled/expired COD from closure, never `fulfilled_at`), account/admin filters, export, the api-client union, storefront/admin labels and mail
-guards. The discount code release predicate `NOT (status IN ('cancelled','expired') AND paid_at IS NULL)` stays correct: a COD order closed before settlement is
-unpaid and releases the code; `fulfilled_unpaid` does not.
+- `fulfilled_unpaid` is unresolved operational work: erasure's open statuses (account erasure cannot orphan a live COD receivable); account/admin filters, export, the
+  api-client union, storefront/admin labels and mail guards.
+- Retention: `RetentionOrderFacts` gains `paidAt` and the method; a settled COD order closes at `paid_at`, a cancelled/expired COD order at its closure, never at
+  `fulfilled_at`. Job 12's SQL closing time must not pick the dispatch time for COD.
+- The discount code release predicate `NOT (status IN ('cancelled','expired') AND paid_at IS NULL)` (`apps/api/src/pricing/discount-usage.port.ts`, PR #386) stays
+  correct: a COD order closed before settlement is unpaid and releases the code; `fulfilled_unpaid` does not. Whether a refused parcel should release it is Open
+  question 3.
+- COD fields in views: store and admin order views and `OrderReadPort` gain `codShipmentId` (admin only) and, for admin, `codClosureDisposition` and the payout line;
+  exact shapes live in `docs/api/orders.md`.
 
 ### 10. Data model (migration C, next free number)
 
-- The three status CHECKs (`sales_order`, journal from/to) gain `fulfilled_unpaid`; `shipping_method.cod_enabled`; `reservation.expiry_held`; the shipment columns of
-  §6; table `cod_payout`. CHECK: `cod_amount` and `cod_currency` both null or both set, amount positive.
-- The down migration refuses while any `fulfilled_unpaid` order/journal row, `cod_payout` row, held reservation, open operation claim, shipment with a COD amount or
-  `cod_enabled` method exists.
-- Privacy inventory: payout amounts/references are accounting data (D8/D13); tokens and holds are internal IDs/flags, never personal.
+- The three status CHECKs (`sales_order`, journal from/to) gain `fulfilled_unpaid`; `sales_order.cod_shipment_id` (FK RESTRICT) and `cod_closure_disposition` (CHECK);
+  `shipping_method.cod_enabled`; `reservation.expiry_held`; the shipment columns of §6; table `cod_payout`; the CHECKs named above.
+- The down migration refuses while any `fulfilled_unpaid` order/journal row, `cod_payout` row, held reservation, open operation claim, shipment with a COD amount,
+  stored disposition, `cod_shipment_id` or `cod_enabled` method exists.
+- Privacy inventory: every new column classified; tokens and holds are internal IDs/flags, never personal; disposition is internal operational data.
 
 ### 11. Contracts and versioning
 
-- Additive: routes, events, config variables, port members, shipment/order fields. The order status union gains a member, potentially breaking for exhaustive
-  clients; the contract is pre-release (`docs/contracts/README.md`), so this is recorded in `CHANGELOG.md` as a behaviour/type change, not a silent minor.
-- Deployment order: schema and API, then clients, then COD activation. Old binaries must not run against COD orders.
+Additive: routes, events, config variables, port members, shipment/order fields, `orderEventTypeForTransition`. The order status union gains a member, potentially
+breaking for exhaustive clients; the contract is pre-release (`docs/contracts/README.md`), so `CHANGELOG.md` records it as a type/behaviour change. Text that stops
+being true and must change in the step that changes the behaviour (plan, "Cross-cutting contracts" table):
+- `docs/contracts/api.md` shipment row ("a shipment never changes the order"): a COD dispatch requires a shipment and pins it; still only `OrdersService` writes status.
+- `docs/contracts/events.md`: the two COD events, `orderEventTypeForTransition`, and `markPaid` `order_not_payable` now also covering COD with rule `cod_not_payable`.
+- `docs/contracts/config.md`: the three COD variables and the `ORDER_CONTACT_RETENTION_DAYS` "closed" definition for COD.
+- `docs/contracts/email-templates.md`: COD keys and optional variables (plan, "Storefront, admin and email": dispatch-deadline wording, "label prepared", settlement and
+  closure copy); old queued variables still render.
+- `docs/api/orders.md`, `docs/api/shipping.md`, `docs/api/openapi.json`, `packages/api-client`: updated in each API step, not at the end.
+
+Every new error code is a 409 `rule_violation` (`docs/contracts/api.md` error form). Deployment order: schema and API, then clients, then COD activation; old binaries
+must not run against COD orders.
 
 ## Consequences
 
 - COD orders take a separate, explicit path through one status writer; online and manual orders keep their exact transitions, events and stock behaviour.
 - A live or uncertain carrier operation always outranks the clock: stuck claims become visible operator work, never silent releases or double carrier writes.
 - Settlement and returns are manual in v1. Tracking codes are evidence shown to staff, not settlement (plan, "Settlement, refusal and returns").
+- COD needs every line on hand; backordered goods cannot be sold with COD in v1.
 - PR3a proves the races with the fake carrier only; production COD needs PR3b (Nova Post fields, bank profile) and the owner's S1 evidence.
 
-## Open questions for review
+## Open questions (owner; asked by the orchestrator 2026-11-30, answers pending)
 
-1. Operator `confirm-absent` (§6) is the only absence proof for COD in v1; a provider-declared authoritative lookup is the alternative, deferred until a carrier
-   documents one.
-2. No automatic reminder mail for overdue claims; the admin attention list only.
+1. Confirm-absent: what evidence, which route and which permission confirm that a COD waybill does not exist (draft: `POST /admin/orders/{id}/shipments/{shipmentId}/confirm-absent`,
+   `shipping.manage`, reason required, journalled)?
+2. Closure dispositions: keep `not_collected` next to `returned` and `lost`?
+3. Discount code use after a refused COD parcel (closure): released (current predicate) or kept?
+4. A payout that arrives after a closure: how it is recorded (no automatic reopening in this draft).
