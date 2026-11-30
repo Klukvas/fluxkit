@@ -1,14 +1,21 @@
 import { randomUUID } from "node:crypto";
+import { Logger } from "@nestjs/common";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaymentWorld } from "../test/payment-world.js";
 import { TEST_PAYMENT_PROVIDER_CODE, testPaymentProviders } from "../test/test-payment-provider.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { PaymentsRepository } from "./attempts/payments.repository.js";
+import { PaymentChanges } from "./attempts/payment-changes.js";
+import { CLOCK, type Clock } from "../auth/clock.js";
+import { OrdersRepository } from "../orders/orders.repository.js";
+import { PaymentProviders } from "./registry/payment-providers.js";
+import { ReferenceCreate } from "./payment-reference-create.js";
 import { AdminPaymentsService } from "./admin/admin-payments.service.js";
 import { PaymentMethodsService } from "./payment-methods.service.js";
 import { confirmedHistory } from "./attempts/payment-attempt-safety.js";
 import { PaymentAttemptSafety } from "./attempts/payment-attempt-safety.js";
 import { PaymentReadsService } from "./payment-reads.service.js";
+import { terminalReadClosure } from "./payment-observation-policy.js";
 import {
   ReferenceTestPaymentProvider,
   referenceTestPaymentProviders,
@@ -156,6 +163,11 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
     return confirmedHistory(row, await repository.listEvents(db, id));
   }
 
+  /** TEST ONLY: hypothetical post-S1 current-status semantics; the code-owned switch is blocked for WayForPay. */
+  function assumeS1TerminalReadSemantics() {
+    vi.spyOn(terminalReadClosure, "allows").mockReturnValue(true);
+  }
+
   it.each(["job11", "shopper", "admin"])(
     "%s keeps generic not_found ambiguous after expiry plus margin",
     async (path) => {
@@ -210,7 +222,7 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
     },
   );
 
-  it("a send suspended at the gate and resumed after expiry while still creating starts zero requests", async () => {
+  it("a send suspended at the gate and resumed after expiry while still creating starts zero requests and closes provably unsent", async () => {
     const pause = barrier();
     provider.beforeCreateGate = pause.wait;
     const { placed, create } = await openReference();
@@ -223,11 +235,46 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
     pause.release();
     expect((await pending).kind).toBe("provider_unavailable");
     expect(provider.source.calls.createPayment).toBe(0);
+    // A refusal before the transport started is local: the attempt closes with its unsent proof, never create_unknown.
     expect(await world.payment(row.id)).toMatchObject({
-      status: "create_unknown",
+      status: "failed",
+      failure_code: "create_gate_refused",
       provider_payment_id: row.id,
       redirect_url: null,
+      needs_attention: false,
     });
+    expect(await confirmed(row.id)).toBe(true);
+  });
+
+  it("a gate refusal after the API timeout changed the attempt closes it unsent and admits a new attempt", async () => {
+    const pause = barrier();
+    provider.beforeCreateGate = pause.wait;
+    const { placed, create } = await openReference();
+    const pending = create();
+    await pause.ready;
+    // The API timeout records create_unknown and aborts the signal while the provider still waits before its gate.
+    expect((await pending).kind).toBe("provider_unavailable");
+    const [row] = await world.paymentsOf(placed.id);
+    if (row === undefined) throw new Error("missing attempt");
+    expect(row.status).toBe("create_unknown");
+    pause.release();
+    await settled(row.id, "failed");
+    expect(provider.source.calls.createPayment).toBe(0);
+    expect(await world.payment(row.id)).toMatchObject({
+      failure_code: "create_gate_refused",
+      needs_attention: false,
+    });
+    expect(await confirmed(row.id)).toBe(true);
+    provider.beforeCreateGate = undefined;
+    const next = await world.createService.createPaymentForOrder({
+      orderId: placed.id,
+      idempotencyKey: randomUUID(),
+      createdBy: "guest",
+      providerCode: "wayforpay",
+    });
+    expect(next).toMatchObject({ kind: "created", payment: { status: "awaiting_customer" } });
+    expect(next.kind === "created" && next.payment.paymentId).not.toBe(row.id);
+    expect(provider.source.calls.createPayment).toBe(1);
   });
 
   it("an on-time answer after the invoice elapsed leaves the attempt unresolved and blocks later absence", async () => {
@@ -385,6 +432,7 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
   });
 
   it("uses the observation set for Processing -> Declined despite identical unknown clocks, then invalidates proof on a new observation", async () => {
+    assumeS1TerminalReadSemantics();
     const { placed, create } = await openReference();
     await create();
     const [row] = await world.paymentsOf(placed.id);
@@ -417,7 +465,8 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
         world.clock.now(),
       ]);
       await read(row.id, path);
-      expect(provider.source.calls.getPayment).toBe(1);
+      // ADR 0062 §3: a creating attempt is polled only once abandoned; an in-flight create keeps the stored view.
+      expect(provider.source.calls.getPayment).toBe(0);
       expect((await world.payment(row.id)).status).toBe("creating");
       pause.release();
       expect((await pending).kind).toBe("created");
@@ -542,6 +591,7 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
   );
 
   it("a fresh Processing poll repeated after Declined invalidates the proof despite the exact same sentinel fact", async () => {
+    assumeS1TerminalReadSemantics();
     const { placed, create } = await openReference();
     await create();
     const [row] = await world.paymentsOf(placed.id);
@@ -588,6 +638,7 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
     },
   );
   it("a repeated Processing lookup during a suspended terminal read prevents proof of that older generation", async () => {
+    assumeS1TerminalReadSemantics();
     const { placed, create } = await openReference();
     await create();
     const [row] = await world.paymentsOf(placed.id);
@@ -684,4 +735,120 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
       expect(await generationConfirmed(id)).toBe(scenario === "fresh");
     },
   );
+
+  it("blocks WayForPay terminal-read closure until S1: a fresh Declined after the horizon writes no proof", async () => {
+    const { placed, create } = await openReference();
+    await create();
+    const [row] = await world.paymentsOf(placed.id);
+    if (row === undefined) throw new Error("missing attempt");
+    await read(row.id, "admin");
+    provider.source.setStatus(row.id, "failed");
+    world.clock.advanceMinutes(30);
+    await read(row.id, "admin");
+    expect((await world.payment(row.id)).status).toBe("failed");
+    expect(
+      (await world.eventsOf(row.id)).some((event) =>
+        event.dedupe_key?.startsWith(`system:reference-closed:${row.id}:`),
+      ),
+    ).toBe(false);
+    expect(await confirmed(row.id)).toBe(false);
+  });
+
+  it("identical consecutive lookups share one journal row; a new observation starts a new generation", async () => {
+    const { placed, create } = await openReference();
+    await create();
+    const [row] = await world.paymentsOf(placed.id);
+    if (row === undefined) throw new Error("missing attempt");
+    const polls = async () =>
+      (await world.eventsOf(row.id)).filter((event) => event.source === "poll").length;
+    await read(row.id, "admin");
+    await read(row.id, "admin");
+    await read(row.id, "job11");
+    expect(await polls()).toBe(1);
+    provider.source.setStatus(row.id, "failed");
+    await read(row.id, "admin");
+    await read(row.id, "admin");
+    expect(await polls()).toBe(2);
+    // The same Pending fact as the first lookup is fresh again after Declined: it is journaled, not deduplicated.
+    provider.source.setStatus(row.id, "created");
+    await read(row.id, "admin");
+    expect(await polls()).toBe(3);
+  });
+
+  function referenceCreate() {
+    const nest = world.app.app;
+    return new ReferenceCreate({
+      database: nest.get<Database>(DRIZZLE),
+      payments: nest.get(PaymentsRepository),
+      changes: nest.get(PaymentChanges),
+      orders: nest.get(OrdersRepository),
+      registry: nest.get(PaymentProviders),
+      clock: nest.get<Clock>(CLOCK),
+      logger: new Logger("Payments"),
+    });
+  }
+  async function creatingRow() {
+    const id = await unresolved();
+    await world.pool.query("update payment set status = 'creating' where id = $1", [id]);
+    const row = await world.app.app
+      .get(PaymentsRepository)
+      .findById(world.app.app.get<Database>(DRIZZLE), id);
+    if (row === undefined) throw new Error("missing fixture");
+    return row;
+  }
+
+  it("a local refusal after an accepted create answer cannot close the attempt as unsent", async () => {
+    const row = await creatingRow();
+    const recorder = referenceCreate();
+    await recorder.record(row, {
+      ok: true,
+      value: {
+        providerPaymentId: randomUUID(),
+        redirectUrl: `https://secure.wayforpay.com/invoice/${row.id}`,
+      },
+    });
+    expect(await world.payment(row.id)).toMatchObject({ status: "create_unknown" });
+    await recorder.record(row, {
+      ok: false,
+      reason: "not_sent",
+      providerCodes: ["create_gate_refused"],
+    });
+    expect((await world.payment(row.id)).status).toBe("create_unknown");
+    expect(
+      (await world.eventsOf(row.id)).some(
+        (event) => event.dedupe_key === `system:reference-unsent:${row.id}`,
+      ),
+    ).toBe(false);
+    expect(await confirmed(row.id)).toBe(false);
+  });
+
+  it("a create answer for a changed binding is not applied and raises attention", async () => {
+    const row = await creatingRow();
+    const captured = { ...row, amount: row.amount + 1 };
+    await referenceCreate().record(captured, {
+      ok: true,
+      value: {
+        providerPaymentId: row.id,
+        redirectUrl: `https://secure.wayforpay.com/invoice/${row.id}`,
+      },
+    });
+    expect(await world.payment(row.id)).toMatchObject({
+      status: "creating",
+      redirect_url: null,
+      needs_attention: true,
+      attention_code: "fact_not_bound",
+    });
+  });
+
+  it("the shopper status read never throws for a changed binding; it answers the stored view", async () => {
+    const id = await unresolved();
+    const row = await world.app.app
+      .get(PaymentsRepository)
+      .findById(world.app.app.get<Database>(DRIZZLE), id);
+    if (row === undefined) throw new Error("missing fixture");
+    const stale = { ...row, amount: row.amount + 1 };
+    const answered = await world.app.app.get(PaymentReadsService).refreshForShopper(stale);
+    expect(answered).toMatchObject({ id, amount: row.amount, status: "create_unknown" });
+    expect(provider.source.calls.getPayment).toBe(0);
+  });
 });

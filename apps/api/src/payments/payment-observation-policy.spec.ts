@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { normalizeProviderFact, type ProviderPaymentFact } from "@fluxkit/core";
-import { decidePaymentObservation } from "./payment-observation-policy.js";
+import {
+  decidePaymentObservation,
+  STATUS_PRECEDENCE_PROVIDER,
+  terminalReadClosure,
+} from "./payment-observation-policy.js";
+
+describe("terminal-read closure switch (ADR 0062 §3)", () => {
+  it("is blocked for WayForPay until S1 and open for providers with an actual clock", () => {
+    expect(terminalReadClosure.allows(STATUS_PRECEDENCE_PROVIDER)).toBe(false);
+    expect(terminalReadClosure.allows("fake")).toBe(true);
+  });
+});
 
 const approved: ProviderPaymentFact = {
   providerPaymentId: "00000000-0000-4000-8000-000000000001",

@@ -7,6 +7,24 @@ import {
 /** Trusted registered provider code; never selected from a provider fact (ADR 0062 §4). */
 export const STATUS_PRECEDENCE_PROVIDER = "wayforpay";
 
+/**
+ * ADR 0062 §3: a fresh bound Declined/Expired read after the horizon may confirm WayForPay non-collection only under
+ * S1-approved current-status semantics. Code-owned and blocked until S1 evidence and owner acceptance, like the
+ * authenticated-absence code the real adapter does not emit yet; no environment variable or setting can enable it.
+ */
+const STATUS_PRECEDENCE_TERMINAL_READ_CLOSURE = "blocked_until_s1" as
+  "blocked_until_s1" | "s1_approved";
+
+/** Whether a fresh terminal reference read may write closure proof for this registered provider. */
+export const terminalReadClosure = {
+  allows(registeredProviderCode: string): boolean {
+    return (
+      registeredProviderCode !== STATUS_PRECEDENCE_PROVIDER ||
+      STATUS_PRECEDENCE_TERMINAL_READ_CLOSURE === "s1_approved"
+    );
+  },
+};
+
 /** The vendor statuses ADR 0062 §4 maps; any other raw status is a diagnostic-only observation. */
 const RECOGNISED_REFERENCE_STATUSES: ReadonlySet<string> = new Set([
   "Pending",

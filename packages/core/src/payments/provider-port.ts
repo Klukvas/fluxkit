@@ -258,9 +258,21 @@ export interface PaymentProviderCapabilities {
 }
 
 /**
+ * The only provider code that proves a reference was conclusively absent (ADR 0062 §3), on a `not_found` failure of
+ * `getPayment`. A trusted adapter emits it only for an authenticated absence answer; a generic 404 or an unsigned answer
+ * stays ambiguous. Real WayForPay does not emit it before S1.
+ */
+export const REFERENCE_ABSENT_AUTHENTICATED = "reference_absent_authenticated";
+
+/**
  * The optional per-call create fence of a reference-lookup provider (ADR 0062 §3): `dispatch` is the complete authority
  * gate the provider starts its transport in (it replaces the default credential gate), and `marginMs` is the API's
  * shared recovery margin the provider reserves from the remaining invoice window at that start.
+ * - A gate that refuses before calling `begin` resolves with a local `not_sent` `PaymentProviderFailure` instead of the
+ *   transport's value; the provider passes such a non-transport value through as its result, so nothing-sent stays provable.
+ * - A gate that fails after `begin` rejects: the outcome is ambiguous (`unavailable`).
+ * - After `begin` started the transport, the provider keeps reading the answer up to its own bounded cap instead of
+ *   aborting on the caller's signal (owner decision 2026-11-30); before `begin` the signal still aborts locally.
  */
 export interface PaymentCreateFence {
   readonly dispatch: IntegrationTransportGate;

@@ -1,6 +1,6 @@
 # 0062. WayForPay: acknowledgement, reference lookup and ordering
 
-Status: accepted pending owner review (2026-11-30).
+Status: accepted pending owner review (2026-11-30); owner decisions on Open questions 7 and 8 recorded 2026-11-30.
 
 Design for PR2 of the owner-approved [payment-choice plan](../plans/2026-11-27-payment-choice.md), Part B and quiz answer 6. Refines [ADR 0032](0032-online-payments.md)'s empty webhook response, provider-clock ordering and refund-list recovery for WayForPay only. Builds on [ADR 0059](0059-liqpay-form-handoff-and-urlencoded-webhooks.md) and [ADR 0060](0060-managed-provider-runtime-contract.md). This ADR specifies future implementation; no feature code or live verification accompanies it. PR1 precedes integration; COD remains PR3a/PR3b.
 
@@ -150,7 +150,7 @@ To allow a formerly rejected zero-amount observation to bind after resolution, W
 
 | Core surface | Planned change |
 |---|---|
-| `provider-port.ts` | Optional acknowledgement, referenceLookup and the optional refund dispatch gate of §5; document WayForPay unknown-clock sentinel and non-attributable refund recovery exception |
+| `provider-port.ts` | Optional acknowledgement, referenceLookup and the optional refund dispatch gate of §5; optional third `createPayment` argument `fence?: PaymentCreateFence` (see Open question 7); document WayForPay unknown-clock sentinel and non-attributable refund recovery exception |
 | `provider-contract.ts` / `checkPaymentProviderContract` | Validate optional members and bounded ack. Add explicit scenario variants for body-signature removal/signed-field tampering, ambiguous unknown lookup, and evidence-resolved single refund; preserve old scenarios/default assertions. WayForPay still exercises refund and all negative signature cases, never passes by omitting them |
 | `status.ts` / `decidePaymentTransition` | Add opt-in recovery context for system create_unknown -> awaiting_customer, default false; only fenced reference-create recorder supplies it. Existing default transition table unchanged |
 | `status.ts` / `decideRefundTransition` | Add opt-in evidence-resolution context for admin unknown/processing -> succeeded/failed, default false; guarded resolution service is the only caller. Do not pretend admin evidence is a provider fact |
@@ -188,3 +188,19 @@ These are explicit review items, not permission to invent vendor behavior or sil
 4. **Admin evidence cannot use current refund actors or unfenced sends.** Unknown/processing terminal transitions are provider-only; automatic refund CHECKs forbid reusing the creation actor/note fields. Sections 5/6 specify a guarded admin path and separate nullable evidence fields. Existing `PaymentRefundsService` sometimes locks only the attempt/refunds; the new resolver must acquire the order first and must not invoke an order-locking path while holding an attempt lock. Its sender can also pause after a committed claim and resume after operator resolution. Section 5 therefore adds a narrowly scoped optional dispatch-gate argument beyond the plan's two named port additions; this explicit refinement needs owner review with the resolution design, not an implicit assumption that a timed-out worker cannot resume.
 5. **Sibling state in the plan is historical.** Its PR-order text says `provider-runtime.ts` and managed payments are absent. They exist here, and HANDOFF's current-state section records slices 2/3 implemented; its older gaps section disagrees. Use current `PaymentProviders.webhook/forPayment/admit` and the immutable binding, not a second env-only resolver. PR1's payment_method already exists; next migration number must be checked on rebase. Plans/HANDOFF are not edited by this architecture-only run.
 6. **Live unknowns remain unknown.** W1–W9 in the approved plan are not resolved offline. In particular, 1127 is not yet an authenticated absence schema; no live conclusive-absence decoder is enabled in the stub phase. Timeout semantics, accepted ack transport, reversal/finalAmount meaning and sufficient operator non-acceptance evidence need S1. Synthetic conclusive-absence/zero-final fixtures must be labelled hypothetical contract fixtures, never documented as observed vendor responses. If S1 contradicts this design, revise the decision before live activation; do not relax it implicitly.
+7. **Create fence is an additional optional port member (added during implementation; owner-approved 2026-11-30, SemVer minor).** §3 requires
+   the provider to recompute `orderTimeout` and recheck the attempt "at the last synchronous transport-start point", but the port gave
+   the API no way to run its locked recheck there. Implementation adds an optional third argument
+   `createPayment(input, signal, fence?: PaymentCreateFence)` with `PaymentCreateFence = { dispatch: IntegrationTransportGate; marginMs:
+   number }`, the same pattern as the refund `dispatch?` argument of §5. The API passes it only to providers that declare
+   `referenceLookup: true`; legacy providers keep two-argument calls and unchanged behaviour. A provider that receives the fence starts its
+   CREATE transport only inside `fence.dispatch.start` and derives the send window from `marginMs`. It is additive (SemVer minor) but a
+   public contract change; the owner approved it on 2026-11-30 ("Одобряю"), recorded as a minor, additive change.
+8. **Late create answers and Declined replacement (owner decisions 2026-11-30, review of step 3).**
+   - Late answer: the API's create call timeout must not abort a CREATE whose transport has started. After `begin()` the provider keeps
+     reading the response up to a separate hard cap; a late allow-listed URL is recorded only through the fenced
+     `create_unknown -> awaiting_customer` path of §3 (same attempt, reference, credential binding, still unpaid and unexpired). Before
+     transport starts, the call timeout still aborts locally (`not_sent`). Owner: "Дочитывать ответ".
+   - Declined: a verified Declined closes the attempt but does not admit a replacement before `expiresAt + margin`, and a transient read
+     failure after the horizon may still raise `reconcile_gave_up` attention. Kept until S1 (owner: "Так до проверки S1"). Added to the
+     S1 list: can a WayForPay invoice still be paid after a Declined status, and what evidence safely unlocks a retry afterwards.

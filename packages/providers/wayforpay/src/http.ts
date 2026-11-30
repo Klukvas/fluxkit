@@ -68,10 +68,16 @@ export class WayForPayHttp {
     this.transport = options.transport;
   }
 
+  /**
+   * One request. The caller's abort refuses locally before the transport starts and, by default, aborts it afterwards.
+   * With `readCapMs` (CREATE only) a started request is no longer aborted by the caller: its answer is read until the
+   * cap, then abandoned as `unavailable/create_read_cap` (owner decision 2026-11-30, ADR 0062 Open question 8).
+   */
   async call(
     build: () => RequestBody,
     callerSignal: ProviderAbortSignal,
     dispatch?: IntegrationTransportGate,
+    readCapMs?: number,
   ): Promise<Exchange> {
     const local = (code: string) => paymentProviderFailure("not_sent", { providerCodes: [code] });
     if (callerSignal.aborted) return local("aborted");
@@ -79,7 +85,11 @@ export class WayForPayHttp {
     if (WAYFORPAY_READINESS === "stub_only" && this.origin === undefined)
       return local("wayforpay_stub_only");
     const controller = new AbortController();
-    const onAbort = () => controller.abort();
+    const reading = { started: false, capped: false };
+    let cap: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => {
+      if (!reading.started || readCapMs === undefined) controller.abort();
+    };
     callerSignal.addEventListener("abort", onAbort, { once: true });
     try {
       const begin = (): { completion: Promise<Response | PaymentProviderFailure> } => {
@@ -87,6 +97,12 @@ export class WayForPayHttp {
         const body = build();
         if ("ok" in body && body.ok === false)
           return { completion: Promise.resolve(body as PaymentProviderFailure) };
+        reading.started = true;
+        if (readCapMs !== undefined)
+          cap = setTimeout(() => {
+            reading.capped = true;
+            controller.abort();
+          }, readCapMs);
         // This synchronous callback is the last authority/fence check before fetch starts.
         return {
           completion: fetch(this.origin === undefined ? WAYFORPAY_API_URL : `${this.origin}/api`, {
@@ -116,12 +132,15 @@ export class WayForPayHttp {
         providerCodes: [
           error instanceof ResponseLimit
             ? "response_too_large"
-            : callerSignal.aborted
-              ? "aborted_after_send"
-              : "uncertain_response",
+            : reading.capped
+              ? "create_read_cap"
+              : callerSignal.aborted
+                ? "aborted_after_send"
+                : "uncertain_response",
         ],
       });
     } finally {
+      clearTimeout(cap);
       callerSignal.removeEventListener("abort", onAbort);
     }
   }

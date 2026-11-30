@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import {
   paymentProviderFailure,
   PAYMENT_PROVIDER_TIMEOUT_MS,
@@ -13,7 +14,10 @@ export interface PaymentCallOutcome<T> {
   readonly errorName?: string;
 }
 
-function errorNameOf(error: unknown): string {
+const logger = new Logger("Payments");
+
+/** The error's class name only: never its message, which may carry provider text or query parameters. */
+export function errorNameOf(error: unknown): string {
   return error instanceof Error ? error.constructor.name : typeof error;
 }
 
@@ -58,11 +62,14 @@ export async function callPaymentProvider<T>(
     const answer = await Promise.race([started, timedOut]);
     if (answer === "timed_out") {
       // Explicit create-only callers retain the original promise; legacy calls keep dropping late results. A late
-      // rejection adds nothing: the timeout is already recorded as uncertainty and reconciliation stays scheduled.
+      // rejection changes nothing (the timeout is already recorded as uncertainty and reconciliation stays scheduled),
+      // so it is only logged, by class name.
       if (lateCreateResult !== undefined) {
         void started.then(
           (value) => lateCreateResult(checkedAnswer(value).result),
-          () => undefined,
+          (error: unknown) => {
+            logger.warn(`late_create_result_rejected error=${errorNameOf(error)}`);
+          },
         );
       }
       return unavailable("timed_out");

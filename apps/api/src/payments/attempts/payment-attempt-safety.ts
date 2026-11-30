@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type { AttemptSummary } from "@fluxkit/core";
 import type { DbExecutor } from "../../common/transaction.js";
+import { STATUS_PRECEDENCE_PROVIDER } from "../payment-observation-policy.js";
 import { PaymentProviders } from "../registry/payment-providers.js";
 import { paymentStatusOf } from "./payment-changes.js";
 import {
@@ -29,20 +30,24 @@ export function cancellationEvidenceKey(
   return `${CANCELLATION_CONFIRMED_KEY}${paymentId}:${digest}`;
 }
 
+/** A journal row in the reference observation set: remote observations, create results and absence notes. */
+function isReferenceObservation(event: PaymentEventRow, paymentId: string): boolean {
+  return (
+    event.paymentId === paymentId &&
+    (event.source === "poll" ||
+      event.source === "webhook" ||
+      event.source === "create" ||
+      event.dedupeKey?.startsWith("system:reference-absence:") === true)
+  );
+}
+
 /** The observation set is independent of unknown provider chronology. Create results also fence in-flight reads. */
 export function referenceObservationKey(
   paymentId: string,
   events: readonly PaymentEventRow[],
 ): string {
   const ids = events
-    .filter(
-      (event) =>
-        event.paymentId === paymentId &&
-        (event.source === "poll" ||
-          event.source === "webhook" ||
-          event.source === "create" ||
-          event.dedupeKey?.startsWith("system:reference-absence:") === true),
-    )
+    .filter((event) => isReferenceObservation(event, paymentId))
     .map((event) => event.id)
     .sort();
   return `system:reference-closed:${paymentId}:${createHash("sha256").update(ids.join("\n")).digest("hex")}`;
@@ -73,7 +78,7 @@ export function referenceCreateKey(paymentId: string): string {
 
 export function isReferenceAttempt(row: PaymentRow, events: readonly PaymentEventRow[]): boolean {
   return (
-    row.providerCode === "wayforpay" ||
+    row.providerCode === STATUS_PRECEDENCE_PROVIDER ||
     events.some(
       (event) =>
         event.paymentId === row.id &&

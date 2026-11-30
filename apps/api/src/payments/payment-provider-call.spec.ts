@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
 
@@ -58,6 +59,23 @@ describe("opt-in create late-result observation", () => {
     finish(answer);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(late).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+  it("logs a late rejection by class name only and never hands it to the observer", async () => {
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    let fail: (error: Error) => void = () => {
+      throw new Error("not started");
+    };
+    const late = vi.fn();
+    const work = () =>
+      new Promise<never>((_resolve, reject) => {
+        fail = reject;
+      });
+    expect((await callPaymentProvider(work, 1, late)).kind).toBe("timed_out");
+    fail(new TypeError("SENSITIVE_PROVIDER_TEXT"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(late).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledExactlyOnceWith("late_create_result_rejected error=TypeError");
+    warn.mockRestore();
   });
   it("does not observe an on-time result", async () => {
     const late = vi.fn();

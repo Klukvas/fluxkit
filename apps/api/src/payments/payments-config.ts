@@ -16,6 +16,14 @@ export const DEFAULT_PAYMENTS_CONFIG: PaymentsConfig = Object.freeze({
 });
 
 /**
+ * ADR 0062 §3: the one recovery margin of a reference-lookup provider, shared by the create fence and the absence and
+ * terminal-read horizon (`expiresAt + margin`) of all three lookup paths.
+ */
+export function referenceRecoveryMarginMs(config: PaymentsConfig): number {
+  return Math.max(PAYMENT_PROVIDER_TIMEOUT_MS, config.providerTimeoutMs);
+}
+
+/**
  * Internal timings of the flows (ADR 0032 decisions 6, 11 and 13; not configuration, not a public contract).
  * - `createRecoveryMs`: a `creating` attempt whose create was not recorded within this time (the process died between
  *   the insert and the record) is closed `create_unknown` by job 11. Well above the provider timeout.

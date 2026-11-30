@@ -114,6 +114,8 @@ export class PaymentReconcileService {
       if (paused.has(provider.code)) return { actions: ["rate_limited"] };
       if (status !== "succeeded") {
         const call = await this.reference.read(row, provider, true, limits);
+        // Due before its create-recovery time only if moved by hand: left as it is, read once abandoned.
+        if (call.createInFlight === true) return { actions: ["rescheduled"] };
         if (!call.result.ok && call.result.reason === "rate_limited") paused.add(provider.code);
         return {
           actions: [

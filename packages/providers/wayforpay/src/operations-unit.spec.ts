@@ -1,8 +1,12 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { IntegrationTransportGate, ProviderPaymentFact } from "@fluxkit/core";
+import {
+  PAYMENT_PROVIDER_TIMEOUT_MS,
+  type IntegrationTransportGate,
+  type ProviderPaymentFact,
+} from "@fluxkit/core";
 import { WayForPayHttp } from "./http.js";
-import { WayForPayPaymentProvider } from "./wayforpay-provider.js";
+import { WAYFORPAY_CREATE_READ_CAP_MS, WayForPayPaymentProvider } from "./wayforpay-provider.js";
 import {
   createInput,
   createFence,
@@ -87,17 +91,112 @@ describe("operations through the fetch boundary (synthetic)", () => {
       expect(send).not.toHaveBeenCalled();
     },
   );
-  it("uses the supplied create margin and replaces the default credential gate", async () => {
-    const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
-    const defaultStart = vi.fn();
-    expect(
-      await provider({
-        transport: { start: defaultStart },
-        providerTimeoutMs: 40000,
-      }).createPayment(createInput(), live(), { dispatch: gate, marginMs: 25000 }),
-    ).toMatchObject({ ok: true });
-    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).orderTimeout).toBe(575);
-    expect(defaultStart).not.toHaveBeenCalled();
+  it.each([
+    ["the provider budget when it is larger", 40000, 25000, 560],
+    ["the fence margin when it is larger", 10000, 25000, 575],
+  ])(
+    "reserves %s and replaces the default credential gate",
+    async (_name, providerTimeoutMs, marginMs, orderTimeout) => {
+      const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
+      const defaultStart = vi.fn();
+      expect(
+        await provider({
+          transport: { start: defaultStart },
+          providerTimeoutMs,
+        }).createPayment(createInput(), live(), { dispatch: gate, marginMs }),
+      ).toMatchObject({ ok: true });
+      // ADR 0062 §3: margin = max(PAYMENT_PROVIDER_TIMEOUT_MS, providerTimeoutMs); the expiry is 600 s after NOW.
+      expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).orderTimeout).toBe(orderTimeout);
+      expect(defaultStart).not.toHaveBeenCalled();
+    },
+  );
+
+  describe("a started CREATE is read after the API timeout (owner decision 2026-11-30)", () => {
+    const invoiceUrl = "https://secure.wayforpay.com/synthetic";
+    afterEach(() => vi.useRealTimers());
+    /** Synthetic delayed vendor answer; it honours the request's abort signal like a real fetch. */
+    function delayedFetch(delayMs: number) {
+      const send = vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((resolve, reject) => {
+            const timer = setTimeout(
+              () => resolve(new Response(JSON.stringify({ invoiceUrl }))),
+              delayMs,
+            );
+            init.signal?.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(timer);
+                reject(new DOMException("aborted", "AbortError"));
+              },
+              { once: true },
+            );
+          }),
+      );
+      vi.stubGlobal("fetch", send);
+      return send;
+    }
+    /** The API's call timeout: the caller's signal aborts after the provider budget, as `callPaymentProvider` does. */
+    function apiSignal(): AbortSignal {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), PAYMENT_PROVIDER_TIMEOUT_MS);
+      return controller.signal;
+    }
+
+    it("returns a late URL that arrives after the API timeout but within the read cap", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const send = delayedFetch(WAYFORPAY_CREATE_READ_CAP_MS - 1000);
+      const signal = apiSignal();
+      const pending = provider().createPayment(createInput(), signal, createFence);
+      await vi.advanceTimersByTimeAsync(WAYFORPAY_CREATE_READ_CAP_MS - 1000);
+      expect(signal.aborted).toBe(true);
+      // The API's late-result observer records this URL through its fenced create_unknown -> awaiting_customer path.
+      expect(await pending).toEqual({
+        ok: true,
+        value: { providerPaymentId: PAYMENT_ID, redirectUrl: invoiceUrl },
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("abandons the read at the cap without a URL; the API keeps the attempt create_unknown", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const send = delayedFetch(WAYFORPAY_CREATE_READ_CAP_MS + 1000);
+      const pending = provider().createPayment(createInput(), apiSignal(), createFence);
+      await vi.advanceTimersByTimeAsync(WAYFORPAY_CREATE_READ_CAP_MS + 1000);
+      // `unavailable` is an uncertain create answer: create_unknown, never a closure or a resend.
+      expect(await pending).toEqual({
+        ok: false,
+        reason: "unavailable",
+        providerCodes: ["create_read_cap"],
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("still refuses locally when the API timeout fires before the transport starts", async () => {
+      const send = delayedFetch(0);
+      const paused = pausedGate();
+      const controller = new AbortController();
+      const pending = provider().createPayment(createInput(), controller.signal, {
+        dispatch: paused.transport,
+        marginMs: 10000,
+      });
+      controller.abort();
+      paused.resume();
+      expect(await pending).toEqual({ ok: false, reason: "not_sent", providerCodes: ["aborted"] });
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("keeps today's caller abort for a status read after its transport started", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      delayedFetch(WAYFORPAY_CREATE_READ_CAP_MS);
+      const pending = provider().getPayment(PAYMENT_ID, apiSignal());
+      await vi.advanceTimersByTimeAsync(PAYMENT_PROVIDER_TIMEOUT_MS);
+      expect(await pending).toMatchObject({
+        ok: false,
+        reason: "unavailable",
+        providerCodes: ["aborted_after_send"],
+      });
+    });
   });
   it("constructs without network and refuses production transport with complete credentials", async () => {
     const send = vi.fn();

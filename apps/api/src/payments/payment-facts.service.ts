@@ -74,7 +74,10 @@ export interface ApplyFactInput {
   readonly readPaymentId?: string;
   /** Statement and lock timeouts of the transaction (job 11 passes the job limits). */
   readonly limits?: JobLimits;
-  /** Trusted per-lookup generation: fresh reference observations cannot disappear behind unknown-clock poll dedupe. */
+  /**
+   * Trusted deterministic lookup generation (the observation set plus the horizon side): a fresh reference observation
+   * after anything new cannot disappear behind unknown-clock poll dedupe, while an identical repeat is one row.
+   */
   readonly referenceLookupGeneration?: string;
 }
 
@@ -94,6 +97,18 @@ export type ApplyFactResult =
       readonly to: PaymentStatus;
       readonly orderOutcome: PaymentOrderOutcome | null;
     };
+
+/**
+ * The journal dedupe key of a status read of this attempt. A reference lookup passes its deterministic generation
+ * (`referenceLookupGeneration`), so identical consecutive reads share one row and any new observation starts a new one.
+ */
+export function pollDedupeKey(
+  paymentId: string,
+  fact: ProviderPaymentFact,
+  generation?: string,
+): string {
+  return buildPollDedupeKey(fact, pollDigest(paymentId, generation));
+}
 
 /** The poll dedupe key's refund-list digest, keyed by the attempt so two attempts never share a key. */
 function pollDigest(paymentId: string, generation?: string): (text: string) => string {
@@ -216,7 +231,7 @@ export class PaymentFactsService {
     const dedupeKey =
       input.source === "webhook"
         ? requireKey(input.webhookDedupeKey)
-        : buildPollDedupeKey(fact, pollDigest(row.id, input.referenceLookupGeneration));
+        : pollDedupeKey(row.id, fact, input.referenceLookupGeneration);
     const entry: JournalEntry = { source: input.source, dedupeKey, fact };
     const polled = input.polledPaymentId !== undefined;
     // Authoritative under the attempt lock (every journal row of an attempt is written under it); the unique key is

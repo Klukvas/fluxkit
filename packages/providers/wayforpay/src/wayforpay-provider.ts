@@ -43,6 +43,18 @@ export const WAYFORPAY_CAPABILITIES: PaymentProviderCapabilities = Object.freeze
   formHandoff: false,
   referenceLookup: true,
 });
+/**
+ * Owner decision 2026-11-30 (ADR 0062 Open question 8): once CREATE has started, its answer is read for up to this long
+ * even after the API's call timeout, so a late invoice URL can still be recorded through the fenced recovery path. The
+ * send starts at least `margin + 300 s` before the invoice expires, so `send + cap` stays before `expiresAt + margin`.
+ */
+export const WAYFORPAY_CREATE_READ_CAP_MS = 60_000;
+
+/** The cap never ends a read before the API's own budget would have. */
+function createReadCapMs(marginMs: number): number {
+  return Math.max(WAYFORPAY_CREATE_READ_CAP_MS, marginMs);
+}
+
 const local = (code: string) => paymentProviderFailure("not_sent", { providerCodes: [code] });
 const uncertain = () =>
   paymentProviderFailure("unavailable", { providerCodes: ["uncertain_response"] });
@@ -88,12 +100,18 @@ export class WayForPayPaymentProvider implements PaymentProviderPort {
     const merchantAccount = this.http.merchantAccount;
     const serviceUrl = input.webhookUrl;
     const merchantDomainName = storefront.hostname;
+    // ADR 0062 §3: margin = max(PAYMENT_PROVIDER_TIMEOUT_MS, the API's provider budget); the fence carries the API's value.
+    const marginMs = Math.max(
+      fence.marginMs,
+      PAYMENT_PROVIDER_TIMEOUT_MS,
+      this.http.providerTimeoutMs,
+    );
     const exchange = await this.http.call(
       () => {
         const sendNow = this.clock().getTime();
         if (!Number.isSafeInteger(sendNow) || sendNow < 0) return local("invalid_clock");
         const orderDate = Math.floor(sendNow / 1000);
-        const orderTimeout = Math.floor((expiry - sendNow - fence.marginMs) / 1000);
+        const orderTimeout = Math.floor((expiry - sendNow - marginMs) / 1000);
         if (orderTimeout < 300) return local("payment_window_too_short");
         const merchantSignature = signFields(
           [
@@ -127,6 +145,7 @@ export class WayForPayPaymentProvider implements PaymentProviderPort {
       },
       signal,
       fence.dispatch,
+      createReadCapMs(marginMs),
     );
     if (!exchange.ok) return exchange;
     const { invoiceUrl, orderReference } = exchange.raw.values;

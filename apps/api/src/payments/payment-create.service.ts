@@ -1,12 +1,9 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   buildPaymentLines,
   decideNewPaymentAttempt,
   paymentStatusAfterCreate,
-  PROVIDER_PAYMENT_ID_PATTERN,
-  PAYMENT_PROVIDER_TIMEOUT_MS,
-  type IntegrationTransportGate,
   type PaymentCreated,
   type PaymentLine,
   type PaymentProviderPort,
@@ -22,23 +19,19 @@ import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository, type OrderRow } from "../orders/orders.repository.js";
 import { PaymentMethodsService } from "./payment-methods.service.js";
-import {
-  PaymentAttemptSafety,
-  referenceCreateKey,
-  referenceResultKey,
-  referenceUnsentKey,
-} from "./attempts/payment-attempt-safety.js";
+import { PaymentAttemptSafety, referenceCreateKey } from "./attempts/payment-attempt-safety.js";
 import { PaymentChanges, paymentStatusOf } from "./attempts/payment-changes.js";
-import {
-  PaymentsRepository,
-  type PaymentEventRow,
-  type PaymentRow,
-} from "./attempts/payments.repository.js";
+import { PaymentsRepository, type PaymentRow } from "./attempts/payments.repository.js";
 import { moneyOf } from "./payment-facts.service.js";
-import { isRecognisedReferenceStatus } from "./payment-observation-policy.js";
 import { paymentDescription, snapshotText } from "./payment-messages.js";
-import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
-import { PAYMENT_TIMINGS, PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
+import { callPaymentProvider, describePaymentCall, errorNameOf } from "./payment-provider-call.js";
+import { checkCreated, ReferenceCreate } from "./payment-reference-create.js";
+import {
+  PAYMENT_TIMINGS,
+  PAYMENTS_CONFIG,
+  referenceRecoveryMarginMs,
+  type PaymentsConfig,
+} from "./payments-config.js";
 import { IntegrationUnavailableError } from "../integrations/installed-integrations.js";
 import { type ActivePaymentProvider, PaymentProviders } from "./registry/payment-providers.js";
 
@@ -87,8 +80,6 @@ export interface CreatePaymentInput {
   readonly providerCode?: string | null;
 }
 
-const MAX_PAGE_URL_LENGTH = 2048;
-
 function viewOf(row: PaymentRow): CreatedPaymentView {
   return {
     paymentId: row.id,
@@ -96,18 +87,6 @@ function viewOf(row: PaymentRow): CreatedPaymentView {
     redirectUrl: row.redirectUrl,
     expiresAt: row.expiresAt,
   };
-}
-
-/** A provider's page URL may reach a browser only as `https`, visible ASCII, at most 2048 characters (decision 14). */
-function isSafePageUrl(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > MAX_PAGE_URL_LENGTH || !/^[!-~]+$/.test(value)) {
-    return false;
-  }
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -125,6 +104,7 @@ function isSafePageUrl(value: unknown): value is string {
 @Injectable()
 export class PaymentCreateService {
   private readonly logger = new Logger("Payments");
+  private readonly reference: ReferenceCreate;
 
   constructor(
     @Inject(DRIZZLE) private readonly database: Database,
@@ -137,7 +117,17 @@ export class PaymentCreateService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(PaymentMethodsService) private readonly methods: PaymentMethodsService,
     @Inject(PaymentAttemptSafety) private readonly safety: PaymentAttemptSafety,
-  ) {}
+  ) {
+    this.reference = new ReferenceCreate({
+      database,
+      payments,
+      changes,
+      orders,
+      registry,
+      clock,
+      logger: this.logger,
+    });
+  }
 
   async createPaymentForOrder(input: CreatePaymentInput): Promise<CreatePaymentResult> {
     const now = this.clock.now();
@@ -148,10 +138,7 @@ export class PaymentCreateService {
     const { row, request, provider: chosen } = opened;
     const reference = chosen.capabilities.referenceLookup === true;
     const fence = reference
-      ? {
-          dispatch: this.createGate(row),
-          marginMs: Math.max(PAYMENT_PROVIDER_TIMEOUT_MS, this.config.providerTimeoutMs),
-        }
+      ? { dispatch: this.reference.gate(row), marginMs: referenceRecoveryMarginMs(this.config) }
       : undefined;
     const call = await callPaymentProvider<PaymentCreated>(
       (signal) =>
@@ -161,8 +148,10 @@ export class PaymentCreateService {
       this.config.providerTimeoutMs,
       reference
         ? (result) => {
-            void this.recordReference(row, result).catch(() => {
-              this.logger.error(`Payment ${row.id}: late_create_persistence_failed`);
+            void this.reference.record(row, result).catch((error: unknown) => {
+              this.logger.error(
+                `Payment ${row.id}: late_create_persistence_failed error=${errorNameOf(error)}`,
+              );
             });
           }
         : undefined,
@@ -173,7 +162,7 @@ export class PaymentCreateService {
       );
     }
     const recorded = reference
-      ? await this.recordReference(row, call.result)
+      ? await this.reference.record(row, call.result)
       : await this.record(row.id, call.result);
     const view = viewOf(recorded);
     if (recorded.status !== "failed" && recorded.status !== "create_unknown") {
@@ -391,218 +380,13 @@ export class PaymentCreateService {
     return decided.ok ? decided.lines : [];
   }
 
-  /** The complete authority gate replaces the managed client's default gate, holding no locks across HTTP completion. */
-  private createGate(captured: PaymentRow): IntegrationTransportGate {
-    let used = false;
-    return {
-      start: async (signal, begin) => {
-        const pending = await withTransaction(this.database, async (tx) => {
-          const order = await this.orders.lockById(tx, captured.orderId);
-          const current = await this.payments.lockById(tx, captured.id);
-          if (
-            current === undefined ||
-            order?.status !== "awaiting_payment" ||
-            current.status !== "creating" ||
-            !this.sameCreateBinding(current, captured)
-          )
-            throw new Error("reference_create_closed");
-          await this.registry.assertFactAuthority(
-            tx,
-            current,
-            captured.integrationCredentialVersionId,
-          );
-          // No await after this check: begin serializes/signs/starts the transport synchronously under these locks.
-          if (used || signal.aborted || this.clock.now().getTime() >= current.expiresAt.getTime())
-            throw new Error("reference_create_closed");
-          used = true;
-          const started = begin();
-          void started.completion.catch(() => undefined);
-          return started;
-        });
-        return pending.completion;
-      },
-    };
-  }
-
-  private sameCreateBinding(current: PaymentRow, captured: PaymentRow): boolean {
-    return (
-      current.providerCode === captured.providerCode &&
-      current.providerPaymentId === captured.id &&
-      current.integrationCredentialVersionId === captured.integrationCredentialVersionId &&
-      current.expiresAt.getTime() === captured.expiresAt.getTime() &&
-      current.amount === captured.amount &&
-      current.currency === captured.currency &&
-      current.orderId === captured.orderId
-    );
-  }
-
-  /**
-   * Records a reference provider's create answer, on time or late (ADR 0062 §3), under order -> attempt locks and only
-   * for the captured binding. A URL is accepted only while the attempt is unresolved, payable and unsuperseded; a
-   * provably local refusal closes it; everything else leaves it unresolved (`creating` becomes `create_unknown`) and
-   * journals the completion, which invalidates an older closure proof.
-   */
-  private async recordReference(
-    captured: PaymentRow,
-    result: PaymentProviderResult<PaymentCreated>,
-  ): Promise<PaymentRow> {
-    const checked = this.checkCreated(result);
-    return retryOnDeadlock(
-      () =>
-        withTransaction(this.database, async (tx) => {
-          const order = await this.orders.lockById(tx, captured.orderId);
-          const row = await this.payments.lockById(tx, captured.id);
-          if (row === undefined) {
-            throw new Error("A reference attempt disappeared before its create was recorded");
-          }
-          if (!this.sameCreateBinding(row, captured)) return row;
-          const now = this.clock.now();
-          if (checked.ok && checked.value.providerPaymentId !== captured.id) {
-            // A different ID never replaces the prebound one: it is an uncertain, malformed answer.
-            const flagged = await this.changes.raiseAttention(tx, row, "fact_not_bound", now);
-            return this.keepReferenceUnresolved(tx, flagged, checked, now);
-          }
-          if (checked.ok) {
-            if (row.status === "awaiting_customer" && row.redirectUrl === checked.value.redirectUrl)
-              return row;
-            if (await this.acceptsReferenceUrl(tx, order?.status, row, now))
-              return this.recoverReferenceUrl(tx, row, checked.value.redirectUrl, now);
-          } else if (checked.reason === "not_sent" && (await this.closesUnsentReference(tx, row))) {
-            return this.closeUnsentReference(tx, row, checked.providerCodes, now);
-          }
-          return this.keepReferenceUnresolved(tx, row, checked, now);
-        }),
-      (message) => this.logger.warn(message),
-    );
-  }
-
-  /** Only an unresolved, payable, unexpired attempt without a URL or a stronger observation regains a URL. */
-  private async acceptsReferenceUrl(
-    tx: Transaction,
-    orderStatus: string | undefined,
-    row: PaymentRow,
-    now: Date,
-  ): Promise<boolean> {
-    return (
-      (row.status === "creating" || row.status === "create_unknown") &&
-      orderStatus === "awaiting_payment" &&
-      now.getTime() < row.expiresAt.getTime() &&
-      row.redirectUrl === null &&
-      !(await this.payments.listEvents(tx, row.id)).some(blocksReferenceUrl)
-    );
-  }
-
-  private async recoverReferenceUrl(
-    tx: Transaction,
-    row: PaymentRow,
-    redirectUrl: string,
-    now: Date,
-  ): Promise<PaymentRow> {
-    const moved = await this.changes.transition(tx, row, "awaiting_customer", "system", {
-      now,
-      // The only caller of the guarded create_unknown -> awaiting_customer recovery (ADR 0062 §6).
-      context: { referenceCreateRecovery: true },
-      columns: { redirectUrl, nextCheckAt: row.expiresAt, checkAttempts: 0 },
-      entry: { source: "create" },
-    });
-    if (!moved.ok)
-      throw new Error(`Recovering a reference create URL was refused: ${moved.reason}`);
-    return moved.row;
-  }
-
-  /** A local refusal proves nothing was sent, unless the reference was already observed remotely. */
-  private async closesUnsentReference(tx: Transaction, row: PaymentRow): Promise<boolean> {
-    return (
-      (row.status === "creating" || row.status === "create_unknown") &&
-      !(await this.payments.listEvents(tx, row.id)).some(isRemoteObservation)
-    );
-  }
-
-  /** The separate durable create-failure proof: prebinding must not hide that nothing was sent (ADR 0062 §3). */
-  private async closeUnsentReference(
-    tx: Transaction,
-    row: PaymentRow,
-    providerCodes: readonly string[],
-    now: Date,
-  ): Promise<PaymentRow> {
-    const moved = await this.changes.transition(tx, row, "failed", "system", {
-      now,
-      columns: {
-        failureCode: providerCodes[0] ?? "not_sent",
-        redirectUrl: null,
-        nextCheckAt: null,
-        checkAttempts: 0,
-      },
-      entry: { source: "create" },
-    });
-    if (!moved.ok)
-      throw new Error(`Closing an unsent reference create was refused: ${moved.reason}`);
-    await this.changes.note(tx, row.id, {
-      source: "system",
-      dedupeKey: referenceUnsentKey(row.id),
-    });
-    return moved.row;
-  }
-
-  /** An unusable answer: a still-`creating` attempt becomes `create_unknown`, any other only journals the completion. */
-  private async keepReferenceUnresolved(
-    tx: Transaction,
-    row: PaymentRow,
-    checked: PaymentProviderResult<PaymentCreated>,
-    now: Date,
-  ): Promise<PaymentRow> {
-    if (row.status !== "creating") return this.noteReferenceCompletion(tx, row, checked, now);
-    // An accepted but unusable answer proves an invoice exists; absence can never close this attempt afterwards.
-    if (checked.ok) await this.noteReferenceResult(tx, row.id, checked);
-    const moved = await this.changes.transition(tx, row, "create_unknown", "system", {
-      now,
-      columns: { redirectUrl: null, nextCheckAt: row.expiresAt, checkAttempts: 0 },
-      entry: { source: "create" },
-    });
-    if (!moved.ok)
-      throw new Error(`Recording a reference create answer was refused: ${moved.reason}`);
-    return moved.row;
-  }
-
-  /** Even an unusable late completion is existence/uncertainty evidence and invalidates an older closure generation. */
-  private async noteReferenceCompletion(
-    tx: Transaction,
-    row: PaymentRow,
-    checked: PaymentProviderResult<PaymentCreated>,
-    now: Date,
-  ): Promise<PaymentRow> {
-    const inserted = await this.noteReferenceResult(tx, row.id, checked);
-    if (!inserted || row.status === "succeeded" || row.status === "processing") return row;
-    const updated = await this.changes.update(tx, row, { nextCheckAt: now, checkAttempts: 0 }, now);
-    if (
-      ["failed", "expired", "invalidated"].includes(row.status) ||
-      now.getTime() >= row.expiresAt.getTime()
-    ) {
-      return this.changes.raiseAttention(tx, updated, "unexpected_provider_status", now);
-    }
-    return updated;
-  }
-
-  /** One bounded, replay-safe journal note per distinct create answer; never the URL or provider text itself. */
-  private noteReferenceResult(
-    tx: Transaction,
-    paymentId: string,
-    checked: PaymentProviderResult<PaymentCreated>,
-  ): Promise<boolean> {
-    const digest = createHash("sha256").update(JSON.stringify(checked)).digest("hex");
-    return this.changes.note(tx, paymentId, {
-      source: "create",
-      dedupeKey: referenceResultKey(paymentId, checked.ok, digest),
-    });
-  }
-
   /** Step 3: records the provider's answer on a still-`creating` attempt. */
   private async record(
     paymentId: string,
     result: PaymentProviderResult<PaymentCreated>,
   ): Promise<PaymentRow> {
     const now = this.clock.now();
-    const checked = this.checkCreated(result);
+    const checked = checkCreated(result);
     return retryOnDeadlock(
       () =>
         withTransaction(this.database, async (tx) => {
@@ -664,24 +448,6 @@ export class PaymentCreateService {
     });
   }
 
-  /** An `ok` answer whose id or page URL is unusable is a malformed answer: `unavailable`, so `create_unknown`. */
-  private checkCreated(
-    result: PaymentProviderResult<PaymentCreated>,
-  ): PaymentProviderResult<PaymentCreated> {
-    if (!result.ok) {
-      return result;
-    }
-    const { providerPaymentId, redirectUrl } = result.value;
-    if (
-      typeof providerPaymentId !== "string" ||
-      !PROVIDER_PAYMENT_ID_PATTERN.test(providerPaymentId) ||
-      !isSafePageUrl(redirectUrl)
-    ) {
-      return { ok: false, reason: "unavailable", providerCodes: [] };
-    }
-    return result;
-  }
-
   private async chooseProvider(
     code: string | null,
     currency: string,
@@ -691,16 +457,4 @@ export class PaymentCreateService {
     if (code !== null) return providers.find((provider) => provider.code === code);
     return providers.length === 1 ? providers[0] : undefined;
   }
-}
-
-function isRemoteObservation(event: PaymentEventRow): boolean {
-  return event.source === "poll" || event.source === "webhook";
-}
-
-/** Diagnostic-only unknown observations do not supersede the original create result; any recognised one does. */
-function blocksReferenceUrl(event: PaymentEventRow): boolean {
-  return (
-    isRemoteObservation(event) &&
-    (event.applied || isRecognisedReferenceStatus(event.providerStatus))
-  );
 }
