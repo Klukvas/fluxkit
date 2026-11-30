@@ -349,6 +349,9 @@ case "$mode" in
       "apps/storefront/src/app/[locale]/(feature-blog)" apps/admin/src/features/blog \
       apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts \
       apps/api/src/test/feature-coupons
+    # The build above (for the historical fixture) left Next's generated route types in apps/storefront/.next; they still
+    # name the deleted slices' pages and would fail the storefront typecheck, so the stale build output goes too.
+    rm -rf apps/storefront/.next
     pnpm install --no-frozen-lockfile
     # The storefront's registry comes from the slices on disk (its prebuild, pretypecheck and pretest below run this too).
     node scripts/generate-feature-registry.mjs
