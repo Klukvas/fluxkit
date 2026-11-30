@@ -1,5 +1,7 @@
 # Changelog
 
+- Discounts, core schema (discounts plan PR 2, stage A1): migration `0027_order_discounts` adds `cart.discount_selection` (nullable `{v: 1, source, code}`), `order_item.discount_amount` and `order_shipping.discount_amount` (bigint, default 0, at most the gross line or charge; no backfill) and the immutable `order_discount` snapshot table (one per order, linked to its negative discount adjustment of the same order); its down script refuses while a snapshot or a nonzero allocation exists. API kit: `PriceAdjuster`, `CART_EXTENSION_PORT` and the transaction read and discount usage port types (`docs/contracts/README.md`, "Pricing extension points"). No route, response or checkout behaviour changes yet.
+
 - Automatic deployments finish or roll back after an SSH disconnect. The client streams status lines and a host log path while Compose and migration output stays in private host logs.
 
 - Automatic deployment refuses to proceed without an executable backup command. On throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.

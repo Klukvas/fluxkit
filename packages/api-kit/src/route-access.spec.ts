@@ -89,9 +89,11 @@ describe("export sets", () => {
   it("the public entry exports only the minimum set of ADR 0049", () => {
     expect(Object.keys(kit).sort()).toEqual([
       "AdminController",
+      "CART_EXTENSION_PORT",
       "FEATURE_DATABASE",
       "LOCALE_CONFIG",
       "MEDIA_PORT",
+      "PriceAdjuster",
       "ProblemException",
       "RequirePermission",
     ]);
@@ -104,12 +106,15 @@ describe("export sets", () => {
       "CATALOG_DEFAULT_PERMISSIONS",
       "DEFAULTS_KEY",
       "PERMISSION_KEY",
+      "PRICE_ADJUSTER_METADATA",
+      "PRICE_ADJUSTER_STEPS",
       "PROBLEM_CODES",
       "PROBLEM_STATUS",
       "PROBLEM_TITLE",
       "PUBLIC_KEY",
       "PublicAdminRoute",
       "UseDefaultPermissionByMethod",
+      "priceAdjusterMetadata",
     ]);
   });
 });

@@ -1,0 +1,103 @@
+import { Inject, Injectable } from "@nestjs/common";
+import type { DiscountDecision } from "@fluxkit/core";
+import type { DbExecutor } from "../common/transaction.js";
+import {
+  DiscountSnapshotRefused,
+  snapshotValuesOf,
+  type DiscountSnapshotInput,
+  type DiscountSnapshotValues,
+} from "./discount-snapshot.input.js";
+import { OrderDiscountsRepository, type OrderDiscountFacts } from "./order-discounts.repository.js";
+
+export {
+  DiscountSnapshotRefused,
+  type DiscountSnapshotInput,
+  type DiscountSnapshotRefusal,
+} from "./discount-snapshot.input.js";
+
+export interface WrittenDiscountSnapshot {
+  readonly snapshotId: string;
+  readonly adjustmentId: string;
+}
+
+/** The savings core allocated to `variantId` (0 when none): what the checkout writes to that line's `discount_amount`. */
+export function allocationOf(decision: DiscountDecision, variantId: string): number {
+  return decision.allocations.find((entry) => entry.variantId === variantId)?.discountAmount ?? 0;
+}
+
+function reconcile(
+  facts: OrderDiscountFacts,
+  decision: DiscountDecision,
+  values: DiscountSnapshotValues,
+): void {
+  if (
+    facts.currency !== values.currency ||
+    facts.items.some((item) => item.currency !== values.currency) ||
+    (facts.shipping !== null && facts.shipping.currency !== values.currency)
+  ) {
+    throw new DiscountSnapshotRefused("currency_mismatch");
+  }
+  if (facts.discountAdjustments > 0) {
+    throw new DiscountSnapshotRefused("discount_adjustment_exists");
+  }
+  const itemsMatch = facts.items.every(
+    (item) =>
+      item.discountAmount ===
+      (item.variantId === null ? 0 : allocationOf(decision, item.variantId)),
+  );
+  const itemSum = facts.items.reduce((sum, item) => sum + item.discountAmount, 0);
+  // The sum also catches an allocation to a variant the order does not contain.
+  if (!itemsMatch || itemSum !== values.merchandiseAmount) {
+    throw new DiscountSnapshotRefused("item_allocation_mismatch");
+  }
+  if ((facts.shipping?.discountAmount ?? 0) !== values.shippingAmount) {
+    throw new DiscountSnapshotRefused("shipping_allocation_mismatch");
+  }
+  // No other discount adjustment exists (checked above), so after the insert the header equals the discount adjustments.
+  if (facts.discountTotal !== -(values.merchandiseAmount + values.shippingAmount)) {
+    throw new DiscountSnapshotRefused("header_mismatch");
+  }
+}
+
+/**
+ * THE writer of an order's discount snapshot (discounts plan 6.1 step 6 and section 7). Call it inside the placement
+ * transaction after the order header, its items (each with `allocationOf(decision, variantId)` as `discount_amount`) and
+ * its shipping row (with `decision.shippingDiscount` as `discount_amount`) are inserted, and only for a positive benefit.
+ * It reconciles, in that transaction, before writing anything:
+ * - every item allocation equals core's allocation for its variant, and they sum to the snapshot's merchandise savings;
+ * - the shipping allocation equals the snapshot's shipping savings (no shipping row: zero);
+ * - currencies of header, items and shipping equal the decision's; the order has no discount adjustment yet;
+ * - the header `discount_total` equals the one negative discount adjustment it then inserts (`-(merchandise + shipping)`);
+ * then inserts that adjustment and the immutable `order_discount` row pointing at it (same order: composite foreign key).
+ * Any mismatch throws `DiscountSnapshotRefused` and the caller's transaction rolls back. No deferred trigger does this:
+ * a direct SQL writer is responsible for the same reconciliation.
+ */
+@Injectable()
+export class DiscountSnapshotWriter {
+  constructor(
+    @Inject(OrderDiscountsRepository) private readonly repository: OrderDiscountsRepository,
+  ) {}
+
+  async write(db: DbExecutor, input: DiscountSnapshotInput): Promise<WrittenDiscountSnapshot> {
+    const values = snapshotValuesOf(input);
+    const facts = await this.repository.facts(db, input.orderId);
+    if (facts === undefined) {
+      throw new DiscountSnapshotRefused("order_not_found");
+    }
+    reconcile(facts, input.decision, values);
+    const adjustmentId = await this.repository.insertDiscountAdjustment(db, {
+      orderId: input.orderId,
+      code: values.code,
+      label: input.label,
+      amount: -(values.merchandiseAmount + values.shippingAmount),
+      source: values.source,
+    });
+    const snapshotId = await this.repository.insertSnapshot(
+      db,
+      input.orderId,
+      adjustmentId,
+      values,
+    );
+    return Object.freeze({ snapshotId, adjustmentId });
+  }
+}

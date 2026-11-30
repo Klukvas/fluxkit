@@ -39,6 +39,7 @@ import { DISABLED_SCHEDULER_CONFIG, type SchedulerConfig } from "./jobs/schedule
 import { DEFAULT_ORDERS_CONFIG, type OrdersConfig } from "./orders/orders-config.js";
 import { OrdersModule } from "./orders/orders.module.js";
 import { PaymentRegistryModule, type LoadedPaymentProvider } from "./payments/registry/index.js";
+import { PricingModule } from "./pricing/pricing.module.js";
 import { DEFAULT_PAYMENTS_CONFIG, type PaymentsConfig } from "./payments/payments-config.js";
 import { PaymentsModule } from "./payments/payments.module.js";
 import {
@@ -159,6 +160,7 @@ export class AppModule {
         CatalogModule,
         BannersModule,
         InventoryModule,
+        PricingModule,
         CartModule.register({ config: options.cart ?? DEFAULT_CART_CONFIG }),
         OrdersModule.register({ config: options.orders ?? DEFAULT_ORDERS_CONFIG }),
         JobsModule.register({

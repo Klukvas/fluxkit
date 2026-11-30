@@ -190,6 +190,13 @@
       "when": 1795897706231,
       "tag": "0026_checkout_payment_method",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796041217349,
+      "tag": "0027_order_discounts",
+      "breakpoints": true
     }
   ]
 }

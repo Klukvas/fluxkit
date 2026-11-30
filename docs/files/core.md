@@ -91,7 +91,8 @@ Pure and dependency-free: integers and BigInt only, no float arithmetic for anyt
 - `src/pricing/adjusters.ts` - immutable `DiscountPricedLine`, candidate/benefit/scope/currency-map and shipping-fact types; `validateDiscountCandidate(unknown)` returns a frozen copy or `invalid_candidate`. No feature lifecycle, target lookup or usage I/O.
 - `src/pricing/allocation.ts` - `allocateDiscount(lines, discountAmount)`: exact BigInt largest-remainder allocations, canonical lower-case variant UUID tie-breaks and output order, frozen positive savings; never changes gross lines or caps caller input.
 - `src/pricing/pipeline.ts` - `evaluateDiscount({lines, currency, candidate?, shipping})`: one candidate, eligible gross minimum, once-rounded/capped merchandise savings or shop-charge waiver, six shipping outcomes and positive-benefit `needsUsageCheck`; one negative, non-included adjustment for `computeOrderTotals`, identity without a candidate. No clock, I/O, tax calculation or app integration.
-- `src/pricing/adjusters.spec.ts`, `allocation.spec.ts`, `pipeline.spec.ts` - candidate validation, seeded allocation conservation/bounds/reordering, scope/sale/currency/minimum/rounding/cap/overflow, shipping decision table and gross totals integration.
+- `src/pricing/discount-code.ts` - `DISCOUNT_CODE_PATTERN` (`^[A-Z0-9][A-Z0-9_-]{0,63}$`, mirrored by the cart selection and order discount CHECKs), `DISCOUNT_CODE_MAX_LENGTH`, `DISCOUNT_CODE_RAW_MAX_LENGTH`, `isDiscountCode`, `normalizeDiscountCode(raw)` (ASCII trim and upper-case; non-ASCII refused, never folded). No feature-specific code rules (a feature may be stricter).
+- `src/pricing/adjusters.spec.ts`, `allocation.spec.ts`, `pipeline.spec.ts`, `discount-code.spec.ts` - candidate validation, seeded allocation conservation/bounds/reordering, scope/sale/currency/minimum/rounding/cap/overflow, shipping decision table and gross totals integration; code normalization.
 
 ## Stock rules (ADR 0011)
 

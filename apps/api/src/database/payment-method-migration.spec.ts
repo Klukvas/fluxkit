@@ -28,11 +28,16 @@ describe("payment method migration: reversible only without stored intent (real 
     };
     const when = journal.entries.find((entry) => entry.tag === tag)?.when;
     expect(when).toBeTypeOf("number");
+    const orderDiscountsWhen = journal.entries.find(
+      (entry) => entry.tag === "0027_order_discounts",
+    )?.when;
     const before = await pool.query<{ created_at: string }>(
-      "select created_at from drizzle.__drizzle_migrations where created_at <> $1 order by created_at",
-      [when],
+      "select created_at from drizzle.__drizzle_migrations where created_at <> $1 and created_at <> $2 order by created_at",
+      [when, orderDiscountsWhen],
     );
     for (let pass = 0; pass < 2; pass += 1) {
+      // The newer migration goes first: the migrator re-applies only what follows the newest journal row.
+      await pool.query(await readFile(`${folder}/0027_order_discounts.down.sql`, "utf8"));
       await pool.query(down);
       expect(
         (

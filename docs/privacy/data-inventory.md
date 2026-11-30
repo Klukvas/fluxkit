@@ -30,6 +30,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `cart` | `id`, `created_at`, `updated_at`, `expires_at` | none | D5 | not_applicable | not_applicable |  |
 | `cart` | `token_hash` | secret hash (H) | D5 | excluded | cascade | A hash is never exported. |
 | `cart` | `customer_id` | pseudonymous (Q) | D5 | excluded | cascade | Internal id; the export is already scoped to the subject. |
+| `cart` | `discount_selection` | pseudonymous (Q) | D5 | included | cascade | The code selected in the cart ({v, source, code}); cleared with the cart, its expiry or the account. |
 | `cart_item` | `id`, `cart_id`, `created_at`, `updated_at` | none | D5 | not_applicable | not_applicable |  |
 | `cart_item` | `variant_id` | pseudonymous (Q) | D5 | excluded | cascade | Internal id; the export shows the SKU and title of the line. |
 | `cart_item` | `quantity`, `seen_unit_amount`, `seen_currency` | pseudonymous (Q) | D5 | included | cascade |  |
@@ -83,11 +84,14 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `option_value` | all 7 columns | none | D24 | not_applicable | not_applicable | |
 | `order_adjustment` | `id`, `order_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `order_adjustment` | `kind`, `code`, `label`, `amount`, `included_in_price`, `source`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `order_discount` | `id`, `order_id`, `adjustment_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
+| `order_discount` | `source_id` | pseudonymous (Q) | D11 | excluded | keep | Id of the discount definition in the feature that owned it; meaningless without the feature, the code is exported. |
+| `order_discount` | `source`, `revision`, `code`, `type`, `currency`, `basis_points`, `configured_amount`, `merchandise_amount`, `shipping_amount`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `order_item` | `id`, `order_id`, `product_id`, `variant_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
-| `order_item` | `position`, `sku`, `product_title`, `variant_title`, `option_values`, `image_url`, `unit_amount`, `compare_at_amount`, `quantity`, `line_total`, `currency`, `requires_shipping`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `order_item` | `position`, `sku`, `product_title`, `variant_title`, `option_values`, `image_url`, `unit_amount`, `compare_at_amount`, `quantity`, `line_total`, `discount_amount`, `currency`, `requires_shipping`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `order_item_reservation` | all 2 columns | none | D24 | not_applicable | not_applicable | |
 | `order_shipping` | `order_id`, `method_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
-| `order_shipping` | `method_code`, `kind`, `provider_code`, `provider_service`, `title`, `amount`, `currency`, `payer`, `estimated_carrier_amount`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `order_shipping` | `method_code`, `kind`, `provider_code`, `provider_service`, `title`, `amount`, `discount_amount`, `currency`, `payer`, `estimated_carrier_amount`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `order_shipping` | `destination` | pseudonymous (Q) | D11 | included | keep | Public pickup point data of the carrier, no contact data; a point near home is quasi-identifying but public. |
 | `order_status_change` | `id`, `order_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `order_status_change` | `from_status`, `to_status`, `actor_type`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
