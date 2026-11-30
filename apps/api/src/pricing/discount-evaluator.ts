@@ -15,7 +15,7 @@ import {
   type SupportedCurrency,
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../auth/clock.js";
-import type { DbExecutor } from "../common/transaction.js";
+import { isTransaction, type DbExecutor, type Transaction } from "../common/transaction.js";
 import { withAdjusterContext } from "./adjuster-context.js";
 import { createDiscountUsagePort } from "./discount-usage.port.js";
 import {
@@ -83,6 +83,9 @@ type AdjusterVerdict =
     }
   | { readonly kind: "unavailable"; readonly reason: "unavailable" | "malformed_candidate" };
 
+// A definition id names the use lock and the snapshot's `source_id` (a uuid column): never anything else.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function isLimits(value: unknown): value is DiscountUsageLimits {
   if (typeof value !== "object" || value === null) return false;
   const { totalUses, usesPerCustomer } = value as Record<string, unknown>;
@@ -113,19 +116,34 @@ export class DiscountEvaluator {
     return this.adjusters.forSource(source).length > 0;
   }
 
+  /**
+   * A placement needs the placement transaction (the use lock and the adjuster's locks last until it ends); a preview
+   * runs on any executor.
+   */
+  evaluate(db: Transaction, request: DiscountEvaluationRequest): Promise<DiscountEvaluationOutcome>;
+  evaluate(
+    db: DbExecutor,
+    request: DiscountEvaluationRequest & { readonly purpose: "preview" },
+  ): Promise<DiscountEvaluationOutcome>;
   async evaluate(
     db: DbExecutor,
     request: DiscountEvaluationRequest,
   ): Promise<DiscountEvaluationOutcome> {
-    const adjusters = this.adjusters.forSource(request.selection.source);
-    if (adjusters.length === 0) {
+    if (request.purpose === "placement" && !isTransaction(db)) {
+      throw new Error(
+        "A placement evaluation must run inside the placement transaction, not on the pool",
+      );
+    }
+    // The registry allows one adjuster per source.
+    const [adjuster] = this.adjusters.forSource(request.selection.source);
+    if (adjuster === undefined) {
       return { kind: "inactive" };
     }
     return withAdjusterContext(
       db,
       { purpose: request.purpose, clock: this.clock },
       async ({ context, sampledAt }) => {
-        const verdict = await this.ask(adjusters, request, context);
+        const verdict = await this.ask(adjuster, request, context);
         if (verdict.kind === "unavailable") {
           return { kind: "unavailable", reason: verdict.reason, sampledAt: sampledAt() };
         }
@@ -150,7 +168,9 @@ export class DiscountEvaluator {
           const usage = createDiscountUsagePort(db);
           try {
             const caps = await checkDiscountUsageCaps(usage.port, {
-              mode: request.purpose,
+              ...(request.purpose === "placement" && isTransaction(db)
+                ? { mode: "placement" as const, transaction: db }
+                : { mode: "preview" as const }),
               source: candidate.source,
               definitionId: candidate.definitionId,
               customerId: request.customerId,
@@ -201,29 +221,26 @@ export class DiscountEvaluator {
     }
   }
 
-  /** The adjusters of one source in order; the first candidate wins. */
+  /** Asks the source's adjuster and checks what it answered. */
   private async ask(
-    adjusters: readonly RegisteredPriceAdjuster[],
+    entry: RegisteredPriceAdjuster,
     request: DiscountEvaluationRequest,
     context: PriceAdjusterContext,
   ): Promise<AdjusterVerdict> {
-    for (const entry of adjusters) {
-      const result: PriceAdjusterResult = await entry.adjuster.evaluate(
-        {
-          code: request.selection.code,
-          currency: request.currency,
-          customerId: request.customerId,
-          lines: request.lines,
-          shipping: request.shipping,
-        },
-        context,
-      );
-      if (result.kind === "unavailable") {
-        continue;
-      }
-      return this.check(entry, result, request.selection);
+    const result: PriceAdjusterResult = await entry.adjuster.evaluate(
+      {
+        code: request.selection.code,
+        currency: request.currency,
+        customerId: request.customerId,
+        lines: request.lines,
+        shipping: request.shipping,
+      },
+      context,
+    );
+    if (result.kind === "unavailable") {
+      return { kind: "unavailable", reason: "unavailable" };
     }
-    return { kind: "unavailable", reason: "unavailable" };
+    return this.check(entry, result, request.selection);
   }
 
   private check(
@@ -238,6 +255,7 @@ export class DiscountEvaluator {
       !validated.ok ||
       validated.candidate.source !== selection.source ||
       validated.candidate.code !== selection.code ||
+      !UUID.test(validated.candidate.definitionId) ||
       !isLimits(raw.limits)
     ) {
       // A feature bug, logged for the operator with the adjuster's id only (never the code); the shopper sees the
@@ -248,7 +266,11 @@ export class DiscountEvaluator {
     return {
       kind: "candidate",
       adjusterId: entry.id,
-      candidate: validated.candidate,
+      // Lowercased once here, so counts, the use lock and the snapshot all name the definition the same way.
+      candidate: {
+        ...validated.candidate,
+        definitionId: validated.candidate.definitionId.toLowerCase(),
+      },
       limits: raw.limits,
     };
   }

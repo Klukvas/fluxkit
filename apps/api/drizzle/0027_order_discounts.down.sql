@@ -19,6 +19,8 @@ BEGIN
 END $$;
 DROP TABLE order_discount;
 DROP FUNCTION order_discount_immutable();
+-- Exactly as 0004 created it, before the unique key whose index replaced it goes.
+CREATE INDEX "order_adjustment_order_id_idx" ON "order_adjustment" USING btree ("order_id");
 ALTER TABLE order_adjustment DROP CONSTRAINT order_adjustment_order_id_id_key;
 ALTER TABLE order_shipping DROP CONSTRAINT order_shipping_discount_amount_check;
 ALTER TABLE order_shipping DROP COLUMN discount_amount;

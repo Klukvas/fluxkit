@@ -1,5 +1,6 @@
 import type { DiscountUsageLimits } from "@fluxkit/api-kit";
-import type { DiscountUsagePort } from "./discount-usage.port.js";
+import type { Transaction } from "../common/transaction.js";
+import { serializeDiscountUses, type DiscountUsagePort } from "./discount-usage.port.js";
 
 export { discountUseLockKey } from "./discount-usage.port.js";
 
@@ -7,20 +8,22 @@ export type DiscountUsageCapResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "total_limit_reached" | "customer_limit_reached" };
 
-export interface DiscountUsageCapInput {
-  /**
-   * `placement`: inside the checkout transaction, after the adjuster's parent lock; takes the definition's use lock and
-   * requires READ COMMITTED first (`serializeDiscountUses`), so the count sees every use committed before it. `preview`:
-   * the cart and option reads and the cart apply; plain counts without any lock, so a preview never waits for a
-   * placement. A preview answer is advice for the shopper; the placement check decides.
-   */
-  readonly mode: "preview" | "placement";
+/**
+ * `placement`: inside the checkout `transaction` (the same one the usage port is bound to), after the adjuster's parent
+ * lock; takes the definition's use lock and requires READ COMMITTED first (`serializeDiscountUses`), so the count sees
+ * every use committed before it. `preview`: the cart and option reads and the cart apply; plain counts without any lock,
+ * so a preview never waits for a placement. A preview answer is advice for the shopper; the placement check decides.
+ */
+export type DiscountUsageCapMode =
+  { readonly mode: "preview" } | { readonly mode: "placement"; readonly transaction: Transaction };
+
+export type DiscountUsageCapInput = DiscountUsageCapMode & {
   readonly source: string;
   readonly definitionId: string;
   /** The order's customer; `null` for a guest. */
   readonly customerId: string | null;
   readonly limits: DiscountUsageLimits;
-}
+};
 
 function checkLimit(value: unknown): void {
   if (value !== null && !(Number.isSafeInteger(value) && (value as number) >= 1)) {
@@ -65,7 +68,7 @@ export async function checkDiscountUsageCaps(
     return { ok: true };
   }
   if (input.mode === "placement") {
-    await usage.serialize(input.source, input.definitionId);
+    await serializeDiscountUses(input.transaction, input.source, input.definitionId);
   }
   const definition = { source: input.source, definitionId: input.definitionId };
   if (totalUses !== null && (await usage.count(definition)) >= totalUses) {

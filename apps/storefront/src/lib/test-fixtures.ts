@@ -181,6 +181,7 @@ export function shippingOption(
     discountAmount: { amount: 0, currency: "UAH" },
     payablePrice: { amount: 5000, currency: "UAH" },
     discountTotal: { amount: 0, currency: "UAH" },
+    discountStatus: null,
     ...overrides,
   };
 }

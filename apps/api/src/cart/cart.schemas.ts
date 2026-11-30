@@ -46,9 +46,9 @@ const amountSchema = z
 
 const moneySchema = z.object({ amount: amountSchema, currency: z.string() });
 
-/** A signed amount (`discountTotal`: zero or negative, as the order's `discountTotal`). */
-const signedMoneySchema = z.object({
-  amount: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT),
+/** A discount total: zero or negative, as the order's `discountTotal`. */
+const discountTotalSchema = z.object({
+  amount: z.number().int().min(-MAX_AMOUNT).max(0),
   currency: z.string(),
 });
 
@@ -161,7 +161,7 @@ export const cartSchema = z.object({
   }),
   notices: z.array(cartNoticeSchema),
   discount: cartDiscountSchema,
-  discountTotal: signedMoneySchema.meta({
+  discountTotal: discountTotalSchema.meta({
     description:
       "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only.",
   }),

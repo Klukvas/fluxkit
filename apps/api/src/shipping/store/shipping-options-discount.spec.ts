@@ -13,6 +13,7 @@ import {
 } from "../../test/fixtures/features/promo/index.js";
 import { ensureMigrated } from "../../test/migrate.js";
 import { FIXTURE_FEATURES_DIR } from "../../test/notebook-feature.js";
+import { insertDiscountedOrder } from "../../test/order-discount-rows.js";
 import { Shopper } from "../../test/shopper.js";
 import type { ShippingOptionsResponse } from "./shipping-store.schemas.js";
 
@@ -43,12 +44,28 @@ describe("store shipping options with a discount selection", () => {
   const optionOf = (response: ShippingOptionsResponse, code: string) =>
     response.options.find((option) => option.methodCode === code);
 
-  function define(code: string, definition: Partial<FixturePromoDefinition> = {}): void {
+  function define(code: string, definition: Partial<FixturePromoDefinition> = {}): string {
+    const definitionId = definition.definitionId ?? randomUUID();
     fixturePromo.define(code, {
-      definitionId: randomUUID(),
       revision: 1,
       benefit: FREE_SHIPPING,
       ...definition,
+      definitionId,
+    });
+    return definitionId;
+  }
+
+  /**
+   * A definition whose only use is taken (`totalUses: 1`): one committed use of a random definition, inert history in the
+   * shared test database (a paid cancellation keeps its use and no job touches it).
+   */
+  async function exhausted(code: string, benefit = FREE_SHIPPING): Promise<void> {
+    const definitionId = define(code, { benefit, limits: { totalUses: 1, usesPerCustomer: null } });
+    await insertDiscountedOrder(pool, {
+      sourceId: definitionId,
+      source: "promo",
+      status: "cancelled",
+      paidAt: new Date(),
     });
   }
 
@@ -204,7 +221,10 @@ describe("store shipping options with a discount selection", () => {
         payablePrice: money(0),
         discountTotal: money(-70),
         total: money(1000),
+        discountStatus: "applied",
       });
+      expect(optionOf(listed, carrier)?.discountStatus).toBe("no_benefit");
+      expect(optionOf(listed, freeOver)?.discountStatus).toBe("no_benefit");
       // The cart itself has no selected method: still pending, its total before shipping.
       expect((await cart()).discount?.status).toBe("pending_shipping");
     });
@@ -226,6 +246,99 @@ describe("store shipping options with a discount selection", () => {
         discountTotal: money(-1),
         total: money(MAX_AMOUNT),
       });
+    });
+  });
+
+  describe("an exhausted code (plan 5.2, the use limit is checked for a positive benefit only)", () => {
+    it("a positive shop charge: invalid, the gross payable total and no discount; free and recipient-paid rows: no_benefit", async () => {
+      await exhausted("USEDUP");
+      const carrier = await method({ type: "carrier_on_delivery" });
+      const freeOver = await method({ type: "free_over", amount: 90, freeFrom: 500 });
+      const flat = await method({ type: "flat", amount: 70 });
+      await add((await catalog.simple({ price: 1000 })).variantId);
+      // Pending in the cart: no positive benefit yet, so no count and the code is accepted.
+      expect((await apply("USEDUP")).body.discount?.status).toBe("pending_shipping");
+      const listed = await options();
+      expect(optionOf(listed, flat)).toMatchObject({
+        available: true,
+        price: money(70),
+        discountAmount: money(0),
+        payablePrice: money(70),
+        discountTotal: money(0),
+        total: money(1070),
+        discountStatus: "invalid",
+      });
+      expect(optionOf(listed, freeOver)).toMatchObject({
+        total: money(1000),
+        discountTotal: money(0),
+        discountStatus: "no_benefit",
+      });
+      expect(optionOf(listed, carrier)).toMatchObject({
+        payer: "recipient_on_delivery",
+        total: money(1000),
+        discountTotal: money(0),
+        discountStatus: "no_benefit",
+      });
+      // The selection stays visible until the shopper removes it (plan 6.3).
+      expect((await cart()).discount?.code).toBe("USEDUP");
+    });
+
+    it("an exhausted merchandise code is invalid in the cart and on every option", async () => {
+      const flat = await method({ type: "flat", amount: 70 });
+      await add((await catalog.simple({ price: 1000 })).variantId);
+      // Selected while it still had a use; then its last use is taken.
+      define("USEDPCT", { benefit: { type: "percentage", basisPoints: 1000 } });
+      expect((await apply("USEDPCT")).status).toBe(200);
+      await exhausted("USEDPCT", { type: "percentage", basisPoints: 1000 });
+      expect((await cart()).discount?.status).toBe("invalid");
+      expect(optionOf(await options(), flat)).toMatchObject({
+        price: money(70),
+        payablePrice: money(70),
+        discountTotal: money(0),
+        total: money(1070),
+        discountStatus: "invalid",
+      });
+    });
+
+    it("no code: discountStatus is null; an unavailable option has null too", async () => {
+      const flat = await method({ type: "flat", amount: 70 });
+      await add((await catalog.simple({ price: 1000 })).variantId);
+      expect(optionOf(await options(), flat)?.discountStatus).toBeNull();
+    });
+  });
+
+  describe("a definition id that is not a UUID (an adjuster bug) never answers 500", () => {
+    it("treats it as unavailable on apply, GET cart and the options", async () => {
+      const flat = await method({ type: "flat", amount: 70 });
+      await add((await catalog.simple({ price: 1000 })).variantId);
+      define("GOODCODE", {
+        benefit: { type: "percentage", basisPoints: 1000 },
+        limits: { totalUses: 5, usesPerCustomer: null },
+      });
+      expect((await apply("GOODCODE")).status).toBe(200);
+      // The definition now comes back with an id that is not a UUID.
+      fixturePromo.define("GOODCODE", {
+        definitionId: "DEMO10",
+        revision: 1,
+        benefit: { type: "percentage", basisPoints: 1000 },
+        limits: { totalUses: 5, usesPerCustomer: null },
+      });
+      const read = await shopper.get<CartResult>("/store/cart");
+      expect(read.status).toBe(200);
+      expect(read.body.discount?.status).toBe("invalid");
+      const listed = await shopper.get<ShippingOptionsResponse>(
+        "/store/shipping/options?country=UA",
+      );
+      expect(listed.status).toBe(200);
+      expect(optionOf(listed.body, flat)).toMatchObject({
+        discountTotal: money(0),
+        discountStatus: "invalid",
+      });
+      // A fresh apply of it is the generic refusal, not a 500.
+      expect((await shopper.delete<CartResult>("/store/cart/promo")).status).toBe(200);
+      const reapplied = await apply("GOODCODE");
+      expect(reapplied.status).toBe(409);
+      expect(reapplied.body).toMatchObject({ code: "discount_unavailable" });
     });
   });
 

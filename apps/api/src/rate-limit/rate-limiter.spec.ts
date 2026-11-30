@@ -35,6 +35,10 @@ describe("RATE_LIMITS (internal defaults of ADR 0016 and the cart plan)", () => 
       search: { maxAttempts: 60, windowMinutes: 1 },
       searchSuggest: { maxAttempts: 120, windowMinutes: 1 },
       catalogRead: { maxAttempts: 300, windowMinutes: 1 },
+      couponApply: { maxAttempts: 20, windowMinutes: 10 },
+      couponApplyCart: { maxAttempts: 10, windowMinutes: 10 },
+      couponRemove: { maxAttempts: 20, windowMinutes: 10 },
+      couponRemoveCart: { maxAttempts: 10, windowMinutes: 10 },
     });
     expect([...RATE_LIMIT_NAMES].sort()).toEqual(Object.keys(RATE_LIMITS).sort());
   });
@@ -69,6 +73,11 @@ describe("RATE_LIMITS (internal defaults of ADR 0016 and the cart plan)", () => 
       search: "clientAddress",
       searchSuggest: "clientAddress",
       catalogRead: "proxiedClientAddress",
+      // Discounts plan 10: counted inside the cart extension port (per address and per cart credential).
+      couponApply: "account",
+      couponApplyCart: "account",
+      couponRemove: "account",
+      couponRemoveCart: "account",
     });
     expect(Object.isFrozen(RATE_LIMIT_SUBJECTS)).toBe(true);
   });

@@ -120,8 +120,9 @@ export type ShippingPickupPointsQuery = z.output<typeof shippingPickupPointsQuer
 
 const amountSchema = z.number().int().min(0).max(MAX_AMOUNT);
 const moneySchema = z.object({ amount: amountSchema, currency: z.string() });
-const signedMoneySchema = z.object({
-  amount: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT),
+/** A discount total: zero or negative, as an order's `discountTotal`. */
+const discountTotalSchema = z.object({
+  amount: z.number().int().min(-MAX_AMOUNT).max(0),
   currency: z.string(),
 });
 
@@ -158,9 +159,13 @@ export const shippingOptionSchema = z.object({
     description:
       "`price` minus `discountAmount`: informational, already inside `total` (never subtract it again). `null` when not available.",
   }),
-  discountTotal: signedMoneySchema.nullable().meta({
+  discountTotal: discountTotalSchema.nullable().meta({
     description:
       "All discounts of the order with this method, signed (zero or negative): the cart's merchandise discount plus this method's waiver. With a code, the checkout's consent for the discount. `null` when not available.",
+  }),
+  discountStatus: z.enum(["applied", "no_benefit", "invalid"]).nullable().meta({
+    description:
+      "What the cart's code does with this method: `applied` (the savings are in `total`), `no_benefit` (valid, nothing to save with this method, such as a recipient-paid or already free delivery) or `invalid` (not usable with this method, such as a spent use limit for a positive waiver, or a code invalid for the cart: `total` is the gross payable total, `discountTotal` zero, and the checkout refuses the code with `409 discount_unavailable` until the shopper removes it). `null` without a code and when not available.",
   }),
 });
 

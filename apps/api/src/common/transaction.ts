@@ -1,3 +1,5 @@
+import { is } from "drizzle-orm";
+import { PgTransaction } from "drizzle-orm/pg-core";
 import type { Database } from "../database/database.module.js";
 
 /** The handle passed to a transaction callback; has the same query builder as the database. */
@@ -5,6 +7,14 @@ export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 /** What repositories accept: the pool-backed database or an open transaction. */
 export type DbExecutor = Database | Transaction;
+
+/**
+ * Whether `db` is an open Drizzle transaction rather than the pool. For code whose correctness needs one connection for
+ * several statements (a transaction-scoped lock, an isolation check): on the pool each statement runs on its own.
+ */
+export function isTransaction(db: DbExecutor): db is Transaction {
+  return is(db, PgTransaction);
+}
 
 /**
  * Runs `work` in one database transaction: commit when it resolves, rollback when it throws (the error is

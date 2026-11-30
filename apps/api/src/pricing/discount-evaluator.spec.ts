@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { Logger } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PriceAdjusterPort, PriceAdjusterResult } from "@fluxkit/api-kit";
 import { createMoney, type DiscountPricedLine, type DiscountShippingFacts } from "@fluxkit/core";
+import type { Transaction } from "../common/transaction.js";
+import * as schema from "../database/schema/index.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { FakeClock } from "../test/fake-clock.js";
 import { FixturePromoAdjuster, fixturePromo } from "../test/fixtures/features/promo/index.js";
@@ -12,6 +15,7 @@ import { insertDiscountedOrder } from "../test/order-discount-rows.js";
 import { inRolledBackConnection } from "../test/rolled-back-db.js";
 import { DiscountEvaluator, type DiscountEvaluationRequest } from "./discount-evaluator.js";
 import type { PriceAdjusterSource, RegisteredPriceAdjuster } from "./price-adjuster.registry.js";
+import { discountUseLockKey } from "./usage-caps.js";
 
 function registered(adjuster: PriceAdjusterPort, source = "promo"): RegisteredPriceAdjuster {
   return { id: `${source}_test`, source, step: "discount", order: 0, name: "Test", adjuster };
@@ -149,6 +153,64 @@ describe("DiscountEvaluator", () => {
     }
     expect(errors).toHaveLength(3);
     expect(errors.join("\n")).not.toMatch(/WANTED|OTHERCODE/);
+  });
+
+  it("refuses a definition id that is not a UUID and lowercases one that is (one use-lock key per definition)", async () => {
+    const id = randomUUID();
+    const candidate = (definitionId: string) => ({
+      kind: "candidate" as const,
+      candidate: {
+        source: "promo",
+        definitionId,
+        revision: 1,
+        code: "WANTED",
+        benefit: { type: "percentage" as const, basisPoints: 100 },
+        scope: { type: "order" as const },
+        allowSaleItems: false,
+      },
+      limits: { totalUses: 5, usesPerCustomer: null },
+    });
+    const evaluate = (definitionId: string) => {
+      const adjuster: PriceAdjusterPort = {
+        evaluate: () => Promise.resolve(candidate(definitionId)),
+      };
+      return inRolledBackConnection(pool, (_client, db) =>
+        new DiscountEvaluator(registryOf(registered(adjuster)), clock).evaluate(
+          db,
+          request("WANTED", SHOP_70),
+        ),
+      );
+    };
+    const spy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    try {
+      for (const definitionId of ["DEMO10", `${id}x`, ""]) {
+        expect(await evaluate(definitionId), definitionId).toMatchObject({
+          kind: "unavailable",
+          reason: "malformed_candidate",
+        });
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    const upper = await evaluate(id.toUpperCase());
+    expect(upper).toMatchObject({ kind: "evaluated", candidate: { definitionId: id } });
+    expect(discountUseLockKey("promo", id.toUpperCase())).toBe(`discount-use:promo:${id}`);
+  });
+
+  it("refuses a placement evaluation on the pool, before the adjuster is asked", async () => {
+    fixturePromo.define("SPRING10", {
+      definitionId: randomUUID(),
+      revision: 1,
+      benefit: { type: "percentage", basisPoints: 1000 },
+    });
+    const database = drizzle(pool, { schema });
+    await expect(
+      evaluator.evaluate(database as unknown as Transaction, {
+        ...request("SPRING10", REQUIRED),
+        purpose: "placement",
+      }),
+    ).rejects.toThrow(/inside the placement transaction/);
+    expect(fixturePromo.calls()).toEqual([]);
   });
 
   it("refuses a per-customer-limited definition for a guest whatever the benefit; a customer is unchanged (4A)", async () => {

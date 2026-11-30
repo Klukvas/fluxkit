@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Transaction } from "../common/transaction.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 import { insertCustomerRow, insertDiscountedOrder } from "../test/order-discount-rows.js";
@@ -142,6 +143,7 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       check: (
         usage: ReturnType<typeof createDiscountUsagePort>["port"],
         definitionId: string,
+        transaction: Transaction,
       ) => Promise<void>,
     ): Promise<void> {
       await inRolledBackConnection(pool, async (client, db) => {
@@ -149,15 +151,16 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
         for (const use of uses) {
           await insertDiscountedOrder(client, { sourceId: definitionId, ...use });
         }
-        await check(createDiscountUsagePort(db).port, definitionId);
+        await check(createDiscountUsagePort(db).port, definitionId, db);
       });
     }
 
     it("allows an unlimited definition", async () => {
-      await withUses([{}, {}], async (usage, definitionId) => {
+      await withUses([{}, {}], async (usage, definitionId, transaction) => {
         expect(
           await checkDiscountUsageCaps(usage, {
             mode: "placement",
+            transaction,
             source: SOURCE,
             definitionId,
             customerId: null,
@@ -168,10 +171,11 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
     });
 
     it("refuses at the total limit and allows below it; a released use frees its place", async () => {
-      await withUses([{}, {}, { status: "expired" }], async (usage, definitionId) => {
+      await withUses([{}, {}, { status: "expired" }], async (usage, definitionId, transaction) => {
         const check = (totalUses: number) =>
           checkDiscountUsageCaps(usage, {
             mode: "placement",
+            transaction,
             source: SOURCE,
             definitionId,
             customerId: null,
@@ -195,6 +199,7 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
         const check = (id: string | null, usesPerCustomer: number) =>
           checkDiscountUsageCaps(usage, {
             mode: "placement",
+            transaction: db,
             source: SOURCE,
             definitionId,
             customerId: id,
@@ -209,10 +214,11 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
     });
 
     it("checks the total before the customer and refuses malformed limits", async () => {
-      await withUses([{}], async (usage, definitionId) => {
+      await withUses([{}], async (usage, definitionId, transaction) => {
         expect(
           await checkDiscountUsageCaps(usage, {
             mode: "placement",
+            transaction,
             source: SOURCE,
             definitionId,
             customerId: randomUUID(),
@@ -227,6 +233,7 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
           await expect(
             checkDiscountUsageCaps(usage, {
               mode: "placement",
+              transaction,
               source: SOURCE,
               definitionId,
               customerId: null,

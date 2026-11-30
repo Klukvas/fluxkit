@@ -22,6 +22,8 @@ interface SchemaState {
   columns: string[];
   constraints: string[];
   functions: string[];
+  /** The plain `order_adjustment(order_id)` index of 0004, redundant while the `(order_id, id)` unique key exists. */
+  adjustmentOrderIndex: string[];
 }
 
 describe("order discounts migration 0027: reversible only without discount history (real Postgres)", () => {
@@ -46,18 +48,22 @@ describe("order discounts migration 0027: reversible only without discount histo
        order by 1`,
     );
     const constraints = await pool.query<{ conname: string }>(
-      `select conname from pg_constraint where conname in
+      `select conname || case when convalidated then '' else ' (not valid)' end as conname from pg_constraint where conname in
          ('order_adjustment_order_id_id_key','cart_discount_selection_check','order_item_discount_amount_check','order_shipping_discount_amount_check')
        order by 1`,
     );
     const functions = await pool.query<{ proname: string }>(
       "select proname from pg_proc where proname = 'order_discount_immutable'",
     );
+    const indexes = await pool.query<{ indexdef: string }>(
+      "select indexdef from pg_indexes where schemaname='public' and indexname='order_adjustment_order_id_idx'",
+    );
     return {
       table: table.rows.length === 1,
       columns: columns.rows.map((row) => row.name),
       constraints: constraints.rows.map((row) => row.conname),
       functions: functions.rows.map((row) => row.proname),
+      adjustmentOrderIndex: indexes.rows.map((row) => row.indexdef),
     };
   }
 
@@ -75,8 +81,18 @@ describe("order discounts migration 0027: reversible only without discount histo
       "order_shipping_discount_amount_check",
     ],
     functions: ["order_discount_immutable"],
+    adjustmentOrderIndex: [],
   };
-  const REMOVED: SchemaState = { table: false, columns: [], constraints: [], functions: [] };
+  const REMOVED: SchemaState = {
+    table: false,
+    columns: [],
+    constraints: [],
+    functions: [],
+    // Recreated exactly as 0004 created it.
+    adjustmentOrderIndex: [
+      "CREATE INDEX order_adjustment_order_id_idx ON public.order_adjustment USING btree (order_id)",
+    ],
+  };
 
   async function journal(): Promise<number[]> {
     const rows = await pool.query<{ created_at: string }>(
@@ -114,6 +130,20 @@ describe("order discounts migration 0027: reversible only without discount histo
     }
     await migrate(drizzle(pool), { migrationsFolder: folder });
     expect(await state()).toEqual(APPLIED);
+  });
+
+  it("adds the allocation CHECKs as NOT VALID, then validates them (no long lock while existing rows are checked)", async () => {
+    const up = await readFile(`${folder}/${tag}.sql`, "utf8");
+    for (const [table, name] of [
+      ["order_item", "order_item_discount_amount_check"],
+      ["order_shipping", "order_shipping_discount_amount_check"],
+    ]) {
+      const add = up.indexOf(`ALTER TABLE "${table}" ADD CONSTRAINT "${name}" CHECK`);
+      const validate = up.indexOf(`ALTER TABLE "${table}" VALIDATE CONSTRAINT "${name}";`);
+      expect(add, name).toBeGreaterThanOrEqual(0);
+      expect(up.slice(add, up.indexOf(";", add)), name).toMatch(/ NOT VALID$/);
+      expect(validate, name).toBeGreaterThan(add);
+    }
   });
 
   it("adds the columns with their zero defaults to existing rows, without rewriting them", async () => {

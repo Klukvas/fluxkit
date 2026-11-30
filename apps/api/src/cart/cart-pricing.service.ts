@@ -8,6 +8,7 @@ import {
   isVariantSellable,
   priceCart,
   type CartLine,
+  type DiscountPricedLine,
   type Money,
   type OrderLineFacts,
   type PriceCartResult,
@@ -44,7 +45,7 @@ import {
   type CartDiscountState,
 } from "./cart-discount.js";
 import { CartRepository } from "./cart.repository.js";
-import type { CartResponse } from "./cart.schemas.js";
+import type { CartLineResponse, CartResponse } from "./cart.schemas.js";
 
 /** What the cart needs to know about the variant a shopper adds or changes. */
 export interface VariantPriceLookup {
@@ -133,6 +134,27 @@ function pickLineImage(
  * quantity of stock beyond feeding core's `availabilityOf` and `cartLineStockHint`, and returns a quantity only as that
  * hint's `maxQuantity` (at most `LOW_STOCK_THRESHOLD`).
  */
+/** The notices of one response line: a line taken out for its total says so; otherwise core's notices, copied. */
+function lineNoticesOf(
+  line: Extract<PriceCartResult, { ok: true }>["lines"][number],
+  overflowing: ReadonlySet<string>,
+): CartLineResponse["notices"] {
+  if (overflowing.has(line.variantId)) {
+    return [{ code: "line_total_out_of_range" }];
+  }
+  return line.notices.map((notice) =>
+    notice.code === "price_changed"
+      ? {
+          code: notice.code,
+          previousAmount: {
+            amount: notice.previousAmount.amount,
+            currency: notice.previousAmount.currency,
+          },
+        }
+      : { code: notice.code },
+  );
+}
+
 @Injectable()
 export class CartPricingService {
   constructor(
@@ -176,33 +198,11 @@ export class CartPricingService {
       return { ...context, discount: NO_CART_DISCOUNT };
     }
     const result = context.result;
-    const priced = result.lines.flatMap((line) =>
-      line.lineTotal === null || line.unitPrice === null
-        ? []
-        : [{ ...line, unitPrice: line.unitPrice }],
-    );
-    if (priced.length === 0) {
+    const lines = await this.discountLines(context, result, executor);
+    if (lines.length === 0) {
       return { ...context, discount: { kind: "invalid", selection } };
     }
-    const productOf = (variantId: string): string => {
-      const row = context.rowsById.get(variantId);
-      if (row === undefined) throw new Error(`Priced line ${variantId} has no variant row`);
-      return row.productId;
-    };
-    const categories = await listProductCategoryClosure(
-      executor,
-      priced.map((line) => productOf(line.variantId)),
-    );
     const currency = this.pricing.shopCurrency;
-    const lines = priced.map((line) => ({
-      variantId: line.variantId,
-      productId: productOf(line.variantId),
-      categoryIds: categories.get(productOf(line.variantId)) ?? [],
-      quantity: line.quantity,
-      unitAmount: line.unitPrice.amount,
-      compareAtAmount: line.compareAtAmount,
-      currency,
-    }));
     const outcome = await this.discounts.evaluate(executor, {
       purpose: "preview",
       selection,
@@ -236,6 +236,41 @@ export class CartPricingService {
           },
         };
     }
+  }
+
+  /** The cart's priced lines as core's discount input: product, categories with their ancestors, gross unit price. */
+  private async discountLines(
+    context: PricedCart,
+    result: Extract<PricedCart["result"], { ok: true }>,
+    executor: DbExecutor,
+  ): Promise<DiscountPricedLine[]> {
+    const priced = result.lines.flatMap((line) =>
+      line.lineTotal === null || line.unitPrice === null
+        ? []
+        : [{ ...line, unitPrice: line.unitPrice }],
+    );
+    if (priced.length === 0) {
+      return [];
+    }
+    const productOf = (variantId: string): string => {
+      const row = context.rowsById.get(variantId);
+      if (row === undefined) throw new Error(`Priced line ${variantId} has no variant row`);
+      return row.productId;
+    };
+    const categories = await listProductCategoryClosure(
+      executor,
+      priced.map((line) => productOf(line.variantId)),
+    );
+    const currency = this.pricing.shopCurrency;
+    return priced.map((line) => ({
+      variantId: line.variantId,
+      productId: productOf(line.variantId),
+      categoryIds: categories.get(productOf(line.variantId)) ?? [],
+      quantity: line.quantity,
+      unitAmount: line.unitPrice.amount,
+      compareAtAmount: line.compareAtAmount,
+      currency,
+    }));
   }
 
   /** The variants that are sellable, with their price and availability, exactly as the store computes them. */
@@ -458,62 +493,14 @@ export class CartPricingService {
     locale: StoreLocale,
     overflowing: ReadonlySet<string> = new Set(),
   ): CartResponse {
-    const { present, rowsById, labelsByVariant, media, result, priced, levels, discount } = context;
+    const { present, rowsById, result, discount } = context;
     if (!result.ok) {
       throw this.unpriceable(result, present);
     }
     const requiresShipping = this.requiresShipping(result, rowsById);
     const shopCurrency = this.pricing.shopCurrency;
     return {
-      lines: result.lines.map((line) => {
-        const row = rowsById.get(line.variantId);
-        if (row === undefined) {
-          throw new Error(`Priced line ${line.variantId} has no variant row`);
-        }
-        const chosen = labelsByVariant.get(line.variantId) ?? [];
-        return {
-          variantId: line.variantId,
-          productSlug: row.productSlug,
-          sku: row.sku,
-          title: requiredText(row.productTitle, locale, `Product "${row.productSlug}" title`),
-          variantTitle: optionalText(row.variantTitle, locale),
-          optionValues: chosen.map((entry) => ({
-            option: requiredText(entry.optionName, locale, "Option name"),
-            value: requiredText(entry.valueLabel, locale, "Option value label"),
-          })),
-          image: pickLineImage(
-            media.filter((entry) => entry.productId === row.productId),
-            new Set(chosen.map((entry) => entry.optionValueId)),
-            locale,
-          ),
-          quantity: line.quantity,
-          unitPrice: line.unitPrice,
-          compareAtAmount: line.compareAtAmount,
-          lineTotal: line.lineTotal,
-          availability: line.availability,
-          ...this.stockHint(
-            row,
-            // A line taken out for its total is refused for that, never for stock (PR 214 review m4).
-            priced.has(line.variantId) && !overflowing.has(line.variantId),
-            line.quantity,
-            levels,
-          ),
-          notices: overflowing.has(line.variantId)
-            ? [{ code: "line_total_out_of_range" as const }]
-            : line.notices.map((notice) =>
-                notice.code === "price_changed"
-                  ? {
-                      code: notice.code,
-                      previousAmount: {
-                        amount: notice.previousAmount.amount,
-                        currency: notice.previousAmount.currency,
-                      },
-                    }
-                  : { code: notice.code },
-              ),
-          ...lineDiscountFields(discount, line.variantId, line.lineTotal),
-        };
-      }),
+      lines: result.lines.map((line) => this.lineResponse(context, line, locale, overflowing)),
       subtotal: result.subtotal,
       // Before the selected shipping (discounts plan 9): the subtotal plus the merchandise discount; no tax yet.
       total: cartTotal(
@@ -533,6 +520,51 @@ export class CartPricingService {
         : null,
       notices: [],
       ...cartDiscountFields(discount, shopCurrency),
+    };
+  }
+
+  /** One line of the cart response: texts in `locale`, the image, the stock hint, notices and the discount share. */
+  private lineResponse(
+    context: PricedCart,
+    line: Extract<PriceCartResult, { ok: true }>["lines"][number],
+    locale: StoreLocale,
+    overflowing: ReadonlySet<string>,
+  ): CartLineResponse {
+    const { rowsById, labelsByVariant, media, priced, levels, discount } = context;
+    const row = rowsById.get(line.variantId);
+    if (row === undefined) {
+      throw new Error(`Priced line ${line.variantId} has no variant row`);
+    }
+    const chosen = labelsByVariant.get(line.variantId) ?? [];
+    return {
+      variantId: line.variantId,
+      productSlug: row.productSlug,
+      sku: row.sku,
+      title: requiredText(row.productTitle, locale, `Product "${row.productSlug}" title`),
+      variantTitle: optionalText(row.variantTitle, locale),
+      optionValues: chosen.map((entry) => ({
+        option: requiredText(entry.optionName, locale, "Option name"),
+        value: requiredText(entry.valueLabel, locale, "Option value label"),
+      })),
+      image: pickLineImage(
+        media.filter((entry) => entry.productId === row.productId),
+        new Set(chosen.map((entry) => entry.optionValueId)),
+        locale,
+      ),
+      quantity: line.quantity,
+      unitPrice: line.unitPrice,
+      compareAtAmount: line.compareAtAmount,
+      lineTotal: line.lineTotal,
+      availability: line.availability,
+      ...this.stockHint(
+        row,
+        // A line taken out for its total is refused for that, never for stock (PR 214 review m4).
+        priced.has(line.variantId) && !overflowing.has(line.variantId),
+        line.quantity,
+        levels,
+      ),
+      notices: lineNoticesOf(line, overflowing),
+      ...lineDiscountFields(discount, line.variantId, line.lineTotal),
     };
   }
 

@@ -8412,7 +8412,7 @@
                         "amount": {
                           "type": "integer",
                           "minimum": -1000000000000,
-                          "maximum": 1000000000000
+                          "maximum": 0
                         },
                         "currency": {
                           "type": "string"
@@ -8976,7 +8976,7 @@
                         "amount": {
                           "type": "integer",
                           "minimum": -1000000000000,
-                          "maximum": 1000000000000
+                          "maximum": 0
                         },
                         "currency": {
                           "type": "string"
@@ -9509,7 +9509,7 @@
                         "amount": {
                           "type": "integer",
                           "minimum": -1000000000000,
-                          "maximum": 1000000000000
+                          "maximum": 0
                         },
                         "currency": {
                           "type": "string"
@@ -10020,7 +10020,7 @@
                         "amount": {
                           "type": "integer",
                           "minimum": -1000000000000,
-                          "maximum": 1000000000000
+                          "maximum": 0
                         },
                         "currency": {
                           "type": "string"
@@ -10525,7 +10525,7 @@
                         "amount": {
                           "type": "integer",
                           "minimum": -1000000000000,
-                          "maximum": 1000000000000
+                          "maximum": 0
                         },
                         "currency": {
                           "type": "string"
@@ -38993,7 +38993,7 @@
                               "amount": {
                                 "type": "integer",
                                 "minimum": -1000000000000,
-                                "maximum": 1000000000000
+                                "maximum": 0
                               },
                               "currency": {
                                 "type": "string"
@@ -39001,6 +39001,12 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountStatus": {
+                            "nullable": true,
+                            "description": "What the cart's code does with this method: `applied` (the savings are in `total`), `no_benefit` (valid, nothing to save with this method, such as a recipient-paid or already free delivery) or `invalid` (not usable with this method, such as a spent use limit for a positive waiver, or a code invalid for the cart: `total` is the gross payable total, `discountTotal` zero, and the checkout refuses the code with `409 discount_unavailable` until the shopper removes it). `null` without a code and when not available.",
+                            "type": "string",
+                            "enum": ["applied", "no_benefit", "invalid"]
                           }
                         },
                         "required": [
@@ -39017,7 +39023,8 @@
                           "estimate",
                           "discountAmount",
                           "payablePrice",
-                          "discountTotal"
+                          "discountTotal",
+                          "discountStatus"
                         ],
                         "additionalProperties": false
                       },
@@ -52765,7 +52772,7 @@
                   "amount": {
                     "type": "integer",
                     "minimum": -1000000000000,
-                    "maximum": 1000000000000
+                    "maximum": 0
                   },
                   "currency": {
                     "type": "string"
@@ -52936,7 +52943,7 @@
                       "amount": {
                         "type": "integer",
                         "minimum": -1000000000000,
-                        "maximum": 1000000000000
+                        "maximum": 0
                       },
                       "currency": {
                         "type": "string"
@@ -52944,6 +52951,12 @@
                     },
                     "required": ["amount", "currency"],
                     "additionalProperties": false
+                  },
+                  "discountStatus": {
+                    "nullable": true,
+                    "description": "What the cart's code does with this method: `applied` (the savings are in `total`), `no_benefit` (valid, nothing to save with this method, such as a recipient-paid or already free delivery) or `invalid` (not usable with this method, such as a spent use limit for a positive waiver, or a code invalid for the cart: `total` is the gross payable total, `discountTotal` zero, and the checkout refuses the code with `409 discount_unavailable` until the shopper removes it). `null` without a code and when not available.",
+                    "type": "string",
+                    "enum": ["applied", "no_benefit", "invalid"]
                   }
                 },
                 "required": [
@@ -52960,7 +52973,8 @@
                   "estimate",
                   "discountAmount",
                   "payablePrice",
-                  "discountTotal"
+                  "discountTotal",
+                  "discountStatus"
                 ],
                 "additionalProperties": false
               },

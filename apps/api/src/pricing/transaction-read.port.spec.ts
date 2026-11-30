@@ -15,9 +15,9 @@ import { inRolledBackConnection } from "../test/rolled-back-db.js";
 import { withAdjusterContext } from "./adjuster-context.js";
 import { TransactionReadRefused, createTransactionReadPort } from "./transaction-read.port.js";
 
-/** A tagged-template call with a statement built at run time (what the contract refuses); `strings` stand for literals. */
-function call(port: TransactionReadPort, strings: string[], ...values: unknown[]) {
-  return port.query(strings as unknown as TemplateStringsArray, ...(values as never[]));
+/** A parameter of a type the contract forbids, passed through a real tagged template. */
+function forbidden(value: unknown): never {
+  return value as never;
 }
 
 describe("transaction read port and adjuster context (real Postgres; discounts plan 4.1)", () => {
@@ -56,27 +56,86 @@ describe("transaction read port and adjuster context (real Postgres; discounts p
   it("refuses anything but one SELECT, before the database sees it", async () => {
     await inRolledBackConnection(pool, async (_client, db) => {
       const { port } = createTransactionReadPort(db);
-      const refused: [string[], unknown[]][] = [
-        [["delete from sales_order"], []],
-        [["update sales_order set locale = 'en'"], []],
-        [["with gone as (delete from cart returning id) select * from gone"], []],
-        [["select 1; delete from cart"], []],
-        [["-- comment\nselect 1"], []],
-        [["select 1 /* hidden */"], []],
-        [["begin"], []],
-        [["commit"], []],
-        [["select ", ""], [{ toString: () => "1" }]],
-        [["select ", ""], [Number.NaN]],
-        [["select ", ""], [[1, 2]]],
-        [["select ", ""], []],
+      const refused: [string, () => Promise<unknown>][] = [
+        ["delete", () => port.query`delete from sales_order`],
+        ["update", () => port.query`update sales_order set locale = 'en'`],
+        [
+          "writable CTE",
+          () => port.query`with gone as (delete from cart returning id) select * from gone`,
+        ],
+        ["two statements", () => port.query`select 1; delete from cart`],
+        [
+          "leading comment",
+          () => port.query`-- comment
+select 1`,
+        ],
+        ["block comment", () => port.query`select 1 /* hidden */`],
+        ["begin", () => port.query`begin`],
+        ["commit", () => port.query`commit`],
+        ["object parameter", () => port.query`select ${forbidden({ toString: () => "1" })}`],
+        ["NaN parameter", () => port.query`select ${Number.NaN}`],
+        ["number array parameter", () => port.query`select ${forbidden([1, 2])}`],
       ];
-      for (const [strings, values] of refused) {
-        await expect(call(port, strings, ...values), strings.join("${}")).rejects.toBeInstanceOf(
-          TransactionReadRefused,
-        );
+      for (const [label, run] of refused) {
+        await expect(run(), label).rejects.toBeInstanceOf(TransactionReadRefused);
       }
       // FOR UPDATE / FOR SHARE are reads too.
       await expect(port.query`select 1 as one for share`).resolves.toEqual([{ one: 1 }]);
+    });
+  });
+
+  it("refuses a statement that is not a real tagged-template literal", async () => {
+    await inRolledBackConnection(pool, async (_client, db) => {
+      const { port } = createTransactionReadPort(db);
+      // Built at run time: a plain array, and a frozen array without `raw`, stand in for concatenated SQL text.
+      const plain = ["select 1 as one"];
+      const frozenWithoutRaw = Object.freeze(["select 1 as one"]);
+      const unfrozenWithRaw = Object.assign(["select 1 as one"], { raw: ["select 1 as one"] });
+      for (const strings of [plain, frozenWithoutRaw, unfrozenWithRaw]) {
+        await expect(port.query(strings as unknown as TemplateStringsArray)).rejects.toThrow(
+          /tagged template/,
+        );
+      }
+      // The same text as a literal template passes.
+      await expect(port.query`select 1 as one`).resolves.toEqual([{ one: 1 }]);
+    });
+  });
+
+  it("refuses SELECT ... INTO, which creates a table", async () => {
+    await inRolledBackConnection(pool, async (client, db) => {
+      const { port } = createTransactionReadPort(db);
+      await expect(port.query`select 1 as one into discount_probe`).rejects.toThrow(/INTO/);
+      await expect(
+        port.query`SELECT id INTO TEMP discount_probe FROM sales_order`,
+      ).rejects.toBeInstanceOf(TransactionReadRefused);
+      const created = await client.query<{ name: string | null }>(
+        "select to_regclass('discount_probe')::text as name",
+      );
+      expect(created.rows).toEqual([{ name: null }]);
+    });
+  });
+
+  it("refuses session advisory locks, which outlive the transaction on a pooled connection", async () => {
+    await inRolledBackConnection(pool, async (_client, db) => {
+      const { port } = createTransactionReadPort(db);
+      const refused: [string, () => Promise<unknown>][] = [
+        ["lock", () => port.query`select pg_advisory_lock(${1})`],
+        ["try lock", () => port.query`select pg_try_advisory_lock(${1})`],
+        ["shared lock", () => port.query`select pg_advisory_lock_shared(${1})`],
+        ["try shared lock", () => port.query`select PG_TRY_ADVISORY_LOCK_SHARED(${1})`],
+        ["unlock", () => port.query`select pg_advisory_unlock(${1})`],
+        ["unlock all", () => port.query`select pg_advisory_unlock_all()`],
+      ];
+      for (const [label, run] of refused) {
+        await expect(run(), label).rejects.toThrow(/session advisory lock/);
+      }
+      // Transaction-level advisory locks end with the host's transaction, so they stay allowed.
+      await expect(port.query`select pg_try_advisory_xact_lock(${1}) as ok`).resolves.toEqual([
+        { ok: true },
+      ]);
+      await expect(
+        port.query`select pg_try_advisory_xact_lock_shared(${2}) as ok`,
+      ).resolves.toEqual([{ ok: true }]);
     });
   });
 

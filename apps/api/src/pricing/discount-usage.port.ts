@@ -1,8 +1,7 @@
 import { count, eq, sql, type SQL } from "drizzle-orm";
-import type { DiscountLimitFacts, DiscountUsageReader } from "@fluxkit/api-kit";
+import type { DiscountLimitFacts } from "@fluxkit/api-kit";
 import { isValidCode } from "@fluxkit/core";
-import type { DbExecutor } from "../common/transaction.js";
-import type { Database } from "../database/database.module.js";
+import { isTransaction, type DbExecutor, type Transaction } from "../common/transaction.js";
 import { orderDiscount, salesOrder } from "../database/schema/index.js";
 import type { ExpiringPort } from "./transaction-read.port.js";
 
@@ -17,22 +16,25 @@ export interface DiscountUsageQuery {
 
 /**
  * The host-private use counts (no longer handed to a feature: the host counts and checks limits itself). Each call is
- * one separate statement on the bound executor. `serialize` takes the use lock of one definition for the rest of the
- * caller's transaction (see `serializeDiscountUses`).
+ * one separate statement on the bound executor. The use lock is not here: it needs the placement transaction itself
+ * (`serializeDiscountUses`), not any executor.
  */
 export interface DiscountUsagePort {
   count(query: DiscountUsageQuery): Promise<number>;
   limitFacts(source: string, definitionId: string): Promise<DiscountLimitFacts>;
-  serialize(source: string, definitionId: string): Promise<void>;
 }
 
-/** The text of the use lock of one definition (`pg_advisory_xact_lock(hashtextextended(<key>, 0))`). */
+/**
+ * The text of the use lock of one definition (`pg_advisory_xact_lock(hashtextextended(<key>, 0))`). The id is
+ * lowercased, so the admin reader and a placement share one key whatever case the feature wrote.
+ */
 export function discountUseLockKey(source: string, definitionId: string): string {
   checkDefinition(source, definitionId);
-  return `discount-use:${source}:${definitionId}`;
+  return `discount-use:${source}:${definitionId.toLowerCase()}`;
 }
 
-function checkDefinition(source: string, definitionId: string): void {
+/** Refuses a malformed source or definition id (a caller bug) before any statement. */
+export function checkDefinition(source: string, definitionId: string): void {
   if (!isValidCode(source)) {
     throw new RangeError("A discount source must match ^[a-z][a-z0-9_]{0,63}$");
   }
@@ -46,15 +48,21 @@ function checkDefinition(source: string, definitionId: string): void {
  * level): before the counts of a placement or an admin limit read, it takes a transaction-scoped advisory lock on the
  * definition and refuses anything but READ COMMITTED, where each later count statement sees every use committed before
  * the lock was granted. Lock order: the feature's parent row (coupon) -> this use lock -> inventory and reservations ->
- * snapshot inserts. Released at commit or rollback. A programming error (not READ COMMITTED) throws.
+ * snapshot inserts. Released at commit or rollback. A programming error throws: the pool instead of a transaction (there
+ * the isolation check reads the default and the lock ends with its own statement), or a level other than READ COMMITTED.
  */
 export async function serializeDiscountUses(
-  db: DbExecutor,
+  transaction: Transaction,
   source: string,
   definitionId: string,
 ): Promise<void> {
+  if (!isTransaction(transaction)) {
+    throw new Error(
+      "Discount use counts must be serialized inside the placement transaction, not on the pool",
+    );
+  }
   const key = discountUseLockKey(source, definitionId);
-  const isolation = await db.execute<{ isolation: string }>(
+  const isolation = await transaction.execute<{ isolation: string }>(
     sql`select current_setting('transaction_isolation') as isolation`,
   );
   const level = isolation.rows[0]?.isolation;
@@ -63,7 +71,7 @@ export async function serializeDiscountUses(
       `Discount use counts must run in a READ COMMITTED transaction (found ${String(level)})`,
     );
   }
-  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
 }
 
 /**
@@ -104,7 +112,7 @@ async function countUses(db: DbExecutor, query: DiscountUsageQuery): Promise<num
 }
 
 /** Both facts in ONE statement, so they come from one snapshot even under READ COMMITTED. */
-async function limitFactsOf(
+export async function limitFactsOf(
   db: DbExecutor,
   source: string,
   definitionId: string,
@@ -154,10 +162,6 @@ export function createDiscountUsagePort(db: DbExecutor): ExpiringPort<DiscountUs
       live();
       return limitFactsOf(db, source, definitionId);
     },
-    async serialize(source, definitionId) {
-      live();
-      return serializeDiscountUses(db, source, definitionId);
-    },
   };
   return {
     port: Object.freeze(port),
@@ -165,26 +169,4 @@ export function createDiscountUsagePort(db: DbExecutor): ExpiringPort<DiscountUs
       expired = true;
     },
   };
-}
-
-/**
- * The public `DISCOUNT_USAGE` reader (API kit) for a feature's admin limit edit: each call opens its own short READ
- * COMMITTED transaction on the pool, takes the definition's use lock, reads both facts in one statement and commits. The
- * caller's admin transaction holds the definition's parent lock, and every placement takes that parent lock before its
- * count and insert, so no new use commits between this read and the edit's commit; a concurrent release can only lower
- * the facts (a conservative check).
- */
-export function createDiscountUsageReader(database: Database): DiscountUsageReader {
-  return Object.freeze({
-    async limitFacts(source: string, definitionId: string): Promise<DiscountLimitFacts> {
-      checkDefinition(source, definitionId);
-      return database.transaction(
-        async (transaction) => {
-          await serializeDiscountUses(transaction, source, definitionId);
-          return limitFactsOf(transaction, source, definitionId);
-        },
-        { isolationLevel: "read committed" },
-      );
-    },
-  });
 }

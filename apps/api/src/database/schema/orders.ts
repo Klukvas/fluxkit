@@ -335,9 +335,9 @@ export const orderAdjustment = pgTable(
       "order_adjustment_source_check",
       sql`${t.source} IS NULL OR char_length(${t.source}) BETWEEN 1 AND ${sql.raw(`${CODE_MAX_LENGTH}`)}`,
     ),
-    // The target of order_discount's composite foreign key: a snapshot names an adjustment of its own order.
+    // The target of order_discount's composite foreign key: a snapshot names an adjustment of its own order. Its index
+    // leads with order_id, so it also serves the order's adjustment reads (0027 dropped the plain order_id index).
     unique("order_adjustment_order_id_id_key").on(t.orderId, t.id),
-    index("order_adjustment_order_id_idx").on(t.orderId),
   ],
 );
 

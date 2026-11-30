@@ -146,6 +146,7 @@ describe("store shipping routes (ADR 0029 decisions 5 and 6; real app, real Post
         discountAmount: { amount: 0, currency: "UAH" },
         payablePrice: { amount: 700, currency: "UAH" },
         discountTotal: { amount: 0, currency: "UAH" },
+        discountStatus: null,
       });
       expect(result.body.options[1]).toMatchObject({
         available: false,
@@ -155,6 +156,7 @@ describe("store shipping routes (ADR 0029 decisions 5 and 6; real app, real Post
         discountAmount: null,
         payablePrice: null,
         discountTotal: null,
+        discountStatus: null,
       });
     });
 

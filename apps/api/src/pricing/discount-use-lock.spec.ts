@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from "vitest";
+import type { Transaction } from "../common/transaction.js";
+import type { Database } from "../database/database.module.js";
 import * as schema from "../database/schema/index.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 import { insertDiscountedOrder } from "../test/order-discount-rows.js";
-import { inRolledBackConnection } from "../test/rolled-back-db.js";
-import { createDiscountUsagePort, createDiscountUsageReader } from "./discount-usage.port.js";
+import { holdTransaction, inRolledBackConnection } from "../test/rolled-back-db.js";
+import { createDiscountUsagePort, serializeDiscountUses } from "./discount-usage.port.js";
+import { createDiscountUsageReader } from "./discount-usage.reader.js";
 import { checkDiscountUsageCaps, customerEligible, discountUseLockKey } from "./usage-caps.js";
 
 const SOURCE = "fixture";
@@ -58,6 +61,7 @@ describe("discount use lock, READ COMMITTED guard and the DISCOUNT_USAGE reader"
         await expect(
           checkDiscountUsageCaps(createDiscountUsagePort(db).port, {
             mode: "placement",
+            transaction: db,
             source: SOURCE,
             definitionId: randomUUID(),
             customerId: null,
@@ -73,20 +77,23 @@ describe("discount use lock, READ COMMITTED guard and the DISCOUNT_USAGE reader"
     const definitionId = randomUUID();
     const first = await pool.connect();
     const second = await pool.connect();
+    const firstPlacement = await holdTransaction(first);
+    const secondPlacement = await holdTransaction(second);
     try {
-      await first.query("begin isolation level read committed");
-      await second.query("begin isolation level read committed");
-      const firstUsage = createDiscountUsagePort(drizzle(first, { schema })).port;
-      const secondUsage = createDiscountUsagePort(drizzle(second, { schema })).port;
-      const input = {
+      const input = (transaction: Transaction) => ({
         mode: "placement" as const,
+        transaction,
         source: SOURCE,
         definitionId,
         customerId: null,
         limits: LIMIT_ONE,
-      };
-      expect(await checkDiscountUsageCaps(firstUsage, input)).toEqual({ ok: true });
-      const waiting = checkDiscountUsageCaps(secondUsage, input);
+      });
+      const firstUsage = createDiscountUsagePort(firstPlacement.transaction).port;
+      const secondUsage = createDiscountUsagePort(secondPlacement.transaction).port;
+      expect(await checkDiscountUsageCaps(firstUsage, input(firstPlacement.transaction))).toEqual({
+        ok: true,
+      });
+      const waiting = checkDiscountUsageCaps(secondUsage, input(secondPlacement.transaction));
       expect(await settledWithin(waiting, 300)).toBe("pending");
       // A paid cancellation keeps its use and no job touches it: inert history in the shared test database.
       await insertDiscountedOrder(first, {
@@ -94,14 +101,35 @@ describe("discount use lock, READ COMMITTED guard and the DISCOUNT_USAGE reader"
         status: "cancelled",
         paidAt: new Date(),
       });
-      await first.query("commit");
+      await firstPlacement.commit();
       expect(await waiting).toEqual({ ok: false, reason: "total_limit_reached" });
     } finally {
-      await first.query("rollback");
-      await second.query("rollback");
+      await firstPlacement.rollback();
+      await secondPlacement.rollback();
       first.release();
       second.release();
     }
+  });
+
+  it("refuses the pool at placement: there the use lock would end with its own statement", async () => {
+    const database = drizzle(pool, { schema });
+    const definitionId = randomUUID();
+    await expect(
+      serializeDiscountUses(database as unknown as Transaction, SOURCE, definitionId),
+    ).rejects.toThrow(/inside the placement transaction/);
+    await expect(
+      checkDiscountUsageCaps(createDiscountUsagePort(database).port, {
+        mode: "placement",
+        transaction: database as unknown as Transaction,
+        source: SOURCE,
+        definitionId,
+        customerId: null,
+        limits: LIMIT_ONE,
+      }),
+    ).rejects.toThrow(/inside the placement transaction/);
+    // And at compile time: the pool-backed database is not a transaction.
+    expectTypeOf<Database>().not.toExtend<Transaction>();
+    expectTypeOf(serializeDiscountUses).parameter(0).toEqualTypeOf<Transaction>();
   });
 
   it("a preview count takes no lock: it never waits for a placement holding the use lock", async () => {
@@ -130,7 +158,7 @@ describe("discount use lock, READ COMMITTED guard and the DISCOUNT_USAGE reader"
 
   describe("DISCOUNT_USAGE reader (limitFacts for admin limit edits)", () => {
     it("reads the facts on its own connection and waits while a placement holds the use lock", async () => {
-      const reader = createDiscountUsageReader(drizzle(pool, { schema }));
+      const reader = createDiscountUsageReader(pool);
       const definitionId = randomUUID();
       expect(await reader.limitFacts(SOURCE, definitionId)).toEqual({
         totalUses: 0,
@@ -152,8 +180,31 @@ describe("discount use lock, READ COMMITTED guard and the DISCOUNT_USAGE reader"
       }
     });
 
+    it("waits a bounded time for its own connection, fails with a clear error and releases a late one", async () => {
+      const tiny = new pg.Pool({ connectionString: requireTestDatabaseUrl(), max: 1 });
+      const held = await tiny.connect();
+      try {
+        const reader = createDiscountUsageReader(tiny, { acquireTimeoutMs: 200 });
+        const started = Date.now();
+        await expect(reader.limitFacts(SOURCE, randomUUID())).rejects.toThrow(
+          /DISCOUNT_USAGE got no database connection within 200 ms/,
+        );
+        expect(Date.now() - started).toBeLessThan(2000);
+        held.release();
+        // The acquire that lost the race gets the connection later and gives it straight back.
+        await expect.poll(() => tiny.idleCount, { timeout: 2000 }).toBe(1);
+        expect(tiny.waitingCount).toBe(0);
+        expect(await reader.limitFacts(SOURCE, randomUUID())).toEqual({
+          totalUses: 0,
+          maxUsesByOneCustomer: 0,
+        });
+      } finally {
+        await tiny.end();
+      }
+    });
+
     it("refuses malformed ids before any statement", async () => {
-      const reader = createDiscountUsageReader(drizzle(pool, { schema }));
+      const reader = createDiscountUsageReader(pool);
       await expect(reader.limitFacts("Bad-Source", randomUUID())).rejects.toThrow(
         /source must match/,
       );

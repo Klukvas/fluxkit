@@ -10,7 +10,6 @@ import {
   type DiscountShippingFacts,
   type Money,
 } from "@fluxkit/core";
-import type { Database } from "../database/database.module.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 import {
@@ -29,6 +28,8 @@ import {
 import { OrderDiscountsRepository } from "./order-discounts.repository.js";
 
 const LABEL = Object.freeze({ uk: "Промокод", en: "Promo code" });
+/** The placement time the checkout hands the writer: far from the database clock, so a `now()` default shows. */
+const PLACED_AT = new Date("2031-05-01T10:00:00.123Z");
 
 function uah(amount: number): Money {
   const result = createMoney(amount, "UAH");
@@ -67,6 +68,11 @@ interface PlaceOptions {
   shippingAllocation?: number;
   discountTotal?: number;
   orderCurrency?: string;
+  /** Header fields to write instead of the consistent ones. */
+  subtotal?: number;
+  shippingTotal?: number;
+  taxTotal?: number;
+  totalAmount?: number;
 }
 
 /**
@@ -92,15 +98,17 @@ async function place(client: pg.PoolClient, options: PlaceOptions): Promise<Plac
   if (!decision.ok || decision.status !== "applied") {
     throw new Error(`Test setup bug: the fixture decision is ${JSON.stringify(decision)}`);
   }
-  const subtotal = options.units.reduce((sum, unit) => sum + unit, 0);
-  const shippingTotal = options.shipping ?? 0;
-  const discount = decision.discountAmount.amount;
+  const subtotal = options.subtotal ?? options.units.reduce((sum, unit) => sum + unit, 0);
+  const shippingTotal = options.shippingTotal ?? options.shipping ?? 0;
+  const discountTotal = options.discountTotal ?? -decision.discountAmount.amount;
+  const taxTotal = options.taxTotal ?? 0;
   const orderId = await insertOrderRow(client, {
     currency: options.orderCurrency ?? "UAH",
     subtotal_amount: subtotal,
     shipping_total: shippingTotal,
-    discount_total: options.discountTotal ?? -discount,
-    total_amount: subtotal + shippingTotal - discount,
+    discount_total: discountTotal,
+    tax_total: taxTotal,
+    total_amount: options.totalAmount ?? subtotal + shippingTotal + discountTotal + taxTotal,
   });
   for (const [index, unit] of options.units.entries()) {
     const variantId = variantIds[index] ?? "";
@@ -134,7 +142,7 @@ async function written(client: pg.PoolClient, orderId: string) {
   );
   const snapshots = await client.query(
     `select id, adjustment_id, source, source_id, revision, code, type, currency, basis_points, configured_amount,
-            merchandise_amount, shipping_amount from order_discount where order_id=$1`,
+            merchandise_amount, shipping_amount, created_at from order_discount where order_id=$1`,
     [orderId],
   );
   return { adjustments: adjustments.rows, snapshots: snapshots.rows };
@@ -167,10 +175,10 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
       client: pg.PoolClient,
     ) => Promise<{ placed: Placed; overrides?: Partial<DiscountSnapshotInput> }>,
   ): Promise<void> {
-    await inRolledBackConnection(pool, async (client, db: Database) => {
+    await inRolledBackConnection(pool, async (client, db) => {
       const { placed, overrides } = await setup(client);
       const before = await written(client, placed.orderId);
-      const error = await writer.write(db, input(placed, overrides)).then(
+      const error = await writer.write(db, input(placed, overrides), PLACED_AT).then(
         () => undefined,
         (caught: unknown) => caught,
       );
@@ -184,7 +192,7 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
   it("writes one negative discount adjustment and the snapshot of a percentage discount", async () => {
     await inRolledBackConnection(pool, async (client, db) => {
       const placed = await place(client, { units: [3000, 1000] });
-      const result = await writer.write(db, input(placed));
+      const result = await writer.write(db, input(placed), PLACED_AT);
       const rows = await written(client, placed.orderId);
       expect(rows.adjustments).toEqual([
         {
@@ -211,8 +219,33 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
           configured_amount: null,
           merchandise_amount: "400",
           shipping_amount: "0",
+          created_at: PLACED_AT,
         },
       ]);
+    });
+  });
+
+  it("stores the placement time it is given, not the database clock", async () => {
+    await inRolledBackConnection(pool, async (client, db) => {
+      const placed = await place(client, { units: [3000, 1000] });
+      const transactionStart = await client.query<{ now: Date }>("select now() as now");
+      expect(transactionStart.rows[0]?.now).not.toEqual(PLACED_AT);
+      const placedAt = new Date("2030-01-02T03:04:05.678Z");
+      await writer.write(db, input(placed), placedAt);
+      const rows = await written(client, placed.orderId);
+      expect(rows.snapshots).toMatchObject([{ created_at: placedAt }]);
+    });
+  });
+
+  it("refuses a placement time that is not a valid date", async () => {
+    await inRolledBackConnection(pool, async (client, db) => {
+      const placed = await place(client, { units: [3000] });
+      const error = await writer.write(db, input(placed), new Date(Number.NaN)).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect((error as DiscountSnapshotRefused).reason).toBe("invalid_placed_at");
+      expect((await written(client, placed.orderId)).snapshots).toEqual([]);
     });
   });
 
@@ -222,7 +255,7 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
         units: [101, 101, 101],
         candidate: candidateOf({ benefit: { type: "fixed", amounts: { UAH: 999 } } }),
       });
-      await writer.write(db, input(placed));
+      await writer.write(db, input(placed), PLACED_AT);
       const rows = await written(client, placed.orderId);
       expect(rows.snapshots).toMatchObject([
         { type: "fixed", basis_points: null, configured_amount: "999", merchandise_amount: "303" },
@@ -238,7 +271,7 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
         shipping: 80,
         candidate: candidateOf({ benefit: { type: "free_shipping" } }),
       });
-      await writer.write(db, input(placed));
+      await writer.write(db, input(placed), PLACED_AT);
       const rows = await written(client, placed.orderId);
       expect(rows.snapshots).toMatchObject([
         {
@@ -305,6 +338,56 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
   it("refuses a header discount total that differs from the savings", async () => {
     await expectRefused("header_mismatch", async (client) => ({
       placed: await place(client, { units: [3000, 1000], discountTotal: -399 }),
+    }));
+  });
+
+  it("refuses a header computed from gross amounts, where the shopper would pay full price", async () => {
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, { units: [3000, 1000], totalAmount: 4000 }),
+    }));
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, {
+        units: [500],
+        shipping: 80,
+        candidate: candidateOf({ benefit: { type: "free_shipping" } }),
+        totalAmount: 580,
+      }),
+    }));
+  });
+
+  it("refuses a total that is not subtotal + shipping + discount + tax", async () => {
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, { units: [3000, 1000], totalAmount: 3601 }),
+    }));
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, { units: [3000, 1000], taxTotal: 50, totalAmount: 3600 }),
+    }));
+  });
+
+  it("accepts a tax total that the order total includes", async () => {
+    await inRolledBackConnection(pool, async (client, db) => {
+      const placed = await place(client, { units: [3000, 1000], taxTotal: 50 });
+      await writer.write(db, input(placed), PLACED_AT);
+      expect((await written(client, placed.orderId)).snapshots).toHaveLength(1);
+    });
+  });
+
+  it("refuses a subtotal that is not the sum of the line totals", async () => {
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, { units: [3000, 1000], subtotal: 4001 }),
+    }));
+    // Net lines (the allocation taken off twice) do not add up to a gross subtotal either.
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, { units: [3000, 1000], subtotal: 3600 }),
+    }));
+  });
+
+  it("refuses a shipping total that is not the shipping row's amount, or not 0 without one", async () => {
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, { units: [3000], shipping: 80, shippingTotal: 90 }),
+    }));
+    await expectRefused("header_mismatch", async (client) => ({
+      placed: await place(client, { units: [3000], shippingTotal: 80 }),
     }));
   });
 

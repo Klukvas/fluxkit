@@ -12,13 +12,22 @@ import type { DiscountSnapshotValues } from "./discount-snapshot.input.js";
 
 export interface OrderDiscountFacts {
   readonly currency: string;
+  readonly subtotalAmount: number;
+  readonly shippingTotal: number;
   readonly discountTotal: number;
+  readonly taxTotal: number;
+  readonly totalAmount: number;
   readonly items: readonly {
     readonly variantId: string | null;
+    readonly lineTotal: number;
     readonly discountAmount: number;
     readonly currency: string;
   }[];
-  readonly shipping: { readonly discountAmount: number; readonly currency: string } | null;
+  readonly shipping: {
+    readonly amount: number;
+    readonly discountAmount: number;
+    readonly currency: string;
+  } | null;
   readonly discountAdjustments: number;
 }
 
@@ -31,7 +40,14 @@ export class OrderDiscountsRepository {
   /** What the writer reconciles against, read in the caller's transaction; `undefined` when the order does not exist. */
   async facts(db: DbExecutor, orderId: string): Promise<OrderDiscountFacts | undefined> {
     const [order] = await db
-      .select({ currency: salesOrder.currency, discountTotal: salesOrder.discountTotal })
+      .select({
+        currency: salesOrder.currency,
+        subtotalAmount: salesOrder.subtotalAmount,
+        shippingTotal: salesOrder.shippingTotal,
+        discountTotal: salesOrder.discountTotal,
+        taxTotal: salesOrder.taxTotal,
+        totalAmount: salesOrder.totalAmount,
+      })
       .from(salesOrder)
       .where(eq(salesOrder.id, orderId));
     if (order === undefined) {
@@ -40,13 +56,18 @@ export class OrderDiscountsRepository {
     const items = await db
       .select({
         variantId: orderItem.variantId,
+        lineTotal: orderItem.lineTotal,
         discountAmount: orderItem.discountAmount,
         currency: orderItem.currency,
       })
       .from(orderItem)
       .where(eq(orderItem.orderId, orderId));
     const [shipping] = await db
-      .select({ discountAmount: orderShipping.discountAmount, currency: orderShipping.currency })
+      .select({
+        amount: orderShipping.amount,
+        discountAmount: orderShipping.discountAmount,
+        currency: orderShipping.currency,
+      })
       .from(orderShipping)
       .where(eq(orderShipping.orderId, orderId));
     const discountAdjustments = await db
@@ -54,8 +75,7 @@ export class OrderDiscountsRepository {
       .from(orderAdjustment)
       .where(and(eq(orderAdjustment.orderId, orderId), eq(orderAdjustment.kind, "discount")));
     return {
-      currency: order.currency,
-      discountTotal: order.discountTotal,
+      ...order,
       items,
       shipping: shipping ?? null,
       discountAdjustments: discountAdjustments.length,
@@ -92,13 +112,17 @@ export class OrderDiscountsRepository {
 
   async insertSnapshot(
     db: DbExecutor,
-    orderId: string,
-    adjustmentId: string,
+    snapshot: { orderId: string; adjustmentId: string; placedAt: Date },
     values: DiscountSnapshotValues,
   ): Promise<string> {
     const [row] = await db
       .insert(orderDiscount)
-      .values({ orderId, adjustmentId, ...values })
+      .values({
+        orderId: snapshot.orderId,
+        adjustmentId: snapshot.adjustmentId,
+        createdAt: snapshot.placedAt,
+        ...values,
+      })
       .returning({ id: orderDiscount.id });
     if (row === undefined) {
       throw new Error("The database returned no row for an insert that must return one.");

@@ -53,10 +53,25 @@ function reconcile(
   if ((facts.shipping?.discountAmount ?? 0) !== values.shippingAmount) {
     throw new DiscountSnapshotRefused("shipping_allocation_mismatch");
   }
-  // No other discount adjustment exists (checked above), so after the insert the header equals the discount adjustments.
-  if (facts.discountTotal !== -(values.merchandiseAmount + values.shippingAmount)) {
+  if (!headerAddsUp(facts, values)) {
     throw new DiscountSnapshotRefused("header_mismatch");
   }
+}
+
+/**
+ * The header is what the shopper pays: gross subtotal and shipping from the stored rows, minus the savings, plus tax. A
+ * header computed from gross amounts alone (the discount recorded but not taken off the total) fails here.
+ */
+function headerAddsUp(facts: OrderDiscountFacts, values: DiscountSnapshotValues): boolean {
+  const lineTotals = facts.items.reduce((sum, item) => sum + item.lineTotal, 0);
+  // No other discount adjustment exists (checked before), so after the insert the header equals the discount adjustments.
+  return (
+    facts.discountTotal === -(values.merchandiseAmount + values.shippingAmount) &&
+    facts.subtotalAmount === lineTotals &&
+    facts.shippingTotal === (facts.shipping?.amount ?? 0) &&
+    facts.totalAmount ===
+      facts.subtotalAmount + facts.shippingTotal + facts.discountTotal + facts.taxTotal
+  );
 }
 
 /**
@@ -68,7 +83,11 @@ function reconcile(
  * - the shipping allocation equals the snapshot's shipping savings (no shipping row: zero);
  * - currencies of header, items and shipping equal the decision's; the order has no discount adjustment yet;
  * - the header `discount_total` equals the one negative discount adjustment it then inserts (`-(merchandise + shipping)`);
- * then inserts that adjustment and the immutable `order_discount` row pointing at it (same order: composite foreign key).
+ * - the header adds up: `subtotal_amount` = the sum of the items' `line_total`, `shipping_total` = the shipping row's
+ *   `amount` (0 without one), and `total_amount` = `subtotal_amount + shipping_total + discount_total + tax_total`;
+ * then inserts that adjustment and the immutable `order_discount` row pointing at it (same order: composite foreign key),
+ * with `created_at` = `placedAt`, the order's placement time (not the database's `now()`, which is the transaction start,
+ * before the definition lock was waited for).
  * Any mismatch throws `DiscountSnapshotRefused` and the caller's transaction rolls back. No deferred trigger does this:
  * a direct SQL writer is responsible for the same reconciliation.
  */
@@ -78,8 +97,15 @@ export class DiscountSnapshotWriter {
     @Inject(OrderDiscountsRepository) private readonly repository: OrderDiscountsRepository,
   ) {}
 
-  async write(db: DbExecutor, input: DiscountSnapshotInput): Promise<WrittenDiscountSnapshot> {
+  async write(
+    db: DbExecutor,
+    input: DiscountSnapshotInput,
+    placedAt: Date,
+  ): Promise<WrittenDiscountSnapshot> {
     const values = snapshotValuesOf(input);
+    if (!(placedAt instanceof Date) || Number.isNaN(placedAt.getTime())) {
+      throw new DiscountSnapshotRefused("invalid_placed_at");
+    }
     const facts = await this.repository.facts(db, input.orderId);
     if (facts === undefined) {
       throw new DiscountSnapshotRefused("order_not_found");
@@ -94,8 +120,7 @@ export class DiscountSnapshotWriter {
     });
     const snapshotId = await this.repository.insertSnapshot(
       db,
-      input.orderId,
-      adjustmentId,
+      { orderId: input.orderId, adjustmentId, placedAt },
       values,
     );
     return Object.freeze({ snapshotId, adjustmentId });

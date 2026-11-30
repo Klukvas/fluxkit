@@ -141,7 +141,7 @@ Assign migration numbers against the then-current journals; never edit applied m
 | Core table | Additions and constraints |
 |---|---|
 | `cart` | Nullable bounded versioned `discount_selection` JSON `{v:1, source, code}`, no feature FK or selection ID. Existing ownership/expiry applies. |
-| `sales_order` | `request_fingerprint_version NOT NULL DEFAULT 2`, supported-version CHECK coordinated with sibling. Reuse signed `discount_total`; **no discount_selection column**. |
+| `sales_order` | No fingerprint version column: the version lives inside the hashed v2/v3 text, as in #372 (see §16). Reuse signed `discount_total`; **no discount_selection column**. |
 | `order_item` | `discount_amount bigint NOT NULL DEFAULT 0`, CHECK `0 <= discount_amount <= line_total`; gross quantity/unit/line invariant unchanged. Derived `paidLineTotal`; existing immutability covers column. |
 | `order_shipping` | `discount_amount bigint NOT NULL DEFAULT 0`, CHECK `0 <= discount_amount <= amount`; derived payable charge, existing immutability. |
 | **New** `order_discount` | UUID PK; `order_id` NOT NULL FK RESTRICT and **UNIQUE(order_id)**; `adjustment_id` NOT NULL UNIQUE; **composite FK `(order_id, adjustment_id)` → `order_adjustment(order_id, id)`**, with matching unique key there. Source text, source_id UUID (no feature FK), revision > 0, bounded code, type, currency, nullable basis_points/configured_amount, nonnegative merchandise_amount/shipping_amount, created_at; all other fields NOT NULL. Positive total benefit ≤ MAX_AMOUNT; row CHECKs enforce type parameters/bounds and merchandise-vs-shipping kind. Immutable UPDATE/DELETE/TRUNCATE guards. |
@@ -200,7 +200,7 @@ Feature routes exist only when enabled. Strict bodies, existing store CSRF/no-st
 | Added data | Personal-data inventory / export / retention |
 |---|---|
 | cart.discount_selection | Pseudonymous, owner cart export; clear with cart/account/expiry. No selection ID or personal labels. |
-| sales_order.request_fingerprint_version | none, not_applicable; existing fingerprint stays secret_hash with existing exclusion/erasure. No order consent JSON. |
+| (no fingerprint version column) | The version lives inside the hashed v2/v3 text as in #372; the existing fingerprint stays secret_hash with existing exclusion/erasure. No order consent JSON. |
 | item/shipping discount_amount | Pseudonymous, export, retain immutable accounting amounts under ADR 0033. |
 | order_discount IDs (id/order_id/adjustment_id/source_id) | Pseudonymous, exclude internal IDs with reason; retain with accounting record. |
 | order_discount source/revision/code/type/currency/basis_points/configured_amount/merchandise_amount/shipping_amount/created_at | Pseudonymous, explicitly selected by personal-data export, retain accounting evidence after contact anonymisation. |
@@ -222,7 +222,7 @@ Per-customer reads join existing classified order.customer_id; erasure/new-accou
 
 Intended minor additive change: no-coupon behavior, v2 hashes, gross line invariant, signed discountTotal, shipping threshold and amount-only refunds stay compatible. Optional new fields; old clients with a newly selected code receive cart_changed until consent is supplied. Any incompatible old-field/threshold/replay/refund change is outside approval and needs SemVer/migration treatment.
 
-Publish **new** `docs/contracts/pricing.md`; update contract index/api/config/events/slots, cart/orders/shipping API docs, core OpenAPI/client, feature API docs, file/module docs, privacy inventory/guide, README/removal/seed docs, CHANGELOG and HANDOFF in each implementation PR. Preserve existing four fork-owned slots. No other document changes in this planning task.
+Publish the contract as the "Pricing extension points" section of `docs/contracts/README.md` (see §16); update contract index/api/config/events/slots, cart/orders/shipping API docs, core OpenAPI/client, feature API docs, file/module docs, privacy inventory/guide, README/removal/seed docs, CHANGELOG and HANDOFF in each implementation PR. Preserve existing four fork-owned slots. No other document changes in this planning task.
 
 | Shared surface with payment-choice sibling | Coordination |
 |---|---|
@@ -303,3 +303,5 @@ Architect: Codex `gpt-6-astra`. Reviewer: Codex `gpt-6.2-sol` (different model).
 | F12 minor | Exact integer-string aggregates by currency, >safe-integer test, unattributed payment refunds separate. |
 | F13 minor | Distinct release choices, management-permission question/approval; four business questions, stacking fixed outside questions. |
 | F14 major | Writer/replay/fixture/readers together; enabled CI per slice, persistent disposable historical DB and production-image smoke in backend step. |
+
+**Implementation deviations (PR 2, recorded by the orchestrator).** (1) No `request_fingerprint_version` column: the version lives inside the hashed v2/v3 text, as payment choice (#372) already does. (2) The contract is the "Pricing extension points" section of `docs/contracts/README.md`, not a new `pricing.md`. (3) Adjusters return limits as facts (`DiscountUsageLimits`); the host runs caps, counts and the use lock, so plan 4.1's transaction-bound usage port in the kit became a host-private port plus the public read-only `DISCOUNT_USAGE` reader for admin limit edits. (4) Code normalization is core (`normalizeDiscountCode`, `DISCOUNT_CODE_PATTERN`), shared by the host and features. (5) Consent: `expectedDiscountTotal` is the chosen shipping option's signed `discountTotal` (zero or negative), or the cart's when there are no options (digital-only `options: []`); this replaces §6.3's "merchandise + shipping savings" (positive) wording.

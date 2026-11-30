@@ -54,10 +54,18 @@ export function methodKind(row: StoreShippingMethodRow): ShippingMethodKind {
   return row.kind as ShippingMethodKind;
 }
 
+/**
+ * What the cart's code does with one method: `applied` (savings in `total`), `no_benefit` (valid, nothing to save with
+ * this method) or `invalid` (not usable with it: the use limit is spent for this positive benefit, or the code is invalid
+ * for the cart; the option then shows the gross payable total and a zero `discountTotal`).
+ */
+export type ShippingOptionDiscountStatus = "applied" | "no_benefit" | "invalid";
+
 /** What the cart's discount does with one method: the waived part of its price and every discount of the order, signed. */
 export interface ShippingOptionDiscount {
   readonly shippingDiscount: Money;
   readonly discountTotal: Money;
+  readonly status: ShippingOptionDiscountStatus;
 }
 
 function zeroOf(currency: string): Money {
@@ -79,7 +87,17 @@ function optionDiscountFields(price: Money, discount: ShippingOptionDiscount | n
     discountAmount: { ...waived },
     payablePrice: { ...payable.money },
     discountTotal: { ...(discount?.discountTotal ?? zeroOf(price.currency)) },
+    discountStatus: discount?.status ?? null,
   };
+}
+
+/** A code that is invalid for the whole cart: no savings on any method, the status says why the total is gross. */
+function invalidDiscountOf(quote: ShippingQuote): ShippingOptionDiscount | null {
+  if (!quote.available) {
+    return null;
+  }
+  const zero = zeroOf(quote.price.currency);
+  return { shippingDiscount: zero, discountTotal: zero, status: "invalid" };
 }
 
 /**
@@ -123,17 +141,30 @@ export function toShippingOption(
         discountAmount: null,
         payablePrice: null,
         discountTotal: null,
+        discountStatus: null,
       };
 }
 
 type EvaluatedDiscount = Extract<CartDiscountState, { kind: "evaluated" }>;
+
+/** What every option of one options request shares. */
+interface OptionContext {
+  readonly query: ShippingOptionsQuery;
+  readonly locale: StoreLocale;
+  readonly subtotal: Money;
+  readonly providers: ReadonlyMap<string, ShippingProviderPort>;
+  readonly points: ReadonlyMap<string, PickupPoint>;
+  readonly discount: CartDiscountState;
+  readonly waiverAllowed: () => Promise<boolean>;
+}
 
 /**
  * One method quoted with the cart's evaluated discount (discounts plan 5.2): the gross charge from core
  * `quoteShippingCharge` (thresholds and tiers on the gross subtotal), the benefit from core `evaluateDiscount` with this
  * method's payer and price, and the payable total from core `computeOrderTotals` over the gross subtotal, the gross
  * shipping and the ONE negative discount adjustment, so nothing is subtracted twice and the range is checked once, after
- * the discount. A waiver needing a use the definition no longer has (`waiverAllowed` false) gives no waiver.
+ * the discount. A waiver needing a use the definition no longer has (`waiverAllowed` false) gives no discount at all:
+ * the option is `invalid` with the gross payable total (the placement refuses such a code with `discount_unavailable`).
  */
 export async function quoteWithDiscount(
   input: ShippingQuoteInput,
@@ -183,6 +214,7 @@ export async function quoteWithDiscount(
       shippingDiscount:
         adjustment === null ? zeroOf(charge.price.currency) : decided.shippingDiscount,
       discountTotal: totals.totals.discountTotal,
+      status: waiverDenied ? "invalid" : decided.status === "applied" ? "applied" : "no_benefit",
     },
   };
 }
@@ -251,49 +283,71 @@ export class ShippingOptionsService {
     const points = await this.pointsOf(methods, query.pickupPointRef, providers);
     const waiverAllowed = this.waiverCheck(discount);
     const options = await Promise.all(
-      methods.map(async (row) => {
-        const provider = row.providerCode === null ? undefined : providers.get(row.providerCode);
-        const point = row.providerCode === null ? undefined : points.get(row.providerCode);
-        const kind = methodKind(row);
-        const input: ShippingQuoteInput = {
-          method: {
-            kind,
-            isActive: row.isActive,
-            currency: row.currency,
-            countryCodes: row.countryCodes,
-            providerCode: row.providerCode,
-            pricing: row.pricing,
-          },
-          providerEnabled: row.providerCode === null || provider !== undefined,
-          shopCurrency: this.pricing.shopCurrency,
-          countryCode:
-            kind === "pickup_point" ? (point?.countryCode ?? query.country) : query.country,
-          subtotal,
-        };
-        // Without an evaluated discount the code-free quote, exactly as before discounts.
-        const { quote, discount: optionDiscount } =
-          discount.kind === "evaluated"
-            ? await quoteWithDiscount(input, discount, waiverAllowed)
-            : { quote: quoteShippingMethod(input), discount: null };
-        let estimate: Money | null = null;
-        if (quote.available && provider !== undefined && kind !== "store_pickup") {
-          const usePoint = kind === "pickup_point" && point !== undefined;
-          const cityRef = usePoint ? point.cityRef : query.cityRef;
-          if (cityRef !== undefined) {
-            estimate = await this.directory.estimate(provider, {
-              providerCode: provider.code,
-              methodCode: row.code,
-              service: row.providerService,
-              cityRef,
-              pickupPointRef: usePoint ? point.ref : null,
-              subtotal,
-            });
-          }
-        }
-        return toShippingOption(row, quote, locale, estimate, optionDiscount);
-      }),
+      methods.map((row) =>
+        this.optionOf(row, { query, locale, subtotal, providers, points, discount, waiverAllowed }),
+      ),
     );
     return { subtotal, options };
+  }
+
+  /** One method quoted for the cart (with its discount) plus the carrier's estimate when the shopper named a place. */
+  private async optionOf(
+    row: StoreShippingMethodRow,
+    context: OptionContext,
+  ): Promise<ShippingOption> {
+    const { query, subtotal, discount } = context;
+    const provider =
+      row.providerCode === null ? undefined : context.providers.get(row.providerCode);
+    const point = row.providerCode === null ? undefined : context.points.get(row.providerCode);
+    const kind = methodKind(row);
+    const input: ShippingQuoteInput = {
+      method: {
+        kind,
+        isActive: row.isActive,
+        currency: row.currency,
+        countryCodes: row.countryCodes,
+        providerCode: row.providerCode,
+        pricing: row.pricing,
+      },
+      providerEnabled: row.providerCode === null || provider !== undefined,
+      shopCurrency: this.pricing.shopCurrency,
+      countryCode: kind === "pickup_point" ? (point?.countryCode ?? query.country) : query.country,
+      subtotal,
+    };
+    const { quote, discount: optionDiscount } = await this.quote(
+      input,
+      discount,
+      context.waiverAllowed,
+    );
+    let estimate: Money | null = null;
+    if (quote.available && provider !== undefined && kind !== "store_pickup") {
+      const usePoint = kind === "pickup_point" && point !== undefined;
+      const cityRef = usePoint ? point.cityRef : query.cityRef;
+      if (cityRef !== undefined) {
+        estimate = await this.directory.estimate(provider, {
+          providerCode: provider.code,
+          methodCode: row.code,
+          service: row.providerService,
+          cityRef,
+          pickupPointRef: usePoint ? point.ref : null,
+          subtotal,
+        });
+      }
+    }
+    return toShippingOption(row, quote, context.locale, estimate, optionDiscount);
+  }
+
+  /** Without a selection the code-free quote, exactly as before discounts; an invalid selection marks it `invalid`. */
+  private async quote(
+    input: ShippingQuoteInput,
+    discount: CartDiscountState,
+    waiverAllowed: () => Promise<boolean>,
+  ): Promise<{ readonly quote: ShippingQuote; readonly discount: ShippingOptionDiscount | null }> {
+    if (discount.kind === "evaluated") {
+      return quoteWithDiscount(input, discount, waiverAllowed);
+    }
+    const quote = quoteShippingMethod(input);
+    return { quote, discount: discount.kind === "invalid" ? invalidDiscountOf(quote) : null };
   }
 
   /**

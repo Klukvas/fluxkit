@@ -18,8 +18,9 @@ export interface DiscountLimitFacts {
  * expiry (owner answer 1A: `NOT (status IN ('cancelled','expired') AND paid_at IS NULL)`). Paid cancellations and
  * refunds keep their use; guests count toward `totalUses` only.
  *
- * `limitFacts` runs on its OWN connection, in a short READ COMMITTED transaction of the host that takes the host's use
- * lock of the definition before it counts (the lock a placement takes before its count and insert). Call it while your
+ * `limitFacts` runs on its OWN connection (a second pool connection while your admin transaction holds one; it waits at
+ * most 5 s for it, then rejects with a clear error), in a short READ COMMITTED transaction of the host that takes the
+ * host's use lock of the definition before it counts (the lock a placement takes before its count and insert). Call it while your
  * admin transaction holds the definition's parent row lock: every placement takes that parent lock before counting and
  * inserting, so no new use can commit while the edit holds it, and the facts cannot grow before the edit commits. A
  * concurrent release (an unpaid cancellation or expiry) can only make them smaller, which makes the limit check

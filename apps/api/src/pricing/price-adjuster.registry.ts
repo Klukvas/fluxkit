@@ -2,7 +2,10 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap } from "@nestjs
 import { DiscoveryService } from "@nestjs/core";
 import type { PriceAdjusterPort, PriceAdjusterStep } from "@fluxkit/api-kit";
 import { PRICE_ADJUSTER_METADATA, priceAdjusterMetadata } from "@fluxkit/api-kit/internal";
-import { ENABLED_FEATURES, type EnabledFeatures } from "../features/enabled-features.js";
+import {
+  ENABLED_FEATURE_MODULES,
+  type EnabledFeatureModules,
+} from "../features/enabled-features.js";
 
 /** A discovered adjuster: its validated metadata, the provider's class name (for logs) and the instance. */
 export interface RegisteredPriceAdjuster {
@@ -18,7 +21,7 @@ export interface RegisteredPriceAdjuster {
 export interface PriceAdjusterSource {
   /** Every adjuster, by `order`, then by ASCII `id`. Empty: pricing is the identity. */
   list(): readonly RegisteredPriceAdjuster[];
-  /** The adjusters of one source (a cart selection's `source`), in the same order; empty for an inactive source. */
+  /** The adjuster of one source (a cart selection's `source`): at most one; empty for an inactive source. */
   forSource(source: string): readonly RegisteredPriceAdjuster[];
 }
 
@@ -42,7 +45,8 @@ function byOrderThenId(left: RegisteredPriceAdjuster, right: RegisteredPriceAdju
  * provider whose class carries `PRICE_ADJUSTER_METADATA` (written by `@PriceAdjuster` of the API kit). Only the modules
  * of LOADED features are mounted, so a disabled feature contributes none. Startup fails loudly (never a skipped
  * adjuster) when a marked class has malformed metadata, is not a static provider with `evaluate`, repeats another's id,
- * or names a source that is not an enabled feature. No adjuster: pricing is the identity, as before discounts.
+ * names a source that is not an enabled feature, is not declared directly by that feature's `featureModule`, or is a
+ * second adjuster for one source. No adjuster: pricing is the identity, as before discounts.
  */
 @Injectable()
 export class PriceAdjusterRegistry implements OnApplicationBootstrap, PriceAdjusterSource {
@@ -51,7 +55,7 @@ export class PriceAdjusterRegistry implements OnApplicationBootstrap, PriceAdjus
 
   constructor(
     @Inject(DiscoveryService) private readonly discovery: DiscoveryService,
-    @Inject(ENABLED_FEATURES) private readonly enabledFeatures: EnabledFeatures,
+    @Inject(ENABLED_FEATURE_MODULES) private readonly featureModules: EnabledFeatureModules,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -96,9 +100,22 @@ export class PriceAdjusterRegistry implements OnApplicationBootstrap, PriceAdjus
           `Price adjuster id "${metadata.id}" is declared twice (${name} is the second).`,
         );
       }
-      if (!this.enabledFeatures.includes(metadata.source)) {
+      const featureModule = this.featureModules.get(metadata.source);
+      if (featureModule === undefined) {
         throw new Error(
           `Price adjuster ${name} ("${metadata.id}") names the source "${metadata.source}", which is not an enabled feature.`,
+        );
+      }
+      // The declaring module, not the class's file: a feature cannot price for another source, nor core for any.
+      if (wrapper.host?.metatype !== featureModule) {
+        throw new Error(
+          `Price adjuster ${name} ("${metadata.id}") names the source "${metadata.source}" but is not declared by the module of the feature "${metadata.source}" (declare it in that feature's featureModule providers).`,
+        );
+      }
+      const sameSource = found.find((entry) => entry.source === metadata.source);
+      if (sameSource !== undefined) {
+        throw new Error(
+          `Price adjuster source "${metadata.source}" has a second adjuster ("${metadata.id}"); one adjuster per source ("${sameSource.id}" is the first).`,
         );
       }
       found.push(Object.freeze({ ...metadata, name, adjuster: instance }));

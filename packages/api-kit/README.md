@@ -8,7 +8,8 @@ points" of the same file). Depends on
 
 - `.` (public entry) - the minimum set above. A contract: breaking it is a major release.
 - `./internal` - for `apps/api` only (problem tables, metadata keys, `PublicAdminRoute`, `AuthenticatedAdminRoute`,
-  `UseDefaultPermissionByMethod`). Not a contract; a feature must not import it.
+  `UseDefaultPermissionByMethod`, `CATALOG_DEFAULT_PERMISSIONS`, and for the price adjuster registry `PRICE_ADJUSTER_METADATA`,
+  `PRICE_ADJUSTER_STEPS` and `priceAdjusterMetadata`). Not a contract; a feature must not import it.
 
 The code moved here unchanged from `apps/api` (re-exported from its old paths there). The API's own `AdminController` adds the guard
 class, the Swagger tag and the problem responses on top of this one; feature routes are guarded by the API's global `AdminPathGuard`.

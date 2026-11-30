@@ -1,10 +1,11 @@
 import { Global, Module } from "@nestjs/common";
 import { DiscoveryModule } from "@nestjs/core";
 import { DISCOUNT_USAGE } from "@fluxkit/api-kit";
-import { DRIZZLE, type Database } from "../database/database.module.js";
+import type pg from "pg";
+import { PG_POOL } from "../database/database.module.js";
 import { DiscountEvaluator } from "./discount-evaluator.js";
 import { DiscountSnapshotWriter } from "./discount-snapshot.writer.js";
-import { createDiscountUsageReader } from "./discount-usage.port.js";
+import { createDiscountUsageReader } from "./discount-usage.reader.js";
 import { OrderDiscountsRepository } from "./order-discounts.repository.js";
 import { PriceAdjusterRegistry } from "./price-adjuster.registry.js";
 
@@ -25,8 +26,8 @@ import { PriceAdjusterRegistry } from "./price-adjuster.registry.js";
     DiscountEvaluator,
     {
       provide: DISCOUNT_USAGE,
-      useFactory: (database: Database) => createDiscountUsageReader(database),
-      inject: [DRIZZLE],
+      useFactory: (pool: pg.Pool) => createDiscountUsageReader(pool),
+      inject: [PG_POOL],
     },
   ],
   exports: [PriceAdjusterRegistry, DiscountSnapshotWriter, DiscountEvaluator, DISCOUNT_USAGE],

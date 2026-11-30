@@ -23,6 +23,21 @@ export class TransactionReadRefused extends Error {
 // Comments are refused too, so "starts with SELECT" cannot be dodged by a leading comment or hidden behind one.
 const SELECT_START = /^\s*select\b/i;
 const FORBIDDEN_TEXT = /;|--|\/\*/;
+// SELECT ... INTO creates a table, so it is a write even though it starts with SELECT.
+const SELECT_INTO = /\binto\b/i;
+// Session-level advisory locks (and their unlocks) outlive the host's transaction on a pooled connection; the
+// `_xact_` variants end with the transaction and stay allowed.
+const SESSION_ADVISORY_LOCK =
+  /\bpg_(?:try_)?advisory_lock(?:_shared)?\b|\bpg_advisory_unlock(?:_shared|_all)?\b/i;
+
+/** A real tagged-template call: the engine hands over a frozen array with a `raw` array, which run-time text never is. */
+function isTemplateLiteral(strings: readonly string[]): strings is TemplateStringsArray {
+  return (
+    Array.isArray(strings) &&
+    Object.isFrozen(strings) &&
+    Array.isArray((strings as Partial<TemplateStringsArray>).raw)
+  );
+}
 
 function checkParameter(value: unknown, index: number): TransactionReadParameter {
   if (value === null || typeof value === "string" || typeof value === "boolean") {
@@ -41,7 +56,7 @@ function checkParameter(value: unknown, index: number): TransactionReadParameter
 
 /** The statement as Drizzle SQL: the literal fragments as raw text, every value as a bound parameter. */
 export function readStatement(strings: readonly string[], parameters: readonly unknown[]): SQL {
-  if (!Array.isArray(strings) || strings.length !== parameters.length + 1) {
+  if (!isTemplateLiteral(strings) || strings.length !== parameters.length + 1) {
     throw new TransactionReadRefused("use the port as a tagged template");
   }
   const text = strings.join(" ");
@@ -50,6 +65,14 @@ export function readStatement(strings: readonly string[], parameters: readonly u
   }
   if (FORBIDDEN_TEXT.test(text)) {
     throw new TransactionReadRefused("no ';' and no comments in the statement");
+  }
+  if (SELECT_INTO.test(text)) {
+    throw new TransactionReadRefused("no SELECT ... INTO: it creates a table");
+  }
+  if (SESSION_ADVISORY_LOCK.test(text)) {
+    throw new TransactionReadRefused(
+      "no session advisory lock or unlock; use the pg_advisory_xact_lock variants",
+    );
   }
   const checked = parameters.map(checkParameter);
   // sql.param, not sql`${value}`: Drizzle would expand an array into a parenthesised list instead of one array parameter.

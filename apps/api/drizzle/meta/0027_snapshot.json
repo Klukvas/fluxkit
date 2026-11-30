@@ -3186,23 +3186,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "order_adjustment_order_id_idx": {
-          "name": "order_adjustment_order_id_idx",
-          "columns": [
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "order_adjustment_order_id_fkey": {
           "name": "order_adjustment_order_id_fkey",
