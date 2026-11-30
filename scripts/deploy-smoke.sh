@@ -311,11 +311,18 @@ assert_api_database_role "$DB_OWNER" "$API_IDS"
 
 # Bootstrap with the owner fallback, then switch before the HTTP, feature and rollout checks.
 # Reuse the current-release fixture below for the rolling deploys.
+command -v flock >/dev/null || fail "the host deploy check needs flock (the deploy host is Linux)"
 HOST_ROOT="$(pwd)/$WORK/host"
 mkdir -p "$HOST_ROOT/releases/$TAG"
+# Archive the working checkout's infra (including this change), excluding the work directory itself.
 tar --exclude=infra/.smoke -cf "$WORK/infra.tar" infra
 tar -xf "$WORK/infra.tar" -C "$HOST_ROOT/releases/$TAG"
 ln -s "$HOST_ROOT/releases/$TAG" "$HOST_ROOT/current"
+cat >"$HOST_ROOT/backup" <<'SH'
+#!/bin/sh
+touch "${0%/*}/backup-ran"
+SH
+chmod +x "$HOST_ROOT/backup"
 
 DB_APP_CANDIDATE=$(mktemp "$(pwd)/$WORK/production.candidate.env.XXXXXX")
 cat "$WORK/production.env" >"$DB_APP_CANDIDATE"
@@ -330,7 +337,7 @@ host_db_app_role() {
 host_deploy() {
   FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$(pwd)/$WORK/production.env" \
     FLUXKIT_MEILI_ENV_FILE="$(pwd)/$WORK/meilisearch.env" \
-    FLUXKIT_DEPLOY_BACKUP="$HOST_ROOT/no-backup" FLUXKIT_DEPLOY_PRUNE="$HOST_ROOT/no-prune" \
+    FLUXKIT_DEPLOY_BACKUP="$HOST_ROOT/backup" FLUXKIT_DEPLOY_PRUNE="$HOST_ROOT/no-prune" \
     FLUXKIT_DEPLOY_LOCK="$HOST_ROOT/deploy.lock" FLUXKIT_DEPLOY_SKIP_PULL=1 \
     bash infra/deploy/fluxkit-deploy deploy "$1" <"$WORK/infra.tar"
 }
@@ -818,7 +825,7 @@ for _ in $(seq 1 30); do
 done
 [[ "$EDGE_STATUS" == "200" ]] || fail "the edge did not route to the restarted api ($EDGE_STATUS)"
 
-# --- real host deployment: new image tags, same locally built images; no registry, backup or prune ---
+# --- real host deployment: new image tags, same locally built images; stub backup, no registry or prune ---
 request_loop() {
   local path status result sequence=0
   while [[ ! -f "$WORK/stop-requests" ]]; do
@@ -832,12 +839,14 @@ request_loop() {
     sleep 0.2
   done
 }
+rm -f "$HOST_ROOT/backup-ran"
 request_loop &
 REQUEST_PID=$!
 if ! host_deploy "$NEXT_TAG"; then fail "rolling deploy of the second tag failed"; fi
 touch "$WORK/stop-requests"
 wait "$REQUEST_PID"
 REQUEST_PID=
+[[ -f "$HOST_ROOT/backup-ran" ]] || fail "the successful release did not run the backup command"
 assert_roll_traffic() {
   # curl 7 (refused) and 35 (TLS handshake cut off while nginx quits) are the single edge's restart: no HTTP request was
   # sent. Cold missing products must answer 404, never 5xx.
