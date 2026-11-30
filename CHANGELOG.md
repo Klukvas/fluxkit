@@ -27,6 +27,8 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Deployment (review D4): add daily Postgres and published-media backups, a local pre-deploy gate at `FLUXKIT_DEPLOY_BACKUP`, timer-driven encrypted restic copies, and an isolated Postgres restore drill. On 2026-11-30, the orchestrator ran the scripts on the test host from an uninstalled temporary copy (twice, the second time the round-3 version): backup and drill exited 0, all 98 published media files were archived with no `.tmp` entry, the migration journal matched (26 rows each), all 14 core table counts matched, and no drill container or volume remained. The Bash spec passes with fake Docker and restic. Pending: the installed systemd timer, real restic and CI smoke.
+
 - Integrations operations: `pnpm integrations:rewrap [--dry-run]` rotates master-key envelopes with resumable batches and an advisory lock, preserving bound credential versions and permanent merchant identity. Migration `0025_integration_baseline_rewrap` permits envelope-only baseline updates under a transaction flag; rollback restores the strict guard.
 - Integrations retention: scheduled cleanup retires at most 100 unused candidates older than 90 days with a system audit event. Admin version metadata shows payment/refund, shipment and email dependency counts/oldest open work; non-candidate retirement stays unavailable pending owner-approved service windows.
 

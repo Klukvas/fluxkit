@@ -100,6 +100,8 @@ trap cleanup EXIT
 # --- the deploy script's rolling helpers, without Docker (fast; the real script runs against the stack at the end) ---
 bash infra/deploy/fluxkit-deploy.spec.sh
 pass "fluxkit-deploy rolling helpers (infra/deploy/fluxkit-deploy.spec.sh)"
+bash infra/backup/fluxkit-backup.spec.sh
+pass "fluxkit backup and restore control flow (infra/backup/fluxkit-backup.spec.sh)"
 bash infra/docker/stop-linger.spec.sh
 pass "stop linger keeps a retiring replica in DNS (infra/docker/stop-linger.spec.sh)"
 
@@ -584,6 +586,18 @@ assert_replicas api "$NEXT_TAG"
 assert_replicas storefront "$NEXT_TAG"
 [[ "$(readlink "$HOST_ROOT/current")" == "$HOST_ROOT/releases/$NEXT_TAG" ]] || fail "current did not switch"
 pass "rolling deploy leaves exactly two healthy api and storefront containers on the new tag, no old containers"
+
+# The real backup and restore drill against the released stack (infra/backup): local set only, no off-host backend.
+(
+  export FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$PWD/$WORK/production.env"
+  export FLUXKIT_MEILI_ENV_FILE="$PWD/$WORK/meilisearch.env"
+  export FLUXKIT_BACKUP_DIR="$HOST_ROOT/backups" FLUXKIT_BACKUP_ENV_FILE="$HOST_ROOT/no-backup.env"
+  bash infra/backup/fluxkit-backup
+  bash infra/backup/fluxkit-restore-drill
+  tar -tzf "$FLUXKIT_BACKUP_DIR"/media-*.tar.gz >"$WORK/backup-media-files"
+  grep -Fxq "./$MEDIA_PATH" "$WORK/backup-media-files" || fail "uploaded media missing from the backup"
+)
+pass "backup and restore drill against the released smoke stack, including uploaded media"
 
 # The migrator has its own Compose command: the broken image still migrates, then its API process exits 1.
 printf 'FROM %s-api:%s\nCMD ["node", "-e", "process.exit(1)"]\n' "$PREFIX" "$TAG" >"$WORK/broken.Dockerfile"

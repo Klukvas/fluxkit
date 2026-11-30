@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+set -euo pipefail
+set +x
+# shellcheck source=infra/backup/fluxkit-backup-common.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/fluxkit-backup-common.sh"
+
+from_offhost=false
+if [[ $# == 1 && "$1" == --from-offhost ]]; then
+  from_offhost=true
+elif [[ $# != 0 ]]; then
+  fail "usage: fluxkit-restore-drill [--from-offhost]"
+fi
+
+scratch=fluxkit_restore_drill
+lock_backups
+if [[ "$from_offhost" == true ]]; then
+  # An off-host drill reads only its private download, never a local set: a slow download must not hold up
+  # scheduled or pre-deploy backups, so it releases the backup lock at once.
+  exec 9>&-
+fi
+drill_label=$(openssl rand -hex 16 2>/dev/null) ||
+  command_failed "generate drill label" "restore drill" "$?" "the OpenSSL installation"
+[[ "$drill_label" =~ ^[0-9a-f]{32}$ ]] || fail "invalid restore drill label"
+
+staging=$(mktemp -d "$BACKUP_DIR/.restore-XXXXXX" 2>/dev/null) ||
+  command_failed "create restore staging directory" "local storage" "$?" "backup directory permissions and free space"
+cidfile="$staging/container-id"
+data="$staging/data"
+live_id=''
+drill_id=''
+owns_drill_container() {
+  local container=$1 label
+  [[ "$container" =~ ^[0-9a-f]{64}$ && "$container" != "$live_id" ]] || return 1
+  label=$(docker inspect --format '{{index .Config.Labels "com.fluxkit.restore-drill"}}' "$container" 2>/dev/null) ||
+    return 1
+  [[ "$label" == "$drill_label" ]]
+}
+cleanup() {
+  local status=$? container='' cleanup_status
+  if [[ -e "$cidfile" || -L "$cidfile" ]]; then
+    if [[ -f "$cidfile" && ! -L "$cidfile" ]] &&
+      container=$(cat -- "$cidfile" 2>/dev/null) && owns_drill_container "$container"; then
+      docker stop "$container" >/dev/null 2>&1 || {
+        command_error "stop restore drill" "Postgres container $container" "$?" "docker ps -a --filter id=$container"
+        status=1
+      }
+    else
+      log "could not verify restore container ownership; check docker ps -a --filter label=com.fluxkit.restore-drill=$drill_label" >&2
+      status=1
+    fi
+  fi
+  rm -rf -- "$staging" 2>/dev/null || {
+    cleanup_status=$?
+    command_error "remove restore staging directory" "local storage" "$cleanup_status" "backup directory permissions"
+    status=1
+  }
+  if [[ "$status" == 0 ]]; then
+    log "restore drill passed"
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ "$from_offhost" == true ]]; then
+  mkdir -- "$data" 2>/dev/null ||
+    command_failed "create restore data directory" "local storage" "$?" "backup directory permissions and free space"
+  (
+    load_restic_config
+    [[ -n "${RESTIC_REPOSITORY:-}" ]] || fail "off-host backup is disabled (configure backup.env)"
+    run_restic restore latest --host "$restic_host" --tag "$RESTIC_TAG" --target "$data" ||
+      command_failed "restore recovery snapshot" "restic" "$?" "the restic installation, repository access and backup.env"
+  )
+  # The recovery host can use a different backup directory from the original host.
+  find "$data" -type f -name 'SHA256SUMS-*' -print0 2>/dev/null >"$staging/manifests" ||
+    command_failed "find the restored manifests" "local storage" "$?" "backup directory permissions"
+  manifest=''
+  newest_stamp=''
+  while IFS= read -r -d '' candidate; do
+    stamp=${candidate##*/SHA256SUMS-}
+    if [[ "$stamp" =~ $STAMP_PATTERN && "$stamp" > "$newest_stamp" ]]; then
+      manifest=$candidate newest_stamp=$stamp
+    fi
+  done <"$staging/manifests"
+  [[ -n "$manifest" ]] || fail "no backup manifest in the off-host snapshot"
+else
+  manifest=$(newest_manifest "$BACKUP_DIR") || fail "no complete local backup set"
+fi
+stamp=${manifest##*/SHA256SUMS-}
+[[ "$stamp" =~ $STAMP_PATTERN ]] || fail "invalid backup manifest name"
+set_names "$stamp"
+set_dir=${manifest%/*}
+for name in "$dump" "$media"; do
+  [[ -f "$set_dir/$name" && ! -L "$set_dir/$name" ]] || fail "missing or invalid backup file $name"
+done
+checksums=$(set_checksums "$set_dir" 2>/dev/null) ||
+  command_failed "read backup files" "local storage" "$?" "the database dump and media archive named in the manifest"
+expected=$(cat -- "$manifest" 2>/dev/null) ||
+  command_failed "read backup manifest" "local storage" "$?" "backup directory permissions"
+[[ "$checksums" == "$expected" ]] || fail "checksum mismatch for $sums"
+tar -tzf "$set_dir/$media" >/dev/null 2>&1 ||
+  command_failed "validate media archive" "local storage" "$?" "the backed-up media archive"
+log "verified $dump and $media against $sums"
+
+live_ids=$(compose ps --status running -q postgres) ||
+  command_failed "select a running container" "postgres" "$?" "docker compose ps postgres"
+live_id=${live_ids%%$'\n'*}
+[[ -n "$live_id" ]] || fail "select a running container for postgres failed (exit 1, no running container). Check docker compose ps postgres."
+[[ "$live_id" =~ ^[0-9a-f]{64}$ ]] || fail "invalid container ID for postgres; check docker compose ps postgres"
+image=$(docker inspect --format '{{.Image}}' "$live_id" 2>/dev/null) ||
+  command_failed "resolve the image" "postgres" "$?" "docker compose ps postgres"
+[[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "invalid image ID for postgres; check docker compose ps postgres"
+password=$(openssl rand -hex 24 2>/dev/null) || command_failed "generate drill password" "restore drill" "$?" "the OpenSSL installation"
+
+# Let Docker record the owned container before handling a signal during startup.
+interrupted=0
+trap 'interrupted=130' INT
+trap 'interrupted=143' TERM
+POSTGRES_PASSWORD="$password" docker run --detach --rm --network none --memory 512m --pull never --log-driver none \
+  --label "com.fluxkit.restore-drill=$drill_label" --cidfile "$cidfile" --env POSTGRES_PASSWORD --env "POSTGRES_DB=$scratch" \
+  "$image" </dev/null >/dev/null 2>&1 ||
+  command_failed "start isolated Postgres" "restore drill" "$?" "docker info and available disk space and memory"
+unset password
+trap 'exit 130' INT
+trap 'exit 143' TERM
+[[ "$interrupted" == 0 ]] || exit "$interrupted"
+drill_id=$(cat -- "$cidfile" 2>/dev/null) || command_failed "read the container ID" "restore drill" "$?" "backup directory permissions"
+owns_drill_container "$drill_id" || fail "could not verify isolated Postgres container ownership"
+drill_check="docker ps -a --filter id=$drill_id and available disk space and memory"
+
+drill_postgres() {
+  # TCP on the isolated loopback waits for the final server; initdb's temporary server uses only a socket.
+  # shellcheck disable=SC2016
+  docker exec -i "$drill_id" sh -ec '
+    export PGPASSWORD="$POSTGRES_PASSWORD" PGDATABASE="$POSTGRES_DB" PGUSER=postgres PGHOST=127.0.0.1
+    exec "$@"
+  ' sh "$@" 2>/dev/null
+}
+
+for ((attempt=1; attempt<=60; attempt++)); do
+  status=0
+  drill_postgres pg_isready </dev/null >/dev/null || status=$?
+  [[ "$status" == 0 ]] && break
+  [[ "$attempt" -lt 60 ]] || command_failed "wait for Postgres readiness" "restore drill container $drill_id" "$status" "$drill_check"
+  sleep 1
+done
+drill_postgres pg_restore --exit-on-error --no-owner --no-privileges --dbname="$scratch" 2>/dev/null <"$set_dir/$dump" >/dev/null ||
+  command_failed "pg_restore" "restore drill container $drill_id" "$?" "$drill_check"
+
+live_query() {
+  postgres env 'PGOPTIONS=-c default_transaction_read_only=on' psql -XAt -v ON_ERROR_STOP=1 "$@"
+}
+
+journal_sql=$(cat <<'SQL'
+SELECT count(*), max(created_at),
+       encode(sha256(convert_to(coalesce(string_agg(
+         json_build_array(created_at, hash)::text, ',' ORDER BY created_at, id
+       ), ''), 'UTF8')), 'hex')
+FROM drizzle.__drizzle_migrations
+SQL
+)
+restored_journal=$(drill_postgres psql -XAt -v ON_ERROR_STOP=1 <<<"$journal_sql") ||
+  command_failed "read the migration journal" "restore drill container $drill_id" "$?" "$drill_check"
+IFS='|' read -r restored_count restored_latest _ <<<"$restored_journal"
+[[ "$restored_count" =~ ^[1-9][0-9]*$ && "$restored_latest" =~ ^[0-9]+$ ]] ||
+  fail "restored migration journal is empty or invalid"
+
+# Drizzle's created_at records migration order. An exact prefix of a longer live journal
+# establishes that live has advanced since the snapshot, regardless of migration authoring dates.
+live_journals=$(live_query -v "restored_latest=$restored_latest" <<SQL
+WITH full_journal AS ($journal_sql),
+     snapshot_prefix AS ($journal_sql WHERE created_at <= :'restored_latest'::bigint)
+SELECT 'full', full_journal.* FROM full_journal
+UNION ALL
+SELECT 'prefix', snapshot_prefix.* FROM snapshot_prefix
+ORDER BY 1;
+SQL
+) || command_failed "read the migration journal" "live postgres" "$?" "docker compose ps postgres and whether migrations have run"
+live_journal=${live_journals%%$'\n'*}
+live_journal=${live_journal#full|}
+IFS='|' read -r live_count live_latest _ <<<"$live_journal"
+[[ "$live_count" =~ ^[0-9]+$ && "$live_latest" =~ ^[0-9]+$ ]] ||
+  fail "live migration journal is empty or invalid"
+log "migration journal rows live=$live_count restored=$restored_count; newest created_at live=$live_latest restored=$restored_latest"
+if [[ "$live_journal" != "$restored_journal" ]]; then
+  live_prefix=${live_journals##*$'\n'}
+  live_prefix=${live_prefix#prefix|}
+  if [[ "$live_prefix" == "$restored_journal" && "$live_count" -gt "$restored_count" &&
+    "$live_latest" -gt "$restored_latest" ]]; then
+    log "warning: the live database has migrations newer than this backup" >&2
+  else
+    fail "restored migration journal differs from the live journal"
+  fi
+fi
+
+tables=(product variant category price inventory_level media_upload cart cart_item customer sales_order order_item payment shipment admin_user)
+counts_sql=
+for table in "${tables[@]}"; do
+  counts_sql="${counts_sql}${counts_sql:+ UNION ALL }SELECT '$table' AS table_name, count(*) FROM public.\"$table\""
+done
+counts_sql="$counts_sql ORDER BY table_name;"
+live_counts=$(live_query <<<"$counts_sql") ||
+  command_failed "count core tables" "live postgres" "$?" "docker compose ps postgres and whether migrations have run"
+restored_counts=$(drill_postgres psql -XAt -v ON_ERROR_STOP=1 <<<"$counts_sql") ||
+  command_failed "count core tables" "restore drill container $drill_id" "$?" "$drill_check"
+log "core table rows (table | live | restored)"
+paste -d '|' <(printf '%s\n' "$live_counts") <(cut -d '|' -f 2 <<<"$restored_counts")
+if [[ "$live_counts" != "$restored_counts" ]]; then
+  log "warning: row counts differ; live data can change after a backup" >&2
+fi

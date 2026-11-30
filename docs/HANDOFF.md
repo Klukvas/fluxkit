@@ -3,9 +3,11 @@
 Read this first (Claude Code, Codex or a human). Rules live in `AGENTS.md`; decisions in `docs/adr/` (0001 to 0060, index in `docs/adr/README.md`); plans in `docs/plans/`.
 The long per-step history that used to live here is archived verbatim in `docs/HISTORY.md` (not current). Update this file in every PR that changes project state; keep it short and keep "Last updated" to one line.
 
-Last updated: 2026-11-27, admin integrations slice 3: master-key rewrap command, stale candidate cleanup, key-version dependents.
+Last updated: 2026-11-30, deploy review D4 and admin integrations slice 3.
 
 ## 1. Current state
+
+- **Backup tooling (deploy review D4):** Daily Postgres and published-media backups, a local pre-deploy gate at `FLUXKIT_DEPLOY_BACKUP`, timer-driven restic snapshots, and an isolated restore drill. On 2026-11-30, the orchestrator ran the scripts on the test host from an uninstalled temporary copy (twice, the second time the round-3 version): backup and drill exited 0, all 98 published media files were archived with no `.tmp` entry, the migration journal matched (26 rows each), all 14 core table counts matched, and no drill container or volume remained. The Bash spec passes with fake Docker and restic. Pending: the installed systemd timer, real restic and CI smoke. [Backup guide](../infra/backup/README.md).
 
 - **Admin integrations slice 3 (2026-11-27):** `pnpm integrations:rewrap [--dry-run]` moves every stored key envelope and the Monobank merchant baseline from `SECRETS_ENCRYPTION_KEY_PREVIOUS` to `SECRETS_ENCRYPTION_KEY` (advisory lock, 100-row pages, compare-and-set, resumable; the baseline keeps a byte-equal identity); rotation procedure in `docs/deployment.md` (two fleet-wide key-ring steps, rewrap, remove the previous key only at zero remaining rows). A scheduled job retires unbound candidate keys older than 90 days (at most 100 per run). Key versions show how many payments, shipments and mails still depend on them; retiring non-candidate versions stays refused until the owner sets service windows. Migration 0025. Not run on a real host. With this the admin integrations plan (slices 1 to 3) is implemented; live provider checks (Monobank, LiqPay, Nova Post accounts) remain owner work.
 
