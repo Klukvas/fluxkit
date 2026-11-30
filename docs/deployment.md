@@ -13,10 +13,13 @@ Plan and decisions: `docs/plans/2026-10-29-production-deploy.md`. Architecture: 
 | Edge proxy (Caddy, alternative) | `infra/proxy/caddy/Caddyfile` | `caddy validate` and `caddy fmt` (Caddy 2.10.2); the admin SPA headers, `X-Forwarded-For` replacement, HSTS and the webhook body limit against a stub upstream. Not run with the real API or storefront, no ACME certificate |
 | Automatic deployment | `.github/workflows/deploy.yml`, `infra/deploy/fluxkit-deploy` (section "Automatic deployment") | `actionlint`, `shellcheck`; the host script against a fake `docker` (arguments, order, return to the previous release); first real run on the test server 2026-11-12 (`7349a1b` to `ad1e09d`: pull, backup, switch, healthy, site checked; `docs/plans/2026-11-10-hetzner-first-deploy.md`, section 16). The return to the previous release has not run on a real host |
 | Smoke test | `scripts/deploy-smoke.sh` (CI job `deploy-smoke`) | Passes locally and in the CI job `deploy-smoke` on GitHub (green for the search engine change, 2026-11-04) |
+| Backup and isolated restore drill (D4) | `infra/backup/`, `scripts/deploy-smoke.sh` | On 2026-11-30, the orchestrator ran the scripts on the test host from an uninstalled temporary copy (twice, the second time the round-3 version): backup and drill exited 0, all 98 published media files were archived with no `.tmp` entry, the migration journal matched (26 rows each), all 14 core table counts matched, and no drill container or volume remained. The Bash spec passes with fake Docker and restic. Pending: the installed systemd timer, real restic and CI smoke |
 | Header copies | `apps/admin/edge-proxy-headers.spec.ts` | Fails when the nginx copy of the `/admin-ui` headers drifts from `apps/admin/security-headers.ts` |
 | `.env.example` completeness | `scripts/check-env-example.mjs` (`pnpm check:env`, CI `verify`) | Fails when the code reads a variable `.env.example` does not list |
 
-Not verified anywhere: a certificate from a real CA, real DNS and public traffic, IPv6 clients, a payment provider calling the webhook, real mail, a restore from backup, an update of a running shop that runs a new migration, more than one host.
+The first Hetzner test deployment restored a dump of the empty database into a scratch database and matched the live row counts. A restore with real data remains pending. See [the first-deploy plan, section 13](plans/2026-11-10-hetzner-first-deploy.md#13-results-2026-11-10).
+
+The production example still needs verification for IPv6 clients, a payment provider calling the webhook, real mail, an update of a running shop that runs a new migration, and more than one host.
 
 ## Topology
 
@@ -35,7 +38,7 @@ volumes: postgres-data, meili-data, media (MEDIA_DIR), acme-webroot
 - Only the edge publishes ports. The API's `/docs`, `/docs-json` and `/health` are not routed (they answer the storefront's 404); Swagger UI in production is not public (owner's decision 2026-11-14, `docs/plans/2026-11-14-swagger-in-production.md`): keep it unrouted.
 - **Meilisearch is part of the example** (catalog search, ADR 0034; image pinned to the version CI tests, by digest, `MEILI_ENV=production`). It is reachable only by the API on the Compose network; the browser never talks to it. `api` waits for it to be healthy even with search off, so a broken engine stops the boot instead of failing later. The index is rebuilt from Postgres, so `meili-data` is a cache, not a backup target.
 - **Redis is part of the example** (2026-11-14, `docs/plans/2026-11-14-multi-instance.md`, PR 1 of 4): unmodified `redis:8.12.0-alpine` (pinned by digest) under the approved AGPLv3 exception (`docs/dependencies.md`), password `REDIS_PASSWORD`, reachable only on the Compose network, run as the image's `redis` user with the same hardening as the other services. It holds counters only: no RDB snapshots, no append-only file, `maxmemory 128mb` with `volatile-ttl`, nothing to back up. The example API reads it only with `REDIS_URL` and `RATE_LIMIT_STORE=redis` in `production.env` ("Shared rate limits" below, ADR 0055); `api` waits for it to be healthy either way, because with `redis` selected the API refuses to start while Redis does not answer. `deploy-smoke` checks it is healthy, publishes no port, refuses a client without the password and persists nothing.
-- **Infrastructure images are pinned by tag and digest** (Postgres `17.12-alpine`, Redis `8.12.0-alpine`, Meilisearch `v1.55.0`; deploy review D13, `docs/plans/2026-11-27-deploy-review.md`): each deploy pulls the whole project, so a floating tag would recreate the database or Redis inside an application release. Dependabot proposes updates (`docker-compose` ecosystem); a Postgres image update is a planned change with a backup, not part of an application release.
+- **Infrastructure images are pinned by tag and digest** (Postgres `17.12-alpine`, Redis `8.12.0-alpine`, Meilisearch `v1.55.0`; deploy review D13, `docs/plans/2026-11-27-deploy-review.md`): each deploy pulls the whole project, so a floating tag would recreate the database or Redis inside an application release. Dependabot proposes updates (`docker-compose` ecosystem); a Postgres image update is a planned change with a backup, not part of an application release. Dependabot ignores Postgres major versions (`.github/dependabot.yml`): a new major cannot read the old data directory, so it is moved by hand with `pg_upgrade` or a dump and restore.
 - **Replicas on one host:** `FLUXKIT_API_REPLICAS` and `FLUXKIT_STOREFRONT_REPLICAS` are positive integers, default 1. More than one API requires `RATE_LIMIT_STORE=redis` and the private `REDIS_URL`; the host deploy script refuses an unsafe count before pulling images. The named `media` volume is mounted by every API replica. The scheduler runs in every API under one Postgres advisory lock (jobs 1 to 14); there is no worker image. With `SCHEDULER_ENABLED=false`, use a host cron (`docker compose ... run --rm api node dist/jobs/run-once.js`). Each API and storefront replica has its own memory limit (1 GB by default, "Memory" below); rolling deploys temporarily run old + new replicas of one service. Check host memory before scaling. Multi-host media needs object storage and is outside this example (ADR 0057).
 
 ## Prerequisites
@@ -47,7 +50,7 @@ volumes: postgres-data, meili-data, media (MEDIA_DIR), acme-webroot
 
 ## Configuration
 
-`cp infra/production.env.example infra/production.env`, fill it in, `chmod 600 infra/production.env`; likewise `cp infra/meilisearch.env.example infra/meilisearch.env` for the engine's master key (`FLUXKIT_MEILI_ENV_FILE` points elsewhere). The file is git-ignored. Compose reads it for the `${...}` values of `infra/docker-compose.prod.yml` (`--env-file`), and the `api` and `migrate` containers get all of it as their environment. The storefront and the edge get only their own variables. Nothing secret is built into an image.
+`cp infra/production.env.example infra/production.env`, fill it in, `chmod 600 infra/production.env`; likewise `cp infra/meilisearch.env.example infra/meilisearch.env` for the engine's master key (`FLUXKIT_MEILI_ENV_FILE` points elsewhere). The file is git-ignored. Compose uses it for interpolation and as the base environment of `api` and `migrate`. The API service overrides `POSTGRES_USER` and `POSTGRES_PASSWORD` with empty values. The storefront and edge receive only their own variables. Nothing secret is built into an image.
 
 Docker excludes env files and their backups at any depth in the checkout, while keeping `.env.example` and `*.env.example` templates in the build context.
 
@@ -56,6 +59,7 @@ Secrets (generate, store in a password manager, back up with the database where 
 | Variable | Generate | Note |
 |---|---|---|
 | `POSTGRES_PASSWORD` | `openssl rand -hex 32` | Hex only: it is placed unescaped into `DATABASE_URL` by the Compose file |
+| `POSTGRES_APP_PASSWORD` | `openssl rand -hex 32` | Optional API login secret. Use a separate hex password and set `POSTGRES_APP_USER` with it. See [Database roles](#database-roles) |
 | `REDIS_PASSWORD` | `openssl rand -hex 32` | Hex only (it will stand unescaped in `REDIS_URL`). Required by the Compose file since 2026-11-14: an existing host must add it to `production.env` BEFORE it deploys a release with Redis, or `compose pull` stops the deployment (the running release is untouched). Nothing to back up |
 | `MEILI_MASTER_KEY` | `openssl rand -hex 32` | At least 16 bytes. Not in `production.env`: it is in `infra/meilisearch.env` (template `infra/meilisearch.env.example`, `chmod 600`, git-ignored), read only by the engine container, so the API process never holds a key that can mint other keys. Used once to create the scoped key |
 | `MEILI_API_KEY` | created once, see "Catalog search" | The scoped key the API uses; never the master key. Needed only with `SEARCH_ENABLED=true` |
@@ -108,6 +112,8 @@ After a deployment, from two different networks (for example a computer on the h
 
 ## Build and first start
 
+For a separate API login on a fresh database, follow [Database roles](#database-roles) to run `migrate` and provision the login before starting the API.
+
 ```bash
 docker compose --env-file infra/production.env -f infra/docker-compose.prod.yml build
 docker compose --env-file infra/production.env -f infra/docker-compose.prod.yml up -d --wait
@@ -118,7 +124,7 @@ docker compose --env-file infra/production.env -f infra/docker-compose.prod.yml 
 ```
 
 - `migrate` runs `node dist/database/migrate.js` (forward only, advisory lock, prints the applied migrations) and exits; `api` starts only after it exited 0, the storefront after the API is healthy, the edge after both.
-- Other commands of the API image: `node dist/auth/unlock-admin.js --email ...`, `node dist/jobs/run-once.js`. `pnpm seed` refuses production on purpose: no demo data in a live shop.
+- Run `node dist/auth/unlock-admin.js --email ...` and `node dist/jobs/run-once.js` with `docker compose ... run --rm --no-deps api`, as with `create-admin` above. These commands use the API's database login. `pnpm seed` refuses production on purpose: no demo data in a live shop.
 - Then: sign in at `https://<domain>/admin-ui/`, configure the catalog, prices, shipping methods.
 
 ## Catalog search
@@ -225,38 +231,96 @@ The change takes effect on the next deploy: the env file is part of the release 
 
 ## Database roles
 
-The example connects the `migrate` and `api` containers as `POSTGRES_USER`, the role that owns every table. Recommended for a live shop: keep that owner role for migrations only and run the API (and `run-once`, `admin:create`, `admin:unlock`) as a second role that owns nothing (privacy plan risk R11).
+Set `POSTGRES_APP_USER` and `POSTGRES_APP_PASSWORD` together to run the API with a dedicated PostgreSQL login. Each shop database needs its own app login name within the PostgreSQL cluster. Replace `fluxkit_app` in the examples with the chosen name. Use an unquoted lowercase identifier (up to 63 letters, digits or underscores, starting with a letter or underscore, with no `pg_` prefix) and a separate unquoted hex password. With both values blank, Compose selects the owner login. With both set, Compose selects the app login and the API's environment and `DATABASE_URL` carry no owner password. Either partial pair makes `docker compose config` fail before any service is created.
 
-- Why: the append-only audit log and journals (`admin_audit_event`, `stock_movement`, `order_item`, `order_adjustment`, `order_status_change`, `order_shipping`, `shipment_status_change`, `payment_event`) are guarded by triggers. Migration `0011` added a `BEFORE TRUNCATE` trigger to each, so `TRUNCATE` (also through `CASCADE`) is refused for every role. A table OWNER can still `ALTER TABLE ... DISABLE TRIGGER` or `DROP TABLE`, and a superuser can do anything; a role without ownership cannot.
-- Migrations run as the owner role (the `migrate` container keeps `DATABASE_URL` with `POSTGRES_USER`). A migration that adds a table gets the grants below automatically through the default privileges.
-- The API needs only `SELECT, INSERT, UPDATE, DELETE` on the tables and `USAGE, SELECT` on the sequences. Foreign key actions (`SET NULL`, `CASCADE`) run with the table owner's rights, so the application role needs nothing extra for them.
+The Compose file uses `${VAR:+...}` to select one of two services in [`infra/docker-compose.db-login.yml`](../infra/docker-compose.db-login.yml). Each partial combination selects a missing service. Nested `:?` checks cannot guard the optional values because the referenced compose-go version resolves the nested replacement before checking the outer variable. [compose-go v1.18.3, `withDefaultWhenPresence` and `withRequired`](https://github.com/compose-spec/compose-go/blob/v1.18.3/template/template.go)
 
-Create the role once, as the owner role, after the first `migrate` run (`docker compose ... exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1`); replace `<owner>` with `POSTGRES_USER` and choose the password with `openssl rand -hex 32`:
+The `migrate` service always connects as `POSTGRES_USER` and owns the tables it creates. The API, scheduler and one-off API commands (`run-once`, `admin:create`, `admin:unlock`) share the application login. The separate login protects the audit and journal triggers from modification by the API process (privacy plan risk R11).
 
-```sql
-CREATE ROLE fluxkit_app LOGIN PASSWORD '<hex password>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
-GRANT CONNECT ON DATABASE "<POSTGRES_DB>" TO fluxkit_app;
-GRANT USAGE ON SCHEMA public TO fluxkit_app;
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO fluxkit_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO fluxkit_app;
--- Tables and sequences of later migrations (created by the owner role) get the same rights.
-ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO fluxkit_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO fluxkit_app;
--- Never TRUNCATE, TRIGGER or REFERENCES for the application (the GRANT above gives none of them; this documents it).
-REVOKE TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA public FROM fluxkit_app;
+Run the following on the host as root, with a release that supports the dedicated login already installed. On a fresh database, leave both credentials blank while starting PostgreSQL and running the owner migration. Skip the `up` and `migrate` commands on a running, migrated shop.
+
+```bash
+export FLUXKIT_ROOT="${FLUXKIT_ROOT:-/opt/fluxkit}"
+export FLUXKIT_ENV_FILE="${FLUXKIT_ENV_FILE:-/etc/fluxkit/production.env}"
+export FLUXKIT_MEILI_ENV_FILE="${FLUXKIT_MEILI_ENV_FILE:-/etc/fluxkit/meilisearch.env}"
+C=(env -u POSTGRES_APP_USER -u POSTGRES_APP_PASSWORD
+  docker compose --env-file "$FLUXKIT_ENV_FILE" -f "$FLUXKIT_ROOT/current/infra/docker-compose.prod.yml")
+
+# Fresh database, with images already available
+"${C[@]}" up -d --wait postgres
+"${C[@]}" run --rm --no-deps -T migrate
 ```
 
-Optional hardening of the journals (the application never updates them, and deletes only audit events older than 365 days in job 12; a client statement is refused by the triggers anyway): `REVOKE UPDATE, DELETE ON stock_movement, order_item, order_adjustment, order_status_change, order_shipping, shipment_status_change, payment_event FROM fluxkit_app; REVOKE UPDATE ON admin_audit_event FROM fluxkit_app;`. Not run against the full test suite: check it in staging before production.
+Keep a root-only copy of the current production env for rollback. Pause other deployments and env edits during the cutover. The helper uses the candidate env to provision and check the login on the running database. The serving API keeps its current credentials throughout this step. Use the same Compose project name as the running release.
 
-Then give the `api` container its own `DATABASE_URL` with `fluxkit_app` (an override of the `api` service's `environment` in `infra/docker-compose.prod.yml`), keep `POSTGRES_PASSWORD` for `postgres` and `migrate` only, and keep the owner password out of the API's environment. The example Compose file does not do this split yet: it is a manual step.
+```bash
+(
+  set +x
+  set -e
+  umask 077
+  unset POSTGRES_APP_USER POSTGRES_APP_PASSWORD
+  candidate=$(mktemp "${FLUXKIT_ENV_FILE}.candidate.XXXXXXXX")
+  trap 'rm -f -- "$candidate"' EXIT
+  trap 'exit 1' HUP INT TERM
+  sed '/^POSTGRES_APP_USER=/d; /^POSTGRES_APP_PASSWORD=/d' "$FLUXKIT_ENV_FILE" > "$candidate"
+  app_password=$(openssl rand -hex 32)
+  printf '\nPOSTGRES_APP_USER=fluxkit_app\nPOSTGRES_APP_PASSWORD=%s\n' "$app_password" >> "$candidate"
+  unset app_password
+  helper="$FLUXKIT_ROOT/current/infra/deploy/fluxkit-db-app-role"
+  FLUXKIT_ENV_FILE="$candidate" "$helper"
+  FLUXKIT_ENV_FILE="$candidate" "$helper" --check
+  mv -- "$candidate" "$FLUXKIT_ENV_FILE"
+)
+```
 
-What was checked (2026-10-30, a scratch database migrated to `0011`, PostgreSQL 16, the grants above plus the optional hardening): the role reads and writes the shop tables, uses the search sequence, inserts an audit event, writes into a table created later by the owner (default privileges), and deleting an admin user still sets `admin_audit_event.admin_user_id` to NULL; it is refused `TRUNCATE` (journal and mutable table), `ALTER TABLE ... DISABLE TRIGGER`, `DROP TABLE`, `UPDATE` of an audit event, `CREATE TABLE` and `SET session_replication_role`. The API, the jobs and the e2e suites were not run under this role.
+After the candidate passes and replaces `production.env`, roll a running shop by deploying the **currently running SHA**. `fluxkit-deploy` includes the bytes of `production.env` in its release digest. A changed digest triggers healthy replacement API and storefront replicas before the old ones drain. With the same SHA and edge/infrastructure settings, this keeps the existing edge and infrastructure in place. On a fresh host with no serving stack, finish with `"${C[@]}" up -d --wait`.
+
+```bash
+running_sha=$(basename "$(readlink -f "$FLUXKIT_ROOT/current")")
+tar -C "$FLUXKIT_ROOT/current" -cf - infra |
+  env -u POSTGRES_APP_USER -u POSTGRES_APP_PASSWORD /usr/local/sbin/fluxkit-deploy deploy "$running_sha"
+```
+
+After the roll, check the database sessions of every serving API replica. The health request runs a query from each replica's pool. The check uses its address on the production Compose network and prints only the container ID, client address and observed PostgreSQL username.
+
+```bash
+(
+  set +x
+  set -e
+  app_role=$(sed -n 's/^POSTGRES_APP_USER=//p' "$FLUXKIT_ENV_FILE")
+  api_ids=$("${C[@]}" ps -q api)
+  [[ -n "$app_role" && -n "$api_ids" ]]
+  for id in $api_ids; do
+    address=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$id")
+    [[ -n "$address" ]]
+    docker exec "$id" node -e 'fetch("http://127.0.0.1:3000/health").then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+    login=$("${C[@]}" exec -T postgres sh -ec '
+      exec psql -XwAt -v ON_ERROR_STOP=1 -v "address=$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+    ' sh "$address" <<'SQL'
+SELECT DISTINCT usename FROM pg_stat_activity
+WHERE datname = current_database() AND client_addr = :'address'::inet AND backend_type = 'client backend';
+SQL
+    )
+    printf '%s %s %s\n' "$id" "$address" "${login:-<no database session>}"
+    [[ "$login" == "$app_role" ]]
+  done
+)
+```
+
+If the roll fails, restore the protected pre-cutover env and retry the running SHA. The deploy script snapshots the env it sees at invocation, which already contains the new pair. For password rotation without interruption, provision a second dedicated login, copy any optional journal hardening to it, run `--check`, then roll with the new pair. Retire the old login after its API replicas drain and the rollback window closes. Changing the password in place requires a short maintenance window because old replicas cannot open new connections after the change.
+
+- The helper creates the login with the comment `managed by fluxkit-db-app-role for database <database name>` and requires a matching marker on reruns. Choose another `POSTGRES_APP_USER` if an existing role lacks that marker. The helper refuses roles with explicit grants on another database or ACL dependencies in it before changing the password. A managed role must have `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION`, zero memberships in either direction, no owned objects, no role-specific settings and no `SET` or `ALTER SYSTEM` grants on parameters. The PostgreSQL parameter-grant catalog requires PostgreSQL 15 or newer.
+- Provisioning resets direct database and managed-schema grants in a transaction. It grants `CONNECT` on the database and `USAGE` on `public` and `drizzle` and revokes `CREATE` from `PUBLIC` on both schemas. The role gets `SELECT, INSERT, UPDATE, DELETE` on public tables, `USAGE, SELECT` on public sequences and `SELECT` on drizzle tables. The owner's schema-specific default grants apply the same rules to later objects.
+- `--check` authenticates over TCP with a temporary mode-0600 password file and verifies each required grant and owner default grant. It accepts the optional journal revokes below. Across `public` and `drizzle`, it rejects effective `TRUNCATE`, `REFERENCES` and `TRIGGER` on tables, plus `INSERT`, `UPDATE` and `DELETE` on `drizzle` tables and anything beyond `USAGE` and `SELECT` on sequences. In a transaction that rolls back, it reads the core journal and verifies that PostgreSQL refuses `TRUNCATE`, `ALTER TABLE ... DISABLE TRIGGER`, `DROP TABLE`, `CREATE TABLE` and `SET session_replication_role = replica`. The session must start with `session_replication_role = origin`.
+
+For optional journal hardening, use `REVOKE UPDATE, DELETE ON stock_movement, order_item, order_adjustment, order_status_change, order_shipping, shipment_status_change, payment_event FROM fluxkit_app;` and `REVOKE UPDATE ON admin_audit_event FROM fluxkit_app;` with the chosen role name. Provisioning preserves the missing rights on journals the role already reads by reapplying those revokes in the same transaction. Audit retention keeps its `DELETE` grant. Exercise jobs and foreign key paths in staging before applying optional revokes.
+
+Local verification covers shell syntax, ShellCheck, diff whitespace and daemon-free Compose rendering for all four credential combinations. The CI `deploy-smoke` job exercises PostgreSQL authentication, privilege drift, journal hardening, API session identity and grants on the later blog journal. Its D8 runtime result and the API end-to-end suites under the new login are pending.
 
 ## Updates and migrations
 
 1. Back up (next section). Migrations are forward only; a rollback is manual.
-2. `git pull` (or new image tags), then `docker compose ... build` and `docker compose ... up -d --wait`. With the deploy workflow this step and the backup are automatic (next section).
+2. `git pull` (or new image tags), then `docker compose ... build` and `docker compose ... up -d --wait`. The deploy workflow automates the update and runs a backup when the host tool is installed (next section).
 3. A plain `compose up` recreates changed containers and can interrupt traffic. For rolling replacement use the installed host script (next section): it waits for healthy Postgres, Meilisearch and Redis, runs `migrate` with a 600 s timeout, rolls API then storefront, and finally starts the edge/rest. Additive migrations must keep the serving old code working while they run. Email routing-state cutovers are an exception: stop every sender (all API replicas included) first, as described under "Ordered email fallback and usage".
 4. A failed or timed-out migrate fails the release before API replacement. On timeout (Linux coreutils `timeout`, SIGKILL escalation after another 10 s), the script kills/removes the migrate container, tolerating cleanup errors; Postgres rolls back the interrupted transaction. A non-transactional migration file needs the backup. A replacement that never becomes healthy fails the release; new containers are removed newest stage first, with DNS refresh waits between removals, while old replicas keep serving. The script restores the env file and `current`; rollback recomputes the previous release digest from its release directory and the byte-identical restored `.pre-deploy` env file, so matching old replicas are kept. Services already replaced earlier in the release roll back with healthy previous-version replacements. A migration is never undone automatically: incompatible schema changes can prevent rollback and require the backup.
 5. Rollback: stop the API, run the newest `apps/api/drizzle/NNNN_name.down.sql` against the database (`docker compose ... exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 < apps/api/drizzle/NNNN_name.down.sql`), one migration at a time from the newest, then start the previous image tag. The migrator refuses to run code older than the database. An enabled feature's migrations roll back first, before any core one (section "Optional features").
@@ -264,28 +328,45 @@ What was checked (2026-10-30, a scratch database migrated to `0011`, PostgreSQL 
 
 ## Automatic deployment (GitHub Actions and Docker Hub)
 
-`.github/workflows/deploy.yml` (plan `docs/plans/2026-11-12-deploy-workflow.md`) deploys every commit on `main` whose `CI` run passed,
-and any commit on `main` by hand (Actions -> Deploy -> Run workflow). It is skipped while the repository variable `DEPLOY_HOST` is empty.
+`.github/workflows/deploy.yml` (plan `docs/plans/2026-11-12-deploy-workflow.md`) requires a successful `CI` run from a push to `main`
+for the exact commit, including when run by hand (Actions -> Deploy -> Run workflow). A manual run of an older workflow file
+(another branch picked in "Use workflow from") skips that check while the deploy secrets are repository-wide; keep `DEPLOY_SSH_KEY` and
+`DOCKERHUB_TOKEN` in the `production` environment, restricted to `main` (deploy review D10, `docs/plans/2026-11-27-deploy-review.md`).
+It is skipped while the repository variable `DEPLOY_HOST` is empty.
 
 1. **Images** (GitHub runner, `linux/amd64`): the `api`, `storefront` and `edge` targets, pushed as
-   `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<first 7 characters of the commit>`. The host builds nothing.
-2. **Host**: `git archive <commit> infra` goes over SSH to `infra/deploy/fluxkit-deploy`. The script stages the archive privately,
-   then passes the deploy lock and archive to a detached worker. The worker requires an executable backup command before unpacking
-   files or pulling images. It unpacks the files into `/opt/fluxkit/releases/<tag>`, pulls every image,
-   runs the backup command, writes the tag into `FLUXKIT_IMAGE_TAG`, points `/opt/fluxkit/current` at the release, starts
+   `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<full 40-character SHA>`. The host builds nothing.
+2. **Host**: SSH sends `deploy <full 40-character commit sha>`. A detached worker holds the deploy lock and ignores SSH input.
+   It first checks that `FLUXKIT_IMAGE_TAG` and `current` agree and that no interrupted switch needs recovery. It fetches
+   the configured branch from the bare source with a 120 s timeout and verifies both commits against that branch. The
+   active rollback target needs a valid `.source-sha`, and its files and executable modes must match Git before pull or
+   backup. Run `fluxkit-deploy restage-current` locally as root to verify and replace a legacy release.
+   The worker stages raw Git blobs under `infra/` in private directories, checks their types and paths, and requires
+   `infra/docker-compose.prod.yml`. It pulls from the staged Compose definition and runs the backup. At the switch it
+   saves the previous env in `.pre-deploy` and publishes the candidate. Release directories use the first seven
+   characters of the commit and record the full SHA in a `0644` `.source-sha` file. Published release directories use mode `0755`.
+   A conflicting SHA or mismatched published tree is refused. The worker writes the full SHA into `FLUXKIT_IMAGE_TAG`,
+   points `/opt/fluxkit/current` at the published release and starts
    infrastructure and waits up to 600 s for `migrate` to exit 0. It then
    rolls API and storefront in order: remove non-running service containers, compare release digests/counts, stage N replacements next to the old replicas one at a time,
    requiring the expected release-digest label and waiting for health after each addition (up to 5 minutes), then drain/stop/remove old replicas individually. The API and storefront images stay in Docker DNS for 5 s after the process stops accepting (`FLUXKIT_STOP_LINGER_SECONDS`, `infra/docker/stop-linger.sh`; the migrator does not), so nginx can refuse that address, retry a live replica and mark it down before the address leaves DNS and nginx rebuilds the peer list. Docker DNS
    publishes unready containers too: staging avoids two unready addresses defeating the edge's two attempts. DNS refresh waits before retiring and between
    retirements keep at most one stale address at the edge. Matching services are skipped. Finally `up -d --wait --no-build`
-   reconciles the edge and remaining services; Compose restarts the exited migrate container (nothing pending). On failure it restores the env file and `current` and rolls back as above. That return
+   reconciles the edge and remaining services; Compose restarts the exited migrate container (nothing pending). On rollout failure it restores the env file and `current` and starts the verified rollback target with its original image tag. That return
    cannot undo a migration (the old API refuses a newer database): then restore the backup ("Updates and migrations").
 3. **Check**: `GET /store/config` and `GET /` through `DEPLOY_PUBLIC_URL`.
 
-After the archive upload and worker start, a dropped SSH connection or a cancelled Actions job leaves the worker running through deployment
-or rollback. Another deploy is refused while the worker holds the lock. While connected, the client streams short status lines and the host
-log path, then returns the worker's exit code. The same applies when running `bash infra/deploy/fluxkit-deploy deploy <sha> < infra.tar`
-by hand as root. See "Logs" to follow a disconnected deploy on the host.
+After the worker starts, a dropped SSH connection or a cancelled Actions job leaves it running through deployment
+or rollback. The worker holds the lock and rejects concurrent deploys. While connected, the client streams status lines and the
+host log path, then returns the worker's exit code. The same applies to `/usr/local/sbin/fluxkit-deploy deploy <full-sha>` as root.
+Pre-switch failures report the failed phase and leave the running release files, env, symlink and containers in place.
+A fetch can refresh Git refs, a pull can cache images and a backup can leave output. See "Logs" to follow a disconnected deploy.
+
+Deploys refuse a tag/link mismatch, a leftover staging directory or an env snapshot. Run `/usr/local/sbin/fluxkit-deploy recover`
+locally as root. Under the lock it verifies the release referenced by `.pre-deploy`, restores the exact env and `current`, and
+starts that release. A healthy rollout or rollback clears the snapshot. With only stale staging files, recovery checks that
+the env tag and `current` agree before removing them. If the snapshot is missing and they disagree, restore both from a verified
+backup. Recovery uses the same migration rules as rollback ("Updates and migrations").
 
 The deploy script exports `FLUXKIT_RELEASE_DIGEST` for every Compose call and labels API/storefront with `com.fluxkit.release-digest`. It hashes the ordered SHA-256 content hashes of that release's Compose file, the production env and the Meilisearch env (paths excluded, contents never logged). This avoids `compose config --hash`, which resolves `env_file` differently from `up` in newer Compose versions. Manual Compose leaves the label empty; the next deploy rolls those containers. New containers with a different label fail staging and are removed while old replicas stay.
 
@@ -302,32 +383,111 @@ Set up once:
 | Repository secret | `DEPLOY_SSH_KEY` | Private half of a key made only for this (`ssh-keygen -t ed25519 -N '' -C fluxkit-deploy`) |
 | Repository variable | `DEPLOY_PUBLIC_URL` | `https://<domain>`, checked after the deployment |
 | Repository variable | `STOREFRONT_IMAGE_HOSTS`, `STOREFRONT_REQUIRE_LEGAL_TEXT` | Storefront build arguments (Configuration, TLS) |
-| Host | `/usr/local/sbin/fluxkit-deploy` | `install -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/` (update it by hand when the file changes) |
-| Host | `/usr/local/sbin/fluxkit-backup` | Install an executable backup command (see "Backups"). Set `FLUXKIT_DEPLOY_BACKUP` in the deploy script's environment to use another path |
-| Host | `~/.ssh/authorized_keys` of `DEPLOY_USER` | `command="/usr/local/sbin/fluxkit-deploy",restrict <public key> fluxkit-deploy`: the key can run nothing else |
+| Host | `/usr/local/sbin/fluxkit-deploy` and `fluxkit-deploy-lib.sh` | Install both files from the same checkout in `/usr/local/sbin/` as shown below |
+| Host | `/etc/fluxkit/deploy.conf` | Optional root-owned overrides. See the allowed keys below |
+| Host | `/var/lib/fluxkit/source.git` | Root-owned bare clone (mode `700`) of the repository that is allowed to deploy |
+| Host | `/usr/local/sbin/fluxkit-backup` | Install an executable backup command (see "Backups"). Set `FLUXKIT_DEPLOY_BACKUP` in `deploy.conf` to use another path |
+| Host | `~/.ssh/authorized_keys` of `DEPLOY_USER` | `command="/usr/local/sbin/fluxkit-deploy",restrict <public key> fluxkit-deploy`: the key can deploy any commit on `main` |
 | Host | `FLUXKIT_IMAGE_PREFIX` in the env file | `<DOCKERHUB_USERNAME>/fluxkit`; `FLUXKIT_IMAGE_TAG` present (the running tag) |
 
-The script's paths are the test server's layout and can be changed with variables at its top (`FLUXKIT_ROOT`, the env files, the
-backup and image cleanup commands). Run the production deploy as root on Linux with Docker, util-linux `flock` and `setsid`, GNU `sed`, and GNU coreutils (`tail`, `timeout`, `sha256sum`).
+Run the production deploy as root on Linux with Docker, Git, Python 3, util-linux `flock` and `setsid`, GNU `sed`
+and GNU coreutils (`tail`, `timeout`, `sha256sum`). The releases filesystem must support atomic directory exchange.
+`/opt/fluxkit`, its `releases` parent and the release directories must be root-owned and have group and world write
+permissions disabled. Keep the images for the running tag locally, including any legacy seven-character tag.
+
+In SSH forced-command mode, the deploy script resets the inherited environment to a fixed `PATH`, `HOME=/root`,
+`LC_ALL=C` and the original SSH command. The account shell starts before the script, so limit sshd `AcceptEnv` to
+locale and terminal names (such as `LANG`, `LC_*` and `TERM`) and keep `PermitUserEnvironment no` for the deploy account.
+The helper must be a regular file, with root ownership and no group or world write access on both the file and its directory.
+The optional `/etc/fluxkit/deploy.conf` must be a root-owned regular file with group and world write permissions disabled,
+under a directory with the same ownership and write restrictions. It accepts literal `KEY=value` lines, blank lines
+and lines beginning with `#`. These are the only keys and their defaults:
+
+```dotenv
+FLUXKIT_DEPLOY_SOURCE=/var/lib/fluxkit/source.git
+FLUXKIT_DEPLOY_BRANCH=main
+FLUXKIT_ENV_FILE=/etc/fluxkit/production.env
+FLUXKIT_MEILI_ENV_FILE=/etc/fluxkit/meilisearch.env
+FLUXKIT_DEPLOY_BACKUP=/usr/local/sbin/fluxkit-backup
+```
+
+Host setup and cutover ([ADR 0061](adr/0061-deploy-host-trust-model.md)):
+
+1. Pause manual deploys. Use a root shell on the Ubuntu console or an independent SSH listener on a different port.
+   Comment out the deploy key's forced-command line in the deploy account's `authorized_keys` (`editor /root/.ssh/authorized_keys`
+   for the default account). An authenticated ControlMaster connection can open new sessions without checking the key
+   again, even with no forced command running. Disconnect existing connections on the deploy listener. These commands
+   disconnect other SSH clients on that listener too. Set the actual host-side SSH port and repeat for each listener that
+   accepted the deploy key.
+
+   ```sh
+   deploy_port=22
+   ss -Htnp state established "( sport = :$deploy_port )"
+   ss -Ktn state established "( sport = :$deploy_port )"
+   ss -Htnp state established "( sport = :$deploy_port )"
+   ```
+
+   Confirm the last listing is empty. Terminate any remaining forced-command relays, leaving detached `--worker`
+   processes to finish. `pkill` and `pgrep` exit 1 when no relay matches. Wait until `pgrep` shows no relays, then drain
+   detached deploys with `flock`. Continue only after the lock check succeeds, before installing any file.
+
+   ```sh
+   relay='^/bin/bash( -p)? /usr/local/sbin/fluxkit-deploy$|^/bin/bash -p -c .* fluxkit-deploy-ssh /usr/local/sbin/fluxkit-deploy$'
+   pkill -TERM -f -- "$relay"
+   pgrep -af -- "$relay"
+   flock /run/lock/fluxkit-deploy.lock true
+   ```
+
+   Check the deploy account's effective sshd settings:
+
+   ```sh
+   sshd -T -C user=root,host=x,addr=127.0.0.1 | grep -i acceptenv
+   sshd -T -C user=root,host=x,addr=127.0.0.1 | grep -ix 'permituserenvironment no'
+   ```
+
+   Use the actual deploy user, host and client address in `-C` where sshd `Match` rules depend on them. Verify that
+   accepted environment names are limited to locale and terminal settings and that `permituserenvironment no` is effective.
+2. Install the script and library from the same checkout in a root-owned `/usr/local/sbin` with group and world write disabled:
+
+   ```sh
+   install -o root -g root -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/
+   install -o root -g root -m 0644 infra/deploy/fluxkit-deploy-lib.sh /usr/local/sbin/
+   # If needed, install deploy.conf overrides:
+   # install -o root -g root -m 0600 deploy.conf /etc/fluxkit/deploy.conf
+   ```
+3. Set up the source. Create `/var/lib/fluxkit` with mode `700`. Clone the canonical repository with
+   `git clone --bare <repo-url> /var/lib/fluxkit/source.git` and `chmod 700 /var/lib/fluxkit/source.git`.
+   For a private fork, use a separate read-only key in a root-only file and pin the Git provider's verified host key in a
+   root-owned known-hosts file. For example:
+
+   ```sh
+   git clone --bare -c core.sshCommand='ssh -i /etc/fluxkit/source_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/fluxkit/source_known_hosts' \
+     git@github.com:OWNER/REPO.git /var/lib/fluxkit/source.git
+   chmod 700 /var/lib/fluxkit/source.git
+   ```
+
+4. Confirm the running tag and `current` against the deployment record. If a completed pre-D1 deploy left a historical
+   `.pre-deploy` file, move it to a root-only backup location. Run `/usr/local/sbin/fluxkit-deploy restage-current "$ACTIVE_SHA"`
+   as root with the running full SHA from the record. The command locks, verifies the SHA against the running tag and trusted
+   branch, and atomically replaces the files under `current` while preserving the tag and running containers.
+5. After maintenance succeeds and the workflow uses full-SHA tags, uncomment the key line in `authorized_keys`. Keep the legacy images locally for rollback.
 
 Notes:
 - Docker Hub creates a repository as **public** on the first push unless the account's default is private. This repository is
   public; a client fork should make the three image repositories private (or use another registry and change the login step).
-- Whoever can push to `main` or holds the Docker Hub token can run code on the host. Protect `main` and keep the token's scope to
-  these repositories where Docker Hub allows it.
-- **Reinstall the host script once after this change.** Run `install -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/fluxkit-deploy` on the host. The installed copy is updated by hand. Then set the replica counts after checking host memory.
+- Push access to `main` grants control of the host. The SSH deploy key can redeploy any old commit on `main`.
+  A Docker Hub write token can still replace image tags until image signature verification is in place.
 - HTTP drains before Nest lifecycle hooks close the scheduler, database and Redis, for SIGTERM and `createApp` callers using `app.close()`; while draining every answer carries `Connection: close`, so the edge's keep-alive connections end and it moves to another replica. API/storefront get 30 s stop grace; requests exceeding that can be killed. Server-side API GET/HEAD reads retry one connection failure before an answer (refused/reset/unreachable/socket closed), sharing the original abort/timeout budget. The retry is best-effort: a second direct DNS lookup can still select the same unavailable API address. Writes, HTTP statuses, timeouts and aborts are never retried by the storefront wrapper.
 - The edge is still **one container** and its tag changes each release. Recreating it leaves a brief gap (connections refused or TLS handshakes cut off for a few seconds; no HTTP request reaches the shop in that gap); this is not uninterrupted edge availability. A second edge/host load balancer is a later step. Infrastructure recreation can also interrupt service; rolling application replacement does not make database or Redis upgrades highly available.
-- On a throwaway host only, set `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` in the deploy script's environment to proceed with a warning when the backup command is missing or non-executable.
+- On a throwaway host only, set `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` in the environment of a deploy invoked directly as root to proceed with a warning when the backup command is missing or non-executable.
 - `FLUXKIT_DEPLOY_SKIP_PULL=1` is **test-only**, for the smoke test against local image tags. Never set it on a deploy host.
 
 ## Backups
 
-- **Postgres**: `docker compose ... exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > fluxkit-$(date +%F).dump` (daily, kept off the host). Restore into an empty database with `pg_restore`.
-- **Media volume** (`MEDIA_DIR`): back it up AFTER the database dump (files are only added; README "Uploaded images" explains why this order is safe): `docker run --rm -v fluxkit_media:/m:ro -v "$PWD":/b alpine tar -C /m -czf /b/media-$(date +%F).tgz .`
-- **Search index**: no backup needed. It is rebuilt from Postgres (see "Catalog search"); after a database restore run the reindex command.
-- **Secrets**: `infra/production.env` (at least `ORDER_TOKEN_SECRET`) belongs with the backups, encrypted. `SECRETS_ENCRYPTION_KEY` is kept apart from the database dump ("Integration credentials" below): a dump and this key together are the provider keys in the clear.
-- A restore has never been tested in this repository: test one before going live.
+- Install [the host backup tooling](../infra/backup/README.md) before relying on automatic backups. The timer runs at 03:30 UTC daily. Deploy invokes the executable at `FLUXKIT_DEPLOY_BACKUP` (default `/usr/local/sbin/fluxkit-backup`) before switching releases and requires the local set to succeed. Each published set holds a fully read and checksummed Postgres dump and media archive. Retention keeps the last 14 days and at least the newest three sets by default.
+- Configure restic in `/etc/fluxkit/backup.env` for encrypted off-host snapshots, retention and weekly repository checks. The systemd service opts in with `FLUXKIT_BACKUP_OFFHOST=1` and sets `FLUXKIT_BACKUP_OFFHOST_REQUIRED=1` so a configured off-host failure marks the service run failed. Pre-deploy backups use local storage. The timer uploads complete published sets under a separate lock and deadline.
+- Run `fluxkit-restore-drill` locally and with `--from-offhost` before going live. The drill restores Postgres in a disposable, network-isolated container and reads the live journal and counts for comparison. A production restore needs the matching database and media set, `ORDER_TOKEN_SECRET`, and the integration key ring stored apart from the dumps. Rebuild the search index and re-apply post-dump erasures before reopening the shop. [Integration key ring](#integration-credentials-adr-0058), [Catalog search](#catalog-search), [Restore procedure](../infra/backup/README.md#restore-drill).
+- **Postgres restore with a separate API login**: Restore into an empty database with `pg_restore --exit-on-error` as the original migration owner. On a fresh cluster where the app role is absent, add `--no-acl` because the dump includes grants to the old role. After restore, provision the configured app role with the helper, reapply any optional journal revokes or site-specific grants from the backup, and run `--check` before starting the API.
 
 ## Integration credentials (ADR 0058)
 
@@ -348,11 +508,11 @@ The owner can enter provider keys in the admin (Settings, Integrations). They ar
 
 ## Logs
 
-- Deploys keep a detailed log under `/var/log/fluxkit-deploy` (`FLUXKIT_DEPLOY_LOG_DIR` to override), named
+- Deploys keep a detailed log under `/var/log/fluxkit-deploy` (`FLUXKIT_DEPLOY_LOG_DIR` to override for manual runs), named
   `fluxkit-deploy-<UTC timestamp>-<tag>-<suffix>.log`. As root, follow the path reported by SSH with `tail -f <log-path>`, or list that
   directory to find the latest run after a disconnect. The directory is root-owned with mode `0700` and its deploy files are `0600`.
   Compose output, migration details that may contain customer data, and failure diagnostics stay in the detailed host log. The worker keeps
-  a `.summary` file and an exit code in `.status` next to each log. The newest 20 deploy logs and their sidecars are kept.
+  a `.summary` file and an exit code in `.status` next to each log. The newest 20 deploy logs and their sidecars are kept, including old seven-character names.
 - Every container logs to stdout/stderr; the Compose file rotates them (`json-file`, 5 files of 20 MB per container). Read them with `docker compose ... logs -f api`.
 - The API logs errors and job summaries, never passwords, tokens, payment bodies or mail contents (ADR 0031, 0032). nginx access logs contain client IP addresses and URLs (personal data under GDPR): keep the rotation short or ship them to a store with a retention policy. Guest order links keep their token in the URL fragment, which never reaches the server.
 - No metrics or tracing exist. Watch: container health (`docker compose ps`), `migrate` exit codes, `503` from `/media` uploads (disk full), free disk space of the media and Postgres volumes.
@@ -392,9 +552,9 @@ The test server's scripts and timers for these points are described in `docs/pla
 
 `bash scripts/deploy-smoke.sh` builds the three images, checks that every feature migration and its `.down.sql` are in the API image (the blog's among them), starts the Compose example (including the search engine: it creates the scoped key, switches search on and checks `/store/config` and `/store/search`; then it switches the blog on in the running stack as in "Optional features": `/uk/blog` and `/store/blog/*` are `404` before, the API refuses to start before the blog's migration, `migrate` applies it, and after the API restart the store route answers and the storefront, neither rebuilt nor restarted, renders `/uk/blog` with its link and lists it in `/sitemap.xml`, which shows the slice registry was generated in the Docker build) under the project name `fluxkit-smoke` on `127.0.0.1:18080` and `127.0.0.1:18443` with a throwaway env file and a self-signed certificate in `infra/.smoke/` (git-ignored), runs the checks and removes everything (`--keep` leaves the stack up). Needs Docker with Compose and BuildKit, `openssl`, `curl`, `jq`. Behind a TLS-intercepting proxy, pass a base image that trusts its CA: `SMOKE_BUILD_ARGS="--build-arg NODE_IMAGE=<your node image>"` (the `NODE_IMAGE` argument of the Dockerfile; that is how it ran in the agent sandbox).
 
-`bash infra/deploy/fluxkit-deploy.spec.sh` checks sequential starts, newest-first failure cleanup/DNS waits, preserved old IDs, digest/count skips, stopped-container removal, wrong-digest rejection and migration timeout cleanup with in-memory Docker boundaries. Disposable digest fixtures verify all three inputs and byte-identical env restoration; no containers or real release files change.
+`bash infra/deploy/fluxkit-deploy.spec.sh` tests SSH isolation, library permissions, config parsing, Git verification, local restaging and interrupted-switch recovery with disposable fixtures. It also checks rolling replacement, migration timeouts and release digests against in-memory Docker boundaries.
 
-The expanded PR 4 smoke checks run 2 API and 2 storefront replicas with Redis limits, assert one Redis admin-login key for the 20-then-429 window, check the uploaded file from both replicas, then run the real host script with local hex image tags and a throwaway host layout. During both successful and failed releases, a traffic loop counts successful API/storefront reads, cold missing-product 404s (unique paths force server API reads) and edge connection refusals, rejecting 5xx and other curl failures. A broken API image must fail release, preserve the prior API container IDs, and restore env/current. CI runs them on Linux (`deploy-smoke`; first green run 2026-11-16: a successful release of about 1 000 reads with no 5xx, the only failures being refused or cut connections within one edge restart, and a failed release with no failure at all). The host-script portion needs Linux tools (`flock`, GNU `sed`, `sha256sum`, coreutils `timeout`); the shell syntax stays Bash 3.2 compatible.
+The Docker smoke checks two replicas per app, shared media and Redis limits, then runs the installed host script against a local bare origin. It tests failures before the switch and a failed first rollout from a restaged SHA7 release, comparing the exact env bytes, `current` and the API, storefront and edge image tags after rollback. During subsequent releases it checks live traffic, old API container IDs after failure and worker completion after client disconnect. The host-script portion uses root or passwordless sudo and runs in CI on Linux (`deploy-smoke`). The shell syntax stays Bash 3.2 compatible.
 
 ## Licences of the images
 

@@ -24,6 +24,11 @@ updates:
     directory: /infra
     schedule:
       interval: weekly
+    ignore:
+      # A Postgres major cannot read the previous major's data directory: it needs pg_upgrade or dump/restore,
+      # so it is a planned migration (docs/deployment.md), never a Dependabot bump. Minor and patch updates stay on.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
   # The base images of the production Dockerfile (node, nginx-unprivileged; pinned by digest).
   - package-ecosystem: docker
     directory: /
