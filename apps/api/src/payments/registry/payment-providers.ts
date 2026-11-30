@@ -93,6 +93,14 @@ export class PaymentProviders {
       throw serviceUnavailable(5);
     }
   }
+  /** Configured new-work methods, even when their runtime/currency is unavailable. No credentials are opened. */
+  async configuredCodes(executor: DbExecutor = this.db): Promise<readonly string[]> {
+    if (!this.config.paymentDelegated) return this.env.list().map((port) => port.code);
+    return (await this.repository.list(executor))
+      .filter((row) => row.kind === "payment" && row.enabled)
+      .map((row) => row.providerCode)
+      .sort();
+  }
   async onlineEnabled(executor: DbExecutor = this.db): Promise<boolean> {
     return (await this.active(executor)).length > 0;
   }

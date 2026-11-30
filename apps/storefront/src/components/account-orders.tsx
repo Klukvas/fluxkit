@@ -44,6 +44,7 @@ import { AccountGate } from "./account-gate";
 import { OrderStatusView } from "./guest-order-page";
 import { useI18n } from "./i18n-provider";
 import { OrderDetailsView } from "./order-details";
+import { accountMethodChangeSource } from "../lib/payment-method-change";
 import { OrderPayment } from "./order-payment";
 import { useCancelFocus } from "./use-cancel-focus";
 import { useAccount, useStoreClient } from "./session-provider";
@@ -299,7 +300,8 @@ function OrderDetail({
                 model={payment}
                 orderExpiresAt={state.load.order.expiresAt}
                 makeSource={makePaySource}
-                onOrderChanged={() => void store.load()}
+                changeSource={accountMethodChangeSource(client, number, locale)}
+                onOrderChanged={() => store.load()}
                 onSignedOut={() => account.sessionEnded()}
               />
             )

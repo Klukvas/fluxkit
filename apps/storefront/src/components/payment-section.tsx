@@ -17,6 +17,7 @@ import {
   type PaymentSectionModel,
   type PayOutcome,
 } from "../lib/payment-model";
+import { paymentMethodKey } from "../lib/payment-method-name";
 import type { PayState } from "../lib/payment-store";
 
 /**
@@ -42,6 +43,7 @@ const STATUS_BADGE: Record<string, BadgeVariant> = {
 };
 
 export interface PaymentSectionViewProps {
+  disabled?: boolean;
   t: Translator;
   locale: Locale;
   model: PaymentSectionModel;
@@ -105,13 +107,15 @@ function effectiveAction(
 
 export function PaymentSectionView(props: PaymentSectionViewProps) {
   const { t, locale, model, pay, now, selectedProvider } = props;
-  const busy = pay.phase === "pending" || pay.phase === "redirecting";
+  const busy = props.disabled === true || pay.phase === "pending" || pay.phase === "redirecting";
   const wait = pay.waitUntil === null ? 0 : secondsLeft(pay.waitUntil, now);
   const waiting = wait > 0;
   const { action, paymentId } = effectiveAction(model, pay);
   const outcome = pay.outcome;
-  const chooseProvider = action === "pay" && model.providers.length > 1;
-  const providerMissing = needsPaymentProviderChoice(model.providers, selectedProvider);
+  const chooseProvider =
+    model.paymentMethod == null && action === "pay" && model.providers.length > 1;
+  const providerMissing =
+    model.paymentMethod == null && needsPaymentProviderChoice(model.providers, selectedProvider);
   const failedText =
     model.status === "failed" || model.status === "expired"
       ? t(
@@ -179,7 +183,7 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
                     checked={selectedProvider === code}
                     onChange={() => props.onSelectProvider(code)}
                   />
-                  <span>{t("payment.provider.option", { code })}</span>
+                  <span>{t(paymentMethodKey(code))}</span>
                 </label>
               );
             })}

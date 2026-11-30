@@ -453,6 +453,21 @@ export class OrdersRepository {
     return row;
   }
 
+  /** Intent only; caller holds the order lock and emits the method event in the same transaction. */
+  async updatePaymentMethod(
+    tx: Transaction,
+    orderId: string,
+    paymentMethod: string,
+  ): Promise<OrderRow> {
+    const [row] = await tx
+      .update(salesOrder)
+      .set({ paymentMethod })
+      .where(eq(salesOrder.id, orderId))
+      .returning();
+    if (row === undefined) throw new Error("An updated order was not returned.");
+    return row;
+  }
+
   /** Moves the payment deadline of a LOCKED `awaiting_payment` order later (the expiry deferral, ADR 0032 decision 8). */
   async updateExpiresAt(tx: Transaction, orderId: string, expiresAt: Date): Promise<OrderRow> {
     const [row] = await tx

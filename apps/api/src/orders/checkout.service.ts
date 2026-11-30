@@ -47,13 +47,19 @@ import {
   type PreparedShipping,
   type ShippingDecision,
 } from "../shipping/store/shipping-checkout.service.js";
+import { PaymentMethodsService } from "../payments/payment-methods.service.js";
 import { deriveAccessToken, type IssuedAccessToken } from "./access-token.js";
 import { fingerprintsEqual, requestFingerprint } from "./checkout-fingerprint.js";
-import { parseCheckoutInput, type CheckoutInput } from "./checkout-input.js";
+import { parseCheckoutInput, parseCheckoutShipping, type CheckoutInput } from "./checkout-input.js";
 import { OrderViewService } from "./order-view.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
 import { OrdersRepository, type NewOrder, type OrderRow } from "./orders.repository.js";
-import type { CheckoutBody, CheckoutResponse } from "./orders.schemas.js";
+import type {
+  CheckoutBody,
+  CheckoutResponse,
+  PaymentMethodsBody,
+  PaymentMethodsResponse,
+} from "./orders.schemas.js";
 import { OrdersService } from "./orders.service.js";
 
 const ORDER_NUMBER_KEY = "sales_order_number_key";
@@ -104,6 +110,7 @@ export class CheckoutService {
     @Inject(CART_CONFIG) private readonly cartConfig: CartConfig,
     @Inject(ORDERS_CONFIG) private readonly config: OrdersConfig,
     @Inject(ShippingCheckoutService) private readonly shipping: ShippingCheckoutService,
+    @Inject(PaymentMethodsService) private readonly paymentMethods: PaymentMethodsService,
   ) {}
 
   async place(request: CheckoutRequest): Promise<CheckoutOutcome> {
@@ -120,6 +127,70 @@ export class CheckoutService {
     return retryOnDeadlock(
       () => this.attempt(request.owner, idempotencyKey, input, locale, prepared),
       (message) => this.logger.warn(message),
+    );
+  }
+
+  /** Read-only preview of the same cart pricing and shipping decision used at placement. No provider call. */
+  async discoverPaymentMethods(
+    owner: CartOwner,
+    body: PaymentMethodsBody,
+  ): Promise<PaymentMethodsResponse> {
+    const input = parseCheckoutShipping(body);
+    if (input.errors.length > 0) throw validationFailed(input.errors);
+    return this.database.transaction(
+      async (tx) => {
+        const cart =
+          owner.kind === "customer"
+            ? await this.carts.findByCustomerId(owner.customerId, tx)
+            : owner.token === undefined
+              ? undefined
+              : await this.carts.findByTokenHash(hashSessionToken(owner.token), tx);
+        if (cart === undefined || cart.expiresAt.getTime() <= this.clock.now().getTime())
+          throw cartEmpty();
+        const stored = await this.carts.listLines(cart.id, tx);
+        if (stored.length === 0) throw cartEmpty();
+        const locale = this.store.resolveLocale(undefined);
+        const context = await this.pricing.price(stored, tx);
+        if (
+          !context.result.ok ||
+          !context.result.purchasable ||
+          context.present.length !== stored.length
+        )
+          throw cartChanged(this.pricing.toResponse(context, locale));
+        const lines = this.snapshotLines(context);
+        const requiresShipping = shippingAddressRequired(lines);
+        const requirement = decideShippingRequirement({
+          cartRequiresShipping: requiresShipping,
+          activeMethodExists:
+            requiresShipping && input.shipping === undefined
+              ? await this.shipping.offeredMethodExists(tx)
+              : false,
+          selection: input.shipping,
+        });
+        if (!requirement.ok)
+          throw requirement.reason === "shipping_not_applicable"
+            ? shippingNotApplicable()
+            : shippingMethodRequired();
+        const base = computeOrderTotals(lines, []);
+        if (!base.ok) throw new Error(`Payment discovery totals refused: ${base.reason}`);
+        let totals = base.totals;
+        if (requirement.mode !== "none") {
+          const decided = await this.shipping.decide(tx, {
+            selection: requirement.selection,
+            subtotal: totals.subtotal,
+            shippingAddress: input.shippingAddress,
+            locale,
+            prepared: NOTHING_PREPARED,
+          });
+          if (decided.kind !== "priced") throw shippingChanged(decided.changed);
+          const computed = computeOrderTotals(lines, [decided.adjustment]);
+          if (!computed.ok)
+            throw ruleViolation("The order total with shipping is too large.", computed.reason);
+          totals = computed.totals;
+        }
+        return this.paymentMethods.discover(totals.total, tx);
+      },
+      { isolationLevel: "repeatable read", accessMode: "read only" },
     );
   }
 
@@ -179,6 +250,7 @@ export class CheckoutService {
     const cart = await this.lockCart(tx, owner);
     const fingerprint = requestFingerprint({
       cartId: cart?.id ?? "",
+      ...(input.paymentMethod === undefined ? {} : { paymentMethod: input.paymentMethod }),
       email: input.email,
       phone: input.phone,
       firstName: input.firstName,
@@ -320,6 +392,11 @@ export class CheckoutService {
       }
     }
 
+    const paymentMethod = await this.paymentMethods.placement(
+      input.paymentMethod,
+      totals.total,
+      tx,
+    );
     const placedAt = now;
     const expiresAt = orderExpiresAt(placedAt, this.config.paymentTtlMinutes);
     // The id is drawn here, not by the database, because the guest token is derived from it (ADR 0023).
@@ -329,6 +406,7 @@ export class CheckoutService {
     const order = await this.insertOrder(tx, {
       id: orderId,
       status: "awaiting_payment",
+      paymentMethod,
       customerId: owner.kind === "customer" ? owner.customerId : null,
       email: input.email,
       phone: input.phone,

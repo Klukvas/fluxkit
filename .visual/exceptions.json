@@ -2954,7 +2954,7 @@
     "page": "checkout",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "plan 2026-11-27-payment-choice, PR1: the checkout form gains the payment method section (a radio group of the enabled methods, or a loading/none notice) above the submit, so the page grows (390: about 120 px, 1280: about 70 px) and only a whole-page mask can declare it; the section's controls are token-styled UI components and the other checkout selectors' computed styles are unchanged"
   },
   {
     "page": "en-register",

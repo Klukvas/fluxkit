@@ -7,16 +7,18 @@ import {
   type PaymentOrderOutcome,
   type ShopperPaymentView,
 } from "@fluxkit/core";
+import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { CLOCK, type Clock } from "../../auth/clock.js";
 import { ProblemException } from "../../common/problem.js";
 import type { DbExecutor } from "../../common/transaction.js";
 import { paymentStatusOf } from "../attempts/payment-changes.js";
+import { PaymentMethodsService } from "../payment-methods.service.js";
+import { PaymentAttemptSafety } from "../attempts/payment-attempt-safety.js";
 import { PaymentsRepository, type PaymentRow } from "../attempts/payments.repository.js";
-import { PAYMENTS_CONFIG, type PaymentsConfig } from "../payments-config.js";
-import { PaymentProviders } from "../registry/payment-providers.js";
 
 /** What the payment views need of an order. */
 export interface PaymentOrderFacts {
+  readonly paymentMethod?: string | null;
   readonly id: string;
   readonly status: string;
   /** The order total in minor units: a total of 0 has nothing to pay online (review F2). */
@@ -79,9 +81,10 @@ export function shopperViewOf(row: PaymentRow): ShopperPaymentView {
 export class StorePaymentViews {
   constructor(
     @Inject(PaymentsRepository) private readonly payments: PaymentsRepository,
-    @Inject(PaymentProviders) private readonly registry: PaymentProviders,
-    @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
+    @Inject(PaymentMethodsService) private readonly methods: PaymentMethodsService,
+    @Inject(PaymentAttemptSafety) private readonly safety: PaymentAttemptSafety,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(DRIZZLE) private readonly database: Database,
   ) {}
 
   /**
@@ -89,12 +92,9 @@ export class StorePaymentViews {
    * built, so no attempt can be created (`payment_not_available`).
    */
   async providersFor(currency: string, db?: DbExecutor): Promise<string[]> {
-    if (this.config.storefrontPublicUrl === null) {
-      return [];
-    }
-    return (await this.registry.active(db))
-      .filter((provider) => provider.port.capabilities.currencies.includes(currency))
-      .map((provider) => provider.code);
+    return (await this.methods.effective(currency, db ?? this.database)).providers.map(
+      (provider) => provider.code,
+    );
   }
 
   /** Whether the create route would start a new attempt now (no lock: a hint for the shopper's page). */
@@ -112,32 +112,37 @@ export class StorePaymentViews {
     attempts: readonly PaymentRow[],
     db?: DbExecutor,
   ): Promise<Pick<StoreOrderPaymentView, "canPay" | "providers" | "unavailableReason">> {
-    let providers: string[];
+    const executor = db ?? this.database;
     try {
-      // A failed SQL read aborts PostgreSQL's transaction. Roll back the savepoint BEFORE falling back,
-      // so checkout cannot acknowledge an order that COMMIT would silently roll back.
-      providers =
-        db === undefined
-          ? await this.providersFor(order.currency)
-          : await db.transaction((tx) => this.providersFor(order.currency, tx));
+      // Any expected SQL/readiness fallback must unwind its savepoint before the caller continues.
+      return await executor.transaction(async (tx) => {
+        const effective = await this.methods.effective(order.currency, tx);
+        const providers = effective.providers.map((provider) => provider.code);
+        const unavailable = effective.reasons.some(
+          (entry) => entry.reason === "provider_unavailable",
+        );
+        return {
+          providers,
+          ...(unavailable ? { unavailableReason: "payment_not_available" as const } : {}),
+          canPay: decideNewPaymentAttempt({
+            orderStatus: order.status as OrderStatus,
+            orderTotal: order.totalAmount,
+            attempts: await this.safety.summaries(tx, attempts),
+            providerAvailable:
+              order.paymentMethod === "cod"
+                ? false
+                : order.paymentMethod == null
+                  ? providers.length > 0
+                  : providers.includes(order.paymentMethod),
+            now: this.clock.now(),
+            orderExpiresAt: order.expiresAt,
+          }).ok,
+        };
+      });
     } catch (error) {
       if (!(error instanceof ProblemException) || error.code !== "service_unavailable") throw error;
       return { canPay: false, providers: [], unavailableReason: "payment_not_available" };
     }
-    return {
-      providers,
-      canPay: decideNewPaymentAttempt({
-        orderStatus: order.status as OrderStatus,
-        orderTotal: order.totalAmount,
-        attempts: attempts.map((attempt) => ({
-          id: attempt.id,
-          status: paymentStatusOf(attempt.status),
-        })),
-        providerAvailable: providers.length > 0,
-        now: this.clock.now(),
-        orderExpiresAt: order.expiresAt,
-      }).ok,
-    };
   }
 
   /** The `payment` member of a store order view; `db` may be the caller's transaction. */

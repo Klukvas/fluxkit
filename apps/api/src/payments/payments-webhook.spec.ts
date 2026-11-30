@@ -289,6 +289,9 @@ describe("payments: the webhook route and verified facts (real Postgres)", () =>
   it("a double payment: the second success is a reference conflict and is refunded in full", async () => {
     const placed = await world.place([{ quantity: 1, price: 2_000 }]);
     const first = await world.created(placed);
+    // A replacement now waits for a conclusive provider refusal; a later success is still observable.
+    world.provider().setStatus(first.invoiceId, "failed");
+    await world.notify(first.invoiceId);
     const second = await world.created(placed);
     world.provider().setStatus(first.invoiceId, "succeeded");
     world.provider().setStatus(second.invoiceId, "succeeded");
@@ -316,6 +319,9 @@ describe("payments: the webhook route and verified facts (real Postgres)", () =>
   it("a success on an older attempt pays the order and closes the open one, which then cannot take a second payment", async () => {
     const placed = await world.place([{ quantity: 1, price: 2_000 }]);
     const first = await world.created(placed);
+    // A replacement now waits for a conclusive provider refusal; a later success is still observable.
+    world.provider().setStatus(first.invoiceId, "failed");
+    await world.notify(first.invoiceId);
     const second = await world.created(placed);
     world.provider().setStatus(first.invoiceId, "succeeded");
     await world.notify(first.invoiceId);

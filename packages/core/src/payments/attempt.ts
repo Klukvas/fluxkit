@@ -12,6 +12,8 @@ import { isLivePaymentStatus, PAYMENT_STATUSES, type PaymentStatus } from "./sta
 export interface AttemptSummary {
   readonly id: string;
   readonly status: PaymentStatus;
+  /** Durable evidence of non-collection; a local deadline/status alone is insufficient. */
+  readonly nonCollectionConfirmed?: boolean;
 }
 
 function assertStatuses(attempts: readonly AttemptSummary[]): void {
@@ -40,7 +42,7 @@ function openIds(attempts: readonly AttemptSummary[]): readonly string[] {
 export type NewAttemptDecision =
   | {
       readonly ok: true;
-      /** `awaiting_customer` attempts to close `invalidated` in the same transaction (their invoices after commit). */
+      /** Kept for callers of the previous decision shape; new attempts never replace an existing invoice. */
       readonly invalidate: readonly string[];
       readonly expiresAt: Date;
       readonly validitySeconds: number;
@@ -61,11 +63,11 @@ export type NewAttemptDecision =
  * - `payment_not_available` when the order total is not positive (review F2 of 2026-10-29: a free order has nothing to
  *   pay online and an attempt of 0 cannot exist, `payment_amount_check`; whether a free order is settled automatically
  *   is an open owner decision, today an admin marks it paid);
- * - `payment_in_progress`: an attempt is `processing`, `create_unknown` (never retried, M5; ADR 0032 open question 1 kept
- *   as planned: blocked until job 11 closes it) or `creating` (a concurrent create);
+ * - `payment_in_progress`: every live attempt (including an invoice awaiting the shopper), or a closed attempt
+ *   without durable non-collection evidence. Callers inspect ALL attempts and their journals, never only the latest.
  * - `payment_window_too_short`: `invoiceValidity` refuses;
- * - `payment_not_available`: no enabled provider takes the order currency (`providerAvailable` false).
- * An allowed attempt closes every `awaiting_customer` attempt, so at most one stays live.
+ * - `payment_not_available`: no effective provider takes the currency.
+ * No existing invoice is replaced by this decision. Cancel/manual-paid guards remain separate.
  */
 export function decideNewPaymentAttempt(input: {
   readonly orderStatus: OrderStatus;
@@ -89,7 +91,11 @@ export function decideNewPaymentAttempt(input: {
   if (input.orderTotal <= 0) {
     return Object.freeze({ ok: false as const, rule: "payment_not_available" as const });
   }
-  if (blocking(input.attempts)) {
+  if (
+    input.attempts.some(
+      (attempt) => isLivePaymentStatus(attempt.status) || attempt.nonCollectionConfirmed !== true,
+    )
+  ) {
     return Object.freeze({ ok: false as const, rule: "payment_in_progress" as const });
   }
   const validity = invoiceValidity({ now: input.now, orderExpiresAt: input.orderExpiresAt });
@@ -101,7 +107,7 @@ export function decideNewPaymentAttempt(input: {
   }
   return Object.freeze({
     ok: true as const,
-    invalidate: openIds(input.attempts),
+    invalidate: Object.freeze([]),
     expiresAt: validity.expiresAt,
     validitySeconds: validity.validitySeconds,
   });

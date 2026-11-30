@@ -141,6 +141,7 @@ describe("the anonymisation plan as data", () => {
       "currency",
       "placed_at",
       "payment_reference",
+      "payment_method",
     ]) {
       expect(ORDER_COLUMNS_KEPT_ON_ANONYMISATION).toContain(required);
     }

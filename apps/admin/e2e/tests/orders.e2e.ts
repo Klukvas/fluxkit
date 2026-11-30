@@ -17,7 +17,12 @@ test("orders: filter by status and q, detail, mark paid with a reference, fulfil
   const u = unique(testInfo);
   const paidEmail = `e2e-buyer-${u}@example.com`;
   const cancelEmail = `e2e-canceller-${u}@example.com`;
-  const toPay = await shopper.placeGuestOrder(paidEmail, "demo-screwdriver", "DEMO-SCREWDRIVER");
+  const toPay = await shopper.placeGuestOrder(
+    paidEmail,
+    "demo-screwdriver",
+    "DEMO-SCREWDRIVER",
+    "fake",
+  );
   const toCancel = await shopper.placeGuestOrder(
     cancelEmail,
     "demo-screwdriver",
@@ -40,11 +45,16 @@ test("orders: filter by status and q, detail, mark paid with a reference, fulfil
   // By email, any status.
   await search(page, paidEmail, "Any status");
   await expect(list.getByRole("row")).toHaveCount(2);
+  await expect(list.getByRole("columnheader", { name: "Intended payment method" })).toBeVisible();
+  await expect(list.getByText("Test online payment", { exact: true })).toBeVisible();
   await list.getByRole("link", { name: toPay.number }).click();
 
   await expect(
     page.getByRole("heading", { level: 1, name: `Order ${toPay.number}` }),
   ).toBeVisible();
+  const summary = main.getByRole("region", { name: "Summary" });
+  await expect(summary.getByText("Intended payment method", { exact: true })).toBeVisible();
+  await expect(summary.getByText("Test online payment", { exact: true })).toBeVisible();
   await expect(main).toContainText(paidEmail);
   await expect(main).toContainText("DEMO-SCREWDRIVER");
   await expect(main.getByText("Awaiting payment").first()).toBeVisible();
@@ -88,6 +98,7 @@ test("orders: filter by status and q, detail, mark paid with a reference, fulfil
     main.getByText("The order is marked paid. The history below shows the change."),
   ).toBeVisible();
   await expect(pay).toBeHidden();
+  await expect(summary.getByText("Test online payment", { exact: true })).toBeVisible();
   await expect(main).toContainText(reference);
   const history = main.getByRole("table", { name: `Status history of order ${toPay.number}` });
   await expect(history).toContainText("Awaiting payment → Paid");
@@ -110,6 +121,7 @@ test("orders: filter by status and q, detail, mark paid with a reference, fulfil
   await expect(
     page.getByRole("heading", { level: 1, name: `Order ${toCancel.number}` }),
   ).toBeVisible();
+  await expect(summary.getByText("Not specified", { exact: true })).toBeVisible();
   await main.getByRole("button", { name: "Cancel the order" }).click();
   const cancel = page.getByRole("alertdialog", { name: `Cancel order ${toCancel.number}` });
   await expect(cancel).toContainText(

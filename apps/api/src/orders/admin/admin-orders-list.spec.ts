@@ -78,6 +78,7 @@ describe("GET /admin/orders: filters, paging, order and cost (real Postgres)", (
         "id",
         "itemCount",
         "number",
+        "paymentMethod",
         "placedAt",
         "status",
         "total",

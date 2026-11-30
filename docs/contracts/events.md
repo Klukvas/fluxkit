@@ -79,3 +79,7 @@ A payment plugin registers its own routes, verifies the provider's signature and
 ## Changing this contract
 
 Adding an event type, an optional payload field, an envelope field or a field of the order view is a minor change. Removing or renaming any of them, changing the stored payload of an existing event, the metadata key, a token, the delivery rules above, or removing or retyping a field of the order view is breaking (major version, migration guide in `docs/migrations/`, `CHANGELOG.md` entry).
+
+### `order.payment_method_changed` (PR1, additive)
+
+Existing transactional `domain_event` outbox, aggregate ID = order ID, payload `{orderId, orderNumber, fromMethod: string|null, toMethod: string}`. Codes follow the bounded payment-method syntax; no contact data, credential, provider response or translated label. Inserted atomically with an actual online intent change, including legacy explicit provider selection during payment creation. A CAS no-op, stale request or attempt-key replay emits none. It is not an order-status journal entry and does not renew TTL/reservations.

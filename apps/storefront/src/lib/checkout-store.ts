@@ -20,6 +20,8 @@ import {
 } from "./checkout-form";
 import { clientFailure, type Failure } from "./failure";
 import { deliveryPlan, type DeliveryPlan } from "./shipping-model";
+import { checkoutPaymentContext } from "./checkout-payment";
+import { paymentMethodsReady, type PaymentMethodsStore } from "./payment-methods-store";
 import type { ShippingStore } from "./shipping-store";
 
 /**
@@ -48,7 +50,8 @@ export type CheckoutBlock =
   | "shippingLoading"
   | "shippingError"
   | "confirmShipping"
-  | "shippingMethod";
+  | "shippingMethod"
+  | "paymentMethod";
 
 /** What the shopper agreed to before a `409 shipping_changed`: the method and the price and total they had seen. */
 export interface ShippingConsent {
@@ -139,6 +142,7 @@ export interface CheckoutStoreOptions {
   shipping: ShippingStore;
   locale: Locale;
   config: CheckoutConfig;
+  paymentMethods?: PaymentMethodsStore;
   /** Creates the attempt manager on the first submit (browser only); throws `InsecureContextError` without Web Crypto. */
   attempts: () => AttemptManager;
 }
@@ -219,6 +223,10 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
           lineErrors: null,
         });
         return;
+      case "paymentRejected":
+        void options.paymentMethods?.reject();
+        set({ pending: false, attemptPersistent: persistent });
+        return;
       case "shippingRejected":
         // The shop and the form disagree about delivery (a method was added or removed meanwhile): show what is true now.
         void shipping.refresh();
@@ -270,6 +278,14 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
       current === null ? { kind: "none" } : deliveryPlan(current, shipping.getState(), methodCode);
     const block = checkoutBlock(current, state, plan);
     if (block !== null || current === null) return { kind: "blocked", reason: block ?? "loading" };
+    const paymentContext = checkoutPaymentContext(current, shipping.getState(), values, config);
+    const paymentState = options.paymentMethods?.getState();
+    if (
+      paymentState !== undefined &&
+      !paymentMethodsReady(paymentState, paymentContext?.key ?? null)
+    ) {
+      return { kind: "blocked", reason: "paymentMethod" };
+    }
     const attempt = attempts();
     if (attempt === null) {
       return { kind: "insecure", failure: clientFailure("checkout.error.insecureContext") };
@@ -288,6 +304,9 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
         },
         config,
       );
+      if (paymentState?.answer?.manualFallback === false && paymentState.selected !== null) {
+        body.paymentMethod = paymentState.selected;
+      }
       const key = await attempt.keyFor(body);
       set({ attemptPersistent: attempt.isPersistent() });
       let answer: CheckoutAnswer;

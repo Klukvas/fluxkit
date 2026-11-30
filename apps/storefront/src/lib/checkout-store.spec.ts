@@ -2,6 +2,8 @@ import { NetworkError } from "@fluxkit/api-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
 import { createCartStore } from "./cart-store";
+import { checkoutPaymentContext } from "./checkout-payment";
+import { createPaymentMethodsStore, type PaymentMethodsStore } from "./payment-methods-store";
 import { createShippingStore } from "./shipping-store";
 import type { ShippingOptions } from "@fluxkit/api-client";
 import {
@@ -62,6 +64,7 @@ const NO_METHODS: ShippingOptions = { subtotal: { amount: 1999, currency: "UAH" 
 async function setup(
   options: {
     cart?: typeof cartA;
+    paymentMethods?: PaymentMethodsStore;
     storage?: AttemptStorage | null;
     insecure?: boolean;
     /** The answer of `GET /store/shipping/options`; the shop has no active method unless a test says otherwise. */
@@ -79,6 +82,7 @@ async function setup(
     shipping,
     locale: "uk",
     config: checkoutConfig,
+    ...(options.paymentMethods === undefined ? {} : { paymentMethods: options.paymentMethods }),
     attempts: () => {
       if (options.insecure === true) throw new InsecureContextError();
       return createAttemptManager({ storage, crypto: webAttemptCrypto(globalThis.crypto) });
@@ -908,5 +912,83 @@ describe("checkout store: the attempt key follows the whole body, shipping inclu
     void checkout.submit(choose("courier"), { signedIn: false });
     const sent = await sentCheckouts(calls, 2);
     expect(keyOf(sent[1])).not.toBe(keyOf(sent[0]));
+  });
+});
+
+describe("checkout stored payment choice", () => {
+  const eligible = (manualFallback = false) => ({
+    ok: true as const,
+    status: 200 as const,
+    data: {
+      manualFallback,
+      reasons: [],
+      methods: manualFallback
+        ? []
+        : [{ code: "fake", kind: "online" as const, labelKey: "payment.method.fake" }],
+    },
+  });
+  it("sends the selected paymentMethod and blocks until discovery matches current cart/shipping context", async () => {
+    const methods = createPaymentMethodsStore({
+      getPaymentMethods: vi.fn().mockResolvedValue(eligible()),
+    });
+    const { cart, shipping, checkout, calls } = await setup({ paymentMethods: methods });
+    expect(await checkout.submit(values(), { signedIn: false })).toEqual({
+      kind: "blocked",
+      reason: "paymentMethod",
+    });
+    await methods.read(
+      checkoutPaymentContext(cart.getState().cart, shipping.getState(), values(), checkoutConfig),
+    );
+    const submitted = checkout.submit(values(), { signedIn: false });
+    const call = (await sentCheckouts(calls, 1))[0];
+    expect(call?.body).toMatchObject({ paymentMethod: "fake", email: "guest@example.test" });
+    call?.answer(problem(409, "rule_violation", { rule: "payment_method_unavailable" }));
+    expect(await submitted).toMatchObject({
+      kind: "paymentRejected",
+      failure: {
+        fieldErrors: [{ path: "paymentMethod", messageKey: "payment.method.unavailable" }],
+      },
+    });
+    await settle();
+    expect(methods.getState()).toMatchObject({ selected: null, needsSelection: true });
+    expect(await checkout.submit(values(), { signedIn: false })).toEqual({
+      kind: "blocked",
+      reason: "paymentMethod",
+    });
+  });
+  it("free/manual orders omit paymentMethod", async () => {
+    const methods = createPaymentMethodsStore({
+      getPaymentMethods: vi.fn().mockResolvedValue(eligible(true)),
+    });
+    const { cart, shipping, checkout, calls } = await setup({
+      paymentMethods: methods,
+      cart: cartOf([cartLine("free")], { total: { amount: 0, currency: "UAH" } }),
+    });
+    await methods.read(
+      checkoutPaymentContext(cart.getState().cart, shipping.getState(), values(), checkoutConfig),
+    );
+    const submitted = checkout.submit(values(), { signedIn: false });
+    const call = (await sentCheckouts(calls, 1))[0];
+    expect(call?.body).not.toHaveProperty("paymentMethod");
+    call?.answer(problem(400, "validation_failed"));
+    await submitted;
+  });
+  it("selecting a method never confirms a server-changed total", async () => {
+    const methods = createPaymentMethodsStore({
+      getPaymentMethods: vi.fn().mockResolvedValue(eligible()),
+    });
+    const { cart, shipping, checkout, calls } = await setup({ paymentMethods: methods });
+    await methods.read(
+      checkoutPaymentContext(cart.getState().cart, shipping.getState(), values(), checkoutConfig),
+    );
+    const submitted = checkout.submit(values(), { signedIn: false });
+    (await sentCheckouts(calls, 1))[0]?.answer(problem(409, "cart_changed", { cart: cartB }));
+    await submitted;
+    methods.select("fake");
+    expect(checkout.getState().needsConfirmation).toBe(true);
+    expect(await checkout.submit(values(), { signedIn: false })).toEqual({
+      kind: "blocked",
+      reason: "confirmTotal",
+    });
   });
 });

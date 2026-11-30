@@ -22,6 +22,8 @@ export interface ScheduleInput {
   readonly nextCheckAt: Date | null;
   readonly checkAttempts: number;
   readonly refundStatuses: readonly RefundStatus[];
+  /** Locally closed invoice without conclusive provider closure: continue observing late collection. */
+  readonly unresolvedClosed?: boolean;
 }
 
 export type Schedule = Required<Pick<PaymentColumns, "nextCheckAt" | "checkAttempts">>;
@@ -43,7 +45,7 @@ export function refundWork(statuses: readonly RefundStatus[]): "send" | "settle"
  * - `processing`: the first read 1 minute later.
  * - `create_unknown`: at the invoice end (closed then, or read when a fact bound the provider id).
  * - `succeeded`: now when a refund waits to be sent, 1 minute later when one is unsettled, else nothing.
- * - `invalidated` keeps the invalidation work its closing scheduled; `failed`, `expired`: nothing.
+ * - closed attempts retain/reopen work while non-collection is unresolved; conclusive closure clears it.
  */
 export function scheduleAfterChange(input: ScheduleInput, now: Date): Schedule {
   const entered = input.status !== input.previousStatus;
@@ -71,9 +73,14 @@ export function scheduleAfterChange(input: ScheduleInput, now: Date): Schedule {
       return { nextCheckAt: null, checkAttempts: 0 };
     }
     case "invalidated":
-      return entered ? { nextCheckAt: now, checkAttempts: 0 } : keep;
+      if (input.unresolvedClosed === false) return { nextCheckAt: null, checkAttempts: 0 };
+      return entered || (input.unresolvedClosed === true && input.nextCheckAt === null)
+        ? { nextCheckAt: now, checkAttempts: 0 }
+        : keep;
     case "failed":
     case "expired":
+      if (input.unresolvedClosed === true)
+        return { nextCheckAt: input.nextCheckAt ?? now, checkAttempts: input.checkAttempts };
       return { nextCheckAt: null, checkAttempts: 0 };
   }
 }
@@ -87,8 +94,8 @@ export interface PollScheduleResult {
 /**
  * The schedule after one status read of job 11 (answered or failed) that did not change the status: one more check
  * counted, the next by core `nextPaymentCheck` (1, 2, 5, 10, 30 minutes, then hourly for 48 hours). When the backoff
- * ends, attention `reconcile_gave_up`: a live attempt keeps being read hourly (the CHECK keeps a live attempt
- * scheduled, and its order waits on it), refund settling stops (an `unknown` refund is never failed automatically).
+ * ends, attention `reconcile_gave_up`: live attempts and unresolved closed invoices keep being read hourly;
+ * refund settling stops (an `unknown` refund is never failed automatically).
  */
 export function scheduleAfterPoll(input: ScheduleInput, now: Date): PollScheduleResult {
   const checks = input.checkAttempts + 1;
@@ -96,7 +103,7 @@ export function scheduleAfterPoll(input: ScheduleInput, now: Date): PollSchedule
   if (decision.action === "check") {
     return { schedule: { nextCheckAt: decision.at, checkAttempts: checks }, gaveUp: false };
   }
-  if (isLivePaymentStatus(input.status)) {
+  if (isLivePaymentStatus(input.status) || input.unresolvedClosed === true) {
     return {
       schedule: { nextCheckAt: new Date(now.getTime() + 60 * MINUTE_MS), checkAttempts: checks },
       gaveUp: true,

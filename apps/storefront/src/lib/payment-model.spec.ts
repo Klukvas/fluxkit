@@ -376,3 +376,78 @@ describe("message keys exist in every locale", () => {
     );
   });
 });
+
+describe("stored method and disabled-provider history", () => {
+  it("keeps an existing invoice available to continue after online payments are disabled", () => {
+    const model = paymentSection(
+      {
+        status: "awaiting_payment",
+        paymentMethod: "fake",
+        payment: {
+          canPay: false,
+          providers: [],
+          latest: {
+            paymentId: "id",
+            status: "waiting",
+            failureCategory: null,
+            expiresAt: "2026-11-28T13:00:00Z",
+            redirectUrl: "https://pay.example.com/invoice",
+          },
+        },
+      },
+      false,
+    );
+    expect(model).toMatchObject({
+      action: "continue",
+      paymentMethod: "fake",
+      canChangeMethod: false,
+    });
+  });
+  it("offers switching only before an invoice or after a terminal failure, with NULL preserving legacy choice", () => {
+    for (const status of ["waiting", "processing", "paid", "failed", "expired"] as const) {
+      const model = paymentSection(
+        {
+          status: "awaiting_payment",
+          paymentMethod: "fake",
+          payment: {
+            canPay: false,
+            providers: ["fake"],
+            latest: {
+              paymentId: "id",
+              status,
+              failureCategory: null,
+              expiresAt: "2026-11-28T13:00:00Z",
+              redirectUrl: null,
+            },
+          },
+        },
+        true,
+      );
+      expect(model?.canChangeMethod).toBe(status === "failed" || status === "expired");
+    }
+    expect(
+      paymentSection(
+        {
+          status: "awaiting_payment",
+          paymentMethod: null,
+          payment: { canPay: true, providers: ["fake", "liqpay"], latest: null },
+        },
+        true,
+      ),
+    ).toMatchObject({ paymentMethod: null, action: "pay" });
+  });
+});
+
+it("free orders keep manual instructions even with online providers enabled", () => {
+  expect(
+    paymentSection(
+      {
+        status: "awaiting_payment",
+        total: { amount: 0, currency: "UAH" },
+        paymentMethod: null,
+        payment: { canPay: false, providers: ["fake"], latest: null },
+      },
+      true,
+    ),
+  ).toBeNull();
+});

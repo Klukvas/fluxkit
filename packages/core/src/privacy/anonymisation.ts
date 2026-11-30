@@ -61,6 +61,7 @@ export const ORDER_COLUMNS_KEPT_ON_ANONYMISATION: readonly string[] = Object.fre
   "cancelled_at",
   "expired_at",
   "payment_reference",
+  "payment_method",
   "created_at",
   "updated_at",
 ]);
