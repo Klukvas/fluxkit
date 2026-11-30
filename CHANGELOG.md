@@ -28,6 +28,7 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Production example: every container's memory limit is a host setting (`FLUXKIT_<SERVICE>_MEM_LIMIT`, defaults unchanged for the API, storefront, Meilisearch and Redis; new limits for Postgres 1g, migrate 512m, edge 128m), and Postgres gets `oom_score_adj: -500` (deploy review D7).
 - Production images exclude checkout env files and their backups at any depth, including `infra/meilisearch.env`.
 - Integrations operations: `pnpm integrations:rewrap [--dry-run]` rotates master-key envelopes with resumable batches and an advisory lock, preserving bound credential versions and permanent merchant identity. Migration `0025_integration_baseline_rewrap` permits envelope-only baseline updates under a transaction flag; rollback restores the strict guard.
 - Integrations retention: scheduled cleanup retires at most 100 unused candidates older than 90 days with a system audit event. Admin version metadata shows payment/refund, shipment and email dependency counts/oldest open work; non-candidate retirement stays unavailable pending owner-approved service windows.
