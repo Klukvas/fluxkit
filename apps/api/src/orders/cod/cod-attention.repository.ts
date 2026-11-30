@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../../common/transaction.js";
 import { codAttention, salesOrder, shipment } from "../../database/schema/index.js";
 import { CLOSED_SHIPMENT_STATUSES } from "./cod.repository.js";
@@ -37,6 +37,15 @@ export interface PastDispatchDeadlineRow {
   readonly orderId: string;
   readonly orderNumber: string;
   readonly expiresAt: Date;
+}
+
+/** A COD shipment whose carrier operation claim has been open too long (derived, ADR 0063 §6): someone has to act. */
+export interface OverdueClaimRow {
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly shipmentId: string;
+  readonly operation: string;
+  readonly claimedAt: Date;
 }
 
 /**
@@ -156,5 +165,37 @@ export class CodAttentionRepository {
       )
       .orderBy(asc(salesOrder.expiresAt), asc(salesOrder.id))
       .limit(limit);
+  }
+
+  /**
+   * COD shipments whose open operation claim (create or cancel) was taken at or before `claimedBefore`, oldest claim
+   * first. Reads `shipment_operation_claimed_at_idx` (partial, `operation IS NOT NULL`); only COD shipments carry a claim
+   * (CHECK `shipment_operation_cod_check`). Elapsed time is not evidence: the list only tells a person to look.
+   */
+  async listOverdueClaims(
+    db: DbExecutor,
+    claimedBefore: Date,
+    limit: number,
+  ): Promise<OverdueClaimRow[]> {
+    const rows = await db
+      .select({
+        orderId: shipment.orderId,
+        orderNumber: salesOrder.number,
+        shipmentId: shipment.id,
+        operation: shipment.operation,
+        claimedAt: shipment.operationClaimedAt,
+      })
+      .from(shipment)
+      .innerJoin(salesOrder, eq(salesOrder.id, shipment.orderId))
+      .where(and(isNotNull(shipment.operation), lte(shipment.operationClaimedAt, claimedBefore)))
+      .orderBy(asc(shipment.operationClaimedAt), asc(shipment.id))
+      .limit(limit);
+    return rows.map((row) => {
+      if (row.operation === null || row.claimedAt === null) {
+        // CHECK shipment_operation_claim_check: an operation always has its claim time.
+        throw new Error(`Shipment ${row.shipmentId} has an operation without a claim time.`);
+      }
+      return { ...row, operation: row.operation, claimedAt: row.claimedAt };
+    });
   }
 }

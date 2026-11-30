@@ -101,6 +101,13 @@ export class AdminCodService {
         orderNumber: row.orderNumber,
         expiresAt: row.expiresAt.toISOString(),
       })),
+      overdueClaims: list.overdueClaims.map((row) => ({
+        orderId: row.orderId,
+        orderNumber: row.orderNumber,
+        shipmentId: row.shipmentId,
+        operation: row.operation as AdminCodAttentionList["overdueClaims"][number]["operation"],
+        claimedAt: row.claimedAt.toISOString(),
+      })),
     };
   }
 

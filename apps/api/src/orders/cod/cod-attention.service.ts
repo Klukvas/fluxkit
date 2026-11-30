@@ -10,6 +10,7 @@ import {
   type CodAttentionRow,
   type NewCodAttention,
   type OpenCodAttentionRow,
+  type OverdueClaimRow,
   type PastDispatchDeadlineRow,
 } from "./cod-attention.repository.js";
 
@@ -23,10 +24,21 @@ export interface CodAttentionList {
   readonly items: readonly OpenCodAttentionRow[];
   readonly total: number;
   readonly pastDispatchDeadline: readonly PastDispatchDeadlineRow[];
+  readonly overdueClaims: readonly OverdueClaimRow[];
 }
 
 /** How many derived "past dispatch deadline, waybill live" orders the list shows at most (oldest deadline first). */
 export const PAST_DISPATCH_DEADLINE_LIMIT = 100;
+
+/**
+ * A COD carrier operation claim older than this is listed as overdue (ADR 0063 §6). A create or cancel answer comes
+ * within the carrier timeout (15 s) and a lost one is reconciled within minutes, so a claim still open after 15 minutes
+ * needs a person (reconcile, refresh or confirm absence). It only lists the shipment: time never settles a claim.
+ */
+export const COD_CLAIM_OVERDUE_AFTER_MS = 15 * 60_000;
+
+/** How many derived overdue claims the list shows at most (oldest claim first). */
+export const OVERDUE_CLAIMS_LIMIT = 100;
 
 /**
  * COD attention items (ADR 0063 §3, §8, §10): work for a person that a refusal or a carrier fact leaves behind. `record`
@@ -69,12 +81,18 @@ export class CodAttentionService {
   async list(limit: number, offset: number): Promise<CodAttentionList> {
     const items = await this.attention.listOpen(this.database, limit, offset);
     const total = await this.attention.countOpen(this.database);
+    const now = this.clock.now();
     const pastDispatchDeadline = await this.attention.listPastDispatchDeadline(
       this.database,
-      this.clock.now(),
+      now,
       PAST_DISPATCH_DEADLINE_LIMIT,
     );
-    return { items, total, pastDispatchDeadline };
+    const overdueClaims = await this.attention.listOverdueClaims(
+      this.database,
+      new Date(now.getTime() - COD_CLAIM_OVERDUE_AFTER_MS),
+      OVERDUE_CLAIMS_LIMIT,
+    );
+    return { items, total, pastDispatchDeadline, overdueClaims };
   }
 
   /**

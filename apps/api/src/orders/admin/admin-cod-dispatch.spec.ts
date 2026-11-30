@@ -305,6 +305,49 @@ describe("COD dispatch and the COD guards (real Postgres)", () => {
       expect(await service.expireOne(order.id, new Date())).toBe("waybill_pending");
     });
 
+    it("lists a COD shipment whose operation claim is open for 15 minutes or more as an overdue claim", async () => {
+      const overdue = await world.cod();
+      const overdueShipmentId = await world.waybill(overdue, {
+        status: "pending",
+        trackingNumber: null,
+        operation: "create",
+      });
+      const recent = await world.cod();
+      const recentShipmentId = await world.waybill(recent, {
+        status: "pending",
+        trackingNumber: null,
+        operation: "create",
+      });
+      await world.pool.query(
+        "update shipment set operation_claimed_at = now() - interval '15 minutes 1 second' where id = $1",
+        [overdueShipmentId],
+      );
+      await world.pool.query(
+        "update shipment set operation_claimed_at = now() - interval '14 minutes' where id = $1",
+        [recentShipmentId],
+      );
+      const list = await http<{
+        overdueClaims: { orderId: string; shipmentId: string; operation: string }[];
+      }>(world.owner.baseUrl, "GET", "/admin/cod-attention");
+      expect(list.status).toBe(200);
+      expect(list.body.overdueClaims).toContainEqual({
+        orderId: overdue.id,
+        orderNumber: overdue.number,
+        shipmentId: overdueShipmentId,
+        operation: "create",
+        claimedAt: expect.any(String),
+      });
+      expect(list.body.overdueClaims.map((entry) => entry.shipmentId)).not.toContain(
+        recentShipmentId,
+      );
+      // Listing it changes nothing: elapsed time never settles a claim.
+      const claim = await world.pool.query<{ status: string; operation: string | null }>(
+        "select status, operation from shipment where id = $1",
+        [overdueShipmentId],
+      );
+      expect(claim.rows).toEqual([{ status: "pending", operation: "create" }]);
+    });
+
     it("shows the COD amounts and the open claim (never its token) in the admin shipment view", async () => {
       const order = await world.cod();
       await world.waybill(order, { status: "pending", trackingNumber: null, operation: "create" });

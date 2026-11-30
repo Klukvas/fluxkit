@@ -6,6 +6,7 @@ import {
 import { z } from "zod";
 import { timestampSchema, uuidSchema } from "../../common/openapi-formats.js";
 import { COD_CLOSURE_DISPOSITIONS } from "../cod/cod-closure.service.js";
+import { SHIPMENT_OPERATION_KINDS } from "../orders.schemas.js";
 import { adminCodAttentionSchema } from "./admin-cod-view.schemas.js";
 import { paymentAmountSchema, trimmedText } from "./admin-orders.schemas.js";
 
@@ -125,6 +126,20 @@ export const adminCodAttentionListSchema = z.object({
     .meta({
       description:
         "Derived, at most 100, oldest deadline first: COD orders still awaiting dispatch past their deadline whose waybill is live or uncertain, which the expiry job leaves alone (ADR 0063 §5).",
+    }),
+  overdueClaims: z
+    .array(
+      z.object({
+        orderId: uuidSchema,
+        orderNumber: z.string(),
+        shipmentId: uuidSchema,
+        operation: z.enum(SHIPMENT_OPERATION_KINDS),
+        claimedAt: timestampSchema,
+      }),
+    )
+    .meta({
+      description:
+        "Derived, at most 100, oldest claim first: COD shipments whose carrier create or cancel claim has been open for 15 minutes or more (ADR 0063 §6). Reconcile, refresh or confirm absence; time alone never settles a claim.",
     }),
 });
 

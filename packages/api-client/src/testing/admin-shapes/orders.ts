@@ -210,5 +210,16 @@ export const codAttentionList: Shape<AdminCodAttentionList> = {
     pastDispatchDeadline: {
       array: { object: { orderId: "string", orderNumber: "string", expiresAt: "string" } },
     },
+    overdueClaims: {
+      array: {
+        object: {
+          orderId: "string",
+          orderNumber: "string",
+          shipmentId: "string",
+          operation: { enum: ["create", "cancel"] },
+          claimedAt: "string",
+        },
+      },
+    },
   },
 };
