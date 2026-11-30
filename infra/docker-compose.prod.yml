@@ -61,7 +61,7 @@ services:
   # target. Reachable only by the api on the Compose network: never publish its port or route it through the edge.
   meilisearch:
     <<: *hardening
-    image: getmeili/meilisearch:v1.55.0@sha256:ff546679970126f8822e15d1b6a06bfbff1f2ce2e43f810cfb5258012f92de5c
+    image: getmeili/meilisearch:v1.58.0@sha256:cee0d2e31191594ff8e1651eb144aabd95b389a0bc3532327ecfb9ed91dffe7e
     # The master key (MEILI_MASTER_KEY, SECRET, at least 16 bytes) lives in its own file, so the api never receives it: it
     # only creates the API's scoped key (docs/deployment.md). A missing file stops `up`.
     env_file: ["${FLUXKIT_MEILI_ENV_FILE:-meilisearch.env}"]
