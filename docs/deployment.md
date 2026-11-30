@@ -243,24 +243,38 @@ What was checked (2026-10-30, a scratch database migrated to `0011`, PostgreSQL 
 and any commit on `main` by hand (Actions -> Deploy -> Run workflow). It is skipped while the repository variable `DEPLOY_HOST` is empty.
 
 1. **Images** (GitHub runner, `linux/amd64`): the `api`, `storefront` and `edge` targets, pushed as
-   `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<first 7 characters of the commit>`. The host builds nothing.
-2. **Host**: `git archive <commit> infra` goes over SSH to `infra/deploy/fluxkit-deploy`. The script stages the archive privately,
-   then passes the deploy lock and archive to a detached worker. The worker requires an executable backup command before unpacking
-   files or pulling images. It unpacks the files into `/opt/fluxkit/releases/<tag>`, pulls every image,
-   runs the backup command, writes the tag into `FLUXKIT_IMAGE_TAG`, points `/opt/fluxkit/current` at the release, starts
+   `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<full 40-character SHA>`. The host builds nothing.
+2. **Host**: SSH sends `deploy <full 40-character commit sha>`. A detached worker holds the deploy lock and ignores SSH input.
+   It first checks that `FLUXKIT_IMAGE_TAG` and `current` agree and that no interrupted switch needs recovery. It fetches
+   the configured branch from the bare source with a 120 s timeout and verifies both commits against that branch. The
+   active rollback target needs a valid `.source-sha`, and its files and executable modes must match Git before pull or
+   backup. Run `fluxkit-deploy restage-current` locally as root to verify and replace a legacy release.
+   The worker stages raw Git blobs under `infra/` in private directories, checks their types and paths, and requires
+   `infra/docker-compose.prod.yml`. It pulls from the staged Compose definition and runs the backup. At the switch it
+   saves the previous env in `.pre-deploy` and publishes the candidate. Release directories use the first seven
+   characters of the commit and record the full SHA in a `0644` `.source-sha` file. Published release directories use mode `0755`.
+   A conflicting SHA or mismatched published tree is refused. The worker writes the full SHA into `FLUXKIT_IMAGE_TAG`,
+   points `/opt/fluxkit/current` at the published release and starts
    infrastructure and waits up to 600 s for `migrate` to exit 0. It then
    rolls API and storefront in order: remove non-running service containers, compare release digests/counts, stage N replacements next to the old replicas one at a time,
    requiring the expected release-digest label and waiting for health after each addition (up to 5 minutes), then drain/stop/remove old replicas individually. The API and storefront images stay in Docker DNS for 5 s after the process stops accepting (`FLUXKIT_STOP_LINGER_SECONDS`, `infra/docker/stop-linger.sh`; the migrator does not), so nginx can refuse that address, retry a live replica and mark it down before the address leaves DNS and nginx rebuilds the peer list. Docker DNS
    publishes unready containers too: staging avoids two unready addresses defeating the edge's two attempts. DNS refresh waits before retiring and between
    retirements keep at most one stale address at the edge. Matching services are skipped. Finally `up -d --wait --no-build`
-   reconciles the edge and remaining services; Compose restarts the exited migrate container (nothing pending). On failure it restores the env file and `current` and rolls back as above. That return
+   reconciles the edge and remaining services; Compose restarts the exited migrate container (nothing pending). On rollout failure it restores the env file and `current` and starts the verified rollback target with its original image tag. That return
    cannot undo a migration (the old API refuses a newer database): then restore the backup ("Updates and migrations").
 3. **Check**: `GET /store/config` and `GET /` through `DEPLOY_PUBLIC_URL`.
 
-After the archive upload and worker start, a dropped SSH connection or a cancelled Actions job leaves the worker running through deployment
-or rollback. Another deploy is refused while the worker holds the lock. While connected, the client streams short status lines and the host
-log path, then returns the worker's exit code. The same applies when running `bash infra/deploy/fluxkit-deploy deploy <sha> < infra.tar`
-by hand as root. See "Logs" to follow a disconnected deploy on the host.
+After the worker starts, a dropped SSH connection or a cancelled Actions job leaves it running through deployment
+or rollback. The worker holds the lock and rejects concurrent deploys. While connected, the client streams status lines and the
+host log path, then returns the worker's exit code. The same applies to `/usr/local/sbin/fluxkit-deploy deploy <full-sha>` as root.
+Pre-switch failures report the failed phase and leave the running release files, env, symlink and containers in place.
+A fetch can refresh Git refs, a pull can cache images and a backup can leave output. See "Logs" to follow a disconnected deploy.
+
+Deploys refuse a tag/link mismatch, a leftover staging directory or an env snapshot. Run `/usr/local/sbin/fluxkit-deploy recover`
+locally as root. Under the lock it verifies the release referenced by `.pre-deploy`, restores the exact env and `current`, and
+starts that release. A healthy rollout or rollback clears the snapshot. With only stale staging files, recovery checks that
+the env tag and `current` agree before removing them. If the snapshot is missing and they disagree, restore both from a verified
+backup. Recovery uses the same migration rules as rollback ("Updates and migrations").
 
 The deploy script exports `FLUXKIT_RELEASE_DIGEST` for every Compose call and labels API/storefront with `com.fluxkit.release-digest`. It hashes the ordered SHA-256 content hashes of that release's Compose file, the production env and the Meilisearch env (paths excluded, contents never logged). This avoids `compose config --hash`, which resolves `env_file` differently from `up` in newer Compose versions. Manual Compose leaves the label empty; the next deploy rolls those containers. New containers with a different label fail staging and are removed while old replicas stay.
 
@@ -277,23 +291,103 @@ Set up once:
 | Repository secret | `DEPLOY_SSH_KEY` | Private half of a key made only for this (`ssh-keygen -t ed25519 -N '' -C fluxkit-deploy`) |
 | Repository variable | `DEPLOY_PUBLIC_URL` | `https://<domain>`, checked after the deployment |
 | Repository variable | `STOREFRONT_IMAGE_HOSTS`, `STOREFRONT_REQUIRE_LEGAL_TEXT` | Storefront build arguments (Configuration, TLS) |
-| Host | `/usr/local/sbin/fluxkit-deploy` | `install -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/` (update it by hand when the file changes) |
-| Host | `/usr/local/sbin/fluxkit-backup` | Install an executable backup command (see "Backups"). Set `FLUXKIT_DEPLOY_BACKUP` in the deploy script's environment to use another path |
-| Host | `~/.ssh/authorized_keys` of `DEPLOY_USER` | `command="/usr/local/sbin/fluxkit-deploy",restrict <public key> fluxkit-deploy`: the key can run nothing else |
+| Host | `/usr/local/sbin/fluxkit-deploy` and `fluxkit-deploy-lib.sh` | Install both files from the same checkout in `/usr/local/sbin/` as shown below |
+| Host | `/etc/fluxkit/deploy.conf` | Optional root-owned overrides. See the allowed keys below |
+| Host | `/var/lib/fluxkit/source.git` | Root-owned bare clone (mode `700`) of the repository that is allowed to deploy |
+| Host | `/usr/local/sbin/fluxkit-backup` | Install an executable backup command (see "Backups"). Set `FLUXKIT_DEPLOY_BACKUP` in `deploy.conf` to use another path |
+| Host | `~/.ssh/authorized_keys` of `DEPLOY_USER` | `command="/usr/local/sbin/fluxkit-deploy",restrict <public key> fluxkit-deploy`: the key can deploy any commit on `main` |
 | Host | `FLUXKIT_IMAGE_PREFIX` in the env file | `<DOCKERHUB_USERNAME>/fluxkit`; `FLUXKIT_IMAGE_TAG` present (the running tag) |
 
-The script's paths are the test server's layout and can be changed with variables at its top (`FLUXKIT_ROOT`, the env files, the
-backup and image cleanup commands). Run the production deploy as root on Linux with Docker, util-linux `flock` and `setsid`, GNU `sed`, and GNU coreutils (`tail`, `timeout`, `sha256sum`).
+Run the production deploy as root on Linux with Docker, Git, Python 3, util-linux `flock` and `setsid`, GNU `sed`
+and GNU coreutils (`tail`, `timeout`, `sha256sum`). The releases filesystem must support atomic directory exchange.
+`/opt/fluxkit`, its `releases` parent and the release directories must be root-owned and have group and world write
+permissions disabled. Keep the images for the running tag locally, including any legacy seven-character tag.
+
+In SSH forced-command mode, the deploy script resets the inherited environment to a fixed `PATH`, `HOME=/root`,
+`LC_ALL=C` and the original SSH command. The account shell starts before the script, so limit sshd `AcceptEnv` to
+locale and terminal names (such as `LANG`, `LC_*` and `TERM`) and keep `PermitUserEnvironment no` for the deploy account.
+The helper must be a regular file, with root ownership and no group or world write access on both the file and its directory.
+The optional `/etc/fluxkit/deploy.conf` must be a root-owned regular file with group and world write permissions disabled,
+under a directory with the same ownership and write restrictions. It accepts literal `KEY=value` lines, blank lines
+and lines beginning with `#`. These are the only keys and their defaults:
+
+```dotenv
+FLUXKIT_DEPLOY_SOURCE=/var/lib/fluxkit/source.git
+FLUXKIT_DEPLOY_BRANCH=main
+FLUXKIT_ENV_FILE=/etc/fluxkit/production.env
+FLUXKIT_MEILI_ENV_FILE=/etc/fluxkit/meilisearch.env
+FLUXKIT_DEPLOY_BACKUP=/usr/local/sbin/fluxkit-backup
+```
+
+Host setup and cutover ([ADR 0061](adr/0061-deploy-host-trust-model.md)):
+
+1. Pause manual deploys. Use a root shell on the Ubuntu console or an independent SSH listener on a different port.
+   Comment out the deploy key's forced-command line in the deploy account's `authorized_keys` (`editor /root/.ssh/authorized_keys`
+   for the default account). An authenticated ControlMaster connection can open new sessions without checking the key
+   again, even with no forced command running. Disconnect existing connections on the deploy listener. These commands
+   disconnect other SSH clients on that listener too. Set the actual host-side SSH port and repeat for each listener that
+   accepted the deploy key.
+
+   ```sh
+   deploy_port=22
+   ss -Htnp state established "( sport = :$deploy_port )"
+   ss -Ktn state established "( sport = :$deploy_port )"
+   ss -Htnp state established "( sport = :$deploy_port )"
+   ```
+
+   Confirm the last listing is empty. Terminate any remaining forced-command relays, leaving detached `--worker`
+   processes to finish. `pkill` and `pgrep` exit 1 when no relay matches. Wait until `pgrep` shows no relays, then drain
+   detached deploys with `flock`. Continue only after the lock check succeeds, before installing any file.
+
+   ```sh
+   relay='^/bin/bash( -p)? /usr/local/sbin/fluxkit-deploy$|^/bin/bash -p -c .* fluxkit-deploy-ssh /usr/local/sbin/fluxkit-deploy$'
+   pkill -TERM -f -- "$relay"
+   pgrep -af -- "$relay"
+   flock /run/lock/fluxkit-deploy.lock true
+   ```
+
+   Check the deploy account's effective sshd settings:
+
+   ```sh
+   sshd -T -C user=root,host=x,addr=127.0.0.1 | grep -i acceptenv
+   sshd -T -C user=root,host=x,addr=127.0.0.1 | grep -ix 'permituserenvironment no'
+   ```
+
+   Use the actual deploy user, host and client address in `-C` where sshd `Match` rules depend on them. Verify that
+   accepted environment names are limited to locale and terminal settings and that `permituserenvironment no` is effective.
+2. Install the script and library from the same checkout in a root-owned `/usr/local/sbin` with group and world write disabled:
+
+   ```sh
+   install -o root -g root -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/
+   install -o root -g root -m 0644 infra/deploy/fluxkit-deploy-lib.sh /usr/local/sbin/
+   # If needed, install deploy.conf overrides:
+   # install -o root -g root -m 0600 deploy.conf /etc/fluxkit/deploy.conf
+   ```
+3. Set up the source. Create `/var/lib/fluxkit` with mode `700`. Clone the canonical repository with
+   `git clone --bare <repo-url> /var/lib/fluxkit/source.git` and `chmod 700 /var/lib/fluxkit/source.git`.
+   For a private fork, use a separate read-only key in a root-only file and pin the Git provider's verified host key in a
+   root-owned known-hosts file. For example:
+
+   ```sh
+   git clone --bare -c core.sshCommand='ssh -i /etc/fluxkit/source_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/fluxkit/source_known_hosts' \
+     git@github.com:OWNER/REPO.git /var/lib/fluxkit/source.git
+   chmod 700 /var/lib/fluxkit/source.git
+   ```
+
+4. Confirm the running tag and `current` against the deployment record. If a completed pre-D1 deploy left a historical
+   `.pre-deploy` file, move it to a root-only backup location. Run `/usr/local/sbin/fluxkit-deploy restage-current "$ACTIVE_SHA"`
+   as root with the running full SHA from the record. The command locks, verifies the SHA against the running tag and trusted
+   branch, and atomically replaces the files under `current` while preserving the tag and running containers.
+5. After maintenance succeeds and the workflow uses full-SHA tags, uncomment the key line in `authorized_keys`. Keep the legacy images locally for rollback.
 
 Notes:
 - Docker Hub creates a repository as **public** on the first push unless the account's default is private. This repository is
   public; a client fork should make the three image repositories private (or use another registry and change the login step).
-- Whoever can push to `main` or holds the Docker Hub token can run code on the host. Protect `main` and keep the token's scope to
-  these repositories where Docker Hub allows it.
-- **Reinstall the host script once after this change.** Run `install -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/fluxkit-deploy` on the host. The installed copy is updated by hand. Then set the replica counts after checking host memory.
+- Push access to `main` grants control of the host. The SSH deploy key can redeploy any old commit on `main`.
+  A Docker Hub write token can still replace image tags until image signature verification is in place.
 - HTTP drains before Nest lifecycle hooks close the scheduler, database and Redis, for SIGTERM and `createApp` callers using `app.close()`; while draining every answer carries `Connection: close`, so the edge's keep-alive connections end and it moves to another replica. API/storefront get 30 s stop grace; requests exceeding that can be killed. Server-side API GET/HEAD reads retry one connection failure before an answer (refused/reset/unreachable/socket closed), sharing the original abort/timeout budget. The retry is best-effort: a second direct DNS lookup can still select the same unavailable API address. Writes, HTTP statuses, timeouts and aborts are never retried by the storefront wrapper.
 - The edge is still **one container** and its tag changes each release. Recreating it leaves a brief gap (connections refused or TLS handshakes cut off for a few seconds; no HTTP request reaches the shop in that gap); this is not uninterrupted edge availability. A second edge/host load balancer is a later step. Infrastructure recreation can also interrupt service; rolling application replacement does not make database or Redis upgrades highly available.
-- On a throwaway host only, set `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` in the deploy script's environment to proceed with a warning when the backup command is missing or non-executable.
+- On a throwaway host only, set `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` in the environment of a deploy invoked directly as root to proceed with a warning when the backup command is missing or non-executable.
 - `FLUXKIT_DEPLOY_SKIP_PULL=1` is **test-only**, for the smoke test against local image tags. Never set it on a deploy host.
 
 ## Backups
@@ -318,11 +412,11 @@ The owner can enter provider keys in the admin (Settings, Integrations). They ar
 
 ## Logs
 
-- Deploys keep a detailed log under `/var/log/fluxkit-deploy` (`FLUXKIT_DEPLOY_LOG_DIR` to override), named
+- Deploys keep a detailed log under `/var/log/fluxkit-deploy` (`FLUXKIT_DEPLOY_LOG_DIR` to override for manual runs), named
   `fluxkit-deploy-<UTC timestamp>-<tag>-<suffix>.log`. As root, follow the path reported by SSH with `tail -f <log-path>`, or list that
   directory to find the latest run after a disconnect. The directory is root-owned with mode `0700` and its deploy files are `0600`.
   Compose output, migration details that may contain customer data, and failure diagnostics stay in the detailed host log. The worker keeps
-  a `.summary` file and an exit code in `.status` next to each log. The newest 20 deploy logs and their sidecars are kept.
+  a `.summary` file and an exit code in `.status` next to each log. The newest 20 deploy logs and their sidecars are kept, including old seven-character names.
 - Every container logs to stdout/stderr; the Compose file rotates them (`json-file`, 5 files of 20 MB per container). Read them with `docker compose ... logs -f api`.
 - The API logs errors and job summaries, never passwords, tokens, payment bodies or mail contents (ADR 0031, 0032). nginx access logs contain client IP addresses and URLs (personal data under GDPR): keep the rotation short or ship them to a store with a retention policy. Guest order links keep their token in the URL fragment, which never reaches the server.
 - No metrics or tracing exist. Watch: container health (`docker compose ps`), `migrate` exit codes, `503` from `/media` uploads (disk full), free disk space of the media and Postgres volumes.
@@ -362,9 +456,9 @@ The test server's scripts and timers for these points are described in `docs/pla
 
 `bash scripts/deploy-smoke.sh` builds the three images, checks that every feature migration and its `.down.sql` are in the API image (the blog's among them), starts the Compose example (including the search engine: it creates the scoped key, switches search on and checks `/store/config` and `/store/search`; then it switches the blog on in the running stack as in "Optional features": `/uk/blog` and `/store/blog/*` are `404` before, the API refuses to start before the blog's migration, `migrate` applies it, and after the API restart the store route answers and the storefront, neither rebuilt nor restarted, renders `/uk/blog` with its link and lists it in `/sitemap.xml`, which shows the slice registry was generated in the Docker build) under the project name `fluxkit-smoke` on `127.0.0.1:18080` and `127.0.0.1:18443` with a throwaway env file and a self-signed certificate in `infra/.smoke/` (git-ignored), runs the checks and removes everything (`--keep` leaves the stack up). Needs Docker with Compose and BuildKit, `openssl`, `curl`, `jq`. Behind a TLS-intercepting proxy, pass a base image that trusts its CA: `SMOKE_BUILD_ARGS="--build-arg NODE_IMAGE=<your node image>"` (the `NODE_IMAGE` argument of the Dockerfile; that is how it ran in the agent sandbox).
 
-`bash infra/deploy/fluxkit-deploy.spec.sh` checks sequential starts, newest-first failure cleanup/DNS waits, preserved old IDs, digest/count skips, stopped-container removal, wrong-digest rejection and migration timeout cleanup with in-memory Docker boundaries. Disposable digest fixtures verify all three inputs and byte-identical env restoration; no containers or real release files change.
+`bash infra/deploy/fluxkit-deploy.spec.sh` tests SSH isolation, library permissions, config parsing, Git verification, local restaging and interrupted-switch recovery with disposable fixtures. It also checks rolling replacement, migration timeouts and release digests against in-memory Docker boundaries.
 
-The expanded PR 4 smoke checks run 2 API and 2 storefront replicas with Redis limits, assert one Redis admin-login key for the 20-then-429 window, check the uploaded file from both replicas, then run the real host script with local hex image tags and a throwaway host layout. During both successful and failed releases, a traffic loop counts successful API/storefront reads, cold missing-product 404s (unique paths force server API reads) and edge connection refusals, rejecting 5xx and other curl failures. A broken API image must fail release, preserve the prior API container IDs, and restore env/current. CI runs them on Linux (`deploy-smoke`; first green run 2026-11-16: a successful release of about 1 000 reads with no 5xx, the only failures being refused or cut connections within one edge restart, and a failed release with no failure at all). The host-script portion needs Linux tools (`flock`, GNU `sed`, `sha256sum`, coreutils `timeout`); the shell syntax stays Bash 3.2 compatible.
+The Docker smoke checks two replicas per app, shared media and Redis limits, then runs the installed host script against a local bare origin. It tests failures before the switch and a failed first rollout from a restaged SHA7 release, comparing the exact env bytes, `current` and the API, storefront and edge image tags after rollback. During subsequent releases it checks live traffic, old API container IDs after failure and worker completion after client disconnect. The host-script portion uses root or passwordless sudo and runs in CI on Linux (`deploy-smoke`). The shell syntax stays Bash 3.2 compatible.
 
 ## Licences of the images
 

@@ -6,7 +6,8 @@
 #
 # Usage: bash scripts/deploy-smoke.sh [--keep]     (--keep leaves the stack running for a look; remove it with the
 #                                                  `docker compose ... down -v` line the script prints)
-# Needs: docker with Compose and BuildKit, openssl, curl, jq; the host deploy check needs flock and GNU sed (Linux). Ports 18080 and 18443 on 127.0.0.1 must be free.
+# Needs: Docker with Compose and BuildKit, openssl, curl, jq, Git and Python 3. The host deploy check needs
+# flock, setsid, GNU sed and GNU coreutils (Linux), and root or passwordless sudo. Ports 18080 and 18443 on 127.0.0.1 must be free.
 # Extra arguments for every `docker build` (for example a base image with a corporate CA) go into SMOKE_BUILD_ARGS.
 set -euo pipefail
 
@@ -20,10 +21,8 @@ DOMAIN=shop.fluxkit.test
 HTTP_PORT=18080
 HTTPS_PORT=18443
 WORK=infra/.smoke
-TAG=5a0e001
-NEXT_TAG=5a0e002
-BROKEN_TAG=5a0e003
 REQUEST_PID=
+HOST_ROOT_OWNED=false
 PREFIX=fluxkit-smoke
 ORIGIN="https://${DOMAIN}:${HTTPS_PORT}"
 OWNER_EMAIL=owner@fluxkit.test
@@ -34,6 +33,10 @@ fail() {
   exit 1
 }
 pass() { echo "ok   $*"; }
+
+as_root() {
+  if [[ "$EUID" == 0 ]]; then "$@"; else sudo -n -- "$@"; fi
+}
 
 compose() {
   docker compose -p "$PROJECT" --env-file "$WORK/production.env" -f infra/docker-compose.prod.yml "$@"
@@ -50,6 +53,9 @@ cleanup() {
     compose ps -a >&2 || true
     compose logs --no-color --tail 80 >&2 || true
   fi
+  if [[ "$HOST_ROOT_OWNED" == true && "$EUID" != 0 ]]; then
+    as_root chown -hR "$(id -u):$(id -g)" "$HOST_ROOT" "$WORK/production.env" || status=1
+  fi
   if [[ "$KEEP" == "true" ]]; then
     echo "Stack kept. Remove it with: docker compose -p $PROJECT --env-file $WORK/production.env -f infra/docker-compose.prod.yml down -v"
   else
@@ -62,6 +68,32 @@ cleanup() {
 # --- work directory: env file and a self-signed certificate (never real secrets) ---
 rm -rf infra/.smoke
 mkdir -p "$WORK/certs"
+# Commit the checkout's infra (including uncommitted changes) using only the fixture's objects and index.
+HOST_ROOT="$PWD/$WORK/host"
+SOURCE_ORIGIN="$HOST_ROOT/origin.git"
+HOST_SOURCE="$HOST_ROOT/source.git"
+mkdir -p "$HOST_ROOT"
+git init --bare --object-format=sha1 -q -b main "$SOURCE_ORIGIN"
+INFRA_TREE=$(
+  export GIT_INDEX_FILE="$HOST_ROOT/infra.index"
+  git --git-dir="$SOURCE_ORIGIN" --work-tree="$PWD" add -A -- infra &&
+  git --git-dir="$SOURCE_ORIGIN" write-tree
+)
+release_commit() {
+  git -C "$SOURCE_ORIGIN" -c user.name='Deploy smoke' -c user.email=deploy-smoke@example.invalid \
+    -c commit.gpgSign=false commit-tree "$INFRA_TREE" "$@"
+}
+BASE_SHA=$(release_commit -m base)
+NEXT_SHA=$(release_commit -p "$BASE_SHA" -m next)
+BROKEN_SHA=$(release_commit -p "$NEXT_SHA" -m broken)
+OFF_MAIN_SHA=$(release_commit -p "$BASE_SHA" -m off-main)
+git -C "$SOURCE_ORIGIN" update-ref refs/heads/main "$BROKEN_SHA"
+git -C "$SOURCE_ORIGIN" update-ref refs/heads/other "$OFF_MAIN_SHA"
+git clone -q --bare "$SOURCE_ORIGIN" "$HOST_SOURCE"
+TAG=${BASE_SHA:0:7}
+NEXT_RELEASE=${NEXT_SHA:0:7}
+BASE_RELEASE="$HOST_ROOT/releases/$TAG"
+
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=${DOMAIN}" \
   -addext "subjectAltName=DNS:${DOMAIN}" \
   -keyout "$WORK/certs/privkey.pem" -out "$WORK/certs/fullchain.pem" 2>/dev/null
@@ -110,7 +142,8 @@ for target in api storefront edge; do
   # ${arr[@]+...}: bash 3.2 (macOS) treats an empty array as unset under `set -u`.
   docker build --quiet ${EXTRA_BUILD_ARGS[@]+"${EXTRA_BUILD_ARGS[@]}"} --target "$target" \
     --build-arg "STOREFRONT_IMAGE_HOSTS=${DOMAIN}" -t "${PREFIX}-${target}:${TAG}" . >/dev/null
-  docker tag "${PREFIX}-${target}:${TAG}" "${PREFIX}-${target}:${NEXT_TAG}"
+  docker tag "${PREFIX}-${target}:${TAG}" "${PREFIX}-${target}:${BASE_SHA}"
+  docker tag "${PREFIX}-${target}:${TAG}" "${PREFIX}-${target}:${NEXT_SHA}"
 done
 pass "images built: ${PREFIX}-api, ${PREFIX}-storefront, ${PREFIX}-edge"
 
@@ -430,215 +463,7 @@ REDIS_ID=$(compose ps -q redis)
   fail "redis eviction policy is not volatile-ttl"
 pass "redis publishes no port, needs its password and persists nothing (no RDB, no AOF, volatile-ttl)"
 
-# --- an optional feature switched on in the running shop (docs/deployment.md, "Optional features"; blog plan E1) ---
-request GET /uk/blog
-expect_status 404 "GET /uk/blog with the blog off"
-request GET "/store/blog/posts?locale=uk"
-expect_status 404 "GET /store/blog/posts with the blog off"
-pass "the blog is off by default: /uk/blog and /store/blog/* answer 404"
-
-printf 'FEATURES_ENABLED=blog\n' >>"$WORK/production.env"
-# Started before its migration, the API refuses to start (loud, by design). Bounded without `timeout` (not on macOS).
-compose run --rm --no-deps -T api node dist/main.js >"$WORK/refusal.log" 2>&1 &
-REFUSAL_PID=$!
-for _ in $(seq 1 60); do
-  kill -0 "$REFUSAL_PID" 2>/dev/null || break
-  sleep 1
-done
-if kill -0 "$REFUSAL_PID" 2>/dev/null; then
-  kill "$REFUSAL_PID" 2>/dev/null || true
-  fail "the API kept running with the blog enabled and its migration missing"
-fi
-if wait "$REFUSAL_PID"; then fail "the API exited 0 with the blog enabled and its migration missing"; fi
-grep -qF 'Enabled features have migrations that are not applied: "blog"' "$WORK/refusal.log" ||
-  fail "the API did not name the blog's missing migration: $(cat "$WORK/refusal.log")"
-pass "with FEATURES_ENABLED=blog and no migration the API refuses to start, naming the feature"
-
-FEATURE_MIGRATE_LOG=$(compose run --rm --no-deps -T migrate 2>&1) || fail "migrate with the blog: $FEATURE_MIGRATE_LOG"
-[[ "$FEATURE_MIGRATE_LOG" == *'Feature "blog": applied 1 migration'* ]] || fail "migrate did not apply the blog's migration: $FEATURE_MIGRATE_LOG"
-compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
-request GET /store/config
-expect_status 200 "GET /store/config with the blog on"
-jq -e '.features == ["blog"]' "$BODY" >/dev/null || fail "GET /store/config features: $(jq -c .features "$BODY")"
-request GET "/store/blog/posts?locale=uk"
-expect_status 200 "GET /store/blog/posts with the blog on"
-pass "env file, migrate step, API restart: the blog's migration ran and its store routes answer"
-
-# The storefront was not rebuilt or restarted: its blog pages come from the slice registry generated inside the Docker build,
-# and the switch reaches it through its config cache (60 s).
-BLOG_PAGE_STATUS=404
-for _ in $(seq 1 18); do
-  request GET /uk/blog
-  BLOG_PAGE_STATUS=$STATUS
-  [[ "$BLOG_PAGE_STATUS" == "200" ]] && break
-  sleep 5
-done
-[[ "$BLOG_PAGE_STATUS" == "200" ]] || fail "GET /uk/blog stayed $BLOG_PAGE_STATUS after the blog was switched on"
-grep -q 'href="/uk/blog"' "$BODY" || fail "/uk/blog has no link to the blog (header or footer)"
-request GET /sitemap.xml
-expect_status 200 "GET /sitemap.xml with the blog on"
-grep -q "<loc>https://${DOMAIN}/uk/blog</loc>" "$BODY" || fail "/sitemap.xml does not list /uk/blog"
-pass "the storefront image's generated registry has the blog: /uk/blog renders with its link, the sitemap lists it"
-
-# --- a recreated API is found again without restarting the edge (resolver + upstream resolve) ---
-compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
-request GET /store/config
-expect_status 200 "GET /store/config after recreating the api"
-pass "the edge reaches a recreated api container"
-
-# An unavailable API must ask email providers to retry; payment and other upstream errors retain their status.
-compose stop api >/dev/null
-for provider in resend brevo; do
-  request POST "/webhooks/email/$provider" -H 'Content-Type: application/json' --data '{}'
-  expect_status 429 "unavailable API: email webhook"
-  [[ "$(header retry-after)" == "5" ]] || fail "email outage response lacks bounded Retry-After"
-done
-request POST /webhooks/payments/monobank -H 'Content-Type: application/json' --data '{}'
-expect_status 502 "unavailable API: payment webhook"
-request GET /store/config
-expect_status 502 "unavailable API: store config"
-pass "API outage: only email feedback maps to 429 with Retry-After"
-compose up -d --no-build --no-deps --wait --wait-timeout 120 api >/dev/null
-# nginx marked both api replicas failed during the outage (fail_timeout 20 s): wait until it routes again, so the rollout
-# traffic below measures the rollout, not the end of this outage.
-EDGE_STATUS=000
-for _ in $(seq 1 30); do
-  request GET /store/config
-  EDGE_STATUS=$STATUS
-  [[ "$EDGE_STATUS" == "200" ]] && break
-  sleep 1
-done
-[[ "$EDGE_STATUS" == "200" ]] || fail "the edge did not route to the restarted api ($EDGE_STATUS)"
-
-# --- real host deployment: new image tags, same locally built images; stub backup, no registry or prune ---
-command -v flock >/dev/null || fail "the host deploy check needs flock (the deploy host is Linux)"
-HOST_ROOT="$(pwd)/$WORK/host"
-mkdir -p "$HOST_ROOT/releases/$TAG"
-# Archive the working checkout's infra (including this change), excluding the work directory itself.
-tar --exclude=infra/.smoke -cf "$WORK/infra.tar" infra
-tar -xf "$WORK/infra.tar" -C "$HOST_ROOT/releases/$TAG"
-ln -s "$HOST_ROOT/releases/$TAG" "$HOST_ROOT/current"
-cat >"$HOST_ROOT/backup" <<'SH'
-#!/bin/sh
-touch "${0%/*}/backup-ran"
-SH
-chmod +x "$HOST_ROOT/backup"
-
-host_deploy() {
-  FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$(pwd)/$WORK/production.env" \
-    FLUXKIT_MEILI_ENV_FILE="$(pwd)/$WORK/meilisearch.env" \
-    FLUXKIT_DEPLOY_BACKUP="$HOST_ROOT/backup" FLUXKIT_DEPLOY_PRUNE="$HOST_ROOT/no-prune" \
-    FLUXKIT_DEPLOY_LOCK="$HOST_ROOT/deploy.lock" FLUXKIT_DEPLOY_LOG_DIR="$HOST_ROOT/logs" FLUXKIT_DEPLOY_SKIP_PULL=1 \
-    bash infra/deploy/fluxkit-deploy deploy "$1" <"$WORK/infra.tar"
-}
-
-request_loop() {
-  local path status result sequence=0
-  while [[ ! -f "$WORK/stop-requests" ]]; do
-    sequence=$((sequence + 1))
-    # A unique missing product forces a no-store API read; a warm home page alone can hide a failed server fetch.
-    for path in /store/config /uk "/uk/p/replica-smoke-$sequence"; do
-      result=0
-      status=$("${CURL[@]}" --max-time 15 -o /dev/null -w '%{http_code}' "${ORIGIN}${path}" 2>>"$WORK/roll-curl.log") || result=$?
-      printf '%s %s %s %s\n' "$path" "$result" "$status" "$(date +%s)" >>"$WORK/roll-requests.log"
-    done
-    sleep 0.2
-  done
-}
-request_loop &
-REQUEST_PID=$!
-if ! host_deploy "$NEXT_TAG"; then fail "rolling deploy of the second tag failed"; fi
-touch "$WORK/stop-requests"
-wait "$REQUEST_PID"
-REQUEST_PID=
-[[ -f "$HOST_ROOT/backup-ran" ]] || fail "the successful release did not run the backup command"
-assert_roll_traffic() {
-  # curl 7 (refused) and 35 (TLS handshake cut off while nginx quits) are the single edge's restart: no HTTP request was
-  # sent. Cold missing products must answer 404, never 5xx.
-  local allow_edge_refusals=$2 counts api_ok storefront_ok cold_ok edge_refused bad
-  counts=$(awk '
-    $2 == 7 || $2 == 35 { refused++; next }
-    $2 != 0 { bad++; next }
-    $1 ~ /^\/uk\/p\/replica-smoke-/ { if ($3 == 404) cold++; else bad++; next }
-    $3 != 200 { bad++; next }
-    $1 == "/store/config" { api++ }
-    $1 == "/uk" { storefront++ }
-    END { print api+0, storefront+0, cold+0, refused+0, bad+0 }
-  ' "$WORK/roll-requests.log")
-  read -r api_ok storefront_ok cold_ok edge_refused bad <<<"$counts"
-  if [[ "$bad" != 0 || "$api_ok" == 0 || "$storefront_ok" == 0 || "$cold_ok" == 0 ]]; then
-    # Path, curl exit, HTTP status, Unix time: compare with the deploy script's phase lines above.
-    echo "--- $1: requests that were not as expected ---" >&2
-    awk '$2 != 0 && $2 != 7 && $2 != 35 { print; next } $1 ~ /^\/uk\/p\/replica-smoke-/ { if ($3 != 404) print; next } $3 != 200' "$WORK/roll-requests.log" >&2
-    echo "--- curl errors ---" >&2
-    tail -20 "$WORK/roll-curl.log" >&2 || true
-    echo "--- edge errors and 5xx ---" >&2
-    compose logs --no-color edge 2>&1 | grep -E '\[error\]|" 5[0-9][0-9] ' | tail -30 >&2 || true
-    fail "$1 traffic: api/storefront/cold/refused/bad = $counts"
-  fi
-  [[ "$allow_edge_refusals" == true || "$edge_refused" == 0 ]] || fail "$1 interrupted the edge ($edge_refused refused connections)"
-  # Refusals belong to one edge restart only: all within a few seconds, never spread over the application rollout.
-  local refusal_span
-  refusal_span=$(awk '$2 == 7 || $2 == 35 { if (min == "" || $4 < min) min = $4; if ($4 > max) max = $4 }
-    END { print (min == "" ? 0 : max - min) }' "$WORK/roll-requests.log")
-  [[ "$refusal_span" -le 10 ]] || fail "$1: refused or cut connections spread over ${refusal_span}s, more than one edge restart"
-
-  pass "$1 traffic: $api_ok API 200s, $storefront_ok storefront 200s, $cold_ok cold product 404s, $edge_refused refused or cut connections (edge restart), zero 5xx or other curl failures"
-}
-assert_roll_traffic "successful release" true
-assert_replicas api "$NEXT_TAG"
-assert_replicas storefront "$NEXT_TAG"
-[[ "$(readlink "$HOST_ROOT/current")" == "$HOST_ROOT/releases/$NEXT_TAG" ]] || fail "current did not switch"
-pass "rolling deploy leaves exactly two healthy api and storefront containers on the new tag, no old containers"
-
-# The migrator has its own Compose command: the broken image still migrates, then its API process exits 1.
-printf 'FROM %s-api:%s\nCMD ["node", "-e", "process.exit(1)"]\n' "$PREFIX" "$TAG" >"$WORK/broken.Dockerfile"
-docker build --quiet -f "$WORK/broken.Dockerfile" -t "${PREFIX}-api:${BROKEN_TAG}" "$WORK" >/dev/null
-for target in storefront edge; do
-  docker tag "${PREFIX}-${target}:${TAG}" "${PREFIX}-${target}:${BROKEN_TAG}"
-done
-PREVIOUS_API_IDS=$(compose ps -q api | sort)
-mv "$WORK/roll-requests.log" "$WORK/successful-roll-requests.log"
-rm "$WORK/stop-requests"
-request_loop &
-REQUEST_PID=$!
-BROKEN_STATUS=0
-host_deploy "$BROKEN_TAG" >"$WORK/broken-deploy.out" 2>&1 || BROKEN_STATUS=$?
-[[ "$BROKEN_STATUS" == 1 ]] || fail "the broken API release returned $BROKEN_STATUS instead of 1"
-touch "$WORK/stop-requests"
-wait "$REQUEST_PID"
-REQUEST_PID=
-if grep -qv '^fluxkit deploy: ' "$WORK/broken-deploy.out"; then fail "the client received detailed deployment output"; fi
-BROKEN_LOG=$(sed -n 's/^fluxkit deploy: detailed log: //p' "$WORK/broken-deploy.out")
-[[ "$BROKEN_LOG" == "$HOST_ROOT/logs/"*.log && -f "$BROKEN_LOG" ]] || fail "the client did not name the detailed log"
-[[ "$(stat -c %a "$HOST_ROOT/logs") $(stat -c %a "$BROKEN_LOG") $(stat -c %a "$BROKEN_LOG.summary")" == "700 600 600" ]] ||
-  fail "the deploy log directory or files are not private"
-grep -Eq '^(api|migrate)-[0-9]+[[:space:]]*\|' "$BROKEN_LOG" || fail "container output is missing from the detailed log"
-cat "$WORK/broken-deploy.out"
-assert_roll_traffic "failed release" false
-[[ "$(compose ps -q api | sort)" == "$PREVIOUS_API_IDS" ]] || fail "rollback recreated the old serving api replicas"
-assert_replicas api "$NEXT_TAG"
-assert_replicas storefront "$NEXT_TAG"
-grep -qx "FLUXKIT_IMAGE_TAG=$NEXT_TAG" "$WORK/production.env" || fail "rollback did not restore the env tag"
-[[ "$(readlink "$HOST_ROOT/current")" == "$HOST_ROOT/releases/$NEXT_TAG" ]] || fail "rollback did not restore current"
-request GET /store/config
-expect_status 200 "GET /store/config after the failed release"
-pass "broken release fails, removes new replicas, preserves both serving old api containers and restores env/current"
-
-# Reuse the first image tag and leave the output pipe after the first worker status line.
-(set +o pipefail; host_deploy "$TAG" | head -n 1) >"$WORK/disconnected-deploy.out"
-DISCONNECTED_LOG=$(sed -n 's/^fluxkit deploy: detailed log: //p' "$WORK/disconnected-deploy.out")
-[[ "$DISCONNECTED_LOG" == "$HOST_ROOT/logs/"*.log ]] || fail "the disconnect test did not reach the worker"
-flock -w 600 "$HOST_ROOT/deploy.lock" true || fail "the disconnected deployment did not release the lock"
-grep -qx 0 "$DISCONNECTED_LOG.status" || fail "the disconnected deployment did not succeed"
-grep -qx "FLUXKIT_IMAGE_TAG=$TAG" "$WORK/production.env" || fail "the disconnected deployment did not switch the env tag"
-[[ "$(readlink "$HOST_ROOT/current")" == "$HOST_ROOT/releases/$TAG" ]] || fail "the disconnected deployment did not switch current"
-assert_replicas api "$TAG"
-assert_replicas storefront "$TAG"
-request GET /store/config
-expect_status 200 "GET /store/config after the disconnected release"
-request GET /uk
-expect_status 200 "GET /uk after the disconnected release"
-pass "the worker completes the release and both applications serve after the client disconnects"
+# shellcheck source=scripts/deploy-smoke-rollout.sh
+source scripts/deploy-smoke-rollout.sh
 
 echo "deploy smoke test passed"

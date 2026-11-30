@@ -1,11 +1,13 @@
 # Handoff: current state and how we work
 
-Read this first (Claude Code, Codex or a human). Rules live in `AGENTS.md`; decisions in `docs/adr/` (0001 to 0058, index in `docs/adr/README.md`); plans in `docs/plans/`.
+Read this first (Claude Code, Codex or a human). Rules live in `AGENTS.md`; decisions in `docs/adr/` (index in `docs/adr/README.md`); plans in `docs/plans/`.
 The long per-step history that used to live here is archived verbatim in `docs/HISTORY.md` (not current). Update this file in every PR that changes project state; keep it short and keep "Last updated" to one line.
 
-Last updated: 2026-11-18, LiqPay admin Integrations guide/labels on `cursor/liqpay-provider-package-135a` (owner can paste public/private keys; still candidates — payments runtime stays env until integrations slice 2). Earlier the same day: LiqPay review fixes and green CI on PR 354.
+Last updated: 2026-11-30, deploy review D1 on `fix/deploy-verify-release`.
 
 ## 1. Current state
+
+- **Deploy source verification (D1, ADR 0061):** CI uses full-SHA image tags. The host verifies both release trees before pull and backup and refuses interrupted switches until local recovery. Host cutover is pending. From an independent session, disable the key, disconnect existing deploy SSH connections, drain detached deploys, then check sshd settings, install and run local `restage-current` before restoring the key. See `docs/deployment.md`, "Automatic deployment".
 
 - **LiqPay payment provider (2026-11-18, branch `cursor/liqpay-provider-package-135a`, PR 354):** plan `docs/plans/2026-11-18-liqpay-payment-provider.md` approved; ADR 0059. Package `@fluxkit/provider-liqpay`; form handoff + urlencoded webhooks; dual-provider storefront choice. Second review: status/refund treat HTTP 200 `payment_not_found` as `not_found` (pre-submit poll); inbound webhook verify accepts SHA3-256 or SHA-1; `wait_accept`/`wait_compensation` → succeeded; handoff resigns with the locale from the attempt's stored redirect URL. **Stub-tested only; live S1 not run.** Fluxkit still requires `https` `redirect_url` / `STOREFRONT_PUBLIC_URL`.
 
