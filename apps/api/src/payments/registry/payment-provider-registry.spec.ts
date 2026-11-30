@@ -9,7 +9,7 @@ import {
 } from "@fluxkit/core";
 import { PRICING_CONFIG, type PricingConfig } from "../../common/pricing-config.js";
 import type { LoadedPaymentProvider } from "./payment-provider-loader.js";
-import { PaymentProviderRegistry } from "./payment-provider-registry.js";
+import { implementsPort, PaymentProviderRegistry } from "./payment-provider-registry.js";
 import { PaymentRegistryModule } from "./payment-registry.module.js";
 
 const UAH_ONLY: PaymentProviderCapabilities = {
@@ -225,5 +225,25 @@ describe("PaymentProviderRegistry", () => {
     });
     const registry = await start([many], "EUR");
     expect(registry.get("many")?.code).toBe("many");
+  });
+});
+
+describe("optional payment port members", () => {
+  it("keeps legacy ports valid and validates optional values only when present", () => {
+    const port = portOf("optional");
+    expect(implementsPort(port)).toBe(true);
+    expect(
+      implementsPort({
+        ...port,
+        capabilities: { ...port.capabilities, referenceLookup: true },
+        webhookAcknowledgement: () => Promise.resolve(paymentProviderOk({ accepted: true })),
+      }),
+    ).toBe(true);
+    for (const referenceLookup of [undefined, null, 0, "true"])
+      expect(
+        implementsPort({ ...port, capabilities: { ...port.capabilities, referenceLookup } }),
+      ).toBe(false);
+    for (const webhookAcknowledgement of [undefined, null, false, {}])
+      expect(implementsPort({ ...port, webhookAcknowledgement })).toBe(false);
   });
 });

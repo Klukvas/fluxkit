@@ -221,6 +221,22 @@ export class PaymentsRepository {
     return inserted.length === 1;
   }
 
+  /**
+   * The database's current time (`clock_timestamp()`). Journal rows are stamped by the database, so a window anchored on
+   * a journal row's `created_at` (a refund send claim, ADR 0062 §5) is compared with this clock, never the API's.
+   */
+  async databaseNow(db: DbExecutor): Promise<Date> {
+    // Epoch milliseconds: the driver hands raw timestamps of `execute` back as text in the server's own format.
+    const result = await db.execute(
+      sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as epoch_ms`,
+    );
+    const epochMs: unknown = result.rows[0]?.epoch_ms;
+    if (typeof epochMs !== "number" || !Number.isFinite(epochMs)) {
+      throw new Error("The database did not answer its current time");
+    }
+    return new Date(epochMs);
+  }
+
   async hasEvent(db: DbExecutor, dedupeKey: string): Promise<boolean> {
     const [row] = await db
       .select({ id: paymentEvent.id })

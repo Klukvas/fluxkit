@@ -19,6 +19,7 @@ import {
   type DuePayment,
   type PaymentRow,
 } from "./attempts/payments.repository.js";
+import { PaymentReferenceRecovery } from "./payment-reference-recovery.service.js";
 import { PaymentFactsService } from "./payment-facts.service.js";
 import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
 import { PaymentRefundsService } from "./payment-refunds.service.js";
@@ -77,6 +78,7 @@ export class PaymentReconcileService {
     @Inject(PaymentRefundsService) private readonly refunds: PaymentRefundsService,
     @Inject(PaymentProviders) private readonly registry: PaymentProviders,
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
+    @Inject(PaymentReferenceRecovery) private readonly reference: PaymentReferenceRecovery,
   ) {}
 
   /** Bound work remains eligible after all new payment providers are disabled. */
@@ -108,6 +110,24 @@ export class PaymentReconcileService {
     }
     const provider = await this.registry.forPayment(row);
     const status = paymentStatusOf(row.status);
+    if (provider?.capabilities.referenceLookup === true) {
+      if (paused.has(provider.code)) return { actions: ["rate_limited"] };
+      if (status !== "succeeded") {
+        const call = await this.reference.read(row, provider, true, limits);
+        // Due before its create-recovery time only if moved by hand: left as it is, read once abandoned.
+        if (call.createInFlight === true) return { actions: ["rescheduled"] };
+        if (!call.result.ok && call.result.reason === "rate_limited") paused.add(provider.code);
+        return {
+          actions: [
+            call.result.ok || call.closureRecorded === true
+              ? "polled"
+              : call.result.reason === "rate_limited"
+                ? "rate_limited"
+                : "poll_failed",
+          ],
+        };
+      }
+    }
     if (status === "creating") {
       return { actions: [await this.closeCrashedCreate(row.id, now, limits)] };
     }

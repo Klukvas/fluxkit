@@ -12,6 +12,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 import { adminUser } from "./admin-auth.js";
 import { integrationCredentialVersion } from "./integrations.js";
@@ -66,6 +67,10 @@ const REFUND_STATUS_LIST = "'requested', 'processing', 'succeeded', 'failed', 'u
 const REFUND_REASON_LIST = "'admin', 'late_payment', 'duplicate_payment', 'amount_mismatch'";
 // The reasons core queues on its own (`OrderOutcomeDecision.automaticRefund`).
 const AUTOMATIC_REFUND_REASON_LIST = "'late_payment', 'duplicate_payment'";
+// ADR 0062 §5: an operator's evidence resolution of a full refund (`REFUND_RESOLUTION_OUTCOMES` of the API).
+const RESOLUTION_OUTCOME_LIST = "'succeeded', 'not_accepted'";
+// An opaque case or document id, never a URL, a statement, an account, a PAN or free text.
+const EVIDENCE_REFERENCE_PATTERN = "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$";
 const EVENT_SOURCE_LIST = "'webhook', 'poll', 'create', 'admin', 'system'";
 // Sources whose row is a verified provider fact.
 const FACT_SOURCE_LIST = "'webhook', 'poll'";
@@ -392,6 +397,14 @@ export const paymentRefund = pgTable(
     failureCode: text("failure_code"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
+    // An operator's evidence resolution of an unknown or processing full refund (ADR 0062 §5, migration 0027). All four
+    // NULL until resolved. Not `actor_admin_id`/`note`: those are the creation's and `payment_refund_automatic_check`
+    // keeps them empty on automatic refunds.
+    resolutionOutcome: text("resolution_outcome"),
+    resolutionEvidenceReference: varchar("resolution_evidence_reference", { length: 128 }),
+    // SET NULL when the admin user is deleted: the outcome, evidence and time stay (no NOT NULL CHECK on purpose).
+    resolutionActorAdminId: uuid("resolution_actor_admin_id"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   },
   (t) => [
     foreignKey({
@@ -428,7 +441,35 @@ export const paymentRefund = pgTable(
       "payment_refund_failure_code_status_check",
       sql`${t.failureCode} IS NULL OR ${t.status} = 'failed'`,
     ),
+    foreignKey({
+      name: "payment_refund_resolution_actor_admin_id_fkey",
+      columns: [t.resolutionActorAdminId],
+      foreignColumns: [adminUser.id],
+    }).onDelete("set null"),
+    check(
+      "payment_refund_resolution_outcome_check",
+      sql`${t.resolutionOutcome} IS NULL OR ${t.resolutionOutcome} IN (${sql.raw(RESOLUTION_OUTCOME_LIST)})`,
+    ),
+    check(
+      "payment_refund_resolution_evidence_reference_check",
+      sql`${t.resolutionEvidenceReference} IS NULL OR ${t.resolutionEvidenceReference} ~ ${raw(EVIDENCE_REFERENCE_PATTERN)}`,
+    ),
+    check(
+      "payment_refund_resolved_at_check",
+      sql`${t.resolvedAt} IS NULL OR isfinite(${t.resolvedAt})`,
+    ),
+    // All four NULL, or outcome, evidence and time together; the actor alone may be NULL (staff deletion).
+    check(
+      "payment_refund_resolution_check",
+      sql`(${t.resolutionOutcome} IS NULL AND ${t.resolutionEvidenceReference} IS NULL AND ${t.resolutionActorAdminId} IS NULL AND ${t.resolvedAt} IS NULL) OR (${t.resolutionOutcome} IS NOT NULL AND ${t.resolutionEvidenceReference} IS NOT NULL AND ${t.resolvedAt} IS NOT NULL)`,
+    ),
+    // Only a full refund is resolved, never before it existed, and its status is the outcome's.
+    check(
+      "payment_refund_resolution_state_check",
+      sql`${t.resolutionOutcome} IS NULL OR (${t.amount} = ${t.paymentAmount} AND ${t.resolvedAt} >= ${t.createdAt} AND ((${t.resolutionOutcome} = 'succeeded' AND ${t.status} = 'succeeded') OR (${t.resolutionOutcome} = 'not_accepted' AND ${t.status} = 'failed')))`,
+    ),
     index("payment_refund_payment_id_idx").on(t.paymentId),
     index("payment_refund_actor_admin_id_idx").on(t.actorAdminId),
+    index("payment_refund_resolution_actor_admin_id_idx").on(t.resolutionActorAdminId),
   ],
 );

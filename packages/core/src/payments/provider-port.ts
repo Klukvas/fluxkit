@@ -1,3 +1,4 @@
+import type { IntegrationTransportGate } from "../integrations/transport-gate.js";
 import type { Money } from "../pricing/money.js";
 import type { ProviderAbortSignal } from "../shipping/provider-port.js";
 import { PAYMENT_CODE_PATTERN, PAYMENT_LIMITS, PAYMENT_PROVIDER_CODE_PATTERN } from "./limits.js";
@@ -5,8 +6,8 @@ import { PAYMENT_CODE_PATTERN, PAYMENT_LIMITS, PAYMENT_PROVIDER_CODE_PATTERN } f
 /*
  * The payment provider port (ADR 0032 decision 3; the ADR 0029 / 0031 pattern). Types and constants only, so a provider
  * package in `packages/providers/<code>` implements it without importing `apps/api`, and core never imports a provider
- * (dependency-cruiser `core-must-not-import-providers`). Internal until the first external plugin, then listed in
- * `docs/contracts/`. The members are exactly those of decision 3; plan step 2 fixed the exact types.
+ * (dependency-cruiser `core-must-not-import-providers`). Additive contracts are registered in `docs/contracts/api.md`;
+ * ADR 0062 extends decision 3 with optional acknowledgement, reference lookup and refund dispatch.
  *
  * Rules every provider follows:
  * - Money crosses the port in minor units with a currency; never a float, never a decimal string.
@@ -169,7 +170,7 @@ export interface ProviderPaymentFact {
   readonly amount: Money;
   /** The provider's final amount (Monobank `finalAmount`) in the amount's currency, `null` until known. */
   readonly finalAmount: Money | null;
-  /** The provider's change time (Monobank `modifiedDate`): the greater one is current (M10). */
+  /** Provider change time (Monobank `modifiedDate`). WayForPay uses Date(0) as an unknown-clock sentinel, never chronology (ADR 0062). */
   readonly modifiedAt: Date;
   /** The provider's error code (`PAYMENT_CODE_PATTERN`), never its text. */
   readonly failureCode: string | null;
@@ -235,7 +236,13 @@ export interface PaymentWebhookInput {
   readonly rawBody: Uint8Array;
 }
 
+export type PaymentWebhookAcknowledgement = Readonly<
+  Record<string, string | number | boolean | null>
+>;
+
 export interface PaymentProviderCapabilities {
+  /** Absent means false. Stable reference lookup promises neither create idempotency nor conclusive absence. */
+  readonly referenceLookup?: boolean;
   /** The ISO 4217 codes the provider takes; the API refuses to start when `SHOP_CURRENCY` is missing (`monobank`: UAH). */
   readonly currencies: readonly string[];
   readonly partialRefunds: boolean;
@@ -250,6 +257,28 @@ export interface PaymentProviderCapabilities {
   readonly formHandoff: boolean;
 }
 
+/**
+ * The only provider code that proves a reference was conclusively absent (ADR 0062 §3), on a `not_found` failure of
+ * `getPayment`. A trusted adapter emits it only for an authenticated absence answer; a generic 404 or an unsigned answer
+ * stays ambiguous. Real WayForPay does not emit it before S1.
+ */
+export const REFERENCE_ABSENT_AUTHENTICATED = "reference_absent_authenticated";
+
+/**
+ * The optional per-call create fence of a reference-lookup provider (ADR 0062 §3): `dispatch` is the complete authority
+ * gate the provider starts its transport in (it replaces the default credential gate), and `marginMs` is the API's
+ * shared recovery margin the provider reserves from the remaining invoice window at that start.
+ * - A gate that refuses before calling `begin` resolves with a local `not_sent` `PaymentProviderFailure` instead of the
+ *   transport's value; the provider passes such a non-transport value through as its result, so nothing-sent stays provable.
+ * - A gate that fails after `begin` rejects: the outcome is ambiguous (`unavailable`).
+ * - After `begin` started the transport, the provider keeps reading the answer up to its own bounded cap instead of
+ *   aborting on the caller's signal (owner decision 2026-11-30); before `begin` the signal still aborts locally.
+ */
+export interface PaymentCreateFence {
+  readonly dispatch: IntegrationTransportGate;
+  readonly marginMs: number;
+}
+
 export interface PaymentProviderPort {
   /** Matches `PAYMENT_PROVIDER_CODE_PATTERN`, e.g. `monobank`. */
   readonly code: string;
@@ -258,6 +287,8 @@ export interface PaymentProviderPort {
   createPayment(
     input: CreatePaymentInput,
     signal: ProviderAbortSignal,
+    /** Only reference-lookup providers receive it (ADR 0062); legacy callers keep two arguments. */
+    fence?: PaymentCreateFence,
   ): Promise<PaymentProviderResult<PaymentCreated>>;
   getPayment(
     providerPaymentId: string,
@@ -269,12 +300,25 @@ export interface PaymentProviderPort {
   ): Promise<PaymentProviderResult<{ invalidated: boolean }>>;
   /**
    * A lost answer is never resent: the refund becomes `unknown` and is settled from `getPayment`'s `refunds` by our
-   * `refundId` (decision 13).
+   * `refundId` (decision 13). Non-attributable full-refund providers must retain uncertainty; aggregates never invent IDs.
    */
   refund(
     input: RefundInput,
     signal: ProviderAbortSignal,
+    /**
+     * Optional complete per-claim authority gate (ADR 0062 §5); legacy callers keep two arguments. A provider given
+     * `dispatch` MUST NOT transmit anything except inside `dispatch.start` (its `begin` starts the transport), and a
+     * `referenceLookup` provider refuses a refund without it (`not_sent`, nothing sent). The API treats only a gate that
+     * refused before `begin` as proof that nothing was sent: a timeout or a throw while the gate was never started is
+     * uncertain (`unknown`), so a provider that transmitted outside the gate is never sent a second time.
+     */
+    dispatch?: IntegrationTransportGate,
   ): Promise<PaymentProviderResult<{ status: ProviderRefundStatus }>>;
+  /** Local signing after successful handling only; now is API-injected non-negative safe Unix seconds. */
+  webhookAcknowledgement?(
+    verifiedFact: ProviderPaymentFact,
+    now: number,
+  ): Promise<PaymentProviderResult<PaymentWebhookAcknowledgement>>;
   /** Verifies the signature over the exact raw bytes first; `invalid_signature` when it does not verify. */
   verifyWebhook(
     input: PaymentWebhookInput,

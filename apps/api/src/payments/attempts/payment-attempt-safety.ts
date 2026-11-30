@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import type { AttemptSummary } from "@fluxkit/core";
 import type { DbExecutor } from "../../common/transaction.js";
+import { STATUS_PRECEDENCE_PROVIDER } from "../payment-observation-policy.js";
 import { PaymentProviders } from "../registry/payment-providers.js";
 import { paymentStatusOf } from "./payment-changes.js";
 import {
@@ -29,6 +30,64 @@ export function cancellationEvidenceKey(
   return `${CANCELLATION_CONFIRMED_KEY}${paymentId}:${digest}`;
 }
 
+/** A journal row in the reference observation set: remote observations, create results and absence notes. */
+function isReferenceObservation(event: PaymentEventRow, paymentId: string): boolean {
+  return (
+    event.paymentId === paymentId &&
+    (event.source === "poll" ||
+      event.source === "webhook" ||
+      event.source === "create" ||
+      event.dedupeKey?.startsWith("system:reference-absence:") === true)
+  );
+}
+
+/** The observation set is independent of unknown provider chronology. Create results also fence in-flight reads. */
+export function referenceObservationKey(
+  paymentId: string,
+  events: readonly PaymentEventRow[],
+): string {
+  const ids = events
+    .filter((event) => isReferenceObservation(event, paymentId))
+    .map((event) => event.id)
+    .sort();
+  return `system:reference-closed:${paymentId}:${createHash("sha256").update(ids.join("\n")).digest("hex")}`;
+}
+
+const REFERENCE_CREATED_PREFIX = "create:reference-created:";
+const REFERENCE_RESULT_PREFIX = "create:reference-result:";
+
+/** A journalled create answer: an accepted one proves the invoice exists, any other is only a completion. */
+export function referenceResultKey(paymentId: string, accepted: boolean, digest: string): string {
+  return `${accepted ? REFERENCE_CREATED_PREFIX : REFERENCE_RESULT_PREFIX}${paymentId}:${digest}`;
+}
+
+export function isAcceptedReferenceResult(event: PaymentEventRow): boolean {
+  return (
+    event.source === "create" && event.dedupeKey?.startsWith(REFERENCE_CREATED_PREFIX) === true
+  );
+}
+
+export function referenceUnsentKey(paymentId: string): string {
+  return `system:reference-unsent:${paymentId}`;
+}
+
+/** Durable capability admission; retained policy must survive a temporarily unavailable provider. */
+export function referenceCreateKey(paymentId: string): string {
+  return `system:reference-create:${paymentId}`;
+}
+
+export function isReferenceAttempt(row: PaymentRow, events: readonly PaymentEventRow[]): boolean {
+  return (
+    row.providerCode === STATUS_PRECEDENCE_PROVIDER ||
+    events.some(
+      (event) =>
+        event.paymentId === row.id &&
+        event.source === "system" &&
+        event.dedupeKey === referenceCreateKey(row.id),
+    )
+  );
+}
+
 /** One bounded, replay-safe validation note per terminal fact; the journal remains append-only. */
 export function nonCollectionEvidenceKey(paymentId: string, factKey: string): string {
   const digest = createHash("sha256").update(factKey).digest("hex");
@@ -36,9 +95,24 @@ export function nonCollectionEvidenceKey(paymentId: string, factKey: string): st
 }
 
 /** Closed state is not enough: newer contradictory facts invalidate earlier non-collection evidence. */
-export function confirmedHistory(row: PaymentRow, events: readonly PaymentEventRow[]): boolean {
+export function confirmedHistory(
+  row: PaymentRow,
+  events: readonly PaymentEventRow[],
+  referenceLookup = false,
+): boolean {
   if (!["failed", "expired", "invalidated"].includes(row.status)) return false;
   const own = events.filter((event) => event.paymentId === row.id);
+  const referenceProof = own.some(
+    (event) =>
+      event.source === "system" &&
+      (event.dedupeKey === referenceObservationKey(row.id, own) ||
+        (event.dedupeKey === referenceUnsentKey(row.id) &&
+          !own.some(
+            (observation) => observation.source === "poll" || observation.source === "webhook",
+          ))),
+  );
+  if (referenceProof) return true;
+  if (referenceLookup || isReferenceAttempt(row, own)) return false;
   const remote = own.filter(
     (event) =>
       (event.source === "poll" || event.source === "webhook") && event.providerModifiedAt !== null,
@@ -118,7 +192,10 @@ export class PaymentAttemptSafety {
       if (["failed", "expired", "invalidated"].includes(status)) {
         // A deleted/revoked provider cannot establish that historical invoices are safely drained.
         const port = await this.providers.forPayment(row, db);
-        confirmed = port !== undefined && !row.needsAttention && confirmedHistory(row, events);
+        confirmed =
+          port !== undefined &&
+          !row.needsAttention &&
+          confirmedHistory(row, events, port.capabilities.referenceLookup === true);
       }
       result.push({ id: row.id, status, nonCollectionConfirmed: confirmed });
     }

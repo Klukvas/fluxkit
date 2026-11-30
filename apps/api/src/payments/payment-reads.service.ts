@@ -10,15 +10,16 @@ import { CLOCK, type Clock } from "../auth/clock.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { paymentStatusOf } from "./attempts/payment-changes.js";
 import { PaymentsRepository, type PaymentRow } from "./attempts/payments.repository.js";
+import { PaymentReferenceRecovery } from "./payment-reference-recovery.service.js";
 import { PaymentFactsService } from "./payment-facts.service.js";
-import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
+import { callPaymentProvider, describePaymentCall, errorNameOf } from "./payment-provider-call.js";
 import { PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
 import { PaymentProviders } from "./registry/payment-providers.js";
 
 export type PaymentReadResult =
   /** The provider answered; its fact went through `PaymentFactsService` (applied, ignored or a duplicate). */
   | { readonly kind: "read" }
-  /** Nothing to read: no provider id yet (the create answer is pending or was lost). */
+  /** Nothing to read: no provider id yet (the create answer is pending or was lost), or a reference create in flight. */
   | { readonly kind: "nothing_to_read" }
   /** The attempt's provider is no longer enabled (`PAYMENT_PROVIDERS_ENABLED`). */
   | { readonly kind: "provider_not_enabled" }
@@ -48,12 +49,14 @@ export class PaymentReadsService {
     @Inject(PaymentProviders) private readonly registry: PaymentProviders,
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(PaymentReferenceRecovery) private readonly reference: PaymentReferenceRecovery,
   ) {}
 
   /**
    * The store status routes: reads the provider when the attempt is live, has a provider id and was not read by this
-   * process within the minimum age; a concurrent caller waits for the same read. Never throws for a provider failure
-   * (the shopper sees what we know); answers the attempt as stored afterwards.
+   * process within the minimum age; a concurrent caller waits for the same read. Never throws for a provider failure or
+   * a refused read (a changed binding or authority, a repeated deadlock): the shopper sees what we know, the log a code.
+   * Answers the attempt as stored afterwards.
    */
   async refreshForShopper(row: PaymentRow): Promise<PaymentRow> {
     if (!isLivePaymentStatus(paymentStatusOf(row.status)) || row.providerPaymentId === null) {
@@ -66,9 +69,11 @@ export class PaymentReadsService {
       if (last !== undefined && now - last < PAYMENT_LIMITS.statusReadMinAgeSeconds * 1_000) {
         return row;
       }
-      await this.readOnce(row);
-    } else {
-      await running;
+    }
+    try {
+      await (running ?? this.readOnce(row));
+    } catch (error) {
+      this.logger.warn(`Payment ${row.id}: shopper_status_read_failed error=${errorNameOf(error)}`);
     }
     return (await this.payments.findById(this.database, row.id)) ?? row;
   }
@@ -96,6 +101,16 @@ export class PaymentReadsService {
       return { kind: "nothing_to_read" };
     }
     this.remember(row.id);
+    if (provider.capabilities.referenceLookup === true) {
+      const call = await this.reference.read(row, provider, false);
+      if (call.createInFlight === true) return { kind: "nothing_to_read" };
+      return call.result.ok || call.closureRecorded === true
+        ? { kind: "read" }
+        : {
+            kind: "provider_unavailable",
+            retryAfterSeconds: call.result.retryAfterSeconds ?? null,
+          };
+    }
     const call = await callPaymentProvider<ProviderPaymentFact>(
       (signal) => provider.getPayment(providerPaymentId, signal),
       this.config.providerTimeoutMs,

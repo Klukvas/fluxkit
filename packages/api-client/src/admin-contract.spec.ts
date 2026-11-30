@@ -409,6 +409,7 @@ const paymentRefund: Shape<Admin.AdminPaymentRefund> = {
     note: { nullable: "string" },
     actorAdminId: { nullable: "string" },
     failureCode: { nullable: "string" },
+    resolvable: "boolean",
     createdAt: "string",
     updatedAt: "string",
   },
@@ -492,6 +493,25 @@ const paymentPage: Shape<Admin.AdminPaymentPage> = {
 };
 const refundResult: Shape<Admin.AdminRefundResult> = {
   object: { refund: paymentRefund, payment },
+};
+const resolutionOutcome = { enum: ["succeeded", "not_accepted"] } as const;
+const refundResolutionResult: Shape<Admin.AdminRefundResolutionResult> = {
+  object: {
+    refund: {
+      object: {
+        ...paymentRefund.object,
+        resolution: {
+          object: {
+            outcome: resolutionOutcome,
+            evidenceReference: "string",
+            actorAdminId: { nullable: "string" },
+            resolvedAt: "string",
+          },
+        },
+      },
+    },
+    payment,
+  },
 };
 
 const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
@@ -1439,6 +1459,13 @@ const body = {
   refundPayment: {
     object: { amount: moneyInput, note: "string" },
   } satisfies Shape<Admin.RefundAdminPaymentBody>,
+  resolveRefund: {
+    object: {
+      expectedStatus: { enum: ["unknown", "processing"] },
+      outcome: resolutionOutcome,
+      evidenceReference: "string",
+    },
+  } satisfies Shape<Admin.ResolveAdminRefundBody>,
   createAttribute: {
     object: {
       code: "string",
@@ -1827,6 +1854,7 @@ const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   resyncPayment: payment,
   listPayments: paymentPage,
   clearPaymentAttention: payment,
+  resolveRefund: refundResolutionResult,
   createAttribute: attribute,
   listAttributes: attributeList,
   getAttribute: attributeWithOptions,
@@ -1983,6 +2011,7 @@ const REQUEST_SHAPES: { [N in AdminOperationName]: RequestShapeOf<N> } = {
   resyncPayment: null,
   listPayments: null,
   clearPaymentAttention: null,
+  resolveRefund: body.resolveRefund,
   createAttribute: body.createAttribute,
   listAttributes: null,
   getAttribute: null,

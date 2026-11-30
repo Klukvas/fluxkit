@@ -2,6 +2,7 @@ import type { Money } from "../pricing/money.js";
 import { isProviderPaymentFact } from "./fact.js";
 import { assertPositiveMoney, assertUuid } from "./guards.js";
 import type { ProviderPaymentFact } from "./provider-port.js";
+import type { RefundStatus } from "./status.js";
 import type { PaymentAttentionCode } from "./reasons.js";
 
 /*
@@ -18,6 +19,53 @@ export interface BindableAttempt {
   /** `null` while the create has not answered (`creating`, `create_unknown`). */
   readonly providerPaymentId: string | null;
   readonly amount: Money;
+}
+
+/** Locked local evidence for this exact attempt/binding; never provider-listed or callback money. */
+export interface AccountedLocalRefund {
+  readonly id: string;
+  readonly paymentId: string;
+  readonly providerPaymentId: string;
+  readonly amount: Money;
+  readonly status: RefundStatus;
+  readonly evidence: "validated_direct_response" | "operator_evidence" | null;
+}
+
+export interface BindFactContext {
+  readonly accountedFullRefund?: {
+    /** The API also confirms S1-established status/final-amount semantics before supplying this context. */
+    readonly credentialAuthenticatedStatus: boolean;
+    readonly refunds: readonly AccountedLocalRefund[];
+  };
+}
+
+function accountsForFullRefund(
+  fact: ProviderPaymentFact,
+  attempt: BindableAttempt,
+  context: BindFactContext,
+): boolean {
+  const accounted = context.accountedFullRefund;
+  if (
+    accounted?.credentialAuthenticatedStatus !== true ||
+    fact.finalAmount?.amount !== 0 ||
+    fact.refunds.length !== 0 ||
+    (fact.status !== "succeeded" && fact.status !== "reversed") ||
+    attempt.providerPaymentId === null
+  )
+    return false;
+  const active = accounted.refunds.filter((refund) => refund.status !== "failed");
+  if (active.length !== 1) return false;
+  const refund = active[0];
+  return (
+    refund !== undefined &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(refund.id) &&
+    refund.paymentId === attempt.id &&
+    refund.providerPaymentId === attempt.providerPaymentId &&
+    refund.status === "succeeded" &&
+    (refund.evidence === "validated_direct_response" || refund.evidence === "operator_evidence") &&
+    refund.amount.amount === attempt.amount.amount &&
+    refund.amount.currency === attempt.amount.currency
+  );
 }
 
 export type BindRefusal =
@@ -53,7 +101,11 @@ function refused(
  * `final_amount_mismatch` too (no provider finalizes more than it invoiced, and the payment row could not store it). A
  * malformed fact or attempt is a bug (the API checks facts with `isProviderPaymentFact` first): RangeError.
  */
-export function bindFact(fact: ProviderPaymentFact, attempt: BindableAttempt): BindDecision {
+export function bindFact(
+  fact: ProviderPaymentFact,
+  attempt: BindableAttempt,
+  context: BindFactContext = {},
+): BindDecision {
   if (!isProviderPaymentFact(fact)) {
     throw new RangeError("bindFact needs a well-formed provider fact");
   }
@@ -87,9 +139,22 @@ export function bindFact(fact: ProviderPaymentFact, attempt: BindableAttempt): B
   if (fact.finalAmount !== null && fact.finalAmount.amount > attempt.amount.amount) {
     return refused("final_amount_mismatch", "amount_mismatch");
   }
+  if (
+    context.accountedFullRefund !== undefined &&
+    fact.finalAmount !== null &&
+    fact.finalAmount.amount < attempt.amount.amount &&
+    fact.finalAmount.amount !== attempt.amount.amount - succeededRefunds &&
+    !accountsForFullRefund(fact, attempt, context)
+  ) {
+    return refused("final_amount_mismatch", "amount_mismatch");
+  }
   if (fact.status === "succeeded" && fact.finalAmount !== null) {
     const final = fact.finalAmount.amount;
-    if (final !== attempt.amount.amount && final !== attempt.amount.amount - succeededRefunds) {
+    if (
+      final !== attempt.amount.amount &&
+      final !== attempt.amount.amount - succeededRefunds &&
+      !accountsForFullRefund(fact, attempt, context)
+    ) {
       return refused("final_amount_mismatch", "amount_mismatch");
     }
   }

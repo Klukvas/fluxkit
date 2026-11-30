@@ -4,7 +4,10 @@ import type { VerifiedStepUp } from "../auth/step-up/admin-step-up.service.js";
 import type { DbExecutor } from "../common/transaction.js";
 import { ProblemException, ruleViolation } from "../common/problem.js";
 import { AdminAuditWriter } from "../privacy/audit/admin-audit.writer.js";
-import { PaymentProviders } from "../payments/registry/payment-providers.js";
+import {
+  isStubOnlyPaymentProvider,
+  PaymentProviders,
+} from "../payments/registry/payment-providers.js";
 import { INTEGRATIONS_CONFIG, type IntegrationsConfig } from "./integrations.config.js";
 import { InstalledIntegrations, type InstalledIntegration } from "./installed-integrations.js";
 import { IntegrationsRepository, type IntegrationRow } from "./integrations.repository.js";
@@ -36,6 +39,12 @@ export class PaymentActivationService {
       throw ruleViolation(
         "This payment provider is controlled by the server.",
         "integration_env_override",
+      );
+    // Stored keys stay candidates: live use waits for reviewed evidence (S1), not for a successful save or check.
+    if (isStubOnlyPaymentProvider(row.providerCode))
+      throw ruleViolation(
+        "This provider is stub-tested only; live activation is blocked pending S1.",
+        "integration_unavailable",
       );
     if (!this.cipher.isEnabled)
       throw ruleViolation("Credential storage is unavailable.", "integration_storage_disabled");

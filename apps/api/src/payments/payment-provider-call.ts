@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import {
   paymentProviderFailure,
   PAYMENT_PROVIDER_TIMEOUT_MS,
@@ -13,7 +14,10 @@ export interface PaymentCallOutcome<T> {
   readonly errorName?: string;
 }
 
-function errorNameOf(error: unknown): string {
+const logger = new Logger("Payments");
+
+/** The error's class name only: never its message, which may carry provider text or query parameters. */
+export function errorNameOf(error: unknown): string {
   return error instanceof Error ? error.constructor.name : typeof error;
 }
 
@@ -35,6 +39,7 @@ function unavailable<T>(kind: "timed_out" | "threw", errorName?: string): Paymen
 export async function callPaymentProvider<T>(
   work: (signal: AbortSignal) => Promise<PaymentProviderResult<T>>,
   timeoutMs: number = PAYMENT_PROVIDER_TIMEOUT_MS,
+  lateCreateResult?: (result: PaymentProviderResult<T>) => void,
 ): Promise<PaymentCallOutcome<T>> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,25 +61,20 @@ export async function callPaymentProvider<T>(
   try {
     const answer = await Promise.race([started, timedOut]);
     if (answer === "timed_out") {
+      // Explicit create-only callers retain the original promise; legacy calls keep dropping late results. A late
+      // rejection changes nothing (the timeout is already recorded as uncertainty and reconciliation stays scheduled),
+      // so it is only logged, by class name.
+      if (lateCreateResult !== undefined) {
+        void started.then(
+          (value) => lateCreateResult(checkedAnswer(value).result),
+          (error: unknown) => {
+            logger.warn(`late_create_result_rejected error=${errorNameOf(error)}`);
+          },
+        );
+      }
       return unavailable("timed_out");
     }
-    if (typeof answer !== "object" || answer === null || typeof answer.ok !== "boolean") {
-      return unavailable("threw", "MalformedProviderResult");
-    }
-    if (answer.ok) {
-      return { result: answer, kind: "ok" };
-    }
-    try {
-      const checked = paymentProviderFailure(answer.reason, {
-        providerCodes: answer.providerCodes,
-        ...(answer.retryAfterSeconds === undefined
-          ? {}
-          : { retryAfterSeconds: answer.retryAfterSeconds }),
-      });
-      return { result: checked, kind: "failed" };
-    } catch {
-      return unavailable("threw", "MalformedProviderFailure");
-    }
+    return checkedAnswer(answer);
   } catch (error) {
     if (controller.signal.aborted) {
       return unavailable("timed_out");
@@ -82,6 +82,27 @@ export async function callPaymentProvider<T>(
     return admissionFailure(error) ?? unavailable("threw", errorNameOf(error));
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** The same validation for an on-time and a late answer: a malformed answer is `unavailable`, a failure is rebuilt. */
+function checkedAnswer<T>(answer: PaymentProviderResult<T>): PaymentCallOutcome<T> {
+  if (typeof answer !== "object" || answer === null || typeof answer.ok !== "boolean") {
+    return unavailable("threw", "MalformedProviderResult");
+  }
+  if (answer.ok) {
+    return { result: answer, kind: "ok" };
+  }
+  try {
+    const checked = paymentProviderFailure(answer.reason, {
+      providerCodes: answer.providerCodes,
+      ...(answer.retryAfterSeconds === undefined
+        ? {}
+        : { retryAfterSeconds: answer.retryAfterSeconds }),
+    });
+    return { result: checked, kind: "failed" };
+  } catch {
+    return unavailable("threw", "MalformedProviderFailure");
   }
 }
 
