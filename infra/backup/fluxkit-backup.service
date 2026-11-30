@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up Fluxkit Postgres and media
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Environment=FLUXKIT_BACKUP_OFFHOST=1 FLUXKIT_BACKUP_OFFHOST_REQUIRED=1
+ExecStart=/usr/local/sbin/fluxkit-backup
