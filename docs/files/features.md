@@ -23,6 +23,27 @@
     filter stand-in; excluded from the build. The scratch database is dropped only after every pooled connection has closed
     (`closePool`, pinned by `src/test/database.spec.ts`).
 
+- `coupons/` - feature `coupons` (`@fluxkit/feature-coupons`, plan `docs/plans/2026-11-27-discounts.md` PR 3, routes `docs/api/cart.md`,
+  "Coupon routes"). Off by default; not to be enabled before discounts PR 4. Reaches the API through `@fluxkit/api-kit` and core only; must
+  not import `apps/*` or another feature. Its host-level specs live in `apps/api/src/test/feature-coupons/` (deleted with it).
+  - `src/index.ts` - entry: `featureModule` (the store controller and the price adjuster, declared directly) and `personalDataInventory`.
+  - `src/schema.ts` - the Drizzle tables `coupon`, `coupon_currency`, `coupon_category`, `coupon_product`, `coupon_variant` (row CHECKs
+    only; target tables have no catalog foreign key). Must not reference core tables.
+  - `drizzle/` - the feature's journal: `0000_coupons.sql`, `0000_coupons.down.sql` (run by hand before deleting the feature and before
+    any core down), `meta/`. `drizzle.config.ts` - drizzle-kit config for it (also read by the drift check).
+  - `src/code.ts` - the coupon code pattern (3 to 32) over core's `normalizeDiscountCode`. `src/definition.ts` - pure definition rules
+    (types, scopes, targets, dates, limits, currency rows), returning field violations. `src/candidate.ts` - a definition as the adjuster's
+    answer (core `DiscountCandidate` plus limits, or `unavailable`). No I/O in these three.
+  - `src/coupon.reader.ts` - reads one definition through the host's `TransactionReadPort` (`FOR UPDATE` by code at placement, plain in a
+    preview), its currency and target rows; decodes every column. Must not touch core tables.
+  - `src/coupons.adjuster.ts` - `CouponsPriceAdjuster` (`@PriceAdjuster`, source `coupons`): lock, children, then the clock. Must not
+    compute money or count uses (core and the host do).
+  - `src/store-coupon.controller.ts`, `src/schemas.ts`, `src/problems.ts` - `PUT`/`DELETE /store/cart/coupon`: strict request validation,
+    then `CART_EXTENSION_PORT` only. `src/inventory.ts` - `personalDataInventory` (every column `none`, not applicable).
+  - `src/*.spec.ts` - rules and candidate (TDD), inventory, migration up/down/up/down with every CHECK, the adjuster on a scratch
+    Postgres database, the store routes with a recording cart port. `src/test/` - TEST ONLY helpers (scratch database, coupon rows, a
+    read port over a pg client, the routes' test app); excluded from the build.
+
 # packages/api-kit
 
 `@fluxkit/api-kit` (ADR 0049): the API building blocks a feature package may use (contract: `docs/contracts/README.md`, "Feature extension
