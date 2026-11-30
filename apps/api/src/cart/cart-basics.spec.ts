@@ -78,6 +78,9 @@ describe("cart API: lazy creation, cookie and line rules", () => {
         requiresShipping: false,
         freeShipping: null,
         notices: [],
+        // Additive (discounts PR 2): no discount selected.
+        discount: null,
+        discountTotal: { amount: 0, currency: "UAH" },
       });
       expect(result.headers.getSetCookie()).toEqual([]);
       expect(await countCartsSince(pool, START)).toBe(before);

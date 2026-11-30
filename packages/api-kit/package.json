@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "API building blocks a feature package may use: problems, admin permissions and DI tokens (ADR 0049).",
+  "description": "API building blocks a feature package may use: problems, admin permissions, DI tokens and the pricing extension points (ADR 0049).",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {

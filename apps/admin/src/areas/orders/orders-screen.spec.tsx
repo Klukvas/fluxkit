@@ -102,6 +102,8 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
         compareAtAmount: null,
         quantity: 2,
         lineTotal: { amount: 3998, currency: "UAH" },
+        discountAmount: { amount: 0, currency: "UAH" },
+        paidLineTotal: { amount: 3998, currency: "UAH" },
         requiresShipping: true,
         reservations: [{ status: "active", quantity: 2 }],
       },
@@ -112,6 +114,9 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     taxTotal: { amount: 0, currency: "UAH" },
     total: { amount: 3998, currency: "UAH" },
     adjustments: [],
+    discounts: [],
+    merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+    shippingDiscountTotal: { amount: 0, currency: "UAH" },
     history: [
       {
         fromStatus: null,
@@ -175,6 +180,10 @@ const summary: AdminOrderSummary = {
   email: "guest@example.com",
   itemCount: 2,
   paymentMethod: null,
+  discountTotal: { amount: 0, currency: "UAH" },
+  discounts: [],
+  merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+  shippingDiscountTotal: { amount: 0, currency: "UAH" },
 };
 
 function results(t: Translator, state: OrderListState, search = ""): string {

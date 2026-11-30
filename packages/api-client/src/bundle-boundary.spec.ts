@@ -11,8 +11,9 @@ const packageJson = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ) as { sideEffects?: unknown };
 
-const sources = readdirSync(srcDir).filter(
-  (file) => file.endsWith(".ts") && !file.endsWith(".spec.ts"),
+// Recursive, so the area files of `types/` and `admin-types/` are checked too; `testing/` is test support, not shipped.
+const sources = readdirSync(srcDir, { recursive: true, encoding: "utf8" }).filter(
+  (file) => file.endsWith(".ts") && !file.endsWith(".spec.ts") && !file.startsWith("testing/"),
 );
 
 const importsOf = (file: string): string[] =>
@@ -42,6 +43,14 @@ describe("the admin client stays out of the store client's import graph", () => 
   });
 
   it("finds the files it is meant to check", () => {
-    expect(sources).toEqual(expect.arrayContaining(["client.ts", "admin-client.ts", "index.ts"]));
+    expect(sources).toEqual(
+      expect.arrayContaining([
+        "client.ts",
+        "admin-client.ts",
+        "index.ts",
+        "types/orders.ts",
+        "admin-types/orders.ts",
+      ]),
+    );
   });
 });

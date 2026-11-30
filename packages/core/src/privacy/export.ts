@@ -96,6 +96,8 @@ export interface ExportLineFacts {
   readonly compareAtAmount: number | null;
   readonly quantity: number;
   readonly lineTotal: number;
+  /** The line's share of the order's discount (minor units, 0 without one; discounts plan 10). */
+  readonly discountAmount?: number;
   readonly currency: string;
   readonly requiresShipping: boolean;
 }
@@ -115,9 +117,27 @@ export interface ExportShippingMethodFacts {
   readonly providerCode: string | null;
   readonly title: string;
   readonly amount: number;
+  /** The shipping share of the order's discount (minor units, 0 without one). */
+  readonly discountAmount?: number;
+  /** The carrier's estimate shown at checkout, when the shop recorded one. */
+  readonly estimatedCarrierAmount?: number | null;
   readonly currency: string;
   /** Public pickup point data of the carrier, or null. */
   readonly destination: Readonly<Record<string, unknown>> | null;
+}
+
+/** The order's immutable discount snapshot (`order_discount`), without its internal ids. */
+export interface ExportOrderDiscountFacts {
+  readonly source: string;
+  readonly revision: number;
+  readonly code: string;
+  readonly type: string;
+  readonly currency: string;
+  readonly basisPoints: number | null;
+  readonly configuredAmount: number | null;
+  readonly merchandiseAmount: number;
+  readonly shippingAmount: number;
+  readonly createdAt: Date;
 }
 
 export interface ExportShipmentFacts {
@@ -184,6 +204,8 @@ export interface ExportOrderFacts {
   readonly lines: readonly ExportLineFacts[];
   readonly adjustments: readonly ExportAdjustmentFacts[];
   readonly shippingMethod: ExportShippingMethodFacts | null;
+  /** The discount snapshot, or null for an order placed without a discount. */
+  readonly discount?: ExportOrderDiscountFacts | null;
   readonly shipments: readonly ExportShipmentFacts[];
   readonly payments: readonly ExportPaymentFacts[];
   readonly statusHistory: readonly ExportStatusChangeFacts[];
@@ -217,6 +239,8 @@ export interface ExportCartFacts {
     readonly seenUnitAmount: number;
     readonly seenCurrency: string;
   }[];
+  /** The discount code selected in the cart, or null. */
+  readonly discountSelection?: { readonly source: string; readonly code: string } | null;
 }
 
 export interface ExportProcessorFacts {
@@ -284,6 +308,27 @@ function optionValues(
   return result;
 }
 
+function orderDiscount(facts: ExportOrderDiscountFacts | null) {
+  return facts === null
+    ? null
+    : {
+        source: facts.source,
+        revision: facts.revision,
+        code: facts.code,
+        type: facts.type,
+        currency: facts.currency,
+        basisPoints: facts.basisPoints,
+        configuredAmount: facts.configuredAmount,
+        merchandiseAmount: facts.merchandiseAmount,
+        shippingAmount: facts.shippingAmount,
+        createdAt: iso(facts.createdAt),
+      };
+}
+
+function discountSelection(facts: { readonly source: string; readonly code: string } | null) {
+  return facts === null ? null : { source: facts.source, code: facts.code };
+}
+
 function order(facts: ExportOrderFacts) {
   return {
     number: facts.number,
@@ -322,6 +367,7 @@ function order(facts: ExportOrderFacts) {
       compareAtAmount: line.compareAtAmount,
       quantity: line.quantity,
       lineTotal: line.lineTotal,
+      discountAmount: line.discountAmount ?? 0,
       currency: line.currency,
       requiresShipping: line.requiresShipping,
     })),
@@ -342,9 +388,12 @@ function order(facts: ExportOrderFacts) {
             providerCode: facts.shippingMethod.providerCode,
             title: facts.shippingMethod.title,
             amount: facts.shippingMethod.amount,
+            discountAmount: facts.shippingMethod.discountAmount ?? 0,
+            estimatedCarrierAmount: facts.shippingMethod.estimatedCarrierAmount ?? null,
             currency: facts.shippingMethod.currency,
             destination: publicRecord(facts.shippingMethod.destination),
           },
+    discount: orderDiscount(facts.discount ?? null),
     shipments: facts.shipments.map((shipment) => ({
       providerCode: shipment.providerCode,
       status: shipment.status,
@@ -435,6 +484,7 @@ export function buildPersonalDataExport(facts: PersonalDataExportFacts) {
               seenUnitAmount: line.seenUnitAmount,
               seenCurrency: line.seenCurrency,
             })),
+            discountSelection: discountSelection(facts.cart.discountSelection ?? null),
           },
     processors: facts.processors.map((processor) => ({
       kind: processor.kind,

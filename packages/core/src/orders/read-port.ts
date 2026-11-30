@@ -60,6 +60,13 @@ export interface AdminOrderItemView {
   readonly compareAtAmount: number | null;
   readonly quantity: number;
   readonly lineTotal: AdminOrderMoney;
+  /**
+   * This line's share of the merchandise discount (positive savings; zero without one); `lineTotal` stays gross. Null when
+   * the allocation is unavailable: an order placed before discount snapshots whose `discountTotal` is not zero.
+   */
+  readonly discountAmount: AdminOrderMoney | null;
+  /** `lineTotal` minus `discountAmount`: informational, never added up again; null as `discountAmount`. */
+  readonly paidLineTotal: AdminOrderMoney | null;
   readonly requiresShipping: boolean;
   readonly reservations: readonly AdminOrderReservationView[];
 }
@@ -111,6 +118,32 @@ export interface AdminOrderShippingView {
   readonly estimatedCarrierAmount: AdminOrderMoney | null;
   /** Only for `pickup_point`. */
   readonly destination: OrderPickupPointView | null;
+  /** The discount on the charge (a free-shipping waiver; positive, zero without one); null when unavailable (legacy). */
+  readonly discountAmount: AdminOrderMoney | null;
+  /** `amount` minus `discountAmount`: informational, never added up again; null as `discountAmount`. */
+  readonly shippingPayableTotal: AdminOrderMoney | null;
+}
+
+/** The kinds of discount an order snapshot records (`order_discount.type`). */
+export type AdminOrderDiscountType = "percentage" | "fixed" | "free_shipping";
+
+/**
+ * The discount snapshot of an order (discounts plan 9, `order_discount`): written once at placement, read from core
+ * tables only, so it stays readable after its feature is switched off or deleted. All amounts are positive savings.
+ */
+export interface AdminOrderDiscountView {
+  /** The feature that owned the code. */
+  readonly source: string;
+  /** The definition's id in that feature; no foreign key, the definition may be gone. */
+  readonly sourceId: string;
+  readonly revision: number;
+  /** The normalized code the shopper used. */
+  readonly code: string;
+  readonly type: AdminOrderDiscountType;
+  readonly merchandiseAmount: AdminOrderMoney;
+  readonly shippingAmount: AdminOrderMoney;
+  /** `merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`. */
+  readonly totalAmount: AdminOrderMoney;
 }
 
 /** One status change of a shipment (`shipment_status_change`). */
@@ -272,6 +305,12 @@ export interface AdminOrderView {
   readonly taxTotal: AdminOrderMoney;
   readonly total: AdminOrderMoney;
   readonly adjustments: readonly AdminOrderAdjustmentView[];
+  /** Zero or one discount snapshot; empty without a discount and for an order placed before discount snapshots. */
+  readonly discounts: readonly AdminOrderDiscountView[];
+  /** Positive savings on the lines; zero without a discount; null for a legacy order (signed discount, no snapshot). */
+  readonly merchandiseDiscountTotal: AdminOrderMoney | null;
+  /** Positive savings on the shipping charge; as `merchandiseDiscountTotal`. */
+  readonly shippingDiscountTotal: AdminOrderMoney | null;
   /** The shipping snapshot; `null` for an order placed without a shipping method (digital goods, or a shop without one). */
   readonly shipping: AdminOrderShippingView | null;
   /** The carrier waybills of the order, oldest first (at most one active); empty when none was created. */

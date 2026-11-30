@@ -1,5 +1,6 @@
 import type { CookieOptions, Response } from "express";
 import { readTokenCookie } from "../auth/session-token.js";
+import type { CartCookieDirective } from "./cart.service.js";
 
 export const CART_COOKIE_NAME = "fluxkit_cart";
 
@@ -42,4 +43,25 @@ export function clearCartCookie(
   settings: CartCookieSettings,
 ): void {
   response.clearCookie(CART_COOKIE_NAME, baseOptions(settings));
+}
+
+const SECONDS_PER_DAY = 24 * 60 * 60;
+
+/**
+ * Applies the cart service's cookie decision to a response: the cart routes and the cart extension port (a feature's
+ * route) share it, so a cookie is set and cleared the same way everywhere.
+ */
+export function applyCartCookieDirective(
+  response: Pick<Response, "cookie" | "clearCookie">,
+  directive: CartCookieDirective,
+  settings: CartCookieSettings & { ttlDays: number },
+): void {
+  if (directive.action === "set") {
+    setCartCookie(response, directive.token, {
+      secure: settings.secure,
+      maxAgeSeconds: settings.ttlDays * SECONDS_PER_DAY,
+    });
+  } else if (directive.action === "clear") {
+    clearCartCookie(response, { secure: settings.secure });
+  }
 }

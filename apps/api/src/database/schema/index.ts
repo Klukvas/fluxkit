@@ -5,6 +5,7 @@ export * from "./pricing-inventory.js";
 export * from "./customers.js";
 export * from "./carts.js";
 export * from "./orders.js";
+export * from "./order-discounts.js";
 export * from "./domain-events.js";
 export * from "./media.js";
 export * from "./shipping.js";

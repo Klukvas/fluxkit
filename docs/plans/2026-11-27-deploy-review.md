@@ -1,6 +1,6 @@
 # Deploy review: production images, edge proxies and the deploy pipeline (2026-11-27)
 
-- Status: review done; fix PRs 360, 362 to 365 and 367 open, each with an independent QA pass and its findings fixed; the owner approved merging them in the order of section 3 item 0 (2026-11-30); each merge to `main` deploys to the test server. Red-zone and host items wait for the owner (section 3).
+- Status: review done; fix PRs 360, 362 to 365, 367 and 379 to 382 merged (2026-11-30), each with an independent QA pass; host changes for D1, D4, D7, D8 and D19 applied on the test server under the owner's grant (section 5). Owner items left: section 5, "Left for the owner".
 - Source: `docs/HANDOFF.md` section 2 item 3 ("an independent review of the images, proxy and deploy workflow").
 - Checked against `main` at `4ff58978` (2026-11-27). Line numbers refer to that commit.
 - Scope: `Dockerfile`, `.dockerignore`, `infra/docker-compose.prod.yml`, `infra/proxy/` (nginx, Caddy), `infra/docker/stop-linger.sh`,
@@ -86,6 +86,10 @@ the PRs): a race in the smoke test's marker cleanup, lock-file truncation, job-w
 | D5, D16 | 365 (on 363) | `fix/deploy-survives-disconnect` | spec (summary isolation, log retention, truncated archive); `deploy-smoke` cuts a client off mid-deploy, checks completion, private log modes and no container output on the client |
 | D12 | 364 | `fix/manual-deploy-needs-ci` | `actionlint`; not run for real (a manual run deploys) |
 | D11 | 367 (on 364) | `chore/pin-actions-sha` | `actionlint`; CI runs with the pinned actions |
+| D4 | 379 | `feat/backup-scripts` | `infra/backup/fluxkit-backup.spec.sh` (fake Docker and restic); `deploy-smoke` runs a backup and restore drill after a release |
+| D7 | 380 | `chore/configurable-memory-limits` | `deploy-smoke` starts the stack with the new limits |
+| D8 | 381 | `feat/api-database-role` | `deploy-smoke` provisions the login, checks refusals and the API's login after a rollout |
+| D1 | 382 | `fix/deploy-verify-release` | `infra/deploy/fluxkit-deploy.spec.sh` (19 groups); `deploy-smoke` refusals, restage and a failed first rollout from a restaged legacy release (ADR 0061) |
 
 ## 3. For the owner (red zone or host changes)
 
@@ -107,3 +111,27 @@ the PRs): a race in the smoke test's marker cleanup, lock-file truncation, job-w
 - nginx: `server_tokens off`, TLS 1.2/1.3 without session tickets, HSTS in one place, `X-Forwarded-For` replaced (not appended), per-route body limits, redirect target from `FLUXKIT_DOMAIN`, health check on loopback, admin CSP; `/docs`, `/docs-json`, `/health` not routed (checked publicly 2026-11-27: 404).
 - Rollout: flock, images pulled before any change, a failing backup aborts before the switch, migrations to completion before any API replacement, one unready replica at a time, digest labels, DNS-aware drain; `deploy-smoke` runs the real host script under traffic.
 - Workflow: `contents: read`, the `workflow_run` trust checks, the ancestor-of-main check, pinned host key with strict checking, forced command with `restrict`, hex-only input.
+
+## 5. Test server changes (2026-11-30)
+
+Done as root over SSH under the owner's grant, each file backed up first (`*.bak-2026-11-30*`), the shop checked after each step
+(`/store/config`, `/uk`, `/en/catalog`, `/admin-ui/` answered 200 throughout; rollouts had no downtime). No secret was printed or committed.
+
+| Item | Change on the host | Verified |
+|---|---|---|
+| D19 | sshd drop-in `/etc/ssh/sshd_config.d/10-fluxkit-hardening.conf` (key-only); ufw active, default deny incoming, 22/80/443 open | HTTPS 200, HTTP 301, 5432 closed, outbound works |
+| D3, D5 | `/usr/local/sbin/fluxkit-deploy` from `main` (PRs 363, 365) | same-tag deploy over the restricted key exited 0; private logs in `/var/log/fluxkit-deploy` |
+| D7 | `/etc/fluxkit/production.env`: API 768m, storefront 512m, Redis 192m, edge 64m; Postgres and Meilisearch keep 1g | measured use 4 to 100 MB per container on a 1.9 GB host with 4 GB swap; limits active after a rolling deploy |
+| D4 | `infra/backup` scripts and units installed, timer at 03:30 UTC; 47 old-format sets moved to `/var/backups/fluxkit-legacy` (kept, not pruned by the new script) | installed backup and restore drill passed (row counts matched, no drill container or volume left); off-host disabled until `backup.env` exists |
+| D8 | login `fluxkit_app` provisioned with `fluxkit-db-app-role`, credentials added to `production.env`, running SHA rolled | `--check` passed; remote Postgres sessions are `fluxkit_app` only; the API environment has no owner password |
+| D1 | key disabled, deploys drained, new script and library, bare source `/var/lib/fluxkit/source.git`, `restage-current` of `7a44eaf`, key restored | the old client is refused before any change; a full-SHA deploy before the merge stopped at the image pull with nothing changed; the first real full-SHA deploy (`3d620ec4`) rolled from the restaged release and ran the backup |
+
+The deploy key secret `DEPLOY_SSH_KEY` is the restricted `fluxkit-deploy` key: the workflow's SSH logins match its fingerprint in the host's SSH log.
+
+Left for the owner:
+- D4: the off-host target (Hetzner Storage Box or S3-compatible storage), `restic` on the host and `/etc/fluxkit/backup.env`; then a run with `--from-offhost` of the drill. Delete `/var/backups/fluxkit-legacy` once the new sets cover 14 days.
+- D9: Docker Hub token scope (write for CI only; none on the host).
+- D10: move `DEPLOY_SSH_KEY` and `DOCKERHUB_TOKEN` into the `production` environment limited to `main`; add "block force pushes" and "restrict deletions" to the `main` ruleset.
+- D19: a non-root deploy user (the forced-command key still logs in as root); fail2ban is optional with key-only SSH.
+- Stopped containers of another project (`autoflow-*`) remain on the host; not touched.
+- Follow-up: the deploy script reports an OOM-killed migrator as a timeout (D7 QA); check `State.OOMKilled` before cleanup.

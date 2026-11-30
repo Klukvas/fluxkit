@@ -83,6 +83,7 @@ describe("catalog schema (real Postgres)", () => {
       "domain_event",
       "order_item_reservation",
       "order_status_change",
+      "order_discount",
       "order_adjustment",
       "order_item",
       "sales_order",
@@ -126,6 +127,7 @@ describe("catalog schema (real Postgres)", () => {
     await pool.query('drop function if exists "order_status_change_append_only"()');
     await pool.query('drop function if exists "order_adjustment_append_only"()');
     await pool.query('drop function if exists "order_item_immutable"()');
+    await pool.query('drop function if exists "order_discount_immutable"()');
     await pool.query('drop function if exists "stock_movement_append_only"()');
   }
 
@@ -1495,7 +1497,7 @@ describe("catalog schema (real Postgres)", () => {
           'health_check', 'admin_user', 'admin_session',
           'price', 'location', 'inventory_level', 'stock_movement', 'reservation',
           'customer', 'customer_session', 'cart', 'cart_item', 'sales_order', 'order_item',
-          'order_adjustment', 'order_status_change', 'order_item_reservation', 'domain_event',
+          'order_adjustment', 'order_discount', 'order_status_change', 'order_item_reservation', 'domain_event',
           'media_upload', 'shipping_method', 'shipping_provider_setting', 'order_shipping', 'shipment',
           'shipment_status_change', 'customer_auth_token', 'email_message', 'email_suppression', 'email_webhook_receipt', 'email_route_setting', 'email_provider_state', 'integration_revision', 'integration', 'integration_credential_version', 'integration_secret', 'integration_merchant_baseline', 'payment', 'payment_event',
           'payment_refund', 'privacy_request', 'admin_audit_event',
@@ -1520,7 +1522,7 @@ describe("catalog schema (real Postgres)", () => {
           'health_check', 'admin_user', 'admin_session',
           'price', 'location', 'inventory_level', 'stock_movement', 'reservation',
           'customer', 'customer_session', 'cart', 'cart_item', 'sales_order', 'order_item',
-          'order_adjustment', 'order_status_change', 'order_item_reservation', 'domain_event',
+          'order_adjustment', 'order_discount', 'order_status_change', 'order_item_reservation', 'domain_event',
           'media_upload', 'shipping_method', 'shipping_provider_setting', 'order_shipping', 'shipment',
           'shipment_status_change', 'customer_auth_token', 'email_message', 'email_suppression', 'email_webhook_receipt', 'email_route_setting', 'email_provider_state', 'integration_revision', 'integration', 'integration_credential_version', 'integration_secret', 'integration_merchant_baseline', 'payment', 'payment_event',
           'payment_refund', 'privacy_request', 'admin_audit_event',

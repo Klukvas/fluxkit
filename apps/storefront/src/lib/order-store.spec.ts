@@ -45,6 +45,9 @@ function anOrder(overrides: Partial<Order> = {}): Order {
     taxTotal: { amount: 0, currency: "UAH" },
     total: money,
     adjustments: [],
+    discounts: [],
+    merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+    shippingDiscountTotal: { amount: 0, currency: "UAH" },
     contact: {
       email: "guest@example.test",
       phone: "+380441234567",

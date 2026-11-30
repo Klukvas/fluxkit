@@ -197,6 +197,13 @@
       "when": 1796042642247,
       "tag": "0027_payment_refund_resolution",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796067131733,
+      "tag": "0028_order_discounts",
+      "breakpoints": true
     }
   ]
 }

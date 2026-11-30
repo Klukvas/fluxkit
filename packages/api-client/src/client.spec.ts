@@ -52,6 +52,8 @@ const EMPTY_CART: Cart = {
   requiresShipping: false,
   freeShipping: null,
   notices: [],
+  discount: null,
+  discountTotal: { amount: 0, currency: "UAH" },
 };
 
 const CHECKOUT_BODY: CheckoutBody = {

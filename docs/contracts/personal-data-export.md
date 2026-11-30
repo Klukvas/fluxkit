@@ -12,11 +12,11 @@ JSON, UTF-8. The top-level keys appear in this order: `format`, `generatedAt`, `
 | `generatedAt` | ISO 8601 UTC string |
 | `subject` | `{kind: "customer" \| "email"}` |
 | `account` | the customer's `email`, `firstName`, `lastName`, `phone`, `isActive`, `emailVerifiedAt`, `lastLoginAt`, `passwordChangedAt`, `createdAt`, `updatedAt`; `null` for a guest subject |
-| `orders[]` | `number`, `status`, `locale`, `currency`, amounts (`subtotalAmount`, `shippingTotal`, `discountTotal`, `taxTotal`, `totalAmount`, minor-unit integers), times (`placedAt`, `expiresAt`, `paidAt`, `fulfilledAt`, `cancelledAt`, `expiredAt`), `cancellationReason`, `paymentReference`, `contact` (`email`, `phone`, `firstName`, `lastName`; all `null` on an erased order), `shippingAddress` and `billingAddress` (`countryCode` plus the address fields; only `countryCode` on an erased order), `lines[]`, `adjustments[]`, `shippingMethod`, `shipments[]`, `payments[]` (with `refunds[]`), `statusHistory[]` |
+| `orders[]` | `number`, `status`, `locale`, `currency`, amounts (`subtotalAmount`, `shippingTotal`, `discountTotal`, `taxTotal`, `totalAmount`, minor-unit integers), times (`placedAt`, `expiresAt`, `paidAt`, `fulfilledAt`, `cancelledAt`, `expiredAt`), `cancellationReason`, `paymentReference`, `contact` (`email`, `phone`, `firstName`, `lastName`; all `null` on an erased order), `shippingAddress` and `billingAddress` (`countryCode` plus the address fields; only `countryCode` on an erased order), `lines[]` (with `discountAmount`, the line's share of the discount, 0 without one), `adjustments[]`, `shippingMethod` (with `discountAmount` and `estimatedCarrierAmount`, `null` when none was recorded), `discount` (the discount snapshot: `source`, `revision`, `code`, `type`, `currency`, `basisPoints`, `configuredAmount`, `merchandiseAmount`, `shippingAmount`, `createdAt`; no definition or row id; `null` without a discount), `shipments[]`, `payments[]` (with `refunds[]`), `statusHistory[]` |
 | `mail[]` | `templateKey`, `locale`, `status`, `createdAt`, `sentAt` (no body is stored, so none is exported) |
 | `emailSuppressions[]` | `reason`, `sourceProvider`, `firstSeenAt`, `lastSeenAt` in verified address scope only; no repeated address, entry ID, receipt or event key |
 | `sessions[]` | `createdAt`, `lastSeenAt` |
-| `cart` | `{lines: [{sku, title, quantity, seenUnitAmount, seenCurrency}]}` or `null` |
+| `cart` | `{lines: [{sku, title, quantity, seenUnitAmount, seenCurrency}], discountSelection: {source, code} \| null}` or `null` |
 | `processors[]` | `{kind: "email" \| "payment" \| "shipping", name}` of every currently configured primary/fallback email provider in chain order and configured payment/shipping providers; no legal role, account identity or credential is stated |
 
 ## Rules
@@ -33,3 +33,5 @@ JSON, UTF-8. The top-level keys appear in this order: `format`, `generatedAt`, `
 - PR1 adds nullable order `paymentMethod` (D8 accounting code), kept/exported after contact anonymisation. NULL is legacy/manual unspecified; no method is inferred from a payment attempt. Method-change outbox payloads contain IDs/bounded codes only; no new personal-data table or method-history journal.
 
 - ADR 0062 §5 adds `resolutionOutcome` (`succeeded`, `not_accepted` or `null`) and `resolvedAt` (ISO string or `null`) to each `payments[].refunds[]` entry (`amount`, `currency`, `status`, `reason`, `createdAt`): an operator's evidence resolution of an uncertain refund. The evidence reference and the resolving admin are never exported. This additive field retains v1.
+
+- Discounts PR 2 adds `orders[].lines[].discountAmount`, `orders[].shippingMethod.discountAmount`, `orders[].shippingMethod.estimatedCarrierAmount`, `orders[].discount` and `cart.discountSelection` (additive; v1 retained). Internal ids of the snapshot (`id`, `order_id`, `adjustment_id`, `source_id`) are not exported.

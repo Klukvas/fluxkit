@@ -123,6 +123,8 @@ describe("parseResponse problems", () => {
       requiresShipping: false,
       freeShipping: null,
       notices: [],
+      discount: null,
+      discountTotal: { amount: 0, currency: "UAH" },
     };
     const result = await parseResponse(
       spec,

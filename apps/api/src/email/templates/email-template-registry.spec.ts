@@ -270,6 +270,7 @@ describe("EmailTemplateRegistry (discovery in the application)", () => {
         "subtotal",
         "shipping",
         "discount",
+        "discountLines",
         "total",
         "delivery",
         "payBefore",

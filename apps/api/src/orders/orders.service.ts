@@ -27,6 +27,7 @@ import { DRIZZLE, type Database } from "../database/database.module.js";
 import { ReservationsService } from "../inventory/reservations/reservations.service.js";
 import { PaymentChanges, paymentStatusOf } from "../payments/attempts/payment-changes.js";
 import { PaymentsRepository } from "../payments/attempts/payments.repository.js";
+import { DiscountEvents } from "../pricing/discount-events.js";
 import { accessTokenMatches } from "./access-token.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
 import { OrdersRepository, type OrderRow, type OrderStatusUpdate } from "./orders.repository.js";
@@ -156,6 +157,7 @@ export class OrdersService implements OrderPaymentsPort {
     @Inject(PaymentsRepository) private readonly payments: PaymentsRepository,
     @Inject(PaymentChanges) private readonly paymentChanges: PaymentChanges,
     @Inject(ORDERS_CONFIG) private readonly config: OrdersConfig,
+    @Inject(DiscountEvents) private readonly discountEvents: DiscountEvents,
   ) {}
 
   /**
@@ -174,8 +176,8 @@ export class OrdersService implements OrderPaymentsPort {
   /**
    * Moves a LOCKED order to `to`. The caller holds the row `FOR UPDATE` and passes the row as read under that lock.
    * Asks `decideTransition`, then does the stock effect of the table (commit, release, release_unsold) on the order's
-   * reservations in a savepoint, updates the order, journals the change and writes the event. A refusal changes
-   * nothing. A reservation in a state that can only come from damaged data throws.
+   * reservations in a savepoint, updates the order, journals the change and writes the event (and, for an unpaid
+   * cancellation or expiry of an order with a discount snapshot, `discount.released`). A refusal changes nothing. A reservation in a state that can only come from damaged data throws.
    */
   async transition(
     tx: Transaction,
@@ -211,6 +213,8 @@ export class OrdersService implements OrderPaymentsPort {
           ...statusColumnsFor(from, to, options),
         });
         await this.record(savepoint, row, from, to, actor, options.reason ?? null);
+        // Owner answer 1A: an unpaid cancellation or expiry gives its discount use back (`discount.released`).
+        await this.discountEvents.releaseIfUnpaidEnd(savepoint, row);
         return row;
       });
       return { ok: true, order: updated };

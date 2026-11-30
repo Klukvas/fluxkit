@@ -70,6 +70,9 @@ describe("public entry point", () => {
       "validateDiscountCandidate",
       "allocateDiscount",
       "evaluateDiscount",
+      "normalizeDiscountCode",
+      "isDiscountCode",
+      "buildDiscountEventPayload",
       "availabilityOf",
       "decideReserve",
       "decideRelease",
@@ -111,6 +114,7 @@ describe("public entry point", () => {
     expect(core.TEXT_LIMITS.sku).toBe(64);
     expect(core.MAX_AMOUNT).toBe(1_000_000_000_000);
     expect(core.MAX_QUANTITY).toBe(1_000_000);
+    expect(core.DISCOUNT_CODE_MAX_LENGTH).toBe(64);
     expect(core.CURRENCIES.UAH).toBe(2);
     expect(core.MAX_ON_HAND).toBe(1_000_000_000);
     expect(core.MAX_CART_LINES).toBe(100);

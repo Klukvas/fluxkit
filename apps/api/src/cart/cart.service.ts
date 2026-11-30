@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   addLine,
+  normalizeDiscountCode,
   removeLine,
   setLineQuantity,
   type CartLine,
@@ -14,6 +15,7 @@ import { generateSessionToken, hashSessionToken } from "../auth/session-token.js
 import { StoreService } from "../catalog/store/store.service.js";
 import { findPostgresError } from "../common/postgres-errors.js";
 import {
+  discountUnavailable,
   notFound,
   ruleViolation,
   unauthorized,
@@ -22,8 +24,17 @@ import {
 } from "../common/problem.js";
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
+import { DiscountEvaluator, type DiscountSelectionRef } from "../pricing/discount-evaluator.js";
 import { CART_CONFIG, cartExpiry, type CartConfig } from "./cart-config.js";
-import { CartPricingService } from "./cart-pricing.service.js";
+import {
+  NO_CART_DISCOUNT,
+  readDiscountSelection,
+  sameSelection,
+  toStoredSelection,
+  type CartDiscountRequest,
+  type CartDiscountState,
+} from "./cart-discount.js";
+import { CartPricingService, type PricedCart } from "./cart-pricing.service.js";
 import { CartRepository, type CartRow } from "./cart.repository.js";
 import type { AddCartItemBody, CartResponse, SetCartItemQuantityBody } from "./cart.schemas.js";
 
@@ -41,6 +52,11 @@ export type CartCookieDirective =
 export interface CartOutcome {
   readonly cart: CartResponse;
   readonly cookie: CartCookieDirective;
+}
+
+/** A read also says what it decided about the discount selection (the shipping options price each method with it). */
+export interface CartReadOutcome extends CartOutcome {
+  readonly discount: CartDiscountState;
 }
 
 const NO_COOKIE: CartCookieDirective = { action: "none" };
@@ -79,6 +95,14 @@ function expectLines(result: CartLinesResult): readonly CartLine[] {
   return result.lines;
 }
 
+/** Who the selection is priced for: the signed-in owner, or a guest (owner answer 4A). */
+function discountRequestOf(owner: CartOwner, row: CartRow): CartDiscountRequest {
+  return {
+    selection: readDiscountSelection(row.discountSelection),
+    customerId: owner.kind === "customer" ? owner.customerId : null,
+  };
+}
+
 /** A JSON body can carry anything as a quantity; only a number can be a quantity, the core rule judges the rest. */
 function asQuantity(value: unknown): number {
   return typeof value === "number" ? value : Number.NaN;
@@ -101,17 +125,99 @@ export class CartService {
     @Inject(StoreService) private readonly store: StoreService,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(CART_CONFIG) private readonly config: CartConfig,
+    @Inject(DiscountEvaluator) private readonly discounts: DiscountEvaluator,
   ) {}
 
-  /** The cart, repriced. Creates nothing (no row, no cookie): an unknown, expired or missing cart reads as empty. */
-  async read(owner: CartOwner, requestedLocale: string | undefined): Promise<CartOutcome> {
+  /**
+   * The cart, repriced, with its discount selection priced for its owner (preview: reads only). Creates nothing (no row,
+   * no cookie): an unknown, expired or missing cart reads as empty, without a selection.
+   */
+  async read(owner: CartOwner, requestedLocale: string | undefined): Promise<CartReadOutcome> {
     const locale = this.store.resolveLocale(requestedLocale);
     const stored = await this.find(owner);
     if (stored === undefined || this.isExpired(stored)) {
-      return { cart: this.pricing.emptyCart(), cookie: NO_COOKIE };
+      return { cart: this.pricing.emptyCart(), cookie: NO_COOKIE, discount: NO_CART_DISCOUNT };
     }
+    const request = discountRequestOf(owner, stored);
     const lines = await this.carts.listLines(stored.id);
-    return { cart: await this.pricing.readView(lines, locale, this.db), cookie: NO_COOKIE };
+    if (lines.length === 0) {
+      return {
+        cart: this.pricing.emptyCartFor(request),
+        cookie: NO_COOKIE,
+        discount: this.pricing.emptyDiscountState(request),
+      };
+    }
+    const { context, overflowing } = await this.pricing.readContext(lines, this.db, request);
+    return {
+      cart: this.pricing.toResponse(context, locale, overflowing),
+      cookie: NO_COOKIE,
+      discount: context.discount,
+    };
+  }
+
+  /**
+   * Selects `code` of `source` on the owner's EXISTING live cart (`CART_EXTENSION_PORT`, discounts plan 4.1 and 9), under
+   * the cart's row lock: the code is normalized first (`400` when malformed), a source without an adjuster is refused
+   * before any lookup, and the selection is priced as a preview; only a usable one (`applied`, `pending_shipping`,
+   * `no_benefit`) is stored. Anything else is the generic `409 discount_unavailable`, and the transaction rolls back, so
+   * the previous selection stays. The code already selected is a no-op (no re-check). Never creates a cart: `404`.
+   */
+  async applyDiscount(
+    owner: CartOwner,
+    requested: { readonly source: string; readonly code: string },
+    requestedLocale: string | undefined,
+  ): Promise<CartOutcome> {
+    const locale = this.store.resolveLocale(requestedLocale);
+    const code = normalizeDiscountCode(requested.code);
+    if (code === null) {
+      throw validationFailed([
+        {
+          path: "code",
+          code: "invalid_format",
+          message:
+            "Letters A to Z, digits, `-` and `_`, starting with a letter or digit; at most 64.",
+        },
+      ]);
+    }
+    if (!this.discounts.isActive(requested.source)) {
+      throw discountUnavailable();
+    }
+    const selection: DiscountSelectionRef = { source: requested.source, code };
+    return this.writeSelection(owner, locale, async (transaction, cart, current, request) => {
+      if (sameSelection(current, selection)) {
+        return { request };
+      }
+      const next = { ...request, selection };
+      const priced = await this.pricing.pricedWithDiscount(
+        await this.carts.listLines(cart.id, transaction),
+        transaction,
+        next,
+      );
+      if (priced === null || priced.discount.kind !== "evaluated") {
+        throw discountUnavailable();
+      }
+      await this.carts.setDiscountSelection(cart.id, toStoredSelection(selection), transaction);
+      return { request: next, priced };
+    });
+  }
+
+  /**
+   * Removes the selection of `source` from the owner's existing live cart; no selection, or one of another source, is
+   * left as it is (idempotent). Never creates a cart: `404`.
+   */
+  async removeDiscount(
+    owner: CartOwner,
+    source: string,
+    requestedLocale: string | undefined,
+  ): Promise<CartOutcome> {
+    const locale = this.store.resolveLocale(requestedLocale);
+    return this.writeSelection(owner, locale, async (transaction, cart, current, request) => {
+      if (current === null || current.source !== source) {
+        return { request };
+      }
+      await this.carts.setDiscountSelection(cart.id, null, transaction);
+      return { request: { ...request, selection: null } };
+    });
   }
 
   async addItem(
@@ -266,7 +372,53 @@ export class CartService {
       const lines = await this.carts.listLines(locked.cart.id, transaction);
       const next = await change(transaction, locked.cart, lines, now);
       await this.carts.touch(locked.cart.id, now, cartExpiry(now, this.config), transaction);
-      const cart = await this.pricing.view(next, locale, transaction);
+      const cart = await this.pricing.view(
+        next,
+        locale,
+        transaction,
+        discountRequestOf(owner, locked.cart),
+      );
+      return {
+        cart,
+        cookie:
+          locked.token === undefined ? NO_COOKIE : { action: "set" as const, token: locked.token },
+      };
+    });
+  }
+
+  /**
+   * A selection write on the owner's existing live cart: lock it (`404` without one), let `change` decide and persist the
+   * selection (it answers the request to price, and the pricing pass when it already made one), renew the expiry, and
+   * answer the cart priced in the same transaction.
+   */
+  private async writeSelection(
+    owner: CartOwner,
+    locale: StoreLocale,
+    change: (
+      transaction: Transaction,
+      cart: CartRow,
+      current: DiscountSelectionRef | null,
+      request: CartDiscountRequest,
+    ) => Promise<{ readonly request: CartDiscountRequest; readonly priced?: PricedCart | null }>,
+  ): Promise<CartOutcome> {
+    const now = this.clock.now();
+    return withTransaction(this.db, async (transaction) => {
+      const locked = await this.lockExisting(owner, transaction);
+      if (locked === undefined) {
+        throw notFound("Cart");
+      }
+      const request = discountRequestOf(owner, locked.cart);
+      const decided = await change(transaction, locked.cart, request.selection, request);
+      await this.carts.touch(locked.cart.id, now, cartExpiry(now, this.config), transaction);
+      const cart =
+        decided.priced === undefined
+          ? await this.pricing.view(
+              await this.carts.listLines(locked.cart.id, transaction),
+              locale,
+              transaction,
+              decided.request,
+            )
+          : this.pricing.responseOf(decided.priced, locale, decided.request);
       return {
         cart,
         cookie:
@@ -330,12 +482,19 @@ export class CartService {
       : { cart: row, token: owner.token };
   }
 
-  /** A write to an expired cart starts from nothing: its stale lines go (the owner's own, found by the same token). */
+  /**
+   * A write to an expired cart starts from nothing: its stale lines and its discount selection go (the owner's own,
+   * found by the same token).
+   */
   private async dropIfExpired(row: CartRow, now: Date, transaction: Transaction): Promise<CartRow> {
-    if (this.isExpired(row, now)) {
-      await this.carts.deleteLines(row.id, transaction);
+    if (!this.isExpired(row, now)) {
+      return row;
     }
-    return row;
+    await this.carts.deleteLines(row.id, transaction);
+    if (row.discountSelection !== null) {
+      await this.carts.setDiscountSelection(row.id, null, transaction);
+    }
+    return { ...row, discountSelection: null };
   }
 
   private isExpired(row: CartRow, now: Date = this.clock.now()): boolean {

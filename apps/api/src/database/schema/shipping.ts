@@ -177,6 +177,8 @@ export const orderShipping = pgTable(
     // Every locale of the method title at purchase time.
     title: jsonb("title").notNull(),
     amount: money("amount").notNull(),
+    // Positive savings of the order's discount snapshot on this charge (a shop-charge waiver); `amount` stays gross.
+    discountAmount: money("discount_amount").notNull().default(0),
     currency: text("currency").notNull(),
     payer: text("payer").notNull(),
     // The carrier's informational estimate shown at checkout; never charged.
@@ -215,6 +217,11 @@ export const orderShipping = pgTable(
     check(
       "order_shipping_amount_check",
       sql`${t.amount} >= 0 AND ${t.amount} <= ${sql.raw(`${MAX_AMOUNT}`)}`,
+    ),
+    // greatest(): a negative amount is reported by its own CHECK, not as a discount larger than the charge.
+    check(
+      "order_shipping_discount_amount_check",
+      sql`${t.discountAmount} >= 0 AND ${t.discountAmount} <= greatest(${t.amount}, 0)`,
     ),
     check(
       "order_shipping_currency_check",

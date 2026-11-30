@@ -14,13 +14,15 @@ Existing:
 - `events.md` - domain events (the outbox), the handler metadata key, the delivery rules and the order ports.
 - `email-templates.md` - mail templates: the template contract, the registration metadata, the override rule and the built-in keys.
 - `personal-data-export.md` - the personal data export document `fluxkit.personal-data-export/v1` (builder only; no route yet).
+- "Pricing extension points" below (draft, discounts plan 4.1) - price adjusters (`@PriceAdjuster`, evaluator request, context and result),
+  the transaction read port, the discount usage reader (`DISCOUNT_USAGE`), the cart extension port (`CART_EXTENSION_PORT`, provided by the
+  API's cart module) and the core discount history of migration 0028.
 - `markdown.md` - safe Markdown (blog plan E9, ADR 0050): the "Fluxkit Markdown" syntax, `parseMarkdown`, the `MarkdownDocument` AST, its error codes and limits, and the `MarkdownView` component of `@fluxkit/ui`.
 - `search.md` - catalog search: routes, facet keys, sort names, limits, the public data rule and what is not contract.
 - `slots.md` - storefront UI slots: the four server-only slots (`header.top`, `product-card.badges`, `product-card.actions`, `footer.columns`), their view-model props and the fork-owned `config/slots.tsx` (draft).
 - `theme-tokens.md` - design tokens.
 
-Not written yet (add when the first implementation exists): price adjusters (a hook, with the pricing pipeline plan),
-`db-extension.md` (tables safe to extend).
+Not written yet (add when the first implementation exists): `db-extension.md` (tables safe to extend).
 
 Entry format: name, since-version, description, shape, status (stable / deprecated since X).
 
@@ -41,6 +43,10 @@ never from `@fluxkit/api-kit/internal` (API only, not a contract):
 | `FEATURE_DATABASE` | `@Inject(FEATURE_DATABASE) db: NodePgDatabase` (`drizzle-orm/node-postgres`): the API's own Drizzle instance and pool. Query your own tables only; `db.transaction(...)` gives an ordinary transaction |
 | `MEDIA_PORT` | `@Inject(MEDIA_PORT) media: MediaPort` (`MediaPort` of `@fluxkit/core`). `markAttachedByIds(tx, [{path, id}])` inside your save's transaction: every id must name an upload, else `400 validation_failed` with `upload_not_found` at `path` (call it before inserting a row whose foreign key names the upload). `describeUploads(ids)` -> `[{id, url, width, height}]` in the order of `ids`, unknown ids left out. Never read `media_upload` yourself |
 | `LOCALE_CONFIG` | `@Inject(LOCALE_CONFIG) locale: LocaleConfig` (`{defaultLocale, locales}`), for core `validateI18nText` and friends |
+| `PriceAdjuster({id, source, step, order})` | Marks a provider declared directly in the feature's exported `featureModule` (its `source` is that feature's name; one per source) as a price adjuster (`PriceAdjusterPort.evaluate(request, context)`); types `PriceAdjusterMetadata`, `PriceAdjusterStep`, `PriceAdjusterRequest`, `PriceAdjusterContext`, `PriceAdjusterResult`, `DiscountUsageLimits`. Discovered for loaded features only; details in "Pricing extension points" below |
+| `TransactionReadPort` | Types `TransactionReadPort`, `TransactionReadParameter`, `TransactionReadRow`: tagged-template `SELECT`s in the host's transaction, handed to an adjuster in its context ("Pricing extension points" below) |
+| `DISCOUNT_USAGE` | `@Inject(DISCOUNT_USAGE) usage: DiscountUsageReader` (type `DiscountLimitFacts`): the use facts of a definition for an admin limit edit, from core order history; the port returns no customer ids ("Pricing extension points" below) |
+| `CART_EXTENSION_PORT` | `@Inject(CART_EXTENSION_PORT) cart: CartExtensionPort` (types `CartExtensionCall`, `CartExtensionCart`): apply or remove the discount selection of the requester's existing cart; provided by the API's cart module ("Pricing extension points" below) |
 
 **Feature migrations.**
 - A feature with tables ships in its package folder: `drizzle.config.ts` (its own schema; `out: process.env.DRIZZLE_KIT_OUT ?? "./drizzle"`),
@@ -108,6 +114,93 @@ and slices never import each other (dependency-cruiser). Deleting the folder rem
 
 The rules are checked in development and by `apps/admin/src/features/registry.spec.ts` over every slice of the build; a production
 build leaves the checks out. Details and the slice's reuse of admin code: `apps/admin/README.md`, "Feature slices".
+
+## Pricing extension points (draft, discounts plan 4.1)
+
+Price adjusters, transaction reads, discount usage and the cart extension (`docs/plans/2026-11-27-discounts.md`, sections 4.1, 6 and 7; PR 2
+stage A1). A feature imports these names from `@fluxkit/api-kit` (never `@fluxkit/api-kit/internal`), the pure money types from
+`@fluxkit/core`. Kept in this file because the documentation-file hook blocks creating `pricing.md`.
+
+What exists today: the kit contracts, the API's adjuster registry, the host's one evaluation of a selection (`DiscountEvaluator`), the
+host implementations of the read port and the use counts, `DISCOUNT_USAGE`, `CART_EXTENSION_PORT` (cart module), cart and shipping-option
+pricing with the selection (`docs/api/cart.md`, "Discount selection"; `docs/api/shipping.md`), the discount snapshot writer and the core
+schema of migration 0028. NOT wired yet: the checkout does not call an adjuster, no event is written. With no adjuster loaded (every
+production build today) pricing is the identity and every response is unchanged apart from zero discount fields.
+
+**Price adjusters (`price-adjuster.ts`).**
+
+| Name | Shape and rule |
+|---|---|
+| `@PriceAdjuster(metadata)` | Class decorator on ONE Nest provider listed in the `providers` of the feature's exported `featureModule` (not a submodule); at most one adjuster per feature. `metadata`: `{id, source, step: "discount", order}`. `id`: `^[a-z][a-z0-9_]{0,63}$`, unique in the app. `source`: the feature's `FEATURES_ENABLED` name, which must also match `^[a-z][a-z0-9_]{0,63}$` (so no `-`); it is the `source` of the feature's candidates and cart selections. `step`: only `discount`. `order`: a safe integer. Malformed metadata throws when the class is defined. |
+| Discovery | At API startup, providers of LOADED features only. The start fails on malformed metadata, a provider that is not static (request-scoped, transient) or has no `evaluate`, a repeated `id`, a `source` that is not an enabled feature, a provider not declared directly in the `featureModule` of the feature its `source` names (a submodule of that feature, another feature or core), or a second adjuster for one `source`. Adjusters are ordered by `order`, then ASCII `id`. None: identity. |
+| `PriceAdjusterPort` | `evaluate(request, context): Promise<PriceAdjusterResult>`. Returns facts only; never an amount the host would trust. |
+| `PriceAdjusterRequest` | `{code, currency, customerId, lines, shipping}`: `code` normalized by the host (`normalizeDiscountCode` of core: ASCII trim and upper case, `^[A-Z0-9][A-Z0-9_-]{0,63}$`); `currency` a `SupportedCurrency`; `customerId` the signed-in customer or `null`; `lines` core `DiscountPricedLine[]` (variant, product, categories with ancestors, quantity, unit and compare-at amounts); `shipping` core `DiscountShippingFacts`. Use `customerId` for eligibility only; never store it. |
+| `PriceAdjusterResult` | `{kind: "candidate", candidate, limits}` or `{kind: "unavailable"}`. `candidate`: core `DiscountCandidate` for exactly the request's `code` and the adjuster's `source`; the host re-validates it with `validateDiscountCandidate` and requires `definitionId` to be a UUID (lowercased by the host; a malformed one, or one for another code or source, is logged with the adjuster's id only and treated as unavailable). `limits`: `DiscountUsageLimits` `{totalUses, usesPerCustomer}`, positive safe integers or `null` (unlimited). Every refusal reaches the shopper as the same generic answer. One adjuster per source: the API refuses to start with a second adjuster for one `source`. |
+| `PriceAdjusterContext` | `{purpose, read, now()}`, bound to one evaluation and expired when it returns. `purpose`: `preview` (cart, shipping options, the cart apply: reads only, no lock beyond the cart's own, no use reserved; a preview may also be asked INSIDE a placement transaction, when the checkout quotes the fresh option of a `409 shipping_changed` with a code (`CheckoutDiscounts.previewState`), and takes no lock there either) or `placement` (inside the checkout transaction; take the definition's parent row lock with `read`, `FOR UPDATE`, before reading its children). `now()`: the host clock; the first reading is fixed for the evaluation and, at placement, becomes the order's placement time, so read it only after the lock. An adjuster that never reads it: the host reads its clock right after the evaluation (still after the definition lock) and that is the placement time. No usage port: the host counts uses itself. |
+
+Money is computed by core `evaluateDiscount` from the candidate, never by the feature. After the adjuster returned, the host applies, in
+order: owner answer 4A as definition validity on EVERY evaluation (preview, apply, placement), whatever the benefit (`usesPerCustomer` set
+and no signed-in customer: unavailable, so a guest never sees such a code as applied, pending or without benefit); core `evaluateDiscount`;
+and, for a positive benefit only, the use limits: total uses first, then the customer's. In a preview the counts are plain reads without a
+lock (advice for the shopper; a preview never waits for a placement). At placement the host first takes its own use lock of the definition,
+`pg_advisory_xact_lock(hashtextextended('discount-use:' || source || ':' || definitionId, 0))`, and refuses to count outside READ COMMITTED,
+so each count statement sees every use committed before the lock. Lock order: the feature's parent row -> the host's use lock -> inventory and
+reservations -> snapshot inserts.
+
+**Transaction reads (`transaction-read.ts`).** `TransactionReadPort.query` is a tagged template:
+``await context.read.query`select id from coupon where code = ${code} for update` ``.
+
+- A convention for trusted feature code shipped with the template, not a guarantee and not a sandbox for untrusted SQL. The host refuses,
+  before the database sees it: a call that is not a real tagged-template literal (a frozen strings array with `raw`), a statement that does
+  not start with `SELECT` (`FOR UPDATE` / `FOR SHARE` are allowed), `;`, `--` or `/* */` comments, `INTO` (`SELECT ... INTO` creates a
+  table) and session advisory locks or unlocks (`pg_advisory_lock`, `pg_try_advisory_lock`, their `_shared` forms, `pg_advisory_unlock*`:
+  they outlive the transaction on a pooled connection; the `pg_advisory_xact_lock` forms are allowed). The checks read the literal text, so
+  the word `into` is refused anywhere in it.
+- Forbidden by the contract but not detectable: `FOR UPDATE` / `FOR SHARE` on core tables, and functions with side effects such as
+  `nextval`, `setval` and `set_config`.
+- Each `${...}` is one bound parameter: a string, a finite number, a boolean, `null` or an array of strings (one array parameter, so
+  `= any(${ids}::uuid[])` works). Never interpolated.
+- Rows: `readonly TransactionReadRow[]`, frozen `{column: value}` records as the driver returns them (`bigint` as a decimal string); decode
+  and validate them in the feature.
+- Runs in the host's transaction: reads see its uncommitted writes; a lock lasts until that transaction ends. No begin, commit, rollback,
+  savepoint or handle. Calls after the evaluation ended reject.
+- Address the feature's own tables only; core data comes through dedicated ports.
+
+**Discount usage (`discount-usage.ts`).** Read-only; malformed ids reject before any statement; the port returns no customer ids. One use
+is one `order_discount` snapshot of the definition whose order is not an unpaid cancellation or expiry: `NOT (status IN ('cancelled','expired')
+AND paid_at IS NULL)` (owner answer 1A; paid cancellations and refunds keep the use).
+
+| Name | Shape and rule |
+|---|---|
+| `DISCOUNT_USAGE` | `@Inject(DISCOUNT_USAGE) usage: DiscountUsageReader`, provided by the API's global pricing module. |
+| `DiscountUsageReader.limitFacts(source, definitionId)` | `{totalUses, maxUsesByOneCustomer}` (`DiscountLimitFacts`) for an admin limit edit (a limit must not go below them); guests count toward `totalUses` only. Runs on its OWN connection, a second pool connection while the caller's admin transaction holds one (waited for at most 5 s, then a clear error; size the pool for it): a short READ COMMITTED transaction that takes the host's use lock of the definition, reads both facts in one statement and commits. Call it while the admin transaction holds the definition's parent lock: every placement takes that parent lock before it counts and inserts, so no new use can commit until the edit commits; a concurrent release (unpaid cancellation or expiry) can only lower the facts, which makes the check conservative, never wrong. |
+
+**Cart extension (`cart-extension.ts`).** Provided by the API's cart module (global; `apps/api/src/cart/cart-extension.service.ts`). Put
+the feature's route under `/store/cart/` (for example `PUT`/`DELETE /store/cart/coupon`): the store CSRF guard covers every `/store` write and
+the cart's `no-store` middleware covers `/store/cart/*`, errors included. Behaviour in `docs/api/cart.md`, "Discount selection".
+
+| Name | Shape and rule |
+|---|---|
+| `CART_EXTENSION_PORT` | `@Inject(CART_EXTENSION_PORT) cart: CartExtensionPort`. |
+| `CartExtensionCall` | `{request, response, locale?}`: the route's `@Req()` and `@Res({passthrough: true})`, passed through unread; the host resolves the owner (session cookie, else cart cookie) and applies its cookie decision. No cart or customer id from the client. |
+| `applyDiscount(call, {source, code})` | Selects `code` (as typed; the host normalizes it: ASCII trim and upper case) of `source` on the EXISTING live cart under its row lock and answers the repriced cart (`CartExtensionCart`, the body of `GET /store/cart`). The host prices the selection as a preview and stores it only when it is usable (`applied`, `pending_shipping`, `no_benefit`). One selection per cart: success replaces the previous one atomically, a failure keeps it. The code already selected answers the cart unchanged. Never creates a cart. |
+| `removeDiscount(call, source)` | Removes the selection of `source`; none, or one of another source, stays as it is (idempotent). Answers the repriced cart. |
+| Errors | `ProblemException`s of the host: `400 validation_failed` (malformed code, `errors[0].path` `code`), `404 not_found` (no live cart), `409 discount_unavailable` (one generic answer: the code is unknown or not usable for this cart, or the host refuses a `source` with no registered price adjuster). `429 too_many_requests` with `Retry-After`: the host counts every call in two named windows per change: per client address before it resolves the owner (apply `couponApply`, remove `couponRemove`), then per resolved cart owner (customer id, else the guest cart token: `couponApplyCart`, `couponRemoveCart`; `docs/api/cart.md`). A `call` without the route's request and response is a programming error (`TypeError`), and so is a route whose path is not under `/store/cart` in any letter case (an `Error`: CSRF and `no-store` depend on that mount point). |
+
+**Core discount history (migration 0028).** What a placement with a positive benefit writes (single writer
+`apps/api/src/pricing/discount-snapshot.writer.ts`; a direct SQL writer is responsible for the same reconciliation, no deferred trigger
+enforces it):
+
+| Table, column | Rule |
+|---|---|
+| `cart.discount_selection` | NULL or exactly `{v: 1, source, code}` (normalized code, core `CODE_PATTERN` source). No feature foreign key; goes with the cart. |
+| `order_item.discount_amount` | Savings allocated to the line, `0..line_total`; the line stays gross. Default 0 (orders placed before 0028: allocation unavailable). |
+| `order_shipping.discount_amount` | Savings on the shop charge, `0..amount`; the charge stays gross. Default 0. |
+| `order_adjustment` | Exactly one negative `discount` adjustment per snapshot, `included_in_price = false`, `code` and `source` of the snapshot, amount `-(merchandise + shipping)`; `sales_order.discount_total` equals the order's discount adjustments. |
+| `order_discount` | One immutable row per order (UNIQUE `order_id`, order RESTRICT; UPDATE, DELETE and TRUNCATE refused): `adjustment_id` (same order, composite foreign key), `source`, `source_id` (no feature foreign key), `revision > 0`, `code`, `type` (`percentage` with `basis_points` 1..10 000, `fixed` with `configured_amount` and savings at most it, `free_shipping`), `currency`, `merchandise_amount`, `shipping_amount` (merchandise savings for percentage and fixed, shipping savings for free shipping; total 1..10^12), `created_at`. |
+
+The history needs no catalog or feature row, so it survives a disabled or deleted feature. The down migration refuses while a snapshot or a
+nonzero allocation exists.
 
 ## Admin text overrides (draft, PR-I2b)
 

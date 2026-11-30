@@ -26,6 +26,24 @@ function textOf(
   return boundedOrderMailText(resolveTextWithFallback(texts, locale, defaultLocale) ?? fallback);
 }
 
+/**
+ * The discount split of an order with a discount snapshot; nothing for a code-free or a legacy order (split totals
+ * `null`), so their variables are exactly the ones before discounts.
+ */
+function discountLinesOf(view: AdminOrderView): Pick<OrderPlacedVariables, "discountLines"> {
+  const snapshot = view.discounts[0];
+  const merchandise = view.merchandiseDiscountTotal;
+  const shipping = view.shippingDiscountTotal;
+  if (snapshot === undefined || merchandise === null || shipping === null) return {};
+  return {
+    discountLines: {
+      code: snapshot.code,
+      merchandise: merchandise.amount,
+      shipping: shipping.amount,
+    },
+  };
+}
+
 export function orderPlacedVariables(
   view: AdminOrderView,
   defaultLocale: string,
@@ -51,6 +69,7 @@ export function orderPlacedVariables(
     shipping: view.shippingTotal.amount,
     // Discounts are stored as negative adjustments; the mail prints the amount taken off.
     discount: Math.abs(view.discountTotal.amount),
+    ...discountLinesOf(view),
     total: view.total.amount,
     delivery: {
       methodTitle:

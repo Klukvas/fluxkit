@@ -22,6 +22,13 @@ describe("formatOrderMoney (minor units to text at render time, no floats)", () 
     expect(formatOrderMoney(1_000_000_000_000, "JPY")).toBe("1000000000000 JPY");
   });
 
+  it("shows a saving as a reduction with the minus sign U+002D, a zero saving without a sign", () => {
+    expect(formatOrderMoney(25_000, "UAH", "reduction")).toBe("\u002d250.00 UAH");
+    expect(formatOrderMoney(1_500, "JPY", "reduction")).toBe("\u002d1500 JPY");
+    expect(formatOrderMoney(0, "UAH", "reduction")).toBe("0.00 UAH");
+    expect(() => formatOrderMoney(-1, "UAH", "reduction")).toThrow(RangeError);
+  });
+
   it("refuses an amount or currency that is not money (a bug, never printed)", () => {
     expect(() => formatOrderMoney(1.5, "UAH")).toThrow(RangeError);
     expect(() => formatOrderMoney(-1, "UAH")).toThrow(RangeError);

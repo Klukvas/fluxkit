@@ -1,6 +1,6 @@
 import type { Money, Order, OrderStatus } from "@fluxkit/api-client";
 import { MAX_API_OFFSET } from "./catalog-query";
-import { formatMoney } from "./money";
+import { formatMoney, type MoneyDisplay } from "./money";
 import { paymentSection, type PaymentSectionModel } from "./payment-model";
 
 /**
@@ -74,8 +74,18 @@ export interface ShopMoney {
  * An amount of an order. An order keeps the currency it was placed in; when the shop's currency changed since, the shop's
  * exponent does not apply and Intl's digits for that currency are used (as the cart notices do).
  */
-export function orderMoney(money: Money, shop: ShopMoney, locale: string): string {
-  return formatMoney(money, money.currency === shop.currency ? shop.exponent : undefined, locale);
+export function orderMoney(
+  money: Money,
+  shop: ShopMoney,
+  locale: string,
+  display?: MoneyDisplay,
+): string {
+  return formatMoney(
+    money,
+    money.currency === shop.currency ? shop.exponent : undefined,
+    locale,
+    display,
+  );
 }
 
 /** Page size of the order history: the API's default for `GET /store/account/orders`. */

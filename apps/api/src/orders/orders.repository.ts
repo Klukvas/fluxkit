@@ -4,6 +4,7 @@ import type { DbExecutor, Transaction } from "../common/transaction.js";
 import {
   domainEvent,
   orderAdjustment,
+  orderDiscount,
   orderItem,
   orderItemReservation,
   orderShipping,
@@ -22,6 +23,7 @@ export type OrderStatusChangeRow = typeof orderStatusChange.$inferSelect;
 export type NewOrderStatusChange = typeof orderStatusChange.$inferInsert;
 export type OrderAdjustmentRow = typeof orderAdjustment.$inferSelect;
 export type OrderShippingRow = typeof orderShipping.$inferSelect;
+export type OrderDiscountRow = typeof orderDiscount.$inferSelect;
 export type NewDomainEvent = typeof domainEvent.$inferInsert;
 export type ShipmentRow = typeof shipment.$inferSelect;
 export type ShipmentStatusChangeRow = typeof shipmentStatusChange.$inferSelect;
@@ -345,6 +347,20 @@ export class OrdersRepository {
       .select()
       .from(orderShipping)
       .where(inArray(orderShipping.orderId, [...orderIds]));
+  }
+
+  /**
+   * The discount snapshots of the orders (at most one each, UNIQUE order_id; none for an order without a discount and for
+   * every order placed before migration 0028). A core table: read with any feature on, off or deleted.
+   */
+  async listDiscounts(db: DbExecutor, orderIds: readonly string[]): Promise<OrderDiscountRow[]> {
+    if (orderIds.length === 0) {
+      return [];
+    }
+    return db
+      .select()
+      .from(orderDiscount)
+      .where(inArray(orderDiscount.orderId, [...orderIds]));
   }
 
   /** The shipments of the orders, oldest first (ADR 0029 decision 10; at most one active per order). */

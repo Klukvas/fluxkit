@@ -110,6 +110,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       "domain_event",
       "order_item_reservation",
       "order_status_change",
+      "order_discount",
       "order_adjustment",
       "order_item",
       "sales_order",
@@ -154,6 +155,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       "order_status_change_append_only",
       "order_adjustment_append_only",
       "order_item_immutable",
+      "order_discount_immutable",
       "stock_movement_append_only",
     ]) {
       await pool.query(`drop function if exists "${name}"()`);

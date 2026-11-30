@@ -81,7 +81,7 @@ import {
 import { clientFailure, failureText, type Failure } from "../lib/failure";
 import { localizedHref } from "../lib/locale-path";
 import { LegalNotice, noticeLinks } from "./legal-notice";
-import { formatMoney } from "../lib/money";
+import { formatMoney, type MoneyText } from "../lib/money";
 import { checkPhone, formatPhoneTyping, phoneFailure } from "../lib/phone";
 import { loginHref } from "../lib/safe-next";
 import {
@@ -105,6 +105,7 @@ import {
 import { CheckoutPaymentView, PAYMENT_METHOD_ERROR_ID } from "./payment-method-choice";
 import { createShippingStore } from "../lib/shipping-store";
 import { shippingPriceText } from "../lib/shipping-text";
+import { CheckoutDiscountNotes, CheckoutDiscountRows } from "./checkout-discount";
 import { DeliverySectionView, PickupPointFields } from "./delivery-section";
 import { FormErrorSummary, TextField, fieldMessage } from "./form-parts";
 import { useI18n } from "./i18n-provider";
@@ -395,7 +396,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   // The chosen option for DISPLAY, also while a newer read runs (no flicker); only the submit waits for the new price.
   const shownOption = deliveryOptions.find((option) => option.methodCode === methodCode);
   const shown = isOrderable(shownOption) ? shownOption : null;
-  const money = (value: Parameters<typeof formatMoney>[0]) => formatMoney(value, exponent, locale);
+  const money: MoneyText = (value, display) => formatMoney(value, exponent, locale, display);
   // The total of the cart without any delivery. With delivery in the shop the order total is the option's (below).
   const itemsTotal = deliveryActive ? cart.subtotal : cart.total;
   const labels = checkoutLabels(t, config);
@@ -586,11 +587,23 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   </dd>
                 </div>
               ) : null}
+              <CheckoutDiscountRows
+                cart={cart}
+                shown={deliveryActive ? shown : null}
+                money={money}
+                t={t}
+              />
               <div className="flex justify-between gap-6 font-semibold">
                 <dt>{t("cart.summary.total")}</dt>
                 <dd className="text-end">{totalText}</dd>
               </div>
             </dl>
+            <CheckoutDiscountNotes
+              cart={cart}
+              shown={deliveryActive ? shown : null}
+              money={money}
+              t={t}
+            />
             <Link
               href={localizedHref(locale, "/cart")}
               className={`self-start underline underline-offset-4 ${focusRing}`}
