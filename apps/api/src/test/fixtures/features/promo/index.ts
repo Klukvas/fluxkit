@@ -1,6 +1,20 @@
-import { Injectable, Module } from "@nestjs/common";
 import {
+  Body,
+  Controller,
+  Delete,
+  Inject,
+  Injectable,
+  Module,
+  Put,
+  Query,
+  Req,
+  Res,
+} from "@nestjs/common";
+import {
+  CART_EXTENSION_PORT,
   PriceAdjuster,
+  type CartExtensionCart,
+  type CartExtensionPort,
   type DiscountUsageLimits,
   type PriceAdjusterContext,
   type PriceAdjusterPort,
@@ -109,7 +123,48 @@ export class FixturePromoAdjuster implements PriceAdjusterPort {
   }
 }
 
-@Module({ providers: [FixturePromoAdjuster] })
+function textOf(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * The fixture's store routes, standing in for a feature's coupon controller: they only pass the call through to the
+ * host's `CART_EXTENSION_PORT`. `source` lets a spec act as another feature (a source with no adjuster, or removing the
+ * selection of another source). Under `/store/cart`, so the host's CSRF guard and cart `no-store` apply as to a real one.
+ */
+@Controller("store/cart/promo")
+export class FixturePromoCartController {
+  constructor(@Inject(CART_EXTENSION_PORT) private readonly cart: CartExtensionPort) {}
+
+  @Put()
+  apply(
+    @Req() request: unknown,
+    @Res({ passthrough: true }) response: unknown,
+    @Body() body: unknown,
+    @Query() query: Record<string, unknown>,
+  ): Promise<CartExtensionCart> {
+    const fields =
+      typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+    return this.cart.applyDiscount(
+      { request, response, locale: textOf(query.locale) },
+      { source: textOf(fields.source) ?? PROMO_SOURCE, code: textOf(fields.code) ?? "" },
+    );
+  }
+
+  @Delete()
+  remove(
+    @Req() request: unknown,
+    @Res({ passthrough: true }) response: unknown,
+    @Query() query: Record<string, unknown>,
+  ): Promise<CartExtensionCart> {
+    return this.cart.removeDiscount(
+      { request, response, locale: textOf(query.locale) },
+      textOf(query.source) ?? PROMO_SOURCE,
+    );
+  }
+}
+
+@Module({ providers: [FixturePromoAdjuster], controllers: [FixturePromoCartController] })
 class PromoFixtureModule {}
 
 export const featureModule = PromoFixtureModule;

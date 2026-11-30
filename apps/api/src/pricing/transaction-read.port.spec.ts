@@ -101,9 +101,8 @@ describe("transaction read port and adjuster context (real Postgres; discounts p
       if (keptUsage === undefined)
         throw new Error("Test setup bug: the context was not handed over");
       await expect(keptUsage.read.query`select 1`).rejects.toThrow(/expired/);
-      await expect(
-        keptUsage.usage.count({ source: "promo", definitionId: randomUUID() }),
-      ).rejects.toThrow(/expired/);
+      // Use counts are the host's own (review M1): the context carries no usage port.
+      expect(Object.keys(keptUsage).sort()).toEqual(["now", "purpose", "read"]);
     });
   });
 

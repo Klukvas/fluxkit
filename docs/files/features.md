@@ -30,7 +30,7 @@ points"). Depends on `@nestjs/common` (with its peers `reflect-metadata` and `rx
 
 - `src/index.ts` - public entry, the minimum set: `ProblemException` (+ `ProblemCode`, `ProblemInit`, `FieldError`, `ProblemExtensions`),
   `RequirePermission`, `AdminController` (+ `DefaultPermissions`), `FEATURE_DATABASE`, `MEDIA_PORT`, `LOCALE_CONFIG` (+ `LocaleConfig`),
-  `PriceAdjuster` and `CART_EXTENSION_PORT` with their types (`docs/contracts/README.md`, "Pricing extension points").
+  `PriceAdjuster`, `DISCOUNT_USAGE` and `CART_EXTENSION_PORT` with their types (`docs/contracts/README.md`, "Pricing extension points").
   Must not export anything else (`route-access.spec.ts` pins the list).
 - `src/internal.ts` - `@fluxkit/api-kit/internal`, for `apps/api` only: the problem tables, the four metadata keys, `PublicAdminRoute`,
   `AuthenticatedAdminRoute`, `UseDefaultPermissionByMethod`, `CATALOG_DEFAULT_PERMISSIONS`, `PRICE_ADJUSTER_METADATA`, `PRICE_ADJUSTER_STEPS`,
@@ -47,9 +47,10 @@ points"). Depends on `@nestjs/common` (with its peers `reflect-metadata` and `rx
   validator the API's registry reads. Must not compute money (core `evaluateDiscount` does) or discover adjusters (the API does).
 - `src/transaction-read.ts` - `TransactionReadPort` (tagged-template reads in the host's transaction), `TransactionReadParameter`,
   `TransactionReadRow`. Types only: the implementation is host-private (`apps/api/src/pricing/transaction-read.port.ts`).
-- `src/discount-usage.ts` - `DiscountUsagePort` (`count`, `limitFacts`), `DiscountUsageQuery`, `DiscountLimitFacts`. Types only.
+- `src/discount-usage.ts` - `DISCOUNT_USAGE` (token), `DiscountUsageReader` (`limitFacts` for admin limit edits), `DiscountLimitFacts`. Must not
+  provide a value (the API's pricing module does) or count uses for a feature during evaluation (the host does).
 - `src/cart-extension.ts` - `CART_EXTENSION_PORT`, `CartExtensionPort` (apply or remove the discount selection of the requester's existing
-  cart), `CartExtensionCall`, `CartExtensionCart`. Interface only; no host provides the token yet.
+  cart), `CartExtensionCall`, `CartExtensionCart`. Interface only; the API's cart module provides the token (`apps/api/src/cart/cart-extension.service.ts`).
 - `src/route-access.spec.ts` - the four key strings, the decorators' metadata, both export sets. `src/price-adjuster.spec.ts` - the
   adjuster metadata key, its one step and the decorator's refusals. `src/dependencies.spec.ts` - imports and
   manifest limited to `@nestjs/common` and `@fluxkit/core`.

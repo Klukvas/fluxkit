@@ -30,7 +30,19 @@ import { PRICING_CONFIG, type PricingConfig } from "../common/pricing-config.js"
 import type { DbExecutor } from "../common/transaction.js";
 import { ProblemException, type FieldError } from "../common/problem.js";
 import { z } from "zod";
+import { listProductCategoryClosure } from "../pricing/discount-catalog.js";
+import { DiscountEvaluator } from "../pricing/discount-evaluator.js";
 import { ShippingProviders } from "../shipping/registry/index.js";
+import {
+  cartDiscountFields,
+  cartShippingFacts,
+  cartTotal,
+  lineDiscountFields,
+  NO_CART_DISCOUNT,
+  NO_DISCOUNT_REQUEST,
+  type CartDiscountRequest,
+  type CartDiscountState,
+} from "./cart-discount.js";
 import { CartRepository } from "./cart.repository.js";
 import type { CartResponse } from "./cart.schemas.js";
 
@@ -58,13 +70,21 @@ export interface PricedCart {
   readonly inputs: readonly PricedLineInput[];
   readonly result: PriceCartResult;
   readonly shippingMethods: readonly FreeShippingMethod[];
+  /** The discount selection as this pass priced it (`withDiscount`); `none` until then. */
+  readonly discount: CartDiscountState;
 }
 
 /** `pickLineImage` needs a locale only for the alt text, which an order does not keep. */
 const NO_LOCALE: StoreLocale = { locale: "und", defaultLocale: "und" };
 
-/** The empty cart: no row exists, or it holds no line. The subtotal is zero in the shop currency. */
-export function emptyCart(shopCurrency: PricingConfig["shopCurrency"]): CartResponse {
+/**
+ * The empty cart: no row exists, or it holds no line. The subtotal is zero in the shop currency. `discount`: an empty
+ * live cart still shows its selection, as `invalid` (nothing to discount); see `CartPricingService.emptyCartFor`.
+ */
+export function emptyCart(
+  shopCurrency: PricingConfig["shopCurrency"],
+  discount: CartDiscountState = NO_CART_DISCOUNT,
+): CartResponse {
   const zero = { amount: 0, currency: shopCurrency };
   return {
     lines: [],
@@ -75,6 +95,7 @@ export function emptyCart(shopCurrency: PricingConfig["shopCurrency"]): CartResp
     requiresShipping: false,
     freeShipping: null,
     notices: [],
+    ...cartDiscountFields(discount, shopCurrency),
   };
 }
 
@@ -119,10 +140,102 @@ export class CartPricingService {
     @Inject(PRICING_CONFIG) private readonly pricing: PricingConfig,
     @Inject(CartRepository) private readonly carts: CartRepository,
     @Inject(ShippingProviders) private readonly providers: ShippingProviders,
+    @Inject(DiscountEvaluator) private readonly discounts: DiscountEvaluator,
   ) {}
 
   emptyCart(): CartResponse {
     return emptyCart(this.pricing.shopCurrency);
+  }
+
+  /** The selection of a live cart without lines: `invalid` (nothing to discount) when its source is active, else `none`. */
+  emptyDiscountState(request: CartDiscountRequest): CartDiscountState {
+    const { selection } = request;
+    return selection !== null && this.discounts.isActive(selection.source)
+      ? { kind: "invalid", selection }
+      : NO_CART_DISCOUNT;
+  }
+
+  /** The empty cart of a live cart row, its selection shown as `emptyDiscountState` decides. */
+  emptyCartFor(request: CartDiscountRequest): CartResponse {
+    return emptyCart(this.pricing.shopCurrency, this.emptyDiscountState(request));
+  }
+
+  /**
+   * Prices the cart's selection on a pricing pass (discounts plan 4.1, 9): the source's adjuster is asked with the cart's
+   * available lines (categories with their ancestors), its customer and its shipping facts, purpose `preview` (reads
+   * only, no lock, no use reserved), then core `evaluateDiscount`. No selection, or a source without an adjuster: `none`,
+   * and no statement runs. A pass core refused to price keeps `none` (its 409 follows in `toResponse`).
+   */
+  async withDiscount(
+    context: PricedCart,
+    request: CartDiscountRequest,
+    executor: DbExecutor,
+  ): Promise<PricedCart> {
+    const { selection } = request;
+    if (selection === null || !this.discounts.isActive(selection.source) || !context.result.ok) {
+      return { ...context, discount: NO_CART_DISCOUNT };
+    }
+    const result = context.result;
+    const priced = result.lines.flatMap((line) =>
+      line.lineTotal === null || line.unitPrice === null
+        ? []
+        : [{ ...line, unitPrice: line.unitPrice }],
+    );
+    if (priced.length === 0) {
+      return { ...context, discount: { kind: "invalid", selection } };
+    }
+    const productOf = (variantId: string): string => {
+      const row = context.rowsById.get(variantId);
+      if (row === undefined) throw new Error(`Priced line ${variantId} has no variant row`);
+      return row.productId;
+    };
+    const categories = await listProductCategoryClosure(
+      executor,
+      priced.map((line) => productOf(line.variantId)),
+    );
+    const currency = this.pricing.shopCurrency;
+    const lines = priced.map((line) => ({
+      variantId: line.variantId,
+      productId: productOf(line.variantId),
+      categoryIds: categories.get(productOf(line.variantId)) ?? [],
+      quantity: line.quantity,
+      unitAmount: line.unitPrice.amount,
+      compareAtAmount: line.compareAtAmount,
+      currency,
+    }));
+    const outcome = await this.discounts.evaluate(executor, {
+      purpose: "preview",
+      selection,
+      currency,
+      customerId: request.customerId,
+      lines,
+      shipping: cartShippingFacts(
+        this.requiresShipping(result, context.rowsById),
+        context.shippingMethods,
+        currency,
+      ),
+    });
+    switch (outcome.kind) {
+      case "inactive":
+        return { ...context, discount: NO_CART_DISCOUNT };
+      case "unavailable":
+        return { ...context, discount: { kind: "invalid", selection } };
+      case "evaluated":
+        return {
+          ...context,
+          discount: {
+            kind: "evaluated",
+            selection,
+            customerId: request.customerId,
+            candidate: outcome.candidate,
+            limits: outcome.limits,
+            currency,
+            lines,
+            decision: outcome.decision,
+            usageChecked: outcome.usageChecked,
+          },
+        };
+    }
   }
 
   /** The variants that are sellable, with their price and availability, exactly as the store computes them. */
@@ -179,11 +292,37 @@ export class CartPricingService {
     lines: readonly CartLine[],
     locale: StoreLocale,
     executor: DbExecutor,
+    discount: CartDiscountRequest = NO_DISCOUNT_REQUEST,
   ): Promise<CartResponse> {
+    return this.responseOf(
+      await this.pricedWithDiscount(lines, executor, discount),
+      locale,
+      discount,
+    );
+  }
+
+  /**
+   * One pricing pass with the selection priced (`price` + `withDiscount`); an empty cart is `null`. The cart apply uses it
+   * to judge the selection and answer from the same pass.
+   */
+  async pricedWithDiscount(
+    lines: readonly CartLine[],
+    executor: DbExecutor,
+    discount: CartDiscountRequest,
+  ): Promise<PricedCart | null> {
     if (lines.length === 0) {
-      return this.emptyCart();
+      return null;
     }
-    return this.toResponse(await this.price(lines, executor), locale);
+    return this.withDiscount(await this.price(lines, executor), discount, executor);
+  }
+
+  /** `toResponse` of `pricedWithDiscount`, the empty cart for no lines. */
+  responseOf(
+    context: PricedCart | null,
+    locale: StoreLocale,
+    discount: CartDiscountRequest,
+  ): CartResponse {
+    return context === null ? this.emptyCartFor(discount) : this.toResponse(context, locale);
   }
 
   /**
@@ -253,6 +392,7 @@ export class CartPricingService {
       inputs,
       result,
       shippingMethods,
+      discount: NO_CART_DISCOUNT,
     };
   }
 
@@ -267,14 +407,31 @@ export class CartPricingService {
     lines: readonly CartLine[],
     locale: StoreLocale,
     executor: DbExecutor,
+    discount: CartDiscountRequest = NO_DISCOUNT_REQUEST,
   ): Promise<CartResponse> {
     if (lines.length === 0) {
-      return this.emptyCart();
+      return this.emptyCartFor(discount);
     }
+    const { context, overflowing } = await this.readContext(lines, executor, discount);
+    return this.toResponse(context, locale, overflowing);
+  }
+
+  /**
+   * The pricing pass of `readView`, with the selection priced on the lines that remain priced (an overflowing line is
+   * unavailable, so it is out of the discount base too), and the variants of those overflowing lines.
+   */
+  async readContext(
+    lines: readonly CartLine[],
+    executor: DbExecutor,
+    discount: CartDiscountRequest,
+  ): Promise<{ readonly context: PricedCart; readonly overflowing: ReadonlySet<string> }> {
     const context = await this.price(lines, executor);
     const { result } = context;
     if (result.ok || result.reason !== "line_total_out_of_range") {
-      return this.toResponse(context, locale);
+      return {
+        context: await this.withDiscount(context, discount, executor),
+        overflowing: new Set(),
+      };
     }
     const overflowing = new Set(result.lineIndexes);
     const repriced = priceCart(
@@ -286,7 +443,10 @@ export class CartPricingService {
     const marked = new Set(
       context.present.flatMap((line, index) => (overflowing.has(index) ? [line.variantId] : [])),
     );
-    return this.toResponse({ ...context, result: repriced }, locale, marked);
+    return {
+      context: await this.withDiscount({ ...context, result: repriced }, discount, executor),
+      overflowing: marked,
+    };
   }
 
   /**
@@ -298,11 +458,12 @@ export class CartPricingService {
     locale: StoreLocale,
     overflowing: ReadonlySet<string> = new Set(),
   ): CartResponse {
-    const { present, rowsById, labelsByVariant, media, result, priced, levels } = context;
+    const { present, rowsById, labelsByVariant, media, result, priced, levels, discount } = context;
     if (!result.ok) {
       throw this.unpriceable(result, present);
     }
     const requiresShipping = this.requiresShipping(result, rowsById);
+    const shopCurrency = this.pricing.shopCurrency;
     return {
       lines: result.lines.map((line) => {
         const row = rowsById.get(line.variantId);
@@ -350,22 +511,28 @@ export class CartPricingService {
                     }
                   : { code: notice.code },
               ),
+          ...lineDiscountFields(discount, line.variantId, line.lineTotal),
         };
       }),
       subtotal: result.subtotal,
-      // Shipping, discount and tax adjustments do not exist yet, so the total is the subtotal.
-      total: result.subtotal,
+      // Before the selected shipping (discounts plan 9): the subtotal plus the merchandise discount; no tax yet.
+      total: cartTotal(
+        discount,
+        result.subtotal,
+        result.lines.flatMap((line) => (line.lineTotal === null ? [] : [line.lineTotal])),
+      ),
       itemCount: result.itemCount,
       purchasable: result.purchasable,
       requiresShipping,
       freeShipping: requiresShipping
         ? decideFreeShippingProgress({
             methods: context.shippingMethods,
-            shopCurrency: this.pricing.shopCurrency,
+            shopCurrency,
             subtotal: result.subtotal,
           })
         : null,
       notices: [],
+      ...cartDiscountFields(discount, shopCurrency),
     };
   }
 

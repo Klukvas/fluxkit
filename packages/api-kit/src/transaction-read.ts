@@ -22,7 +22,7 @@ export type TransactionReadRow = Readonly<Record<string, unknown>>;
  * Rules (the host refuses a statement that breaks one, before it reaches the database):
  * - one statement that starts with `SELECT` (`SELECT ... FOR UPDATE` / `FOR SHARE` included); no `;`;
  * - parameters are strings, finite numbers, booleans, `null` or arrays of strings;
- * - only the feature's own tables; core data comes through dedicated ports (`DiscountUsagePort`).
+ * - only the feature's own tables; core data comes through dedicated ports (`DISCOUNT_USAGE` for use facts).
  * There is no begin, commit, rollback, savepoint or handle: a lock taken here lasts until the host's transaction ends.
  * The port expires when the call it was given to returns; a later `query` rejects. This is a trusted extension contract
  * for feature packages shipped with the template, not a sandbox for untrusted SQL.

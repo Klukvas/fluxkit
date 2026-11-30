@@ -1,21 +1,29 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  computeOrderTotals,
   createMoney,
+  evaluateDiscount,
   isShippingMethodOffered,
+  quoteShippingCharge,
   quoteShippingMethod,
   resolveTextWithFallback,
   SHIPPING_METHOD_KINDS,
+  subtractMoney,
   type Money,
   type PickupPoint,
   type ShippingProviderPort,
   type ShippingMethodKind,
   type ShippingQuote,
+  type ShippingQuoteInput,
   type StoreLocale,
 } from "@fluxkit/core";
 import { z } from "zod";
+import type { CartDiscountState } from "../../cart/cart-discount.js";
 import { CartService, type CartOwner } from "../../cart/cart.service.js";
 import { StoreService } from "../../catalog/store/store.service.js";
 import { PRICING_CONFIG, type PricingConfig } from "../../common/pricing-config.js";
+import { DRIZZLE, type Database } from "../../database/database.module.js";
+import { DiscountEvaluator } from "../../pricing/discount-evaluator.js";
 import { ShippingDirectoryService } from "./shipping-directory.service.js";
 import { SHIPPING_STORE_LIMITS } from "./shipping-store-limits.js";
 import type {
@@ -46,12 +54,45 @@ export function methodKind(row: StoreShippingMethodRow): ShippingMethodKind {
   return row.kind as ShippingMethodKind;
 }
 
-/** The method as the storefront sees it, with what core decided for this cart. One builder for options and `shipping_changed`. */
+/** What the cart's discount does with one method: the waived part of its price and every discount of the order, signed. */
+export interface ShippingOptionDiscount {
+  readonly shippingDiscount: Money;
+  readonly discountTotal: Money;
+}
+
+function zeroOf(currency: string): Money {
+  const money = createMoney(0, currency);
+  if (!money.ok) {
+    throw new RangeError(`Not a currency: ${currency}`);
+  }
+  return money.money;
+}
+
+/** The additive discount fields of an available option (no discount: zero savings, `payablePrice` = `price`). */
+function optionDiscountFields(price: Money, discount: ShippingOptionDiscount | null) {
+  const waived = discount?.shippingDiscount ?? zeroOf(price.currency);
+  const payable = subtractMoney(price, waived);
+  if (!payable.ok || payable.money.amount < 0) {
+    throw new RangeError("A shipping waiver exceeds the shipping price");
+  }
+  return {
+    discountAmount: { ...waived },
+    payablePrice: { ...payable.money },
+    discountTotal: { ...(discount?.discountTotal ?? zeroOf(price.currency)) },
+  };
+}
+
+/**
+ * The method as the storefront sees it, with what core decided for this cart. One builder for options and
+ * `shipping_changed`. `discount`: the cart's discount on this method (`null`: none; the quote's `total` then is the
+ * code-free one).
+ */
 export function toShippingOption(
   row: StoreShippingMethodRow,
   quote: ShippingQuote,
   locale: StoreLocale,
   estimate: Money | null,
+  discount: ShippingOptionDiscount | null = null,
 ): ShippingOption {
   const base = {
     methodCode: row.code,
@@ -69,6 +110,7 @@ export function toShippingOption(
         payer: quote.payer,
         total: { ...quote.total },
         estimate: estimate === null ? null : { ...estimate },
+        ...optionDiscountFields(quote.price, discount),
       }
     : {
         ...base,
@@ -78,7 +120,71 @@ export function toShippingOption(
         payer: null,
         total: null,
         estimate: null,
+        discountAmount: null,
+        payablePrice: null,
+        discountTotal: null,
       };
+}
+
+type EvaluatedDiscount = Extract<CartDiscountState, { kind: "evaluated" }>;
+
+/**
+ * One method quoted with the cart's evaluated discount (discounts plan 5.2): the gross charge from core
+ * `quoteShippingCharge` (thresholds and tiers on the gross subtotal), the benefit from core `evaluateDiscount` with this
+ * method's payer and price, and the payable total from core `computeOrderTotals` over the gross subtotal, the gross
+ * shipping and the ONE negative discount adjustment, so nothing is subtracted twice and the range is checked once, after
+ * the discount. A waiver needing a use the definition no longer has (`waiverAllowed` false) gives no waiver.
+ */
+export async function quoteWithDiscount(
+  input: ShippingQuoteInput,
+  discount: EvaluatedDiscount,
+  waiverAllowed: () => Promise<boolean>,
+): Promise<{ readonly quote: ShippingQuote; readonly discount: ShippingOptionDiscount | null }> {
+  const charge = quoteShippingCharge(input);
+  if (!charge.available) {
+    return { quote: charge, discount: null };
+  }
+  const decided = evaluateDiscount({
+    lines: discount.lines,
+    currency: discount.currency,
+    candidate: discount.candidate,
+    shipping: { mode: "method", payer: charge.payer, price: charge.price },
+  });
+  if (!decided.ok) {
+    // The same lines and candidate passed for the cart; only the shipping facts differ, which no refusal depends on.
+    throw new Error(
+      `A discount valid for the cart was refused for a shipping method: ${decided.reason}`,
+    );
+  }
+  const waiverDenied =
+    decided.shippingDiscount.amount > 0 && !discount.usageChecked && !(await waiverAllowed());
+  const adjustment = waiverDenied ? null : decided.adjustment;
+  const totals = computeOrderTotals(
+    [{ lineTotal: input.subtotal }],
+    [
+      { kind: "shipping", amount: charge.price, includedInPrice: false },
+      ...(adjustment === null ? [] : [adjustment]),
+    ],
+  );
+  if (!totals.ok) {
+    if (totals.reason === "total_out_of_range") {
+      return { quote: { available: false, reason: "total_out_of_range" }, discount: null };
+    }
+    throw new RangeError(`Unexpected order totals refusal for a shipping option: ${totals.reason}`);
+  }
+  return {
+    quote: {
+      available: true,
+      price: charge.price,
+      payer: charge.payer,
+      total: totals.totals.total,
+    },
+    discount: {
+      shippingDiscount:
+        adjustment === null ? zeroOf(charge.price.currency) : decided.shippingDiscount,
+      discountTotal: totals.totals.discountTotal,
+    },
+  };
 }
 
 /**
@@ -123,11 +229,13 @@ export class ShippingOptionsService {
     @Inject(CartService) private readonly carts: CartService,
     @Inject(StoreService) private readonly store: StoreService,
     @Inject(PRICING_CONFIG) private readonly pricing: PricingConfig,
+    @Inject(DiscountEvaluator) private readonly discounts: DiscountEvaluator,
+    @Inject(DRIZZLE) private readonly db: Database,
   ) {}
 
   async options(owner: CartOwner, query: ShippingOptionsQuery): Promise<ShippingOptionsResponse> {
     const locale = this.store.resolveLocale(query.locale);
-    const { cart } = await this.carts.read(owner, query.locale);
+    const { cart, discount } = await this.carts.read(owner, query.locale);
     const subtotal = this.money(cart.subtotal);
     if (cart.lines.length === 0 || !cart.requiresShipping) {
       return { subtotal, options: [] };
@@ -141,12 +249,13 @@ export class ShippingOptionsService {
       (code) => providers.has(code),
     );
     const points = await this.pointsOf(methods, query.pickupPointRef, providers);
+    const waiverAllowed = this.waiverCheck(discount);
     const options = await Promise.all(
       methods.map(async (row) => {
         const provider = row.providerCode === null ? undefined : providers.get(row.providerCode);
         const point = row.providerCode === null ? undefined : points.get(row.providerCode);
         const kind = methodKind(row);
-        const quote = quoteShippingMethod({
+        const input: ShippingQuoteInput = {
           method: {
             kind,
             isActive: row.isActive,
@@ -160,7 +269,12 @@ export class ShippingOptionsService {
           countryCode:
             kind === "pickup_point" ? (point?.countryCode ?? query.country) : query.country,
           subtotal,
-        });
+        };
+        // Without an evaluated discount the code-free quote, exactly as before discounts.
+        const { quote, discount: optionDiscount } =
+          discount.kind === "evaluated"
+            ? await quoteWithDiscount(input, discount, waiverAllowed)
+            : { quote: quoteShippingMethod(input), discount: null };
         let estimate: Money | null = null;
         if (quote.available && provider !== undefined && kind !== "store_pickup") {
           const usePoint = kind === "pickup_point" && point !== undefined;
@@ -176,10 +290,30 @@ export class ShippingOptionsService {
             });
           }
         }
-        return toShippingOption(row, quote, locale, estimate);
+        return toShippingOption(row, quote, locale, estimate, optionDiscount);
       }),
     );
     return { subtotal, options };
+  }
+
+  /**
+   * Whether the definition still has a use for a waiver (plan 5.2: the cap is checked only for a positive benefit, so a
+   * free-shipping code that is `pending_shipping` in the cart is counted here, once per request, when a method would
+   * waive a positive charge). Plain counts, no lock (a preview); the checkout decides under its locks.
+   */
+  private waiverCheck(discount: CartDiscountState): () => Promise<boolean> {
+    let answer: Promise<boolean> | undefined;
+    return () => {
+      if (discount.kind !== "evaluated") {
+        return Promise.resolve(false);
+      }
+      answer ??= this.discounts.usageAllows(this.db, {
+        candidate: discount.candidate,
+        limits: discount.limits,
+        customerId: discount.customerId,
+      });
+      return answer;
+    };
   }
 
   /** The pickup point of `pickupPointRef` per provider of the shop's pickup-point methods (unknown or unreachable: none). */

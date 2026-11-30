@@ -46,6 +46,12 @@ const amountSchema = z
 
 const moneySchema = z.object({ amount: amountSchema, currency: z.string() });
 
+/** A signed amount (`discountTotal`: zero or negative, as the order's `discountTotal`). */
+const signedMoneySchema = z.object({
+  amount: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT),
+  currency: z.string(),
+});
+
 const availabilitySchema = z.enum(["in_stock", "low_stock", "out_of_stock"]);
 
 export const cartLineNoticeSchema = z.discriminatedUnion("code", [
@@ -92,12 +98,45 @@ export const cartLineSchema = z.object({
       "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
   }),
   notices: z.array(cartLineNoticeSchema),
+  discountAmount: moneySchema.nullable().meta({
+    description:
+      "This line's share of the merchandise discount (positive savings; zero without one). The line itself stays gross (`lineTotal`). `null` on an unavailable line.",
+  }),
+  paidLineTotal: moneySchema.nullable().meta({
+    description:
+      "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+  }),
 });
 
-/** `quantity_capped` and `lines_dropped` come from the merge at sign-in; they are reported once, in `cartNotices`. */
+/**
+ * `quantity_capped`, `lines_dropped` and `discount_selection_changed` come from the merge at sign-in; they are reported
+ * once, in `cartNotices`.
+ */
 export const cartNoticeSchema = z.object({
-  code: z.enum(["quantity_capped", "lines_dropped"]),
+  code: z.enum(["quantity_capped", "lines_dropped", "discount_selection_changed"]),
 });
+
+export const CART_DISCOUNT_STATUSES = [
+  "applied",
+  "pending_shipping",
+  "no_benefit",
+  "invalid",
+] as const;
+
+export const cartDiscountSchema = z
+  .object({
+    source: z.string().meta({ description: "The feature that owns the code." }),
+    code: z.string().meta({ description: "The selected code, normalized (ASCII upper case)." }),
+    status: z.enum(CART_DISCOUNT_STATUSES).meta({
+      description:
+        "`applied`: savings are in the cart (or, for free shipping, in the options). `pending_shipping`: a free-shipping code waits for a shipping method (see the options). `no_benefit`: valid, but nothing to save on this cart (digital only, no method offered). `invalid`: not usable now (savings zero); remove or replace it.",
+    }),
+  })
+  .nullable()
+  .meta({
+    description:
+      "The one selected discount code; `null` without one, and when the feature that owns it is off.",
+  });
 
 export const cartSchema = z.object({
   lines: z.array(cartLineSchema).max(MAX_CART_LINES),
@@ -105,7 +144,8 @@ export const cartSchema = z.object({
     description: "Sum of the line totals of the available lines (unavailable lines are left out).",
   }),
   total: moneySchema.meta({
-    description: "Equal to `subtotal` until shipping, discount or tax adjustments exist.",
+    description:
+      "`subtotal` plus `discountTotal`, before shipping (the cart holds no shipping choice; the options give the final payable total). Equal to `subtotal` without a discount.",
   }),
   itemCount: z.number().int().min(0),
   purchasable: z.boolean().meta({
@@ -120,6 +160,11 @@ export const cartSchema = z.object({
       "Lowest offered valid free-over threshold and remaining amount, computed by the server from the cart subtotal (all available lines, including digital goods). Null for an empty cart, a cart that does not require shipping or no qualifying method. A free-over method with amount zero has effective threshold zero. Destination country is ignored; flat-zero methods do not count.",
   }),
   notices: z.array(cartNoticeSchema),
+  discount: cartDiscountSchema,
+  discountTotal: signedMoneySchema.meta({
+    description:
+      "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only.",
+  }),
 });
 
 export type CartLineResponse = z.output<typeof cartLineSchema>;

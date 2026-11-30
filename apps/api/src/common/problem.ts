@@ -77,6 +77,17 @@ export function cartChanged(cart: unknown): ProblemException {
   });
 }
 
+/**
+ * The discount selection cannot be used (discounts plan 10): unknown, inactive, expired, exhausted, wrong currency,
+ * scope or customer all share this one answer, which never names the code or the reason.
+ */
+export function discountUnavailable(): ProblemException {
+  return new ProblemException({
+    code: "discount_unavailable",
+    detail: "This code cannot be used for this cart.",
+  });
+}
+
 /** Lines that cannot be ordered, one error per line: `path` is `lines.<index in the cart>`. */
 export function checkoutRefused(errors: readonly FieldError[]): ProblemException {
   return new ProblemException({

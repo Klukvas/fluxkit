@@ -90,6 +90,7 @@ describe("export sets", () => {
     expect(Object.keys(kit).sort()).toEqual([
       "AdminController",
       "CART_EXTENSION_PORT",
+      "DISCOUNT_USAGE",
       "FEATURE_DATABASE",
       "LOCALE_CONFIG",
       "MEDIA_PORT",

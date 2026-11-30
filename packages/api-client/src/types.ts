@@ -63,7 +63,9 @@ export type ProblemCode =
   /** The payment provider refused or did not answer (`Retry-After`); the store create routes add `payment`. */
   | "payment_provider_unavailable"
   /** The search engine is down or the first index is still built (`Retry-After`): fall back to the catalog list. */
-  | "search_unavailable";
+  | "search_unavailable"
+  /** The discount code cannot be used for this cart (one generic answer; the code and the reason are never named). */
+  | "discount_unavailable";
 
 /** The `application/problem+json` body of every error answer. */
 export interface ProblemDetails {
@@ -124,10 +126,26 @@ export interface CartLine {
   /** The units that can be bought now, only when `insufficientStock` and at most `LOW_STOCK_THRESHOLD`; otherwise null (no count above it). */
   maxQuantity: number | null;
   notices: CartLineNotice[];
+  /** This line's share of the merchandise discount (zero without one); `null` on an unavailable line. */
+  discountAmount: Money | null;
+  /** `lineTotal` minus `discountAmount`, informational (already inside the cart `total`); `null` on an unavailable line. */
+  paidLineTotal: Money | null;
 }
 
 export interface CartNotice {
-  code: "quantity_capped" | "lines_dropped";
+  /** From the merge at sign-in; `discount_selection_changed`: the account's code was kept over the guest cart's. */
+  code: "quantity_capped" | "lines_dropped" | "discount_selection_changed";
+}
+
+/** The status of the cart's discount code (`docs/api/cart.md`, "Discount selection"). */
+export type CartDiscountStatus = "applied" | "pending_shipping" | "no_benefit" | "invalid";
+
+export interface CartDiscount {
+  /** The feature that owns the code. */
+  source: string;
+  /** Normalized (ASCII upper case). */
+  code: string;
+  status: CartDiscountStatus;
 }
 
 export interface Cart {
@@ -142,6 +160,10 @@ export interface Cart {
   /** Server-computed progress to the lowest offered free-over threshold, or null when not applicable. */
   freeShipping: { threshold: Money; remaining: Money } | null;
   notices: CartNotice[];
+  /** The one selected discount code; null without one and while its feature is off. */
+  discount: CartDiscount | null;
+  /** Sum of the cart's discounts, zero or negative (the merchandise discount); `total` = `subtotal` + this. */
+  discountTotal: Money;
 }
 
 export interface AddCartItemBody {
@@ -489,10 +511,16 @@ export interface ShippingOption {
   reason?: ShippingUnavailableReason;
   price: Money | null;
   payer: ShippingPayer | null;
-  /** Cart subtotal plus `price`: send it as the checkout's `expectedTotal`. */
+  /** The final payable total with this method (subtotal + price + discountTotal): send it as the checkout's `expectedTotal`. */
   total: Money | null;
   /** The carrier's own price: informational, never charged. */
   estimate: Money | null;
+  /** The part of `price` the cart's code waives (free shipping on a positive shop charge); zero otherwise. */
+  discountAmount: Money | null;
+  /** `price` minus `discountAmount`: informational, already inside `total`. */
+  payablePrice: Money | null;
+  /** Every discount of the order with this method, signed (zero or negative). */
+  discountTotal: Money | null;
 }
 
 export interface ShippingOptions {

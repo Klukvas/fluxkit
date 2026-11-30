@@ -27,7 +27,7 @@ import {
 } from "../customers/auth/customer-auth-config.js";
 import { RateLimit } from "../rate-limit/rate-limit.decorator.js";
 import { CART_CONFIG, type CartConfig } from "./cart-config.js";
-import { clearCartCookie, setCartCookie } from "./cart-cookie.js";
+import { applyCartCookieDirective } from "./cart-cookie.js";
 import { resolveShopper } from "./cart-owner.js";
 import {
   addCartItemSchema,
@@ -41,7 +41,6 @@ import {
 } from "./cart.schemas.js";
 import { CartService, type CartCookieDirective, type CartOwner } from "./cart.service.js";
 
-const SECONDS_PER_DAY = 24 * 60 * 60;
 const variantIdParam = new ZodValidationPipe(z.string().min(1).max(64), "variantId");
 const LOCALE_QUERY = { name: "locale", required: false, schema: { type: "string" } } as const;
 
@@ -193,13 +192,9 @@ export class CartController {
   }
 
   private applyCookie(response: Response, directive: CartCookieDirective): void {
-    if (directive.action === "set") {
-      setCartCookie(response, directive.token, {
-        secure: this.auth.cookieSecure,
-        maxAgeSeconds: this.config.ttlDays * SECONDS_PER_DAY,
-      });
-    } else if (directive.action === "clear") {
-      clearCartCookie(response, { secure: this.auth.cookieSecure });
-    }
+    applyCartCookieDirective(response, directive, {
+      secure: this.auth.cookieSecure,
+      ttlDays: this.config.ttlDays,
+    });
   }
 }

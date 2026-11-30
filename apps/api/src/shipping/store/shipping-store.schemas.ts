@@ -120,6 +120,10 @@ export type ShippingPickupPointsQuery = z.output<typeof shippingPickupPointsQuer
 
 const amountSchema = z.number().int().min(0).max(MAX_AMOUNT);
 const moneySchema = z.object({ amount: amountSchema, currency: z.string() });
+const signedMoneySchema = z.object({
+  amount: z.number().int().min(-MAX_AMOUNT).max(MAX_AMOUNT),
+  currency: z.string(),
+});
 
 export const shippingOptionSchema = z.object({
   methodCode: z.string(),
@@ -140,11 +144,23 @@ export const shippingOptionSchema = z.object({
   payer: z.enum(SHIPPING_PAYERS).nullable(),
   total: moneySchema.nullable().meta({
     description:
-      "The cart subtotal plus `price`, computed by the server: send it back as the checkout's `expectedTotal`. `null` when not available.",
+      "The final payable total with this method, computed by the server: the cart subtotal plus `price` plus `discountTotal`. Send it back as the checkout's `expectedTotal`. `null` when not available.",
   }),
   estimate: moneySchema.nullable().meta({
     description:
       "The carrier's own price, informational only (never charged): only when `cityRef` or `pickupPointRef` is sent and the provider answers in time.",
+  }),
+  discountAmount: moneySchema.nullable().meta({
+    description:
+      "The part of `price` the cart's discount code waives (a free-shipping code on a positive shop charge); zero otherwise. `price` stays gross. `null` when not available.",
+  }),
+  payablePrice: moneySchema.nullable().meta({
+    description:
+      "`price` minus `discountAmount`: informational, already inside `total` (never subtract it again). `null` when not available.",
+  }),
+  discountTotal: signedMoneySchema.nullable().meta({
+    description:
+      "All discounts of the order with this method, signed (zero or negative): the cart's merchandise discount plus this method's waiver. With a code, the checkout's consent for the discount. `null` when not available.",
   }),
 });
 

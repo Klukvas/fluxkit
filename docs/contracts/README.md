@@ -15,8 +15,8 @@ Existing:
 - `email-templates.md` - mail templates: the template contract, the registration metadata, the override rule and the built-in keys.
 - `personal-data-export.md` - the personal data export document `fluxkit.personal-data-export/v1` (builder only; no route yet).
 - "Pricing extension points" below (draft, discounts plan 4.1) - price adjusters (`@PriceAdjuster`, evaluator request, context and result),
-  the transaction read port, the discount usage port, the cart extension port (interface only so far) and the core discount history of
-  migration 0027.
+  the transaction read port, the discount usage reader (`DISCOUNT_USAGE`), the cart extension port (`CART_EXTENSION_PORT`, provided by the
+  API's cart module) and the core discount history of migration 0027.
 - `markdown.md` - safe Markdown (blog plan E9, ADR 0050): the "Fluxkit Markdown" syntax, `parseMarkdown`, the `MarkdownDocument` AST, its error codes and limits, and the `MarkdownView` component of `@fluxkit/ui`.
 - `search.md` - catalog search: routes, facet keys, sort names, limits, the public data rule and what is not contract.
 - `slots.md` - storefront UI slots: the four server-only slots (`header.top`, `product-card.badges`, `product-card.actions`, `footer.columns`), their view-model props and the fork-owned `config/slots.tsx` (draft).
@@ -45,8 +45,8 @@ never from `@fluxkit/api-kit/internal` (API only, not a contract):
 | `LOCALE_CONFIG` | `@Inject(LOCALE_CONFIG) locale: LocaleConfig` (`{defaultLocale, locales}`), for core `validateI18nText` and friends |
 | `PriceAdjuster({id, source, step, order})` | Marks a provider of the feature's module as a price adjuster (`PriceAdjusterPort.evaluate(request, context)`); types `PriceAdjusterMetadata`, `PriceAdjusterStep`, `PriceAdjusterRequest`, `PriceAdjusterContext`, `PriceAdjusterResult`, `DiscountUsageLimits`. Discovered for loaded features only; details in "Pricing extension points" below |
 | `TransactionReadPort` | Types `TransactionReadPort`, `TransactionReadParameter`, `TransactionReadRow`: tagged-template `SELECT`s in the host's transaction, handed to an adjuster in its context ("Pricing extension points" below) |
-| `DiscountUsagePort` | Types `DiscountUsagePort`, `DiscountUsageQuery`, `DiscountLimitFacts`: read-only use counts from core order history, handed to an adjuster in its context ("Pricing extension points" below) |
-| `CART_EXTENSION_PORT` | `@Inject(CART_EXTENSION_PORT) cart: CartExtensionPort` (types `CartExtensionCall`, `CartExtensionCart`): apply or remove the discount selection of the requester's existing cart. Interface only; no host provides it yet ("Pricing extension points" below) |
+| `DISCOUNT_USAGE` | `@Inject(DISCOUNT_USAGE) usage: DiscountUsageReader` (type `DiscountLimitFacts`): the use facts of a definition for an admin limit edit, from core order history; the port returns no customer ids ("Pricing extension points" below) |
+| `CART_EXTENSION_PORT` | `@Inject(CART_EXTENSION_PORT) cart: CartExtensionPort` (types `CartExtensionCall`, `CartExtensionCart`): apply or remove the discount selection of the requester's existing cart; provided by the API's cart module ("Pricing extension points" below) |
 
 **Feature migrations.**
 - A feature with tables ships in its package folder: `drizzle.config.ts` (its own schema; `out: process.env.DRIZZLE_KIT_OUT ?? "./drizzle"`),
@@ -121,10 +121,11 @@ Price adjusters, transaction reads, discount usage and the cart extension (`docs
 stage A1). A feature imports these names from `@fluxkit/api-kit` (never `@fluxkit/api-kit/internal`), the pure money types from
 `@fluxkit/core`. Kept in this file because the documentation-file hook blocks creating `pricing.md`.
 
-What exists today: the kit contracts, the API's adjuster registry, the host implementations of the read and usage ports, the discount
-snapshot writer and the core schema of migration 0027. NOT wired yet: cart pricing and checkout do not call an adjuster, no host provides
-`CART_EXTENSION_PORT`, no route or response changed, no event is written. With no adjuster loaded (every production build today) pricing is
-the identity.
+What exists today: the kit contracts, the API's adjuster registry, the host's one evaluation of a selection (`DiscountEvaluator`), the
+host implementations of the read port and the use counts, `DISCOUNT_USAGE`, `CART_EXTENSION_PORT` (cart module), cart and shipping-option
+pricing with the selection (`docs/api/cart.md`, "Discount selection"; `docs/api/shipping.md`), the discount snapshot writer and the core
+schema of migration 0027. NOT wired yet: the checkout does not call an adjuster, no event is written. With no adjuster loaded (every
+production build today) pricing is the identity and every response is unchanged apart from zero discount fields.
 
 **Price adjusters (`price-adjuster.ts`).**
 
@@ -134,12 +135,17 @@ the identity.
 | Discovery | At API startup, providers of LOADED features only. The start fails on malformed metadata, a provider that is not static (request-scoped, transient) or has no `evaluate`, a repeated `id`, or a `source` that is not an enabled feature. Adjusters are ordered by `order`, then ASCII `id`. None: identity. |
 | `PriceAdjusterPort` | `evaluate(request, context): Promise<PriceAdjusterResult>`. Returns facts only; never an amount the host would trust. |
 | `PriceAdjusterRequest` | `{code, currency, customerId, lines, shipping}`: `code` normalized by the host (`normalizeDiscountCode` of core: ASCII trim and upper case, `^[A-Z0-9][A-Z0-9_-]{0,63}$`); `currency` a `SupportedCurrency`; `customerId` the signed-in customer or `null`; `lines` core `DiscountPricedLine[]` (variant, product, categories with ancestors, quantity, unit and compare-at amounts); `shipping` core `DiscountShippingFacts`. Use `customerId` for eligibility only; never store it. |
-| `PriceAdjusterResult` | `{kind: "candidate", candidate, limits}` or `{kind: "unavailable"}`. `candidate`: core `DiscountCandidate` for exactly the request's `code` and the adjuster's `source`; the host re-validates it with `validateDiscountCandidate`. `limits`: `DiscountUsageLimits` `{totalUses, usesPerCustomer}`, positive safe integers or `null` (unlimited). Every refusal reaches the shopper as the same generic answer. |
-| `PriceAdjusterContext` | `{purpose, read, usage, now()}`, bound to one evaluation and expired when it returns. `purpose`: `preview` (cart, shipping options: reads only, no lock beyond the cart's own, no use reserved) or `placement` (inside the checkout transaction; take the definition's parent row lock with `read`, `FOR UPDATE`, before reading its children). `now()`: the host clock; the first reading is fixed for the evaluation and, at placement, becomes the order's placement time, so read it only after the lock. |
+| `PriceAdjusterResult` | `{kind: "candidate", candidate, limits}` or `{kind: "unavailable"}`. `candidate`: core `DiscountCandidate` for exactly the request's `code` and the adjuster's `source`; the host re-validates it with `validateDiscountCandidate` (a malformed one, or one for another code or source, is logged with the adjuster's id only and treated as unavailable). `limits`: `DiscountUsageLimits` `{totalUses, usesPerCustomer}`, positive safe integers or `null` (unlimited). Every refusal reaches the shopper as the same generic answer. Several adjusters of one source run in order; the first candidate wins. |
+| `PriceAdjusterContext` | `{purpose, read, now()}`, bound to one evaluation and expired when it returns. `purpose`: `preview` (cart, shipping options, the cart apply: reads only, no lock beyond the cart's own, no use reserved) or `placement` (inside the checkout transaction; take the definition's parent row lock with `read`, `FOR UPDATE`, before reading its children). `now()`: the host clock; the first reading is fixed for the evaluation and, at placement, becomes the order's placement time, so read it only after the lock. No usage port: the host counts uses itself. |
 
-Money is computed by core `evaluateDiscount` from the candidate, never by the feature. A positive benefit makes the host check the limits:
-total uses first, then the customer's (a per-customer limit refuses a guest, owner answer 4A). The limit check runs at placement after the
-lock, one statement per count, so it sees every use committed before the lock was granted.
+Money is computed by core `evaluateDiscount` from the candidate, never by the feature. After the adjuster returned, the host applies, in
+order: owner answer 4A as definition validity on EVERY evaluation (preview, apply, placement), whatever the benefit (`usesPerCustomer` set
+and no signed-in customer: unavailable, so a guest never sees such a code as applied, pending or without benefit); core `evaluateDiscount`;
+and, for a positive benefit only, the use limits: total uses first, then the customer's. In a preview the counts are plain reads without a
+lock (advice for the shopper; a preview never waits for a placement). At placement the host first takes its own use lock of the definition,
+`pg_advisory_xact_lock(hashtextextended('discount-use:' || source || ':' || definitionId, 0))`, and refuses to count outside READ COMMITTED,
+so each count statement sees every use committed before the lock. Lock order: the feature's parent row -> the host's use lock -> inventory and
+reservations -> snapshot inserts.
 
 **Transaction reads (`transaction-read.ts`).** `TransactionReadPort.query` is a tagged template:
 ``await context.read.query`select id from coupon where code = ${code} for update` ``.
@@ -155,24 +161,26 @@ lock, one statement per count, so it sees every use committed before the lock wa
 - Address the feature's own tables only; core data comes through dedicated ports. A trusted contract for packages shipped with the template,
   not a sandbox for untrusted SQL.
 
-**Discount usage (`discount-usage.ts`).** Read-only and bound to the host's transaction; malformed ids reject before any statement; no
-customer id ever reaches the feature.
+**Discount usage (`discount-usage.ts`).** Read-only; malformed ids reject before any statement; the port returns no customer ids. One use
+is one `order_discount` snapshot of the definition whose order is not an unpaid cancellation or expiry: `NOT (status IN ('cancelled','expired')
+AND paid_at IS NULL)` (owner answer 1A; paid cancellations and refunds keep the use).
 
 | Name | Shape and rule |
 |---|---|
-| `DiscountUsagePort.count(query)` | `query`: `{source, definitionId, customerId?}` (`definitionId` and `customerId` UUIDs). One use per `order_discount` snapshot of the definition whose order is not an unpaid cancellation or expiry: `NOT (status IN ('cancelled','expired') AND paid_at IS NULL)` (owner answer 1A; paid cancellations and refunds keep the use). `customerId` narrows to that customer's orders. One statement per call. |
-| `DiscountUsagePort.limitFacts(source, definitionId)` | `{totalUses, maxUsesByOneCustomer}` in one statement, for an admin limit edit made under the feature's parent lock (a limit must not go below them). Guests count toward `totalUses` only. |
+| `DISCOUNT_USAGE` | `@Inject(DISCOUNT_USAGE) usage: DiscountUsageReader`, provided by the API's global pricing module. |
+| `DiscountUsageReader.limitFacts(source, definitionId)` | `{totalUses, maxUsesByOneCustomer}` (`DiscountLimitFacts`) for an admin limit edit (a limit must not go below them); guests count toward `totalUses` only. Runs on its OWN connection: a short READ COMMITTED transaction that takes the host's use lock of the definition, reads both facts in one statement and commits. Call it while the admin transaction holds the definition's parent lock: every placement takes that parent lock before it counts and inserts, so no new use can commit until the edit commits; a concurrent release (unpaid cancellation or expiry) can only lower the facts, which makes the check conservative, never wrong. |
 
-**Cart extension (`cart-extension.ts`).** Interface only: no host implementation is bound to `CART_EXTENSION_PORT` yet (discounts PR 2
-stage A2).
+**Cart extension (`cart-extension.ts`).** Provided by the API's cart module (global; `apps/api/src/cart/cart-extension.service.ts`). Put
+the feature's route under `/store/cart/` (for example `PUT`/`DELETE /store/cart/coupon`): the store CSRF guard covers every `/store` write and
+the cart's `no-store` middleware covers `/store/cart/*`, errors included. Behaviour in `docs/api/cart.md`, "Discount selection".
 
 | Name | Shape and rule |
 |---|---|
 | `CART_EXTENSION_PORT` | `@Inject(CART_EXTENSION_PORT) cart: CartExtensionPort`. |
 | `CartExtensionCall` | `{request, response, locale?}`: the route's `@Req()` and `@Res({passthrough: true})`, passed through unread; the host resolves the owner (session cookie, else cart cookie) and applies its cookie decision. No cart or customer id from the client. |
-| `applyDiscount(call, {source, code})` | Selects `code` (as typed; the host normalizes it) of `source` on the EXISTING live cart under its lock and answers the repriced cart (`CartExtensionCart`, the body of `GET /store/cart`). One selection per cart: success replaces the previous one atomically, a failure keeps it. Never creates a cart. |
-| `removeDiscount(call, source)` | Removes the selection of `source`; none, or one of another source, stays as it is. Answers the repriced cart. |
-| Errors | `ProblemException`s of the host: `400 validation_failed` (malformed code), `404 not_found` (no live cart), `409` (the selection cannot be applied). |
+| `applyDiscount(call, {source, code})` | Selects `code` (as typed; the host normalizes it: ASCII trim and upper case) of `source` on the EXISTING live cart under its row lock and answers the repriced cart (`CartExtensionCart`, the body of `GET /store/cart`). The host prices the selection as a preview and stores it only when it is usable (`applied`, `pending_shipping`, `no_benefit`). One selection per cart: success replaces the previous one atomically, a failure keeps it. The code already selected answers the cart unchanged. Never creates a cart. |
+| `removeDiscount(call, source)` | Removes the selection of `source`; none, or one of another source, stays as it is (idempotent). Answers the repriced cart. |
+| Errors | `ProblemException`s of the host: `400 validation_failed` (malformed code, `errors[0].path` `code`), `404 not_found` (no live cart), `409 discount_unavailable` (one generic answer: the code is unknown or not usable for this cart, or the host refuses a `source` with no registered price adjuster). The host may answer `429 too_many_requests` with `Retry-After` (named windows land with the coupons feature). A `call` without the route's request and response is a programming error (`TypeError`). |
 
 **Core discount history (migration 0027).** What a placement with a positive benefit writes (single writer
 `apps/api/src/pricing/discount-snapshot.writer.ts`; a direct SQL writer is responsible for the same reconciliation, no deferred trigger

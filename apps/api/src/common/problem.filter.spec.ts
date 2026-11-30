@@ -18,6 +18,7 @@ import {
   cartEmpty,
   checkoutRefused,
   conflict,
+  discountUnavailable,
   forbidden,
   idempotencyKeyReused,
   inUse,
@@ -157,6 +158,7 @@ describe("ProblemDetailsFilter", () => {
         "cart_empty",
         "checkout_refused",
         "conflict",
+        "discount_unavailable",
         "forbidden",
         "in_use",
         "idempotency_key_reused",
@@ -179,6 +181,16 @@ describe("ProblemDetailsFilter", () => {
         "validation_failed",
       ].sort(),
     );
+  });
+
+  it("answers discount_unavailable with 409 and the generic detail only", () => {
+    const result = run(discountUnavailable());
+    expect(result.status).toBe(409);
+    expect(result.body).toMatchObject({
+      title: "Discount unavailable",
+      status: 409,
+      code: "discount_unavailable",
+    });
   });
 
   it("answers too_many_requests with 429 and a Retry-After header in whole seconds", () => {

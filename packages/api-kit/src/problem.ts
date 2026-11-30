@@ -31,6 +31,8 @@ export const PROBLEM_CODES = [
   "payment_provider_unavailable",
   // Catalog search (ADR 0034 decision 10, docs/api/search.md).
   "search_unavailable",
+  // Discount selection (discounts plan 9 and 10, docs/api/cart.md): one generic answer for every refusal.
+  "discount_unavailable",
 ] as const;
 
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
@@ -60,6 +62,7 @@ export const PROBLEM_STATUS: Readonly<Record<ProblemCode, number>> = {
   shipping_provider_unavailable: 503,
   payment_provider_unavailable: 503,
   search_unavailable: 503,
+  discount_unavailable: 409,
 };
 
 export const PROBLEM_TITLE: Readonly<Record<ProblemCode, string>> = {
@@ -87,6 +90,7 @@ export const PROBLEM_TITLE: Readonly<Record<ProblemCode, string>> = {
   shipping_provider_unavailable: "Shipping provider unavailable",
   payment_provider_unavailable: "Payment provider unavailable",
   search_unavailable: "Search unavailable",
+  discount_unavailable: "Discount unavailable",
 };
 
 /** One problem with a request field. `path` is dotted (`name.uk`, `attributes.size`); empty for the whole body. */

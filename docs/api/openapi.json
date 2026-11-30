@@ -3481,7 +3481,11 @@
                         "properties": {
                           "code": {
                             "type": "string",
-                            "enum": ["quantity_capped", "lines_dropped"]
+                            "enum": [
+                              "quantity_capped",
+                              "lines_dropped",
+                              "discount_selection_changed"
+                            ]
                           }
                         },
                         "required": ["code"],
@@ -3643,7 +3647,11 @@
                         "properties": {
                           "code": {
                             "type": "string",
-                            "enum": ["quantity_capped", "lines_dropped"]
+                            "enum": [
+                              "quantity_capped",
+                              "lines_dropped",
+                              "discount_selection_changed"
+                            ]
                           }
                         },
                         "required": ["code"],
@@ -8210,6 +8218,42 @@
                                 }
                               ]
                             }
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line itself stays gross (`lineTotal`). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -8227,7 +8271,9 @@
                           "availability",
                           "insufficientStock",
                           "maxQuantity",
-                          "notices"
+                          "notices",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -8264,7 +8310,7 @@
                       },
                       "required": ["amount", "currency"],
                       "additionalProperties": false,
-                      "description": "Equal to `subtotal` until shipping, discount or tax adjustments exist."
+                      "description": "`subtotal` plus `discountTotal`, before shipping (the cart holds no shipping choice; the options give the final payable total). Equal to `subtotal` without a discount."
                     },
                     "itemCount": {
                       "type": "integer",
@@ -8327,12 +8373,54 @@
                         "properties": {
                           "code": {
                             "type": "string",
-                            "enum": ["quantity_capped", "lines_dropped"]
+                            "enum": [
+                              "quantity_capped",
+                              "lines_dropped",
+                              "discount_selection_changed"
+                            ]
                           }
                         },
                         "required": ["code"],
                         "additionalProperties": false
                       }
+                    },
+                    "discount": {
+                      "nullable": true,
+                      "description": "The one selected discount code; `null` without one, and when the feature that owns it is off.",
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "description": "The feature that owns the code."
+                        },
+                        "code": {
+                          "type": "string",
+                          "description": "The selected code, normalized (ASCII upper case)."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["applied", "pending_shipping", "no_benefit", "invalid"],
+                          "description": "`applied`: savings are in the cart (or, for free shipping, in the options). `pending_shipping`: a free-shipping code waits for a shipping method (see the options). `no_benefit`: valid, but nothing to save on this cart (digital only, no method offered). `invalid`: not usable now (savings zero); remove or replace it."
+                        }
+                      },
+                      "required": ["source", "code", "status"],
+                      "additionalProperties": false
+                    },
+                    "discountTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false,
+                      "description": "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only."
                     }
                   },
                   "required": [
@@ -8343,7 +8431,9 @@
                     "purchasable",
                     "requiresShipping",
                     "freeShipping",
-                    "notices"
+                    "notices",
+                    "discount",
+                    "discountTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -8692,6 +8782,42 @@
                                 }
                               ]
                             }
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line itself stays gross (`lineTotal`). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -8709,7 +8835,9 @@
                           "availability",
                           "insufficientStock",
                           "maxQuantity",
-                          "notices"
+                          "notices",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -8746,7 +8874,7 @@
                       },
                       "required": ["amount", "currency"],
                       "additionalProperties": false,
-                      "description": "Equal to `subtotal` until shipping, discount or tax adjustments exist."
+                      "description": "`subtotal` plus `discountTotal`, before shipping (the cart holds no shipping choice; the options give the final payable total). Equal to `subtotal` without a discount."
                     },
                     "itemCount": {
                       "type": "integer",
@@ -8809,12 +8937,54 @@
                         "properties": {
                           "code": {
                             "type": "string",
-                            "enum": ["quantity_capped", "lines_dropped"]
+                            "enum": [
+                              "quantity_capped",
+                              "lines_dropped",
+                              "discount_selection_changed"
+                            ]
                           }
                         },
                         "required": ["code"],
                         "additionalProperties": false
                       }
+                    },
+                    "discount": {
+                      "nullable": true,
+                      "description": "The one selected discount code; `null` without one, and when the feature that owns it is off.",
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "description": "The feature that owns the code."
+                        },
+                        "code": {
+                          "type": "string",
+                          "description": "The selected code, normalized (ASCII upper case)."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["applied", "pending_shipping", "no_benefit", "invalid"],
+                          "description": "`applied`: savings are in the cart (or, for free shipping, in the options). `pending_shipping`: a free-shipping code waits for a shipping method (see the options). `no_benefit`: valid, but nothing to save on this cart (digital only, no method offered). `invalid`: not usable now (savings zero); remove or replace it."
+                        }
+                      },
+                      "required": ["source", "code", "status"],
+                      "additionalProperties": false
+                    },
+                    "discountTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false,
+                      "description": "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only."
                     }
                   },
                   "required": [
@@ -8825,7 +8995,9 @@
                     "purchasable",
                     "requiresShipping",
                     "freeShipping",
-                    "notices"
+                    "notices",
+                    "discount",
+                    "discountTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -9143,6 +9315,42 @@
                                 }
                               ]
                             }
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line itself stays gross (`lineTotal`). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -9160,7 +9368,9 @@
                           "availability",
                           "insufficientStock",
                           "maxQuantity",
-                          "notices"
+                          "notices",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -9197,7 +9407,7 @@
                       },
                       "required": ["amount", "currency"],
                       "additionalProperties": false,
-                      "description": "Equal to `subtotal` until shipping, discount or tax adjustments exist."
+                      "description": "`subtotal` plus `discountTotal`, before shipping (the cart holds no shipping choice; the options give the final payable total). Equal to `subtotal` without a discount."
                     },
                     "itemCount": {
                       "type": "integer",
@@ -9260,12 +9470,54 @@
                         "properties": {
                           "code": {
                             "type": "string",
-                            "enum": ["quantity_capped", "lines_dropped"]
+                            "enum": [
+                              "quantity_capped",
+                              "lines_dropped",
+                              "discount_selection_changed"
+                            ]
                           }
                         },
                         "required": ["code"],
                         "additionalProperties": false
                       }
+                    },
+                    "discount": {
+                      "nullable": true,
+                      "description": "The one selected discount code; `null` without one, and when the feature that owns it is off.",
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "description": "The feature that owns the code."
+                        },
+                        "code": {
+                          "type": "string",
+                          "description": "The selected code, normalized (ASCII upper case)."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["applied", "pending_shipping", "no_benefit", "invalid"],
+                          "description": "`applied`: savings are in the cart (or, for free shipping, in the options). `pending_shipping`: a free-shipping code waits for a shipping method (see the options). `no_benefit`: valid, but nothing to save on this cart (digital only, no method offered). `invalid`: not usable now (savings zero); remove or replace it."
+                        }
+                      },
+                      "required": ["source", "code", "status"],
+                      "additionalProperties": false
+                    },
+                    "discountTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false,
+                      "description": "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only."
                     }
                   },
                   "required": [
@@ -9276,7 +9528,9 @@
                     "purchasable",
                     "requiresShipping",
                     "freeShipping",
-                    "notices"
+                    "notices",
+                    "discount",
+                    "discountTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -9572,6 +9826,42 @@
                                 }
                               ]
                             }
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line itself stays gross (`lineTotal`). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -9589,7 +9879,9 @@
                           "availability",
                           "insufficientStock",
                           "maxQuantity",
-                          "notices"
+                          "notices",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -9626,7 +9918,7 @@
                       },
                       "required": ["amount", "currency"],
                       "additionalProperties": false,
-                      "description": "Equal to `subtotal` until shipping, discount or tax adjustments exist."
+                      "description": "`subtotal` plus `discountTotal`, before shipping (the cart holds no shipping choice; the options give the final payable total). Equal to `subtotal` without a discount."
                     },
                     "itemCount": {
                       "type": "integer",
@@ -9689,12 +9981,54 @@
                         "properties": {
                           "code": {
                             "type": "string",
-                            "enum": ["quantity_capped", "lines_dropped"]
+                            "enum": [
+                              "quantity_capped",
+                              "lines_dropped",
+                              "discount_selection_changed"
+                            ]
                           }
                         },
                         "required": ["code"],
                         "additionalProperties": false
                       }
+                    },
+                    "discount": {
+                      "nullable": true,
+                      "description": "The one selected discount code; `null` without one, and when the feature that owns it is off.",
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "description": "The feature that owns the code."
+                        },
+                        "code": {
+                          "type": "string",
+                          "description": "The selected code, normalized (ASCII upper case)."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["applied", "pending_shipping", "no_benefit", "invalid"],
+                          "description": "`applied`: savings are in the cart (or, for free shipping, in the options). `pending_shipping`: a free-shipping code waits for a shipping method (see the options). `no_benefit`: valid, but nothing to save on this cart (digital only, no method offered). `invalid`: not usable now (savings zero); remove or replace it."
+                        }
+                      },
+                      "required": ["source", "code", "status"],
+                      "additionalProperties": false
+                    },
+                    "discountTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false,
+                      "description": "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only."
                     }
                   },
                   "required": [
@@ -9705,7 +10039,9 @@
                     "purchasable",
                     "requiresShipping",
                     "freeShipping",
-                    "notices"
+                    "notices",
+                    "discount",
+                    "discountTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -9995,6 +10331,42 @@
                                 }
                               ]
                             }
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line itself stays gross (`lineTotal`). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the shop currency (for example kopiykas)."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -10012,7 +10384,9 @@
                           "availability",
                           "insufficientStock",
                           "maxQuantity",
-                          "notices"
+                          "notices",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -10049,7 +10423,7 @@
                       },
                       "required": ["amount", "currency"],
                       "additionalProperties": false,
-                      "description": "Equal to `subtotal` until shipping, discount or tax adjustments exist."
+                      "description": "`subtotal` plus `discountTotal`, before shipping (the cart holds no shipping choice; the options give the final payable total). Equal to `subtotal` without a discount."
                     },
                     "itemCount": {
                       "type": "integer",
@@ -10112,12 +10486,54 @@
                         "properties": {
                           "code": {
                             "type": "string",
-                            "enum": ["quantity_capped", "lines_dropped"]
+                            "enum": [
+                              "quantity_capped",
+                              "lines_dropped",
+                              "discount_selection_changed"
+                            ]
                           }
                         },
                         "required": ["code"],
                         "additionalProperties": false
                       }
+                    },
+                    "discount": {
+                      "nullable": true,
+                      "description": "The one selected discount code; `null` without one, and when the feature that owns it is off.",
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "description": "The feature that owns the code."
+                        },
+                        "code": {
+                          "type": "string",
+                          "description": "The selected code, normalized (ASCII upper case)."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["applied", "pending_shipping", "no_benefit", "invalid"],
+                          "description": "`applied`: savings are in the cart (or, for free shipping, in the options). `pending_shipping`: a free-shipping code waits for a shipping method (see the options). `no_benefit`: valid, but nothing to save on this cart (digital only, no method offered). `invalid`: not usable now (savings zero); remove or replace it."
+                        }
+                      },
+                      "required": ["source", "code", "status"],
+                      "additionalProperties": false
+                    },
+                    "discountTotal": {
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": -1000000000000,
+                          "maximum": 1000000000000
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false,
+                      "description": "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only."
                     }
                   },
                   "required": [
@@ -10128,7 +10544,9 @@
                     "purchasable",
                     "requiresShipping",
                     "freeShipping",
-                    "notices"
+                    "notices",
+                    "discount",
+                    "discountTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -38501,7 +38919,7 @@
                           },
                           "total": {
                             "nullable": true,
-                            "description": "The cart subtotal plus `price`, computed by the server: send it back as the checkout's `expectedTotal`. `null` when not available.",
+                            "description": "The final payable total with this method, computed by the server: the cart subtotal plus `price` plus `discountTotal`. Send it back as the checkout's `expectedTotal`. `null` when not available.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -38532,6 +38950,57 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "The part of `price` the cart's discount code waives (a free-shipping code on a positive shop charge); zero otherwise. `price` stays gross. `null` when not available.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "payablePrice": {
+                            "nullable": true,
+                            "description": "`price` minus `discountAmount`: informational, already inside `total` (never subtract it again). `null` when not available.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "discountTotal": {
+                            "nullable": true,
+                            "description": "All discounts of the order with this method, signed (zero or negative): the cart's merchandise discount plus this method's waiver. With a code, the checkout's consent for the discount. `null` when not available.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": -1000000000000,
+                                "maximum": 1000000000000
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -38545,7 +39014,10 @@
                           "price",
                           "payer",
                           "total",
-                          "estimate"
+                          "estimate",
+                          "discountAmount",
+                          "payablePrice",
+                          "discountTotal"
                         ],
                         "additionalProperties": false
                       },
@@ -51889,7 +52361,8 @@
               "shipping_changed",
               "shipping_provider_unavailable",
               "payment_provider_unavailable",
-              "search_unavailable"
+              "search_unavailable",
+              "discount_unavailable"
             ]
           },
           "detail": {
@@ -52102,6 +52575,42 @@
                           }
                         ]
                       }
+                    },
+                    "discountAmount": {
+                      "nullable": true,
+                      "description": "This line's share of the merchandise discount (positive savings; zero without one). The line itself stays gross (`lineTotal`). `null` on an unavailable line.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the shop currency (for example kopiykas)."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "paidLineTotal": {
+                      "nullable": true,
+                      "description": "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the shop currency (for example kopiykas)."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -52119,7 +52628,9 @@
                     "availability",
                     "insufficientStock",
                     "maxQuantity",
-                    "notices"
+                    "notices",
+                    "discountAmount",
+                    "paidLineTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -52156,7 +52667,7 @@
                 },
                 "required": ["amount", "currency"],
                 "additionalProperties": false,
-                "description": "Equal to `subtotal` until shipping, discount or tax adjustments exist."
+                "description": "`subtotal` plus `discountTotal`, before shipping (the cart holds no shipping choice; the options give the final payable total). Equal to `subtotal` without a discount."
               },
               "itemCount": {
                 "type": "integer",
@@ -52219,12 +52730,50 @@
                   "properties": {
                     "code": {
                       "type": "string",
-                      "enum": ["quantity_capped", "lines_dropped"]
+                      "enum": ["quantity_capped", "lines_dropped", "discount_selection_changed"]
                     }
                   },
                   "required": ["code"],
                   "additionalProperties": false
                 }
+              },
+              "discount": {
+                "nullable": true,
+                "description": "The one selected discount code; `null` without one, and when the feature that owns it is off.",
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "The feature that owns the code."
+                  },
+                  "code": {
+                    "type": "string",
+                    "description": "The selected code, normalized (ASCII upper case)."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["applied", "pending_shipping", "no_benefit", "invalid"],
+                    "description": "`applied`: savings are in the cart (or, for free shipping, in the options). `pending_shipping`: a free-shipping code waits for a shipping method (see the options). `no_benefit`: valid, but nothing to save on this cart (digital only, no method offered). `invalid`: not usable now (savings zero); remove or replace it."
+                  }
+                },
+                "required": ["source", "code", "status"],
+                "additionalProperties": false
+              },
+              "discountTotal": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer",
+                    "minimum": -1000000000000,
+                    "maximum": 1000000000000
+                  },
+                  "currency": {
+                    "type": "string"
+                  }
+                },
+                "required": ["amount", "currency"],
+                "additionalProperties": false,
+                "description": "Sum of the discounts in the cart (zero or negative, as an order's `discountTotal`): the merchandise discount; a shipping waiver appears in the shipping options only."
               }
             },
             "required": [
@@ -52235,7 +52784,9 @@
               "purchasable",
               "requiresShipping",
               "freeShipping",
-              "notices"
+              "notices",
+              "discount",
+              "discountTotal"
             ],
             "additionalProperties": false,
             "description": "Only on `cart_changed`: the fresh cart, exactly as `GET /store/cart` returns it."
@@ -52311,7 +52862,7 @@
                   },
                   "total": {
                     "nullable": true,
-                    "description": "The cart subtotal plus `price`, computed by the server: send it back as the checkout's `expectedTotal`. `null` when not available.",
+                    "description": "The final payable total with this method, computed by the server: the cart subtotal plus `price` plus `discountTotal`. Send it back as the checkout's `expectedTotal`. `null` when not available.",
                     "type": "object",
                     "properties": {
                       "amount": {
@@ -52342,6 +52893,57 @@
                     },
                     "required": ["amount", "currency"],
                     "additionalProperties": false
+                  },
+                  "discountAmount": {
+                    "nullable": true,
+                    "description": "The part of `price` the cart's discount code waives (a free-shipping code on a positive shop charge); zero otherwise. `price` stays gross. `null` when not available.",
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000000000
+                      },
+                      "currency": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["amount", "currency"],
+                    "additionalProperties": false
+                  },
+                  "payablePrice": {
+                    "nullable": true,
+                    "description": "`price` minus `discountAmount`: informational, already inside `total` (never subtract it again). `null` when not available.",
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000000000
+                      },
+                      "currency": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["amount", "currency"],
+                    "additionalProperties": false
+                  },
+                  "discountTotal": {
+                    "nullable": true,
+                    "description": "All discounts of the order with this method, signed (zero or negative): the cart's merchandise discount plus this method's waiver. With a code, the checkout's consent for the discount. `null` when not available.",
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "integer",
+                        "minimum": -1000000000000,
+                        "maximum": 1000000000000
+                      },
+                      "currency": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["amount", "currency"],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -52355,7 +52957,10 @@
                   "price",
                   "payer",
                   "total",
-                  "estimate"
+                  "estimate",
+                  "discountAmount",
+                  "payablePrice",
+                  "discountTotal"
                 ],
                 "additionalProperties": false
               },

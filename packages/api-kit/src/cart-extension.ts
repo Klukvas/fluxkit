@@ -27,8 +27,10 @@ export type CartExtensionCart = Readonly<Record<string, unknown>>;
 /**
  * Both operations work on the EXISTING live cart of the request's owner under the cart's row lock, never create a cart,
  * and answer the repriced cart. They throw the host's problems (`ProblemException`): `400 validation_failed` for a
- * malformed code, `404 not_found` without a live cart, `409` when the selection cannot be applied. One selection per
- * cart: a successful apply replaces the previous one atomically; a failed one keeps it.
+ * malformed code, `404 not_found` without a live cart, `409 discount_unavailable` (one generic answer, never the
+ * reason) when the selection cannot be applied, including for a `source` with no registered price adjuster; the host may
+ * also answer `429 too_many_requests` with `Retry-After`. One selection per cart: a successful apply replaces the
+ * previous one atomically; a failed one keeps it.
  */
 export interface CartExtensionPort {
   /** Selects `code` (as typed; the host normalizes it) of `source`, the caller's own feature name. Same code: no change. */

@@ -157,6 +157,7 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       await withUses([{}, {}], async (usage, definitionId) => {
         expect(
           await checkDiscountUsageCaps(usage, {
+            mode: "placement",
             source: SOURCE,
             definitionId,
             customerId: null,
@@ -170,6 +171,7 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       await withUses([{}, {}, { status: "expired" }], async (usage, definitionId) => {
         const check = (totalUses: number) =>
           checkDiscountUsageCaps(usage, {
+            mode: "placement",
             source: SOURCE,
             definitionId,
             customerId: null,
@@ -181,7 +183,7 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       });
     });
 
-    it("refuses a per-customer limit for a guest and at the customer's own limit", async () => {
+    it("refuses at the customer's own limit; a guest with a per-customer limit is a caller bug (customerEligible runs first)", async () => {
       await inRolledBackConnection(pool, async (client, db) => {
         const definitionId = randomUUID();
         const customerId = await insertCustomerRow(client);
@@ -192,12 +194,13 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
         const usage = createDiscountUsagePort(db).port;
         const check = (id: string | null, usesPerCustomer: number) =>
           checkDiscountUsageCaps(usage, {
+            mode: "placement",
             source: SOURCE,
             definitionId,
             customerId: id,
             limits: { totalUses: 100, usesPerCustomer },
           });
-        expect(await check(null, 5)).toEqual({ ok: false, reason: "customer_required" });
+        await expect(check(null, 5)).rejects.toThrow(/customerEligible/);
         expect(await check(customerId, 2)).toEqual({ ok: true });
         expect(await check(customerId, 1)).toEqual({ ok: false, reason: "customer_limit_reached" });
         expect(await check(other, 2)).toEqual({ ok: false, reason: "customer_limit_reached" });
@@ -209,9 +212,10 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       await withUses([{}], async (usage, definitionId) => {
         expect(
           await checkDiscountUsageCaps(usage, {
+            mode: "placement",
             source: SOURCE,
             definitionId,
-            customerId: null,
+            customerId: randomUUID(),
             limits: { totalUses: 1, usesPerCustomer: 1 },
           }),
         ).toEqual({ ok: false, reason: "total_limit_reached" });
@@ -222,6 +226,7 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
         ]) {
           await expect(
             checkDiscountUsageCaps(usage, {
+              mode: "placement",
               source: SOURCE,
               definitionId,
               customerId: null,

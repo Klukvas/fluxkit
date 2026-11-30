@@ -36,6 +36,7 @@ export const KNOWN_PROBLEM_CODES = [
   "shipping_provider_unavailable",
   "payment_provider_unavailable",
   "search_unavailable",
+  "discount_unavailable",
 ] as const;
 
 /**

@@ -74,7 +74,11 @@ const document = JSON.parse(
 const money: Shape<Money> = { object: { amount: "integer", currency: "string" } };
 const optionValues = { array: { object: { option: "string", value: "string" } } } as const;
 const cartNotices = {
-  array: { object: { code: { enum: ["quantity_capped", "lines_dropped"] } } },
+  array: {
+    object: {
+      code: { enum: ["quantity_capped", "lines_dropped", "discount_selection_changed"] },
+    },
+  },
 } as const;
 const image = { nullable: { object: { url: "string", alt: { nullable: "string" } } } } as const;
 const availability = { enum: ["in_stock", "low_stock", "out_of_stock"] } as const;
@@ -108,6 +112,8 @@ const cartLine: Shape<CartLine> = {
     insufficientStock: "boolean",
     maxQuantity: { nullable: "integer" },
     notices: { array: lineNotice },
+    discountAmount: { nullable: money },
+    paidLineTotal: { nullable: money },
   },
 };
 
@@ -121,6 +127,16 @@ const cart: Shape<Cart> = {
     requiresShipping: "boolean",
     freeShipping: { nullable: { object: { threshold: money, remaining: money } } },
     notices: cartNotices,
+    discount: {
+      nullable: {
+        object: {
+          source: "string",
+          code: "string",
+          status: { enum: ["applied", "pending_shipping", "no_benefit", "invalid"] },
+        },
+      },
+    },
+    discountTotal: money,
   },
 };
 
@@ -223,6 +239,9 @@ const shippingOption: Shape<ShippingOption> = {
     payer: { nullable: shippingPayer },
     total: { nullable: money },
     estimate: { nullable: money },
+    discountAmount: { nullable: money },
+    payablePrice: { nullable: money },
+    discountTotal: { nullable: money },
   },
 };
 
@@ -714,6 +733,7 @@ const problemDetails: Shape<ProblemDetails> = {
         "shipping_provider_unavailable",
         "payment_provider_unavailable",
         "search_unavailable",
+        "discount_unavailable",
       ],
     },
     detail: "string",

@@ -6,7 +6,6 @@ import {
   type DiscountShippingFacts,
   type SupportedCurrency,
 } from "@fluxkit/core";
-import type { DiscountUsagePort } from "./discount-usage.js";
 import type { TransactionReadPort } from "./transaction-read.js";
 
 /*
@@ -72,11 +71,11 @@ export function PriceAdjuster(metadata: PriceAdjusterMetadata): ClassDecorator {
  *   `placement` inside the checkout transaction, where the adjuster takes its parent row lock (`FOR UPDATE`) through `read`.
  * - `now()`: the host clock. The first reading is fixed for the rest of the evaluation; at placement the host uses that
  *   same instant as the order's placement time, so read it only after taking the lock (plan 6.1 step 4).
+ * Use counts are not here: the host counts uses and checks the candidate's `limits` itself, after the adjuster returned.
  */
 export interface PriceAdjusterContext {
   readonly purpose: "preview" | "placement";
   readonly read: TransactionReadPort;
-  readonly usage: DiscountUsagePort;
   now(): Date;
 }
 
@@ -91,7 +90,11 @@ export interface PriceAdjusterRequest {
   readonly shipping: DiscountShippingFacts;
 }
 
-/** Use limits of the definition behind a candidate; `null` is unlimited. Positive safe integers otherwise. */
+/**
+ * Use limits of the definition behind a candidate; `null` is unlimited. Positive safe integers otherwise. The host
+ * applies them: a per-customer limit makes the definition unavailable to a guest on every evaluation (owner answer 4A),
+ * and the counts are checked for a positive benefit only.
+ */
 export interface DiscountUsageLimits {
   readonly totalUses: number | null;
   /** A per-customer limit needs a signed-in customer: the host refuses it for a guest (owner answer 4A). */

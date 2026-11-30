@@ -1,7 +1,7 @@
 /*
  * The public entry of the API kit (ADR 0049, contract: `docs/contracts/README.md`, "Feature extension points"): the minimum a feature package needs
  * to raise the API's problems, declare admin permissions, reach the API's database, media and locales, and take part in
- * pricing (price adjusters, the transaction read and discount usage ports, the cart extension port). Nothing else
+ * pricing (price adjusters, the transaction read port, the discount usage reader, the cart extension port). Nothing else
  * is exported here on purpose; the API's own internals use `@fluxkit/api-kit/internal`, which features must not import.
  */
 export {
@@ -29,10 +29,10 @@ export type {
   TransactionReadPort,
   TransactionReadRow,
 } from "./transaction-read.js";
-export type {
-  DiscountLimitFacts,
-  DiscountUsagePort,
-  DiscountUsageQuery,
+export {
+  DISCOUNT_USAGE,
+  type DiscountLimitFacts,
+  type DiscountUsageReader,
 } from "./discount-usage.js";
 export {
   CART_EXTENSION_PORT,

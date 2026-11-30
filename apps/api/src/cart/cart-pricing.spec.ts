@@ -554,6 +554,11 @@ describe("cart API: repricing, notices and amounts", () => {
         // The stock hint (plan 2026-11-02): a boolean and a count only at most LOW_STOCK_THRESHOLD.
         "insufficientStock",
         "maxQuantity",
+        // Additive (discounts PR 2): the discount fields, with no selection.
+        "discount",
+        "discountTotal",
+        "discountAmount",
+        "paidLineTotal",
         "amount",
         "currency",
       ]);
