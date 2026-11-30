@@ -39,6 +39,37 @@ export interface OrderItem {
   compareAtAmount: number | null;
   quantity: number;
   lineTotal: Money;
+  /** This line's share of the merchandise discount (positive; zero without one); `lineTotal` stays gross. `null` when the allocation is unavailable (an order placed before discount snapshots with a nonzero `discountTotal`). */
+  discountAmount: Money | null;
+  /** `lineTotal` minus `discountAmount`: informational, never added up again; `null` as `discountAmount`. */
+  paidLineTotal: Money | null;
+}
+
+/** The kinds of discount an order snapshot records. */
+export type OrderDiscountType = "percentage" | "fixed" | "free_shipping";
+
+/**
+ * The discount snapshot of an order (discounts plan 9): written at placement, readable after its feature is off or
+ * deleted. Amounts are positive savings; `totalAmount` is minus the order's `discountTotal`.
+ */
+export interface OrderDiscount {
+  /** The feature that owned the code. */
+  source: string;
+  /** The normalized code the shopper used. */
+  code: string;
+  type: OrderDiscountType;
+  merchandiseAmount: Money;
+  shippingAmount: Money;
+  totalAmount: Money;
+}
+
+/**
+ * The merchandise and shipping savings of an order (positive; zero without a discount). Both `null` for an order placed
+ * before discount snapshots with a nonzero `discountTotal`: the split is unavailable, `discountTotal` still holds the sum.
+ */
+export interface OrderDiscountTotals {
+  merchandiseDiscountTotal: Money | null;
+  shippingDiscountTotal: Money | null;
 }
 
 export interface OrderAdjustment {
@@ -62,7 +93,11 @@ export interface OrderHistoryEntry {
   at: string;
 }
 
-export interface Order {
+/**
+ * One display rule (discounts plan 11): gross lines + gross shipping + `discountTotal` (signed) = `total`. `discounts`,
+ * the totals of `OrderDiscountTotals` and the per-line and shipping discount members are informational detail.
+ */
+export interface Order extends OrderDiscountTotals {
   /** Stored intent; absent on servers before checkout payment choice, null for legacy/manual orders. */
   paymentMethod?: string | null;
   number: string;
@@ -77,6 +112,8 @@ export interface Order {
   taxTotal: Money;
   total: Money;
   adjustments: OrderAdjustment[];
+  /** Zero or one entry: empty without a discount and for an order placed before discount snapshots. */
+  discounts: OrderDiscount[];
   contact: OrderContact;
   /** `null` when the order has nothing to ship (or ships to a store pickup). A pickup point order holds the point's address. */
   shippingAddress: Address | null;
@@ -90,7 +127,7 @@ export interface Order {
   payment: OrderPayment;
 }
 
-export interface OrderSummary {
+export interface OrderSummary extends OrderDiscountTotals {
   paymentMethod?: string | null;
   number: string;
   status: OrderStatus;
@@ -98,6 +135,10 @@ export interface OrderSummary {
   expiresAt: string;
   total: Money;
   itemCount: number;
+  /** Signed (zero or negative), as the order's. */
+  discountTotal: Money;
+  /** Zero or one entry, as the order's. */
+  discounts: OrderDiscount[];
 }
 
 export interface OrderList {

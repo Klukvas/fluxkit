@@ -37,6 +37,8 @@ export const orderShipping = {
         },
       },
       title: "string",
+      discountAmount: { nullable: money },
+      shippingPayableTotal: { nullable: money },
     },
   },
 } as const;

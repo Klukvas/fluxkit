@@ -12,6 +12,8 @@ import type {
   Address,
   Money,
   OrderContact,
+  OrderDiscount,
+  OrderDiscountTotals,
   OrderPickupPoint,
   OrderStatus,
   ShipmentStatus,
@@ -274,7 +276,7 @@ export interface AdminLocationList {
 
 // ------------------------------------------------------------------- orders
 
-export interface AdminOrderSummary {
+export interface AdminOrderSummary extends OrderDiscountTotals {
   paymentMethod?: string | null;
   id: string;
   number: string;
@@ -287,6 +289,17 @@ export interface AdminOrderSummary {
   /** Null once the contact data of the order was erased (ADR 0033). */
   email: string | null;
   itemCount: number;
+  /** Signed (zero or negative), as the order's. */
+  discountTotal: Money;
+  /** Zero or one entry, as the order's. */
+  discounts: AdminOrderDiscount[];
+}
+
+/** An order's discount snapshot as the admin sees it: the store shape plus the definition's id and revision. */
+export interface AdminOrderDiscount extends OrderDiscount {
+  /** The definition's id in its feature; no foreign key, the definition may be gone. */
+  sourceId: string;
+  revision: number;
 }
 
 export type AdminOrderList = Paginated<AdminOrderSummary>;
@@ -311,6 +324,10 @@ export interface AdminOrderItem {
   compareAtAmount: number | null;
   quantity: number;
   lineTotal: Money;
+  /** This line's share of the merchandise discount (positive; zero without one); `null` when unavailable (legacy). */
+  discountAmount: Money | null;
+  /** `lineTotal` minus `discountAmount`, informational; `null` as `discountAmount`. */
+  paidLineTotal: Money | null;
   requiresShipping: boolean;
   reservations: AdminOrderItemReservation[];
 }
@@ -335,7 +352,8 @@ export interface AdminOrderHistoryEntry {
   at: string;
 }
 
-export interface AdminOrder {
+/** One display rule (discounts plan 11): gross lines + gross shipping + `discountTotal` (signed) = `total`. */
+export interface AdminOrder extends OrderDiscountTotals {
   paymentMethod?: string | null;
   id: string;
   number: string;
@@ -356,6 +374,8 @@ export interface AdminOrder {
   taxTotal: Money;
   total: Money;
   adjustments: AdminOrderAdjustment[];
+  /** Zero or one entry: empty without a discount and for an order placed before discount snapshots. */
+  discounts: AdminOrderDiscount[];
   /** The shipping snapshot of the checkout; `null` for an order placed without a shipping method. */
   shipping: AdminOrderShipping | null;
   /** The carrier waybills of the order, oldest first (at most one active). */
@@ -386,6 +406,10 @@ export interface AdminOrderShipping {
   destination: OrderPickupPoint | null;
   providerService: string | null;
   title: Record<string, string>;
+  /** The discount on the shop's charge (positive, zero without one); `null` when unavailable (legacy). */
+  discountAmount: Money | null;
+  /** `amount` minus `discountAmount`, informational; `null` as `discountAmount`. */
+  shippingPayableTotal: Money | null;
 }
 
 // ------------------------------------------------------------------ payments

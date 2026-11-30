@@ -132,4 +132,8 @@ export interface OrderShipping {
   estimatedCarrierAmount: Money | null;
   destination: OrderPickupPoint | null;
   title: string;
+  /** The discount on the shop's charge (a free-shipping waiver; positive, zero without one); `amount` stays gross. `null` when the allocation is unavailable (an order placed before discount snapshots with a nonzero `discountTotal`). */
+  discountAmount: Money | null;
+  /** `amount` minus `discountAmount`: informational, never added up again; `null` as `discountAmount`. */
+  shippingPayableTotal: Money | null;
 }

@@ -7,6 +7,7 @@ import type {
   CheckoutResult,
   Order,
   OrderAccessBody,
+  OrderDiscount,
   OrderList,
 } from "../../types.js";
 import type { Shape } from "../shape.js";
@@ -42,6 +43,17 @@ export const addressInput: Shape<AddressInput> = {
   },
 };
 
+export const orderDiscount: Shape<OrderDiscount> = {
+  object: {
+    source: "string",
+    code: "string",
+    type: { enum: ["percentage", "fixed", "free_shipping"] },
+    merchandiseAmount: money,
+    shippingAmount: money,
+    totalAmount: money,
+  },
+};
+
 export const order: Shape<Order & { paymentMethod: string | null }> = {
   object: {
     paymentMethod: { nullable: "string" },
@@ -62,6 +74,8 @@ export const order: Shape<Order & { paymentMethod: string | null }> = {
           compareAtAmount: { nullable: "integer" },
           quantity: "integer",
           lineTotal: money,
+          discountAmount: { nullable: money },
+          paidLineTotal: { nullable: money },
         },
       },
     },
@@ -81,6 +95,9 @@ export const order: Shape<Order & { paymentMethod: string | null }> = {
         },
       },
     },
+    discounts: { array: orderDiscount },
+    merchandiseDiscountTotal: { nullable: money },
+    shippingDiscountTotal: { nullable: money },
     contact: {
       object: {
         email: { nullable: "string" },
@@ -120,6 +137,10 @@ export const orderList: Shape<
           expiresAt: "string",
           total: money,
           itemCount: "integer",
+          discountTotal: money,
+          discounts: { array: orderDiscount },
+          merchandiseDiscountTotal: { nullable: money },
+          shippingDiscountTotal: { nullable: money },
         },
       },
     },

@@ -11,10 +11,13 @@ import { z } from "zod";
 import { timestampSchema, uuidSchema } from "../../common/openapi-formats.js";
 import {
   addressOutput,
+  adminOrderDiscountsSchema,
   adminOrderShippingSchema,
   adminPaymentSchema,
   adminShipmentSchema,
   moneySchema,
+  orderDiscountTotalsFields,
+  orderItemDiscountFields,
   signedMoneySchema,
   statusSchema,
 } from "../orders.schemas.js";
@@ -179,6 +182,9 @@ export const adminOrderSummarySchema = z.object({
     .nullable()
     .meta({ description: "Null once the contact data of the order was erased (ADR 0033)." }),
   itemCount: z.number().int().min(0).meta({ description: "Units over all lines." }),
+  discountTotal: signedMoneySchema,
+  discounts: adminOrderDiscountsSchema,
+  ...orderDiscountTotalsFields,
 });
 
 export const adminOrderItemSchema = z.object({
@@ -194,6 +200,7 @@ export const adminOrderItemSchema = z.object({
   compareAtAmount: z.number().int().min(0).nullable(),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
   lineTotal: moneySchema,
+  ...orderItemDiscountFields,
   requiresShipping: z.boolean(),
   reservations: z.array(z.object({ status: z.string(), quantity: z.number().int().min(1) })).meta({
     description: "Status and quantity only; never an id, a location or a stock figure.",
@@ -243,6 +250,8 @@ export const adminOrderSchema = z.object({
       source: z.string().nullable(),
     }),
   ),
+  discounts: adminOrderDiscountsSchema,
+  ...orderDiscountTotalsFields,
   shipping: adminOrderShippingSchema.nullable().meta({
     description:
       "The shipping snapshot of the checkout (ADR 0029); null for an order placed without a shipping method.",

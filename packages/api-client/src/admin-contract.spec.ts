@@ -39,6 +39,7 @@ import type {
   AdminOptionValue,
   AdminOptionWithValues,
   AdminOrder,
+  AdminOrderDiscount,
   AdminOrderList,
   AdminPrice,
   AdminPriceList,
@@ -302,6 +303,19 @@ const locationList: Shape<AdminLocationList> = {
 };
 
 // orders
+const adminOrderDiscount: Shape<AdminOrderDiscount> = {
+  object: {
+    source: "string",
+    sourceId: "string",
+    revision: "integer",
+    code: "string",
+    type: { enum: ["percentage", "fixed", "free_shipping"] },
+    merchandiseAmount: money,
+    shippingAmount: money,
+    totalAmount: money,
+  },
+};
+
 const orderList: Shape<
   Omit<AdminOrderList, "items"> & {
     items: (AdminOrderList["items"][number] & { paymentMethod: string | null })[];
@@ -319,6 +333,10 @@ const orderList: Shape<
     customerId: { nullable: "string" },
     email: { nullable: "string" },
     itemCount: "integer",
+    discountTotal: money,
+    discounts: { array: adminOrderDiscount },
+    merchandiseDiscountTotal: { nullable: money },
+    shippingDiscountTotal: { nullable: money },
   },
 } as const);
 // shipments
@@ -523,6 +541,8 @@ const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
           compareAtAmount: { nullable: "integer" },
           quantity: "integer",
           lineTotal: money,
+          discountAmount: { nullable: money },
+          paidLineTotal: { nullable: money },
           requiresShipping: "boolean",
           reservations: { array: { object: { status: "string", quantity: "integer" } } },
         },
@@ -545,6 +565,9 @@ const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
         },
       },
     },
+    discounts: { array: adminOrderDiscount },
+    merchandiseDiscountTotal: { nullable: money },
+    shippingDiscountTotal: { nullable: money },
     shipping: {
       nullable: {
         object: {
@@ -569,6 +592,8 @@ const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
           },
           providerService: { nullable: "string" },
           title: localized,
+          discountAmount: { nullable: money },
+          shippingPayableTotal: { nullable: money },
         },
       },
     },

@@ -82,6 +82,9 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
         quantity: 3,
         // Deliberately not 3 x 1999: the screen shows the API's figure, it never multiplies.
         lineTotal: money(6000),
+        // A legacy order (a discount but no snapshot): the line's allocation is unavailable.
+        discountAmount: null,
+        paidLineTotal: null,
         requiresShipping: true,
         reservations: [
           { status: "committed", quantity: 2 },
@@ -95,6 +98,9 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     taxTotal: money(0),
     total: money(5500),
     adjustments: [],
+    discounts: [],
+    merchandiseDiscountTotal: null,
+    shippingDiscountTotal: null,
     history: [],
     placedAt: "2026-10-20T10:00:00.000Z",
     expiresAt: "2026-10-20T10:30:00.000Z",

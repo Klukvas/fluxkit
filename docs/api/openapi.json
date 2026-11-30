@@ -11123,6 +11123,42 @@
                                 },
                                 "required": ["amount", "currency"],
                                 "additionalProperties": false
+                              },
+                              "discountAmount": {
+                                "nullable": true,
+                                "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false
+                              },
+                              "paidLineTotal": {
+                                "nullable": true,
+                                "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -11134,7 +11170,9 @@
                               "unitPrice",
                               "compareAtAmount",
                               "quantity",
-                              "lineTotal"
+                              "lineTotal",
+                              "discountAmount",
+                              "paidLineTotal"
                             ],
                             "additionalProperties": false
                           }
@@ -11254,6 +11292,124 @@
                             "required": ["kind", "code", "label", "amount", "includedInPrice"],
                             "additionalProperties": false
                           }
+                        },
+                        "discounts": {
+                          "maxItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                              },
+                              "code": {
+                                "type": "string",
+                                "description": "The normalized code the shopper used."
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": ["percentage", "fixed", "free_shipping"]
+                              },
+                              "merchandiseAmount": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false,
+                                "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                              },
+                              "shippingAmount": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false,
+                                "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                              },
+                              "totalAmount": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false,
+                                "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "code",
+                              "type",
+                              "merchandiseAmount",
+                              "shippingAmount",
+                              "totalAmount"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                        },
+                        "merchandiseDiscountTotal": {
+                          "nullable": true,
+                          "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingDiscountTotal": {
+                          "nullable": true,
+                          "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
                         },
                         "contact": {
                           "type": "object",
@@ -11440,6 +11596,42 @@
                               ],
                               "additionalProperties": false
                             },
+                            "discountAmount": {
+                              "nullable": true,
+                              "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                              "type": "object",
+                              "properties": {
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 1000000000000,
+                                  "description": "Minor units of the order currency."
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["amount", "currency"],
+                              "additionalProperties": false
+                            },
+                            "shippingPayableTotal": {
+                              "nullable": true,
+                              "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                              "type": "object",
+                              "properties": {
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 1000000000000,
+                                  "description": "Minor units of the order currency."
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["amount", "currency"],
+                              "additionalProperties": false
+                            },
                             "title": {
                               "type": "string"
                             }
@@ -11452,6 +11644,8 @@
                             "payer",
                             "estimatedCarrierAmount",
                             "destination",
+                            "discountAmount",
+                            "shippingPayableTotal",
                             "title"
                           ],
                           "additionalProperties": false
@@ -11621,6 +11815,9 @@
                         "taxTotal",
                         "total",
                         "adjustments",
+                        "discounts",
+                        "merchandiseDiscountTotal",
+                        "shippingDiscountTotal",
                         "contact",
                         "shippingAddress",
                         "billingAddress",
@@ -11756,6 +11953,42 @@
                                 },
                                 "required": ["amount", "currency"],
                                 "additionalProperties": false
+                              },
+                              "discountAmount": {
+                                "nullable": true,
+                                "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false
+                              },
+                              "paidLineTotal": {
+                                "nullable": true,
+                                "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -11767,7 +12000,9 @@
                               "unitPrice",
                               "compareAtAmount",
                               "quantity",
-                              "lineTotal"
+                              "lineTotal",
+                              "discountAmount",
+                              "paidLineTotal"
                             ],
                             "additionalProperties": false
                           }
@@ -11887,6 +12122,124 @@
                             "required": ["kind", "code", "label", "amount", "includedInPrice"],
                             "additionalProperties": false
                           }
+                        },
+                        "discounts": {
+                          "maxItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                              },
+                              "code": {
+                                "type": "string",
+                                "description": "The normalized code the shopper used."
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": ["percentage", "fixed", "free_shipping"]
+                              },
+                              "merchandiseAmount": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false,
+                                "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                              },
+                              "shippingAmount": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false,
+                                "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                              },
+                              "totalAmount": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false,
+                                "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "code",
+                              "type",
+                              "merchandiseAmount",
+                              "shippingAmount",
+                              "totalAmount"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                        },
+                        "merchandiseDiscountTotal": {
+                          "nullable": true,
+                          "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingDiscountTotal": {
+                          "nullable": true,
+                          "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
                         },
                         "contact": {
                           "type": "object",
@@ -12073,6 +12426,42 @@
                               ],
                               "additionalProperties": false
                             },
+                            "discountAmount": {
+                              "nullable": true,
+                              "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                              "type": "object",
+                              "properties": {
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 1000000000000,
+                                  "description": "Minor units of the order currency."
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["amount", "currency"],
+                              "additionalProperties": false
+                            },
+                            "shippingPayableTotal": {
+                              "nullable": true,
+                              "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                              "type": "object",
+                              "properties": {
+                                "amount": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 1000000000000,
+                                  "description": "Minor units of the order currency."
+                                },
+                                "currency": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["amount", "currency"],
+                              "additionalProperties": false
+                            },
                             "title": {
                               "type": "string"
                             }
@@ -12085,6 +12474,8 @@
                             "payer",
                             "estimatedCarrierAmount",
                             "destination",
+                            "discountAmount",
+                            "shippingPayableTotal",
                             "title"
                           ],
                           "additionalProperties": false
@@ -12254,6 +12645,9 @@
                         "taxTotal",
                         "total",
                         "adjustments",
+                        "discounts",
+                        "merchandiseDiscountTotal",
+                        "shippingDiscountTotal",
                         "contact",
                         "shippingAddress",
                         "billingAddress",
@@ -12507,6 +12901,42 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -12518,7 +12948,9 @@
                           "unitPrice",
                           "compareAtAmount",
                           "quantity",
-                          "lineTotal"
+                          "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -12638,6 +13070,124 @@
                         "required": ["kind", "code", "label", "amount", "includedInPrice"],
                         "additionalProperties": false
                       }
+                    },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
                     },
                     "contact": {
                       "type": "object",
@@ -12824,6 +13374,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "title": {
                           "type": "string"
                         }
@@ -12836,6 +13422,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "title"
                       ],
                       "additionalProperties": false
@@ -13005,6 +13593,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "contact",
                     "shippingAddress",
                     "billingAddress",
@@ -13251,6 +13842,42 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -13262,7 +13889,9 @@
                           "unitPrice",
                           "compareAtAmount",
                           "quantity",
-                          "lineTotal"
+                          "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -13382,6 +14011,124 @@
                         "required": ["kind", "code", "label", "amount", "includedInPrice"],
                         "additionalProperties": false
                       }
+                    },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
                     },
                     "contact": {
                       "type": "object",
@@ -13568,6 +14315,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "title": {
                           "type": "string"
                         }
@@ -13580,6 +14363,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "title"
                       ],
                       "additionalProperties": false
@@ -13749,6 +14534,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "contact",
                     "shippingAddress",
                     "billingAddress",
@@ -13975,6 +14763,42 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -13986,7 +14810,9 @@
                           "unitPrice",
                           "compareAtAmount",
                           "quantity",
-                          "lineTotal"
+                          "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -14106,6 +14932,124 @@
                         "required": ["kind", "code", "label", "amount", "includedInPrice"],
                         "additionalProperties": false
                       }
+                    },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
                     },
                     "contact": {
                       "type": "object",
@@ -14292,6 +15236,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "title": {
                           "type": "string"
                         }
@@ -14304,6 +15284,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "title"
                       ],
                       "additionalProperties": false
@@ -14473,6 +15455,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "contact",
                     "shippingAddress",
                     "billingAddress",
@@ -14719,6 +15704,42 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -14730,7 +15751,9 @@
                           "unitPrice",
                           "compareAtAmount",
                           "quantity",
-                          "lineTotal"
+                          "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -14850,6 +15873,124 @@
                         "required": ["kind", "code", "label", "amount", "includedInPrice"],
                         "additionalProperties": false
                       }
+                    },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
                     },
                     "contact": {
                       "type": "object",
@@ -15036,6 +16177,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "title": {
                           "type": "string"
                         }
@@ -15048,6 +16225,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "title"
                       ],
                       "additionalProperties": false
@@ -15217,6 +16396,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "contact",
                     "shippingAddress",
                     "billingAddress",
@@ -15412,6 +16594,139 @@
                             "minimum": 0,
                             "maximum": 9007199254740991,
                             "description": "Units over all lines."
+                          },
+                          "discountTotal": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": -1000000000000,
+                                "maximum": 1000000000000
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "discounts": {
+                            "maxItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "description": "The normalized code the shopper used."
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": ["percentage", "fixed", "free_shipping"]
+                                },
+                                "merchandiseAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000000000,
+                                      "description": "Minor units of the order currency."
+                                    },
+                                    "currency": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["amount", "currency"],
+                                  "additionalProperties": false,
+                                  "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                                },
+                                "shippingAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000000000,
+                                      "description": "Minor units of the order currency."
+                                    },
+                                    "currency": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["amount", "currency"],
+                                  "additionalProperties": false,
+                                  "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                                },
+                                "totalAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000000000,
+                                      "description": "Minor units of the order currency."
+                                    },
+                                    "currency": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["amount", "currency"],
+                                  "additionalProperties": false,
+                                  "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "code",
+                                "type",
+                                "merchandiseAmount",
+                                "shippingAmount",
+                                "totalAmount"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                          },
+                          "merchandiseDiscountTotal": {
+                            "nullable": true,
+                            "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "shippingDiscountTotal": {
+                            "nullable": true,
+                            "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -15421,7 +16736,11 @@
                           "placedAt",
                           "expiresAt",
                           "total",
-                          "itemCount"
+                          "itemCount",
+                          "discountTotal",
+                          "discounts",
+                          "merchandiseDiscountTotal",
+                          "shippingDiscountTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -15617,6 +16936,42 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -15628,7 +16983,9 @@
                           "unitPrice",
                           "compareAtAmount",
                           "quantity",
-                          "lineTotal"
+                          "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -15748,6 +17105,124 @@
                         "required": ["kind", "code", "label", "amount", "includedInPrice"],
                         "additionalProperties": false
                       }
+                    },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
                     },
                     "contact": {
                       "type": "object",
@@ -15934,6 +17409,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "title": {
                           "type": "string"
                         }
@@ -15946,6 +17457,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "title"
                       ],
                       "additionalProperties": false
@@ -16115,6 +17628,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "contact",
                     "shippingAddress",
                     "billingAddress",
@@ -16318,6 +17834,42 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -16329,7 +17881,9 @@
                           "unitPrice",
                           "compareAtAmount",
                           "quantity",
-                          "lineTotal"
+                          "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -16449,6 +18003,124 @@
                         "required": ["kind", "code", "label", "amount", "includedInPrice"],
                         "additionalProperties": false
                       }
+                    },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
                     },
                     "contact": {
                       "type": "object",
@@ -16635,6 +18307,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "title": {
                           "type": "string"
                         }
@@ -16647,6 +18355,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "title"
                       ],
                       "additionalProperties": false
@@ -16816,6 +18526,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "contact",
                     "shippingAddress",
                     "billingAddress",
@@ -17050,6 +18763,152 @@
                             "minimum": 0,
                             "maximum": 9007199254740991,
                             "description": "Units over all lines."
+                          },
+                          "discountTotal": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": -1000000000000,
+                                "maximum": 1000000000000
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "discounts": {
+                            "maxItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "source": {
+                                  "type": "string",
+                                  "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "description": "The normalized code the shopper used."
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": ["percentage", "fixed", "free_shipping"]
+                                },
+                                "merchandiseAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000000000,
+                                      "description": "Minor units of the order currency."
+                                    },
+                                    "currency": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["amount", "currency"],
+                                  "additionalProperties": false,
+                                  "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                                },
+                                "shippingAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000000000,
+                                      "description": "Minor units of the order currency."
+                                    },
+                                    "currency": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["amount", "currency"],
+                                  "additionalProperties": false,
+                                  "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                                },
+                                "totalAmount": {
+                                  "type": "object",
+                                  "properties": {
+                                    "amount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 1000000000000,
+                                      "description": "Minor units of the order currency."
+                                    },
+                                    "currency": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["amount", "currency"],
+                                  "additionalProperties": false,
+                                  "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                                },
+                                "sourceId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "description": "The id of the definition in its feature; no foreign key (the definition may be gone)."
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "The definition's revision the order was placed with."
+                                }
+                              },
+                              "required": [
+                                "source",
+                                "code",
+                                "type",
+                                "merchandiseAmount",
+                                "shippingAmount",
+                                "totalAmount",
+                                "sourceId",
+                                "revision"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                          },
+                          "merchandiseDiscountTotal": {
+                            "nullable": true,
+                            "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "shippingDiscountTotal": {
+                            "nullable": true,
+                            "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -17063,7 +18922,11 @@
                           "currency",
                           "customerId",
                           "email",
-                          "itemCount"
+                          "itemCount",
+                          "discountTotal",
+                          "discounts",
+                          "merchandiseDiscountTotal",
+                          "shippingDiscountTotal"
                         ],
                         "additionalProperties": false
                       }
@@ -17396,6 +19259,42 @@
                             "required": ["amount", "currency"],
                             "additionalProperties": false
                           },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
                           "requiresShipping": {
                             "type": "boolean"
                           },
@@ -17432,6 +19331,8 @@
                           "compareAtAmount",
                           "quantity",
                           "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal",
                           "requiresShipping",
                           "reservations"
                         ],
@@ -17568,6 +19469,137 @@
                         "additionalProperties": false
                       }
                     },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The id of the definition in its feature; no foreign key (the definition may be gone)."
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "The definition's revision the order was placed with."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount",
+                          "sourceId",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
                     "shipping": {
                       "nullable": true,
                       "description": "The shipping snapshot of the checkout (ADR 0029); null for an order placed without a shipping method.",
@@ -17664,6 +19696,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "providerService": {
                           "nullable": true,
                           "type": "string"
@@ -17684,6 +19752,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "providerService",
                         "title"
                       ],
@@ -18439,6 +20509,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "shipping",
                     "shipments",
                     "payments",
@@ -18801,6 +20874,42 @@
                             "required": ["amount", "currency"],
                             "additionalProperties": false
                           },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
                           "requiresShipping": {
                             "type": "boolean"
                           },
@@ -18837,6 +20946,8 @@
                           "compareAtAmount",
                           "quantity",
                           "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal",
                           "requiresShipping",
                           "reservations"
                         ],
@@ -18973,6 +21084,137 @@
                         "additionalProperties": false
                       }
                     },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The id of the definition in its feature; no foreign key (the definition may be gone)."
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "The definition's revision the order was placed with."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount",
+                          "sourceId",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
                     "shipping": {
                       "nullable": true,
                       "description": "The shipping snapshot of the checkout (ADR 0029); null for an order placed without a shipping method.",
@@ -19069,6 +21311,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "providerService": {
                           "nullable": true,
                           "type": "string"
@@ -19089,6 +21367,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "providerService",
                         "title"
                       ],
@@ -19844,6 +22124,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "shipping",
                     "shipments",
                     "payments",
@@ -20232,6 +22515,42 @@
                             "required": ["amount", "currency"],
                             "additionalProperties": false
                           },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
                           "requiresShipping": {
                             "type": "boolean"
                           },
@@ -20268,6 +22587,8 @@
                           "compareAtAmount",
                           "quantity",
                           "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal",
                           "requiresShipping",
                           "reservations"
                         ],
@@ -20404,6 +22725,137 @@
                         "additionalProperties": false
                       }
                     },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The id of the definition in its feature; no foreign key (the definition may be gone)."
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "The definition's revision the order was placed with."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount",
+                          "sourceId",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
                     "shipping": {
                       "nullable": true,
                       "description": "The shipping snapshot of the checkout (ADR 0029); null for an order placed without a shipping method.",
@@ -20500,6 +22952,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "providerService": {
                           "nullable": true,
                           "type": "string"
@@ -20520,6 +23008,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "providerService",
                         "title"
                       ],
@@ -21275,6 +23765,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "shipping",
                     "shipments",
                     "payments",
@@ -21629,6 +24122,42 @@
                             "required": ["amount", "currency"],
                             "additionalProperties": false
                           },
+                          "discountAmount": {
+                            "nullable": true,
+                            "description": "This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (`lineTotal`). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
+                          "paidLineTotal": {
+                            "nullable": true,
+                            "description": "`lineTotal` minus `discountAmount`: informational, never added up again (`total` already holds the discount). `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false
+                          },
                           "requiresShipping": {
                             "type": "boolean"
                           },
@@ -21665,6 +24194,8 @@
                           "compareAtAmount",
                           "quantity",
                           "lineTotal",
+                          "discountAmount",
+                          "paidLineTotal",
                           "requiresShipping",
                           "reservations"
                         ],
@@ -21801,6 +24332,137 @@
                         "additionalProperties": false
                       }
                     },
+                    "discounts": {
+                      "maxItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "description": "The feature that owned the code; kept as history after that feature is switched off or deleted."
+                          },
+                          "code": {
+                            "type": "string",
+                            "description": "The normalized code the shopper used."
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": ["percentage", "fixed", "free_shipping"]
+                          },
+                          "merchandiseAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the lines: the sum of the items' `discountAmount`."
+                          },
+                          "shippingAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "Savings on the shop's shipping charge: the shipping `discountAmount`."
+                          },
+                          "totalAmount": {
+                            "type": "object",
+                            "properties": {
+                              "amount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 1000000000000,
+                                "description": "Minor units of the order currency."
+                              },
+                              "currency": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["amount", "currency"],
+                            "additionalProperties": false,
+                            "description": "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`."
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "The id of the definition in its feature; no foreign key (the definition may be gone)."
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "The definition's revision the order was placed with."
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "code",
+                          "type",
+                          "merchandiseAmount",
+                          "shippingAmount",
+                          "totalAmount",
+                          "sourceId",
+                          "revision"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots)."
+                    },
+                    "merchandiseDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the lines, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "shippingDiscountTotal": {
+                      "nullable": true,
+                      "description": "Savings on the shop's shipping charge, positive; zero without a discount. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
                     "shipping": {
                       "nullable": true,
                       "description": "The shipping snapshot of the checkout (ADR 0029); null for an order placed without a shipping method.",
@@ -21897,6 +24559,42 @@
                           ],
                           "additionalProperties": false
                         },
+                        "discountAmount": {
+                          "nullable": true,
+                          "description": "The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). `amount` stays gross. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "shippingPayableTotal": {
+                          "nullable": true,
+                          "description": "`amount` minus `discountAmount`: informational, never added up again. `null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.",
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
                         "providerService": {
                           "nullable": true,
                           "type": "string"
@@ -21917,6 +24615,8 @@
                         "payer",
                         "estimatedCarrierAmount",
                         "destination",
+                        "discountAmount",
+                        "shippingPayableTotal",
                         "providerService",
                         "title"
                       ],
@@ -22672,6 +25372,9 @@
                     "taxTotal",
                     "total",
                     "adjustments",
+                    "discounts",
+                    "merchandiseDiscountTotal",
+                    "shippingDiscountTotal",
                     "shipping",
                     "shipments",
                     "payments",

@@ -66,6 +66,8 @@ const carrier = {
   destination: null,
   providerService: null,
   title: { uk: "Кур'єр" },
+  discountAmount: { amount: 0, currency: "UAH" },
+  shippingPayableTotal: { amount: 0, currency: "UAH" },
 } as const;
 
 function orderOf(overrides: Partial<Pick<AdminOrder, "status" | "shipping" | "shipments">> = {}) {

@@ -18,7 +18,7 @@ Typed clients for the public store API (`createStoreClient`) and the admin API (
   - `problems.ts` - the problem types (`FieldError`, `ProblemCode`, `ProblemDetails`).
   - `cart.ts` - the cart, its lines, notices and discount, and the cart item bodies.
   - `accounts.ts` - `Customer`, the account, password reset and email verification bodies, `AuthResult`, `AccountResult`.
-  - `orders.ts` - `Address`, `AddressInput`, `Order` and its parts, `OrderSummary`, `OrderList`, `CheckoutBody`, `CheckoutShipping`, `CheckoutResult`, `OrderAccessBody`.
+  - `orders.ts` - `Address`, `AddressInput`, `Order` and its parts (the discount members: `OrderDiscount`, `OrderDiscountType`, `OrderDiscountTotals`, line `discountAmount` / `paidLineTotal`), `OrderSummary`, `OrderList`, `CheckoutBody`, `CheckoutShipping`, `CheckoutResult`, `OrderAccessBody`.
   - `payments.ts` - the shopper payment status, the order's `payment`, the payment create, status and handoff shapes.
   - `payment-methods.ts` - the payment method discovery and setter bodies (they use the order's address and shipping types; kept apart so `orders.ts` and `payments.ts` do not import each other).
   - `shipping.ts` - shipping options, lookup pages, shipments and the order's shipping snapshot.
