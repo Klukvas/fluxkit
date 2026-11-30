@@ -17,6 +17,7 @@ import type { DbExecutor } from "../../common/transaction.js";
 import {
   cart,
   cartItem,
+  codPayout,
   customer,
   customerSession,
   emailMessage,
@@ -194,6 +195,21 @@ export class PersonalDataReader {
           .from(orderDiscount)
           .where(inArray(orderDiscount.orderId, ids)),
       ]);
+    // The payout lines of settled COD orders (ADR 0063 §4); the admin who entered one is never exported.
+    const payouts = await db
+      .select({
+        orderId: codPayout.orderId,
+        carrier: codPayout.carrier,
+        waybill: codPayout.waybill,
+        payoutReference: codPayout.payoutReference,
+        grossAmount: codPayout.grossAmount,
+        netAmount: codPayout.netAmount,
+        currency: codPayout.currency,
+        createdAt: codPayout.createdAt,
+      })
+      .from(codPayout)
+      .where(inArray(codPayout.orderId, ids));
+    const payoutOf = new Map(payouts.map(({ orderId, ...row }) => [orderId, row]));
     const refunds =
       payments.length === 0
         ? []
@@ -308,6 +324,10 @@ export class PersonalDataReader {
           trackingNumber: row.trackingNumber,
           createdAt: row.createdAt,
           deliveredAt: row.deliveredAt,
+          codAmount: row.codAmount,
+          codCurrency: row.codCurrency,
+          codConfirmedAmount: row.codConfirmedAmount,
+          codConfirmedCurrency: row.codConfirmedCurrency,
         })),
         payments: (paymentsOf.get(order.id) ?? []).map((row) => ({
           providerCode: row.providerCode,
@@ -336,6 +356,8 @@ export class PersonalDataReader {
           reason: row.reason,
           createdAt: row.createdAt,
         })),
+        codClosureEvidence: order.codClosureEvidence,
+        codPayout: payoutOf.get(order.id) ?? null,
       };
     });
   }

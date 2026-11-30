@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, inArray, isNull, lt, sql, type AnyColumn } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../common/transaction.js";
-import { domainEvent, mediaUpload, salesOrder } from "../database/schema/index.js";
+import { domainEvent, mediaUpload, salesOrder, shipment } from "../database/schema/index.js";
 
 /** Where the previous page of a keyset scan ended. `createdAt`/`expiresAt` are UTC text with microseconds (see `micros`). */
 export interface TimeCursor {
@@ -55,7 +55,7 @@ function micros(column: AnyColumn) {
 export class JobsRepository {
   /**
    * `awaiting_payment` orders with `expires_at <= now`, oldest first, strictly after `after`
-   * (`sales_order_status_expires_at_idx`). A snapshot: `OrdersService.expireOne` re-checks under the order lock.
+   * (`sales_order_status_expires_at_idx`), without the COD orders whose waybill is live (ADR 0063 §5). A snapshot: `OrdersService.expireOne` re-checks under the order lock.
    */
   async listDueOrders(
     db: DbExecutor,
@@ -74,6 +74,12 @@ export class JobsRepository {
         and(
           eq(salesOrder.status, "awaiting_payment"),
           sql`${salesOrder.expiresAt} <= ${now}`,
+          // ADR 0063 §5: a COD order with an open carrier claim or a live or uncertain waybill is never expired by the
+          // clock, so it is left out here (it would refill every page and starve the due orders behind it); the admin
+          // COD attention list shows it instead.
+          sql`(${salesOrder.paymentMethod} is distinct from 'cod' or not exists (
+            select 1 from ${shipment} where ${shipment.orderId} = ${salesOrder.id}
+              and (${shipment.operation} is not null or ${shipment.status} not in ('cancelled', 'failed'))))`,
           after === undefined
             ? undefined
             : sql`(${salesOrder.expiresAt}, ${salesOrder.id}) > (${after.time}::timestamptz, ${after.id}::uuid)`,

@@ -70,6 +70,10 @@ export interface OrderStatusUpdate {
   expiredAt?: Date;
   cancellationReason?: string | null;
   paymentReference?: string | null;
+  /** COD dispatch: the pinned shipment; COD closure: the disposition and evidence (ADR 0063 §3). */
+  codShipmentId?: string;
+  codClosureDisposition?: string;
+  codClosureEvidence?: string | null;
 }
 
 function adminOrderWhere(filter: AdminOrderFilter): SQL | undefined {

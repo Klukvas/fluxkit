@@ -13,6 +13,11 @@ import { markStoreOrderResponseUncacheable } from "../common/store-path.js";
 import { InventoryModule } from "../inventory/inventory.module.js";
 import { PaymentAttemptsModule } from "../payments/attempts/payment-attempts.module.js";
 import { ShippingStoreModule } from "../shipping/store/shipping-store.module.js";
+import {
+  AdminCodAttentionController,
+  AdminCodOrdersController,
+} from "./admin/admin-cod.controller.js";
+import { AdminCodService } from "./admin/admin-cod.service.js";
 import { AdminOrderViewService } from "./admin/admin-order-view.js";
 import { AdminOrdersController } from "./admin/admin-orders.controller.js";
 import { AdminOrdersService } from "./admin/admin-orders.service.js";
@@ -24,6 +29,12 @@ import { CheckoutDiscovery } from "./checkout-discovery.js";
 import { CheckoutOrderWriter } from "./checkout-order-writer.js";
 import { CheckoutPricing } from "./checkout-pricing.js";
 import { CheckoutService } from "./checkout.service.js";
+import { CodAttentionRepository } from "./cod/cod-attention.repository.js";
+import { CodAttentionService } from "./cod/cod-attention.service.js";
+import { CodClosureService } from "./cod/cod-closure.service.js";
+import { CodRepository } from "./cod/cod.repository.js";
+import { CodSettlementService } from "./cod/cod-settlement.service.js";
+import { OrderStockEffects } from "./order-stock-effects.js";
 import { OrderViewService } from "./order-view.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
 import { OrdersRepository } from "./orders.repository.js";
@@ -62,11 +73,19 @@ export class OrdersModule implements NestModule {
         StoreOrdersController,
         AccountOrdersController,
         AdminOrdersController,
+        AdminCodOrdersController,
+        AdminCodAttentionController,
       ],
       providers: [
         { provide: ORDERS_CONFIG, useValue: options.config },
         OrdersRepository,
         OrdersService,
+        OrderStockEffects,
+        CodRepository,
+        CodAttentionRepository,
+        CodAttentionService,
+        CodSettlementService,
+        CodClosureService,
         OrderViewService,
         CheckoutService,
         CheckoutDiscounts,
@@ -77,11 +96,14 @@ export class OrdersModule implements NestModule {
         StoreOrdersService,
         AdminOrderViewService,
         AdminOrdersService,
+        AdminCodService,
         { provide: ORDER_PAYMENTS_PORT, useExisting: OrdersService },
         { provide: ORDER_READ_PORT, useExisting: AdminOrderViewService },
       ],
       exports: [
         OrdersService,
+        // The shipping side records carrier facts as COD attention in its result transactions (ADR 0063 §6).
+        CodAttentionService,
         OrdersRepository,
         OrderViewService,
         AdminOrderViewService,

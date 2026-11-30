@@ -29,10 +29,13 @@ export class PrivacyRetentionService {
    * of the due orders (a newer refund can still keep one): `anonymiseIfDue` decides.
    */
   async candidates(cutoff: Date, afterId: string | null, limit: number): Promise<string[]> {
-    // TODO(fluxkit): ADR 0063 step 3: for a COD order this coalesce picks the dispatch time (`fulfilled_at`), not the
-    // settlement (`paid_at`) or the closure. It is still a superset (dispatch is never later than either), and
-    // `anonymiseIfDue` decides with core's closing time, so only the candidate query is imprecise until step 3 fixes it.
-    const closedAt = sql`coalesce(${salesOrder.fulfilledAt}, ${salesOrder.cancelledAt}, ${salesOrder.expiredAt})`;
+    // The closing time per status, as core `orderFinalDate` reads it (ADR 0063 §9): a settled COD order closes at its
+    // settlement (`paid_at`), a closed COD order at its cancellation, never at the dispatch (`fulfilled_at`).
+    const closedAt = sql`case ${salesOrder.status}
+      when 'fulfilled' then case when ${salesOrder.paymentMethod} = 'cod' then ${salesOrder.paidAt} else ${salesOrder.fulfilledAt} end
+      when 'cancelled' then ${salesOrder.cancelledAt}
+      when 'expired' then ${salesOrder.expiredAt}
+    end`;
     const rows = await this.db
       .select({ id: salesOrder.id })
       .from(salesOrder)

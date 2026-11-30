@@ -9,6 +9,7 @@ import {
 } from "@fluxkit/core";
 import { z } from "zod";
 import { timestampSchema, uuidSchema } from "../../common/openapi-formats.js";
+import { adminCodAttentionSchema, adminCodPayoutSchema } from "./admin-cod-view.schemas.js";
 import {
   addressOutput,
   adminOrderDiscountsSchema,
@@ -118,7 +119,7 @@ export const cancelOrderSchema = z.strictObject({
   }),
 });
 
-const paymentAmountSchema = z
+export const paymentAmountSchema = z
   .strictObject({
     amount: z.number().meta({ description: "Integer minor units of the order currency." }),
     currency: z.string().meta({ description: "ISO 4217 code of the order currency." }),
@@ -281,6 +282,24 @@ export const adminOrderSchema = z.object({
   expiredAt: timestampSchema.nullable(),
   cancellationReason: z.string().nullable(),
   paymentReference: z.string().nullable(),
+  codShipmentId: uuidSchema.nullable().meta({
+    description:
+      "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
+  }),
+  codClosureDisposition: z.enum(["returned", "lost"]).nullable().meta({
+    description: "A closed COD order: `returned` or `lost`; null otherwise.",
+  }),
+  codClosureEvidence: z.string().nullable().meta({
+    description:
+      "A closed COD order: the carrier's return or loss confirmation, when given; null after anonymisation.",
+  }),
+  codPayout: adminCodPayoutSchema.nullable().meta({
+    description: "The payout line of a settled COD order; null otherwise.",
+  }),
+  codAttention: z.array(adminCodAttentionSchema).meta({
+    description:
+      "COD attention items of the order, open and resolved, oldest first (ADR 0063 §10).",
+  }),
 });
 
 export type AdminOrderSummary = z.output<typeof adminOrderSummarySchema>;
