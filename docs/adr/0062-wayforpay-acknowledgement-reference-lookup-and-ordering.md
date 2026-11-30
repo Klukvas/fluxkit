@@ -226,3 +226,14 @@ These are explicit review items, not permission to invent vendor behavior or sil
      the database clock with the claim row's database `created_at`, never the API clock.
    - Migration 0027 also creates `payment_refund_resolution_actor_admin_id_idx` for the new foreign key (not in §5's "only these
      columns" list; an index, no column). Recorded here and in `CHANGELOG.md`.
+10. **Activation blockers from the final PR2 review (2026-11-30).** Appended; the accepted text above is unchanged. Neither blocks the
+    stub merge; both block live activation.
+   - O1, the refund obligation is invisible and not re-raised. The `system:refund-obligation:<attemptId>:<reason>` note of Open
+     question 9 is a `system` journal row, which the admin payment view hides (`isShownEntry` shows status, provider-status and
+     `admin` rows only). After an admin clears `external_reversal`, nothing raises it again: a `succeeded` attempt without refund work
+     has `nextCheckAt` null. A late or duplicate payment owed to the customer then leaves no visible trace. Before activation: show
+     open obligations in the admin payment view, or stop an attention clear from hiding them; and the S1 release path must consume
+     each note exactly once (a "fulfilled" note or a unique automatic-refund key per attempt and reason), covered by a test.
+   - O2, the production startup refusal of a stub-only provider (`STUB_ONLY_PAYMENT_PROVIDERS`, `@fluxkit/config`) depends on
+     `NODE_ENV` being exactly `production`. The other gate layers (code-owned admission refusal, no live decoder) hold regardless.
+     Before activation, add a `deploy-smoke` assertion that the production image refuses `PAYMENT_PROVIDERS_ENABLED=wayforpay`.

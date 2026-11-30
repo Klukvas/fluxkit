@@ -12,7 +12,7 @@ import { PaymentProviders } from "./registry/payment-providers.js";
 import {
   AcknowledgingTestPaymentProvider,
   acknowledgingTestPaymentProviders,
-} from "./test-support/acknowledging-provider.js";
+} from "../test/acknowledging-provider.js";
 
 describe("post-handling webhook acknowledgements (real Postgres, TEST ONLY provider)", () => {
   let world: PaymentWorld;

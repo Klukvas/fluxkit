@@ -10,8 +10,8 @@ import {
   type ProviderAbortSignal,
   type PaymentWebhookInput,
 } from "@fluxkit/core";
-import { TestPaymentProvider } from "../../test/test-payment-provider.js";
-import type { LoadedPaymentProvider } from "../registry/index.js";
+import { TestPaymentProvider } from "./test-payment-provider.js";
+import type { LoadedPaymentProvider } from "../payments/registry/index.js";
 
 /** TEST ONLY: independent acknowledgement fixture; the legacy test provider and provider packages stay unchanged. */
 @Injectable()

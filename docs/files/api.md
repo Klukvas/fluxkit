@@ -555,7 +555,7 @@ Core, no flag. Self-contained: no other module imports it; it must NOT import th
 
 - `src/privacy/inventory/tables-integrations.ts`, `data-inventory-doc.spec.ts` — retain the existing classifications; describe candidate auto-retirement/rewrap in the inventory source and its generated retention document.
 
-- `src/payments/test-support/acknowledging-provider.ts` — TEST ONLY acknowledgement fixture extending the existing in-repo test provider without changing it; local synthetic HMAC signing, injected failures and post-verification/acknowledgement hooks. Must not be loaded by production modules.
+- `src/test/acknowledging-provider.ts` — TEST ONLY acknowledgement fixture (under `src/test`, so never compiled into `dist`) extending the existing in-repo test provider without changing it; local synthetic HMAC signing, injected failures and post-verification/acknowledgement hooks. Must not be loaded by production modules.
 - `src/payments/payments-acknowledgement.spec.ts` — real-Postgres webhook acknowledgement integration: commit before signing, fresh signed duplicates/concurrency, selected port retention, unknown/not-bound, database/selection/acknowledgement failure and exactly empty 401. Requires local database and listen permission.
 - `src/payments/webhook/payment-webhook-controller-unit.spec.ts` — socket-free controller boundary with explicitly labelled dependency stubs: handling order, same selected object, fresh clock, completed dispositions, byte-free errors, legacy response and generated public response schemas; must not claim database durability or write the generated OpenAPI artifact.
 

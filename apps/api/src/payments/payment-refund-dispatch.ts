@@ -62,7 +62,8 @@ export interface RefundDispatch {
   readonly gate: IntegrationTransportGate;
   /**
    * Closes the gate and answers what happened. A gate closed before it started never starts later (the check and the
-   * transport start run with no await between them), so `unused` and `refused` prove that nothing was sent.
+   * transport start run with no await between them), so neither `unused` nor `refused` ever transmits through this gate.
+   * Only `refused` is taken as proof that nothing was sent: a provider breaking the port may transmit outside an unused gate.
    */
   close(): RefundGateState;
 }

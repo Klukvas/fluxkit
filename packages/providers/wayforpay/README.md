@@ -79,6 +79,11 @@ Further activation blockers (ADR 0062 Open question 9):
 - Our own refund's `RefundInProcessing` callback creates a refund hold. If the operator then resolves that refund `not_accepted`, the hold cannot be accounted for and no new refund is admitted until S1 release evidence exists.
 - A late or duplicate payment of a held attempt queues no automatic refund; attention and the journal note `system:refund-obligation:<attemptId>:<reason>` record the obligation, which the S1 release path must queue.
 
+Activation blockers from the final PR2 review (ADR 0062 Open question 10):
+
+- O1: the `system:refund-obligation` note is a `system` journal row, hidden by the admin payment view, and after an admin clears `external_reversal` nothing raises it again (a `succeeded` attempt without refund work has no next check). A late or duplicate payment owed to the customer then leaves no visible trace. Before activation: show open obligations in the admin payment view (or stop an attention clear from hiding them), and make the S1 release path consume each note exactly once (a "fulfilled" note or a unique automatic-refund key per attempt and reason), with a test.
+- O2: the production startup refusal of this stub-only provider depends on `NODE_ENV` being exactly `production`. Before activation, add a `deploy-smoke` assertion that the production image refuses `PAYMENT_PROVIDERS_ENABLED=wayforpay`; the other gate layers hold regardless.
+
 ## Removal and retained attempts
 
 Before removal, disable new work and drain/reconcile outstanding attempts and uncertain refunds under their original bound credential versions. Keep referenced keys available under ADR 0060; do not delete evidence or resolve uncertainty by elapsed time. Then remove this package directory and its lockfile importer. Also remove `wayforpay` from `PAYMENT_PROVIDERS_ENABLED`, `STUB_ONLY_PAYMENT_PROVIDERS` (`packages/config/src/payments.ts`), the `providers-payment-wayforpay` matrix mode and its CI entry, the admin guide (`apps/admin/src/areas/integrations/provider-guides.ts`) and the `WAYFORPAY_*` lines of `.env.example`; core/apps must never import plugin internals. No provider tables or migrations exist in this package.
