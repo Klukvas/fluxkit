@@ -109,7 +109,8 @@ export class ProblemDetailsDoc {
   rule?: string;
   // Placeholder: `documentStoreContract` replaces it with the full cart schema (a decorator cannot carry `required`).
   @ApiPropertyOptional({
-    description: "Only on `cart_changed`: the fresh cart, exactly as `GET /store/cart` returns it.",
+    description:
+      "Only on `cart_changed` and on the checkout's `discount_unavailable`: the fresh cart, exactly as `GET /store/cart` returns it.",
     type: "object",
     properties: {},
   })

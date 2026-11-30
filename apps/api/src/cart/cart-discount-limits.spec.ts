@@ -4,10 +4,14 @@ import { CART_EXTENSION_PORT, type CartExtensionPort } from "@fluxkit/api-kit";
 import { Redis } from "ioredis";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { generateSessionToken } from "../auth/session-token.js";
 import { RedisClient } from "../common/redis/redis-client.js";
+import { CUSTOMER_SESSION_COOKIE_NAME } from "../customers/auth/customer-session-cookie.js";
+import { DRIZZLE, type Database } from "../database/database.module.js";
 import { startApp, type RunningApp } from "../test/app.js";
 import { CartCatalog } from "../test/cart-fixtures.js";
 import type { CartResult } from "../test/cart-helpers.js";
+import { createTestCustomer, deleteTestCustomers } from "../test/customer-fixtures.js";
 import { requireEnv, requireTestDatabaseUrl } from "../test/env.js";
 import { FakeClock } from "../test/fake-clock.js";
 import { fixturePromo } from "../test/fixtures/features/promo/index.js";
@@ -16,18 +20,22 @@ import { FIXTURE_FEATURES_DIR } from "../test/notebook-feature.js";
 import { Shopper } from "../test/shopper.js";
 
 const WINDOW_SECONDS = 10 * 60;
+const PASSWORD = "correct horse battery staple";
 
 /**
- * Discounts plan 10 (review of A2): the host's ordinary named windows for the cart extension port, counted before the
- * shopper is resolved: `couponApply` / `couponRemove` per client address (20 per 10 minutes) and `couponApplyCart` /
- * `couponRemoveCart` per cart credential (10 per 10 minutes), successes and refusals alike; removal has its own budget and
- * survives a Redis outage (per-process fallback). Also the mount-point check of the port.
+ * Discounts plan 10 (review of A2, F2): the host's ordinary named windows for the cart extension port:
+ * `couponApply` / `couponRemove` per client address (20 per 10 minutes), counted before the shopper is resolved, and
+ * `couponApplyCart` / `couponRemoveCart` per resolved cart owner (10 per 10 minutes), counted after it, so an invalid
+ * session cookie cannot buy a fresh window and a customer's sessions share one; successes and refusals alike. Removal
+ * has its own budget and survives a Redis outage (per-process fallback). Also the mount-point check of the port.
  */
 describe("cart discount apply and remove limits (CART_EXTENSION_PORT)", () => {
   const clock = new FakeClock(new Date("2044-03-01T08:00:00.000Z"));
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   const catalog = new CartCatalog(pool);
+  const customers: string[] = [];
   let running: RunningApp;
+  let db: Database;
 
   const apply = (who: Shopper, code = "NOPE") =>
     who.request<CartResult>("PUT", "/store/cart/promo", { body: { code } });
@@ -55,6 +63,7 @@ describe("cart discount apply and remove limits (CART_EXTENSION_PORT)", () => {
       enabledFeatures: ["promo"],
       featuresDir: FIXTURE_FEATURES_DIR,
     });
+    db = running.app.get<Database>(DRIZZLE);
     await catalog.init();
   });
   beforeEach(() => {
@@ -62,6 +71,7 @@ describe("cart discount apply and remove limits (CART_EXTENSION_PORT)", () => {
     fixturePromo.reset();
   });
   afterAll(async () => {
+    await deleteTestCustomers(db, customers.splice(0));
     await running.app.close();
     await catalog.cleanup();
     await pool.end();
@@ -92,6 +102,47 @@ describe("cart discount apply and remove limits (CART_EXTENSION_PORT)", () => {
     expect((await apply(who)).status).toBe(409);
   });
 
+  it("keys the cart window by the resolved owner: a new invalid session cookie per call does not reset it", async () => {
+    const who = await guestWithCart();
+    for (let attempt = 1; attempt <= 10; attempt += 1) {
+      who.setCookie(CUSTOMER_SESSION_COOKIE_NAME, generateSessionToken());
+      expect((await apply(who)).status, `attempt ${String(attempt)}`).toBe(409);
+    }
+    who.setCookie(CUSTOMER_SESSION_COOKIE_NAME, generateSessionToken());
+    expectRetryAfter(await apply(who));
+  });
+
+  it("gives a signed-in customer one cart window across sessions", async () => {
+    const account = await createTestCustomer(db, { password: PASSWORD });
+    customers.push(account.id);
+    const first = new Shopper(running.baseUrl);
+    const second = new Shopper(running.baseUrl);
+    for (const session of [first, second]) {
+      const login = await session.post("/store/account/login", {
+        email: account.email,
+        password: PASSWORD,
+      });
+      expect(login.status).toBe(200);
+    }
+    const { variantId } = await catalog.simple({ price: 1000 });
+    expect((await first.post("/store/cart/items", { variantId, quantity: 1 })).status).toBe(200);
+    for (let attempt = 1; attempt <= 10; attempt += 1) {
+      expect(
+        (await apply(attempt % 2 === 0 ? first : second)).status,
+        `attempt ${String(attempt)}`,
+      ).toBe(409);
+    }
+    expectRetryAfter(await apply(first));
+    expectRetryAfter(await apply(second));
+  });
+
+  it("accepts the route under any letter case of /store/cart/ (Express matches paths case-insensitively)", async () => {
+    const who = await guestWithCart();
+    const applied = await who.request("PUT", "/STORE/CART/promo", { body: { code: "NOPE" } });
+    expect(applied.status).toBe(409);
+    expect((await who.request("DELETE", "/Store/Cart/promo")).status).toBe(200);
+  });
+
   it("counts the client address too: the 21st apply from one address is refused, and so is a cart there", async () => {
     for (let attempt = 1; attempt <= 20; attempt += 1) {
       // No cookie, no cart: counted by address only.
@@ -106,7 +157,7 @@ describe("cart discount apply and remove limits (CART_EXTENSION_PORT)", () => {
   it("refuses a call from a route outside /store/cart/ (CSRF and no-store depend on the mount point)", async () => {
     const port = running.app.get<CartExtensionPort>(CART_EXTENSION_PORT);
     const response = { cookie: () => undefined, clearCookie: () => undefined };
-    for (const path of ["/store/promo", "/store/cart", "/admin/store/cart/promo"]) {
+    for (const path of ["/store/promo", "/store/cartx/promo", "/admin/store/cart/promo"]) {
       await expect(
         port.applyDiscount(
           { request: { headers: {}, path, ip: "203.0.113.9" }, response },

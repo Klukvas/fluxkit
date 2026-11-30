@@ -232,6 +232,8 @@ export class CheckoutService {
       shippingAddress: shipping.shippingAddress,
       locale: facts.locale,
       prepared: NOTHING_PREPARED,
+      // As at placement: with a discount the range is checked once, after it, by `computeOrderTotals` below.
+      discounted: discount.length > 0,
     });
     if (decided.kind !== "priced") throw shippingChanged(decided.changed);
     const computed = computeOrderTotals(lines, [decided.adjustment, ...discount]);

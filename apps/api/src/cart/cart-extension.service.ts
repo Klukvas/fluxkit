@@ -3,6 +3,7 @@ import type { CartExtensionCall, CartExtensionCart, CartExtensionPort } from "@f
 import type { Request, Response } from "express";
 import { hashSessionToken } from "../auth/session-token.js";
 import { tooManyRequests } from "../common/problem.js";
+import { isStoreCartPath } from "../common/store-path.js";
 import {
   CUSTOMER_AUTHENTICATOR,
   type CustomerAuthenticator,
@@ -11,10 +12,9 @@ import {
   CUSTOMER_AUTH_CONFIG,
   type CustomerAuthConfig,
 } from "../customers/auth/customer-auth-config.js";
-import { readCustomerSessionCookie } from "../customers/auth/customer-session-cookie.js";
 import { RateLimiter, type RateLimitName } from "../rate-limit/rate-limiter.js";
 import { CART_CONFIG, type CartConfig } from "./cart-config.js";
-import { applyCartCookieDirective, readCartCookie } from "./cart-cookie.js";
+import { applyCartCookieDirective } from "./cart-cookie.js";
 import { resolveShopper } from "./cart-owner.js";
 import { CartService, type CartOutcome, type CartOwner } from "./cart.service.js";
 
@@ -27,28 +27,30 @@ function isRequest(value: unknown): value is Request {
   );
 }
 
-/** Where a feature must mount its route: the store CSRF guard and the cart `no-store` middleware cover this prefix. */
+/**
+ * Where a feature must mount its route: the store CSRF guard and the cart `no-store` middleware cover `/store/cart` and
+ * below, matched case-insensitively (`isStoreCartPath`) as Express routes them.
+ */
 const CART_ROUTE_PREFIX = "/store/cart/";
 
 type DiscountChange = "apply" | "remove";
 
-/** The two named windows of each change (discounts plan 10): per client address, and per cart credential. */
+/** The two named windows of each change (discounts plan 10): per client address, and per resolved cart owner. */
 const WINDOWS: Readonly<Record<DiscountChange, { address: RateLimitName; cart: RateLimitName }>> = {
   apply: { address: "couponApply", cart: "couponApplyCart" },
   remove: { address: "couponRemove", cart: "couponRemoveCart" },
 };
 
 /**
- * The cart a request names, from its cookies alone (no lookup): the customer session if present (it wins in
- * `resolveShopper`), else the guest cart token; hashed, so no raw token becomes a window key. `undefined`: no cart.
+ * The cart window key of a resolved owner (no further lookup): the customer id for a signed-in shopper, so all of a
+ * customer's sessions share one window, else the hash of the guest cart token (no raw token becomes a key).
+ * `undefined`: a guest without a cart cookie, which has no cart to count against.
  */
-function cartCredentialOf(request: Request): string | undefined {
-  const session = readCustomerSessionCookie(request.headers.cookie);
-  if (session !== undefined) {
-    return `session:${hashSessionToken(session)}`;
+function cartWindowKeyOf(owner: CartOwner): string | undefined {
+  if (owner.kind === "customer") {
+    return `customer:${owner.customerId}`;
   }
-  const cart = readCartCookie(request.headers.cookie);
-  return cart === undefined ? undefined : `cart:${hashSessionToken(cart)}`;
+  return owner.token === undefined ? undefined : `cart:${hashSessionToken(owner.token)}`;
 }
 
 function isResponse(value: unknown): value is Response {
@@ -66,10 +68,11 @@ function isResponse(value: unknown): value is Response {
  * cookie (`resolveShopper`, the one place that decides it), the selection change is `CartService.applyDiscount` /
  * `removeDiscount` on the existing cart, and the cookie decision is applied as on the cart routes. The route lives under
  * the feature's own path, so the store CSRF guard (every `/store` write) and, below `/store/cart`, the cart `no-store`
- * middleware apply to it as to the cart routes; a route mounted elsewhere is refused as a programming error. Before the
- * shopper is resolved, each call counts against the named windows of its change (`couponApply` / `couponRemove` per
- * client address, `couponApplyCart` / `couponRemoveCart` per cart credential when the cookies carry one): over a limit,
- * `429 too_many_requests` with `Retry-After`.
+ * middleware apply to it as to the cart routes; a route mounted elsewhere is refused as a programming error. Each call
+ * counts against the named windows of its change: `couponApply` / `couponRemove` per client address before the shopper
+ * is resolved (no lookup for a flood), then `couponApplyCart` / `couponRemoveCart` per resolved owner (customer id, else
+ * the guest cart token), so an invalid session cookie falls back to the guest's window instead of opening a fresh one.
+ * Over a limit: `429 too_many_requests` with `Retry-After`.
  */
 @Injectable()
 export class CartExtensionService implements CartExtensionPort {
@@ -107,13 +110,19 @@ export class CartExtensionService implements CartExtensionPort {
         "CartExtensionCall needs the route's @Req() request and @Res({ passthrough: true }) response",
       );
     }
-    if (typeof request.path !== "string" || !request.path.startsWith(CART_ROUTE_PREFIX)) {
+    if (typeof request.path !== "string" || !isStoreCartPath(request.path)) {
       throw new Error(
         `A CART_EXTENSION_PORT route must be mounted under ${CART_ROUTE_PREFIX} (store CSRF and no-store apply there)`,
       );
     }
-    await this.count(change, request);
+    // `request.ip` is the socket address unless Express `trust proxy` is set, as for `@RateLimit`; a bare address key
+    // gets the store's IPv6 /64 grouping.
+    await this.count(WINDOWS[change].address, request.ip ?? "unknown");
     const { owner } = await resolveShopper(this.authenticator, request);
+    const cartKey = cartWindowKeyOf(owner);
+    if (cartKey !== undefined) {
+      await this.count(WINDOWS[change].cart, cartKey);
+    }
     const outcome = await work(owner);
     applyCartCookieDirective(response, outcome.cookie, {
       secure: this.auth.cookieSecure,
@@ -122,23 +131,11 @@ export class CartExtensionService implements CartExtensionPort {
     return outcome.cart;
   }
 
-  /** Counts the call in the address window, then (with a cart credential) in the cart window; the first refusal is 429. */
-  private async count(change: DiscountChange, request: Request): Promise<void> {
-    const windows = WINDOWS[change];
-    // `request.ip` is the socket address unless Express `trust proxy` is set, as for `@RateLimit`; a bare address key
-    // gets the store's IPv6 /64 grouping.
-    const keys: [RateLimitName, string | undefined][] = [
-      [windows.address, request.ip ?? "unknown"],
-      [windows.cart, cartCredentialOf(request)],
-    ];
-    for (const [name, key] of keys) {
-      if (key === undefined) {
-        continue;
-      }
-      const decision = await this.limiter.attempt(name, key);
-      if (!decision.allowed) {
-        throw tooManyRequests("Too many requests. Try again later.", decision.retryAfterSeconds);
-      }
+  /** Counts the call in one named window; over its limit, 429 with `Retry-After`. */
+  private async count(name: RateLimitName, key: string): Promise<void> {
+    const decision = await this.limiter.attempt(name, key);
+    if (!decision.allowed) {
+      throw tooManyRequests("Too many requests. Try again later.", decision.retryAfterSeconds);
     }
   }
 }

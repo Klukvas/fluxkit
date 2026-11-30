@@ -53,8 +53,9 @@ export interface OrderPricing {
 
 /**
  * The money of a placement (ADR 0015, 0029 decision 4, discounts plan 5.2 and 6.1 steps 4 to 6): the shipping decision
- * on the GROSS subtotal, then the discount evaluated with that shipping's facts, then core `computeOrderTotals` over the
- * gross lines, the gross shipping adjustment and the ONE negative discount adjustment, then the consent. Without a
+ * on the GROSS subtotal (with a code its gross charge only: the payable range is checked after the discount), then the
+ * discount evaluated with that shipping's facts, then core `computeOrderTotals` over the gross lines, the gross shipping
+ * adjustment and the ONE negative discount adjustment, then the consent. Without a
  * selection every answer is exactly today's: the same order of checks, the same 409s. With a code, any total or discount
  * total the shopper did not see is `409 cart_changed` with the fresh cart (plan 6.3).
  */
@@ -136,6 +137,7 @@ export class CheckoutPricing {
       shippingAddress: facts.input.shippingAddress,
       locale: facts.locale,
       prepared: facts.prepared,
+      discounted: facts.discount.selection !== null,
     });
     if (decided.kind !== "priced") {
       // The cart's own change first, then the shipping (ADR 0029 decision 4); nothing is reserved either way.
@@ -199,8 +201,9 @@ export class CheckoutPricing {
     if (consent.ok && this.discountConsented(facts, totals)) {
       return;
     }
-    // With a code the shopper agreed to a code, a total and a discount total: any change is the fresh cart.
-    if (withCode || (!consent.ok && consent.answer === "cart_changed")) {
+    // With a code the shopper agreed to a code, a total and a discount total: any change is the fresh cart (and the
+    // decision carries no code-free option).
+    if (withCode || decided.option === null || (!consent.ok && consent.answer === "cart_changed")) {
       throw cartChanged(await this.fresh(tx, facts));
     }
     throw shippingChanged(decided.option);

@@ -28,7 +28,7 @@ No feature flag: the catalog is core.
 | `rule_violation` | 409 | a core rule refuses the change; `rule` is the core reason code (for example `options_frozen`, `product_type_in_use`, `last_variant`) |
 | `too_many_requests` | 429 | too many login attempts from one client address (`POST /admin/auth/login`), or too many plain catalog reads of `/store/*` from one client address (`catalogRead`, see Store); `Retry-After` carries the seconds to wait |
 | `internal_error` | 500 | unexpected failure; the detail is generic |
-| `discount_unavailable` | 409 | the cart's discount code cannot be used (a feature's apply route through `CART_EXTENSION_PORT`, `docs/api/cart.md`, "Discount selection"); one generic answer that never names the code or the reason |
+| `discount_unavailable` | 409 | the cart's discount code cannot be used (a feature's apply route through `CART_EXTENSION_PORT`, `docs/api/cart.md`, "Discount selection"; `POST /store/checkout`, which adds `cart`, the fresh cart as `GET /store/cart` returns it); one generic answer that never names the code or the reason |
 | `search_unavailable` | 503 | the search engine cannot answer (`GET /store/search`, `/store/search/suggest`); `Retry-After` carries the seconds; `docs/api/search.md` |
 | `storage_unavailable` | 503 | an upload could not be written (`docs/api/media.md`) |
 | `uploads_disabled` | 503 | uploads are switched off, `MEDIA_STORAGE_DRIVER=none` (`docs/api/media.md`) |

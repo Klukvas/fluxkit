@@ -45,13 +45,11 @@ export interface DiscountEvaluationRequest {
   readonly shipping: DiscountShippingFacts;
 }
 
+type UsageCapRefusal = Extract<DiscountUsageCapResult, { ok: false }>["reason"];
+
 /** Why a selection gives nothing. Internal only: the shopper always gets the generic answer. */
 export type DiscountUnavailableReason =
-  | "unavailable"
-  | "malformed_candidate"
-  | "customer_required"
-  | DiscountRefusal
-  | Extract<DiscountUsageCapResult, { ok: false }>["reason"];
+  "unavailable" | "malformed_candidate" | "customer_required" | DiscountRefusal | UsageCapRefusal;
 
 export type DiscountEvaluationOutcome =
   /** No adjuster for the selection's source (the feature is off or has none): the selection is ignored. */
@@ -73,6 +71,10 @@ export type DiscountEvaluationOutcome =
       /** The adjuster's clock reading: at placement, the order's placement time (plan 6.1 step 4). */
       readonly sampledAt: Date | undefined;
     };
+
+/** An outcome of an adjuster's answer before the clock reading is attached (distributes over the union). */
+type WithoutSample<Outcome> = Outcome extends unknown ? Omit<Outcome, "sampledAt"> : never;
+type UnsampledOutcome = WithoutSample<Exclude<DiscountEvaluationOutcome, { kind: "inactive" }>>;
 
 type AdjusterVerdict =
   | {
@@ -143,58 +145,61 @@ export class DiscountEvaluator {
       db,
       { purpose: request.purpose, clock: this.clock },
       async ({ context, sampledAt }) => {
-        const verdict = await this.ask(adjuster, request, context);
-        if (verdict.kind === "unavailable") {
-          return { kind: "unavailable", reason: verdict.reason, sampledAt: sampledAt() };
-        }
-        const { candidate, limits } = verdict;
-        if (!customerEligible(limits, request.customerId)) {
-          return { kind: "unavailable", reason: "customer_required", sampledAt: sampledAt() };
-        }
-        const result = evaluateDiscount({
-          lines: request.lines,
-          currency: request.currency,
-          candidate,
-          shipping: request.shipping,
-        });
-        if (!result.ok) {
-          return { kind: "unavailable", reason: result.reason, sampledAt: sampledAt() };
-        }
-        if (result.status === "identity") {
-          throw new Error("A discount evaluation with a candidate answered identity");
-        }
-        let usageChecked = false;
-        if (result.needsUsageCheck) {
-          const usage = createDiscountUsagePort(db);
-          try {
-            const caps = await checkDiscountUsageCaps(usage.port, {
-              ...(request.purpose === "placement" && isTransaction(db)
-                ? { mode: "placement" as const, transaction: db }
-                : { mode: "preview" as const }),
-              source: candidate.source,
-              definitionId: candidate.definitionId,
-              customerId: request.customerId,
-              limits,
-            });
-            if (!caps.ok) {
-              return { kind: "unavailable", reason: caps.reason, sampledAt: sampledAt() };
-            }
-          } finally {
-            usage.expire();
-          }
-          usageChecked = true;
-        }
-        return {
-          kind: "evaluated",
-          adjusterId: verdict.adjusterId,
-          candidate,
-          limits,
-          decision: result,
-          usageChecked,
-          sampledAt: sampledAt(),
-        };
+        const outcome = await this.decide(db, adjuster, request, context);
+        return { ...outcome, sampledAt: sampledAt() };
       },
     );
+  }
+
+  /**
+   * Inside the adjuster context: the adjuster's answer, owner answer 4A, core's money and, for a positive benefit only,
+   * the use limits.
+   */
+  private async decide(
+    db: DbExecutor,
+    adjuster: RegisteredPriceAdjuster,
+    request: DiscountEvaluationRequest,
+    context: PriceAdjusterContext,
+  ): Promise<UnsampledOutcome> {
+    const verdict = await this.ask(adjuster, request, context);
+    if (verdict.kind === "unavailable") {
+      return { kind: "unavailable", reason: verdict.reason };
+    }
+    const { candidate, limits } = verdict;
+    if (!customerEligible(limits, request.customerId)) {
+      return { kind: "unavailable", reason: "customer_required" };
+    }
+    const result = evaluateDiscount({
+      lines: request.lines,
+      currency: request.currency,
+      candidate,
+      shipping: request.shipping,
+    });
+    if (!result.ok) {
+      return { kind: "unavailable", reason: result.reason };
+    }
+    if (result.status === "identity") {
+      throw new Error("A discount evaluation with a candidate answered identity");
+    }
+    const placement = request.purpose === "placement" && isTransaction(db) ? db : undefined;
+    const refusal = result.needsUsageCheck
+      ? await this.usageRefusal(db, placement, {
+          candidate,
+          limits,
+          customerId: request.customerId,
+        })
+      : undefined;
+    if (refusal !== undefined) {
+      return { kind: "unavailable", reason: refusal };
+    }
+    return {
+      kind: "evaluated",
+      adjusterId: verdict.adjusterId,
+      candidate,
+      limits,
+      decision: result,
+      usageChecked: result.needsUsageCheck,
+    };
   }
 
   /** The use limits of a definition for a positive benefit decided outside an evaluation (a shipping option's waiver). */
@@ -206,16 +211,34 @@ export class DiscountEvaluator {
       readonly customerId: string | null;
     },
   ): Promise<boolean> {
+    return (await this.usageRefusal(db, undefined, input)) === undefined;
+  }
+
+  /**
+   * The definition's use limits for a positive benefit: plain counts for a preview, the use lock of the placement
+   * transaction when `placement` is given. `undefined`: allowed.
+   */
+  private async usageRefusal(
+    db: DbExecutor,
+    placement: Transaction | undefined,
+    input: {
+      readonly candidate: DiscountCandidate;
+      readonly limits: DiscountUsageLimits;
+      readonly customerId: string | null;
+    },
+  ): Promise<UsageCapRefusal | undefined> {
     const usage = createDiscountUsagePort(db);
     try {
       const caps = await checkDiscountUsageCaps(usage.port, {
-        mode: "preview",
+        ...(placement === undefined
+          ? { mode: "preview" as const }
+          : { mode: "placement" as const, transaction: placement }),
         source: input.candidate.source,
         definitionId: input.candidate.definitionId,
         customerId: input.customerId,
         limits: input.limits,
       });
-      return caps.ok;
+      return caps.ok ? undefined : caps.reason;
     } finally {
       usage.expire();
     }

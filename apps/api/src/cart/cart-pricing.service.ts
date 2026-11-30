@@ -126,14 +126,6 @@ function pickLineImage(
     : { url: specific.url, alt: optionalText(specific.alt, locale) };
 }
 
-/**
- * Turns stored cart lines into the cart the shopper sees: the CURRENT catalog price and availability of every line,
- * computed by core `priceCart`, with notices (ADR 0015). It reads the catalog through the store repository in a fixed
- * number of statements, whatever the number of lines, and applies the sellable rule of the store (`isVariantSellable`:
- * active product, active variant, price in the shop currency). It never does money arithmetic itself, never reads a
- * quantity of stock beyond feeding core's `availabilityOf` and `cartLineStockHint`, and returns a quantity only as that
- * hint's `maxQuantity` (at most `LOW_STOCK_THRESHOLD`).
- */
 /** The notices of one response line: a line taken out for its total says so; otherwise core's notices, copied. */
 function lineNoticesOf(
   line: Extract<PriceCartResult, { ok: true }>["lines"][number],
@@ -155,6 +147,14 @@ function lineNoticesOf(
   );
 }
 
+/**
+ * Turns stored cart lines into the cart the shopper sees: the CURRENT catalog price and availability of every line,
+ * computed by core `priceCart`, with notices (ADR 0015). It reads the catalog through the store repository in a fixed
+ * number of statements, whatever the number of lines, and applies the sellable rule of the store (`isVariantSellable`:
+ * active product, active variant, price in the shop currency). It never does money arithmetic itself, never reads a
+ * quantity of stock beyond feeding core's `availabilityOf` and `cartLineStockHint`, and returns a quantity only as that
+ * hint's `maxQuantity` (at most `LOW_STOCK_THRESHOLD`).
+ */
 @Injectable()
 export class CartPricingService {
   constructor(

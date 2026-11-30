@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Logger } from "@nestjs/common";
+import { MAX_AMOUNT } from "@fluxkit/core";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShippingOptionsResponse } from "../shipping/store/shipping-store.schemas.js";
@@ -19,6 +20,7 @@ import { FakeClock } from "../test/fake-clock.js";
 import { fixturePromo } from "../test/fixtures/features/promo/index.js";
 import { ensureMigrated } from "../test/migrate.js";
 import { FIXTURE_FEATURES_DIR } from "../test/notebook-feature.js";
+import { openApiComponentValidator, readOpenApiDocument } from "../test/openapi-problem.js";
 import { checkoutAs, checkoutBody, orderRow } from "../test/order-http.js";
 import { sentinelSubject, sentinelsIn } from "../test/pii-sentinel.js";
 import { Shopper } from "../test/shopper.js";
@@ -264,6 +266,65 @@ describe("checkout with a discount selection (real Postgres, fixture adjuster)",
       expect(rows.events.map((event) => event.type)).toEqual(["discount.redeemed", "order.placed"]);
     });
 
+    describe("MAX_AMOUNT parity with the options (plan 5.2 required regression)", () => {
+      async function codeFreeRefused(flat: string): Promise<void> {
+        const codeFree = new Shopper(running.baseUrl);
+        await add((await catalog.simple({ price: MAX_AMOUNT })).variantId, 1, codeFree);
+        expect(
+          (await optionsOf(codeFree)).options.find((entry) => entry.methodCode === flat),
+        ).toMatchObject({ available: false, reason: "total_out_of_range" });
+        const refused = await place(
+          checkoutBody(MAX_AMOUNT, { shipping: { methodCode: flat } }),
+          randomUUID(),
+          codeFree,
+        );
+        expect(refused.status).toBe(409);
+        expect(refused.body).toMatchObject({ code: "rule_violation", rule: "total_out_of_range" });
+      }
+
+      async function placesAtMax(code: string, flat: string): Promise<void> {
+        expect(
+          (await optionsOf()).options.find((entry) => entry.methodCode === flat),
+        ).toMatchObject({ available: true, total: money(MAX_AMOUNT), discountTotal: money(-1) });
+        const placed = await place(
+          checkoutBody(MAX_AMOUNT, {
+            shipping: { methodCode: flat },
+            discountCode: code,
+            expectedDiscountTotal: money(-1),
+          }),
+        );
+        expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+        expect(placed.body.order?.total).toEqual(money(MAX_AMOUNT));
+      }
+
+      it("a fixed discount of 1: subtotal MAX_AMOUNT + shipping 1 - 1 is discovered and placed at MAX_AMOUNT", async () => {
+        definePromo("ONEOFF", { benefit: { type: "fixed", amounts: { UAH: 1 } } });
+        const flat = await methods.add({ type: "flat", amount: 1 });
+        await codeFreeRefused(flat);
+        await add((await catalog.simple({ price: MAX_AMOUNT })).variantId);
+        expect((await apply("ONEOFF")).body.discount?.status).toBe("applied");
+        const discovery = await who.post("/store/checkout/payment-methods", {
+          shipping: { methodCode: flat },
+          shippingAddress: checkoutBody(0).shippingAddress,
+        });
+        expect(discovery.status, JSON.stringify(discovery.body)).toBe(200);
+        await placesAtMax("ONEOFF", flat);
+      });
+
+      it("a free-shipping waiver of 1: subtotal MAX_AMOUNT + shipping 1 - 1 places at MAX_AMOUNT", async () => {
+        definePromo("SHIPFREE", { benefit: { type: "free_shipping" } });
+        const flat = await methods.add({ type: "flat", amount: 1 });
+        await codeFreeRefused(flat);
+        await add((await catalog.simple({ price: MAX_AMOUNT })).variantId);
+        expect((await apply("SHIPFREE")).body.discount?.status).toBe("pending_shipping");
+        await placesAtMax("SHIPFREE", flat);
+        expect((await discountRowsOf(pool, orderIds[0] ?? "")).shipping).toEqual({
+          amount: "1",
+          discount_amount: "1",
+        });
+      });
+    });
+
     it("a code without benefit (free shipping on zero-cost delivery): no snapshot, no event, the code still in the fingerprint", async () => {
       const definition = definePromo("SHIPFREE", { benefit: { type: "free_shipping" } });
       const pickup = await methods.add({ type: "flat", amount: 0 });
@@ -504,6 +565,51 @@ describe("checkout with a discount selection (real Postgres, fixture adjuster)",
       expect(JSON.stringify(answer.body)).not.toMatch(/unavailable_reason|definition/);
       expect(orderIds).toEqual([]);
       expect(await selectionOf()).toEqual({ v: 1, source: "promo", code: "TENPCT" });
+    });
+
+    it("the 409 discount_unavailable and cart_changed bodies with a code validate against ProblemDetailsDoc", async () => {
+      const problem = await openApiComponentValidator("ProblemDetailsDoc");
+      const document = await readOpenApiDocument();
+      const cartMember = document.components.schemas["ProblemDetailsDoc"] as {
+        properties: Record<string, { description?: string }>;
+      };
+      expect(cartMember.properties["cart"]?.description).toMatch(/`discount_unavailable`/);
+      definePromo("TENPCT");
+      await add((await catalog.simple({ price: 1000, digital: true })).variantId);
+      await apply("TENPCT");
+      const changed = await place(
+        checkoutBody(900, {
+          shippingAddress: undefined,
+          discountCode: "TENPCT",
+          expectedDiscountTotal: money(-99),
+        }),
+      );
+      expect(changed.body).toMatchObject({
+        status: 409,
+        code: "cart_changed",
+        cart: { discount: { code: "TENPCT" } },
+      });
+      fixturePromo.remove("TENPCT");
+      const unavailable = await place(
+        checkoutBody(900, {
+          shippingAddress: undefined,
+          discountCode: "TENPCT",
+          expectedDiscountTotal: money(-100),
+        }),
+      );
+      expect(unavailable.body).toMatchObject({
+        status: 409,
+        code: "discount_unavailable",
+        cart: { discount: { status: "invalid" } },
+      });
+      for (const body of [changed.body, unavailable.body]) {
+        const checked = problem.safeParse(body);
+        expect(checked.success, JSON.stringify(checked.error?.issues)).toBe(true);
+      }
+      // `cart` is checked against the full cart schema, not an open object.
+      expect(problem.safeParse({ ...unavailable.body, cart: { total: money(1000) } }).success).toBe(
+        false,
+      );
     });
 
     it("a guest with a code that has a per-customer limit (owner answer 4A)", async () => {

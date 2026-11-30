@@ -10,12 +10,14 @@ import {
   SHIPPING_METHOD_KINDS,
   subtractMoney,
   type Money,
+  type OrderTotals,
   type PickupPoint,
   type ShippingProviderPort,
   type ShippingMethodKind,
   type ShippingQuote,
   type ShippingQuoteInput,
   type StoreLocale,
+  type TotalsAdjustment,
 } from "@fluxkit/core";
 import { z } from "zod";
 import type { CartDiscountState } from "../../cart/cart-discount.js";
@@ -190,33 +192,44 @@ export async function quoteWithDiscount(
   const waiverDenied =
     decided.shippingDiscount.amount > 0 && !discount.usageChecked && !(await waiverAllowed());
   const adjustment = waiverDenied ? null : decided.adjustment;
-  const totals = computeOrderTotals(
-    [{ lineTotal: input.subtotal }],
-    [
-      { kind: "shipping", amount: charge.price, includedInPrice: false },
-      ...(adjustment === null ? [] : [adjustment]),
-    ],
-  );
-  if (!totals.ok) {
-    if (totals.reason === "total_out_of_range") {
-      return { quote: { available: false, reason: "total_out_of_range" }, discount: null };
-    }
-    throw new RangeError(`Unexpected order totals refusal for a shipping option: ${totals.reason}`);
+  const totals = payableTotals(input.subtotal, charge.price, adjustment);
+  if (totals === undefined) {
+    return { quote: { available: false, reason: "total_out_of_range" }, discount: null };
   }
   return {
-    quote: {
-      available: true,
-      price: charge.price,
-      payer: charge.payer,
-      total: totals.totals.total,
-    },
+    quote: { available: true, price: charge.price, payer: charge.payer, total: totals.total },
     discount: {
       shippingDiscount:
         adjustment === null ? zeroOf(charge.price.currency) : decided.shippingDiscount,
-      discountTotal: totals.totals.discountTotal,
+      discountTotal: totals.discountTotal,
       status: waiverDenied ? "invalid" : decided.status === "applied" ? "applied" : "no_benefit",
     },
   };
+}
+
+/**
+ * Core `computeOrderTotals` over the gross subtotal, the gross shipping charge and the ONE negative discount adjustment
+ * (or none): the range is checked once, after the discount. `undefined`: the payable total is out of range.
+ */
+function payableTotals(
+  subtotal: Money,
+  shipping: Money,
+  adjustment: TotalsAdjustment | null,
+): OrderTotals | undefined {
+  const totals = computeOrderTotals(
+    [{ lineTotal: subtotal }],
+    [
+      { kind: "shipping", amount: shipping, includedInPrice: false },
+      ...(adjustment === null ? [] : [adjustment]),
+    ],
+  );
+  if (totals.ok) {
+    return totals.totals;
+  }
+  if (totals.reason === "total_out_of_range") {
+    return undefined;
+  }
+  throw new RangeError(`Unexpected order totals refusal for a shipping option: ${totals.reason}`);
 }
 
 /**

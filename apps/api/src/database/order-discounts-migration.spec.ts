@@ -132,17 +132,16 @@ describe("order discounts migration 0027: reversible only without discount histo
     expect(await state()).toEqual(APPLIED);
   });
 
-  it("adds the allocation CHECKs as NOT VALID, then validates them (no long lock while existing rows are checked)", async () => {
+  it("adds the allocation CHECKs as plain, validated constraints (no NOT VALID / VALIDATE split)", async () => {
+    // drizzle applies every pending migration in one transaction, and the ADD COLUMN before these CHECKs already holds
+    // ACCESS EXCLUSIVE on both tables, so splitting the CHECKs would release no lock; `state()` checks `convalidated`.
     const up = await readFile(`${folder}/${tag}.sql`, "utf8");
+    expect(up).not.toMatch(/NOT VALID|VALIDATE CONSTRAINT/);
     for (const [table, name] of [
       ["order_item", "order_item_discount_amount_check"],
       ["order_shipping", "order_shipping_discount_amount_check"],
     ]) {
-      const add = up.indexOf(`ALTER TABLE "${table}" ADD CONSTRAINT "${name}" CHECK`);
-      const validate = up.indexOf(`ALTER TABLE "${table}" VALIDATE CONSTRAINT "${name}";`);
-      expect(add, name).toBeGreaterThanOrEqual(0);
-      expect(up.slice(add, up.indexOf(";", add)), name).toMatch(/ NOT VALID$/);
-      expect(validate, name).toBeGreaterThan(add);
+      expect(up, name).toContain(`ALTER TABLE "${table}" ADD CONSTRAINT "${name}" CHECK`);
     }
   });
 
