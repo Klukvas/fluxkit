@@ -89,10 +89,11 @@ const NOT_ERROR_CODES = new Set([
   // The discount snapshot table and a discount type of the order views (docs/api/orders.md), not codes.
   "order_discount",
   "free_shipping",
-  // Cash on delivery (ADR 0063, docs/api/orders.md): a status, a column, stock effects, operations, an expiry outcome,
+  // Cash on delivery (ADR 0063, docs/api/orders.md and jobs.md): a status, columns, stock effects, operations, an expiry outcome,
   // a shipment status, tables and attention item codes (shown in the order view, not problem answers).
   "fulfilled_unpaid",
   "payment_method",
+  "expiry_held",
   "commit_all",
   "cod_settlement",
   "cod_closure",
