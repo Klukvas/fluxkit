@@ -49,6 +49,8 @@ function indicatesRefund(event: RefundHoldInput["events"][number]): boolean {
  * The indication is accounted for only by the ONE non-failed local refund, a durably succeeded full refund that existed
  * before every indication, plus a corroborating credential-authenticated read (a `poll` row) reporting the reversal.
  * Callbacks alone never release it. In the stub phase there is no S1 evidence that could disprove an indication.
+ * "Before" is LOCAL ordering only: the journal rows' and the refund's `created_at` are our own write times, never the
+ * provider's chronology (WayForPay facts carry no usable clock, ADR 0062 §4).
  */
 function accountedForByLocalFullRefund(input: RefundHoldInput): boolean {
   const active = input.refunds.filter((refund) => refund.status !== "failed");

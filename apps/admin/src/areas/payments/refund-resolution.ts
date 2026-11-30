@@ -1,5 +1,4 @@
 import type {
-  AdminPayment,
   AdminPaymentRefund,
   RefundResolutionOutcome,
   ResolveAdminRefundBody,
@@ -8,13 +7,11 @@ import { canRun } from "../../permissions";
 
 /**
  * The operator's evidence resolution of an uncertain full refund (ADR 0062 §5, `docs/api/payments.md`). Pure. The offer
- * is a HINT: the API checks the provider, the binding, the other refunds and whether a send may still be running, under
- * its locks, and its refusal is shown. The evidence reference is an opaque case id, checked here with the API's pattern
- * only so a typo is caught before the confirmation.
+ * follows the API's own `resolvable` flag (its eligibility rule, computed from the rows it read), and it is still a HINT:
+ * the API checks everything again under its locks, including whether a send may still be running, and its refusal is
+ * shown. The evidence reference is an opaque case id, checked here with the API's pattern only so a typo is caught
+ * before the confirmation.
  */
-
-/** The provider whose uncertain refunds an operator may resolve (the API's trusted provider code). */
-const RESOLVABLE_PROVIDER = "wayforpay";
 
 export const REFUND_EVIDENCE_REFERENCE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 export const REFUND_EVIDENCE_REFERENCE_MAX_LENGTH = 128;
@@ -31,20 +28,12 @@ export const REFUND_RESOLUTION_RULES = [
   "refund_resolution_not_allowed",
 ] as const;
 
-/** Whether to offer "Resolve" on one refund row: an unknown or processing full refund of a succeeded WayForPay payment. */
+/** Whether to offer "Resolve" on one refund row: the API marks it `resolvable` and the admin may run the route. */
 export function isResolvableRefund(
-  payment: Pick<AdminPayment, "providerCode" | "status" | "amount">,
-  refund: Pick<AdminPaymentRefund, "status" | "amount">,
+  refund: Pick<AdminPaymentRefund, "resolvable">,
   permissions: readonly string[] | null,
 ): boolean {
-  return (
-    payment.providerCode === RESOLVABLE_PROVIDER &&
-    payment.status === "succeeded" &&
-    (refund.status === "unknown" || refund.status === "processing") &&
-    refund.amount.amount === payment.amount.amount &&
-    refund.amount.currency === payment.amount.currency &&
-    canRun(permissions, "resolveRefund")
-  );
+  return refund.resolvable && canRun(permissions, "resolveRefund");
 }
 
 export interface ResolutionValues {

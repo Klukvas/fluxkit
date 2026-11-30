@@ -234,9 +234,11 @@ export class PaymentReferenceRecovery {
       providerCode,
       fact,
       source: "poll",
+      // The LOCKED journal, never the snapshot: an observation journaled while the lookup ran (a callback) must start a
+      // new generation, or a repeated fact would be deduplicated and its contradiction lost (ADR 0062 Open question 3).
       referenceLookupGeneration: referenceLookupGeneration(
         id,
-        snapshot.events,
+        context.before,
         fact,
         context.afterHorizon,
       ),
@@ -375,8 +377,8 @@ function snapshotOf(
 }
 
 /**
- * The deterministic poll generation of one lookup (ADR 0062 §3, Open question 3): the snapshot's observation-set key plus
- * the horizon side. A read identical to the latest observation reuses that observation's generation, so repeats share one
+ * The deterministic poll generation of one lookup (ADR 0062 §3, Open question 3): the observation-set key of the journal
+ * read under the settle step's locks, plus the horizon side. A read identical to the latest observation reuses that observation's generation, so repeats share one
  * journal row; anything observed in between, or crossing the horizon, gives a new generation and a new row.
  */
 export function referenceLookupGeneration(

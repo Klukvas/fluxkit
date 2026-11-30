@@ -20,6 +20,7 @@ import {
   type PaymentProviderResult,
   type PaymentWebhookInput,
   type ProviderPaymentFact,
+  type RefundInput,
 } from "./provider-port.js";
 
 /*
@@ -241,6 +242,16 @@ export async function checkPaymentProviderContract(
       "non-attributable refund scenario requires one full refund and a succeeded payment",
     );
   }
+  if (
+    capabilities?.referenceLookup === true &&
+    scenario.refundRecovery === undefined &&
+    scenario.succeededPayment !== null
+  ) {
+    // The API gives a referenceLookup provider's refund a dispatch gate; only a gated scenario can check that obligation.
+    violations.push(
+      "a referenceLookup provider's refund scenario must supply refundRecovery.dispatch (fix the scenario)",
+    );
+  }
   if (Array.isArray(currencies) && !currencies.includes(scenario.create.amount.currency)) {
     violations.push(
       "the scenario's create amount is not in a currency the provider takes (fix the scenario)",
@@ -402,26 +413,33 @@ export async function checkPaymentProviderContract(
 
   // Refund the paid payment once; the refund must be listed under its refund id afterwards.
   const paid = scenario.succeededPayment;
+  const dispatch =
+    scenario.refundRecovery === undefined
+      ? undefined
+      : countingGate(scenario.refundRecovery.dispatch);
   if (paid !== null) {
     const partial = provider.capabilities.partialRefunds && paid.amount.amount > 1;
     const amount = { amount: partial ? 1 : paid.amount.amount, currency: paid.amount.currency };
+    const input: RefundInput = {
+      providerPaymentId: paid.providerPaymentId,
+      refundId: CONTRACT_REFUND_ID,
+      amount,
+      full: !partial,
+    };
+    if (dispatch !== undefined) {
+      await checkRefusesWithoutDispatch(violations, provider, input, live());
+    }
     const refunded = checkedResult(
       "refund",
       await attempt(violations, "refund", () =>
-        provider.refund(
-          {
-            providerPaymentId: paid.providerPaymentId,
-            refundId: CONTRACT_REFUND_ID,
-            amount,
-            full: !partial,
-          },
-          live(),
-          ...(scenario.refundRecovery === undefined
-            ? []
-            : ([scenario.refundRecovery.dispatch] as const)),
-        ),
+        provider.refund(input, live(), ...(dispatch === undefined ? [] : [dispatch.gate])),
       ),
     );
+    if (refunded?.ok === true && dispatch !== undefined && dispatch.started() !== 1) {
+      violations.push(
+        "refund answered without starting exactly one transport inside dispatch.start",
+      );
+    }
     if (refunded !== undefined) {
       const recovery = scenario.refundRecovery;
       if (
@@ -500,14 +518,13 @@ export async function checkPaymentProviderContract(
             full: true,
           },
           s,
-          ...(scenario.refundRecovery === undefined
-            ? []
-            : ([scenario.refundRecovery.dispatch] as const)),
+          ...(dispatch === undefined ? [] : [dispatch.gate]),
         ),
     ],
     ["verifyWebhook", (s) => provider.verifyWebhook(scenario.webhookFor(id), s)],
     ["buildCheckoutHandoff", (s) => provider.buildCheckoutHandoff(scenario.create, s)],
   ];
+  const startedBeforeAbort = dispatch?.started() ?? 0;
   for (const [operation, call] of calls) {
     let answer: unknown;
     try {
@@ -519,5 +536,44 @@ export async function checkPaymentProviderContract(
       violations.push(`${operation} succeeded with an aborted signal`);
     }
   }
+  if ((dispatch?.started() ?? 0) !== startedBeforeAbort) {
+    violations.push("refund started a transport inside dispatch.start with an aborted signal");
+  }
   return violations;
+}
+
+/** The scenario's dispatch gate, counting the transports a provider starts inside it (ADR 0062 §5). */
+function countingGate(gate: IntegrationTransportGate): {
+  readonly gate: IntegrationTransportGate;
+  readonly started: () => number;
+} {
+  let started = 0;
+  return {
+    gate: {
+      start: <T>(signal: ProviderAbortSignal, begin: () => { completion: Promise<T> }) =>
+        gate.start(signal, () => {
+          started += 1;
+          return begin();
+        }),
+    },
+    started: () => started,
+  };
+}
+
+/**
+ * ADR 0062 §5: a provider whose refunds go through a dispatch gate must refuse a refund without one, locally
+ * (`not_sent`), because the API only treats a refusal before transport as proof that nothing was sent.
+ */
+async function checkRefusesWithoutDispatch(
+  violations: Violations,
+  provider: PaymentProviderPort,
+  input: RefundInput,
+  signal: ProviderAbortSignal,
+): Promise<void> {
+  const answer = await attempt(violations, "refund (no dispatch)", () =>
+    provider.refund(input, signal),
+  );
+  if (answer !== undefined && (!isResult(answer) || answer.ok || answer.reason !== "not_sent")) {
+    violations.push("refund without its dispatch gate did not refuse locally with not_sent");
+  }
 }

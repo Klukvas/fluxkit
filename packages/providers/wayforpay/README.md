@@ -1,6 +1,6 @@
 # WayForPay payment provider
 
-**Stub-tested only; live activation blocked pending S1.** All test credentials, signatures and responses are synthetic, not vendor captures or live evidence. The package implements the isolated provider adapter and exercises the shared payment-provider contract. API orchestration and activation are not yet wired.
+**Stub-tested only; live activation blocked pending S1.** All test credentials, signatures and responses are synthetic, not vendor captures or live evidence. The package implements the isolated provider adapter and exercises the shared payment-provider contract. The API loads it (env `PAYMENT_PROVIDERS_ENABLED=wayforpay` or saved keys), but its code-owned stub-only gate keeps it from live use (see "Configuration and managed integrations").
 
 ## Purpose and capabilities
 
@@ -38,7 +38,13 @@
 
 Both fields are required as one bundle. Local format policy requires 8–256 visible ASCII characters without spaces/semicolons; actual vendor credential rules remain W1. Validation errors name fields and redact values. `validateIntegrationSecret` and localized `integrationSetupHelp` are exported. `createOutboundClient(secrets, context)` is synchronous and makes no request; `locateWebhook` only extracts bounded, untrusted raw-JSON `orderReference` hints as both IDs. No `accountIdentity` or `checkCredentials` probe is supplied.
 
-API integration must reuse ADR 0060's existing resolver, immutable version binding and revocation; no env/old-key verifier fallback for bound attempts. API/config/eligibility activation must refuse this provider until reviewed live evidence and owner acceptance remove the code gate. Merely installing the unused package does not fail other providers.
+API integration reuses ADR 0060's existing resolver, immutable version binding and revocation; no env/old-key verifier fallback for bound attempts. The API's code-owned gate (`STUB_ONLY_PAYMENT_PROVIDERS` in `@fluxkit/config`, `docs/contracts/config.md`; no bypass variable) refuses this provider until reviewed live evidence and owner acceptance remove it:
+
+- `NODE_ENV=production` with `PAYMENT_PROVIDERS_ENABLED` naming `wayforpay` stops the startup (`loadEnv`).
+- Outside production the module loads with complete credentials and makes no request (`providers-payment-wayforpay` matrix mode); the registry reports it, but it is never an active provider: checkout lists it as `provider_unavailable` (no silent manual fallback), admission refuses it, `onlinePayment` ignores it. Other providers keep working.
+- Managed: candidates can be saved; `activate` answers `409 rule_violation` / `integration_unavailable`; an enabled row is skipped with the code-only warning `wayforpay_stub_only`.
+
+Merely installing the unused package does not fail other providers.
 
 ## Verification and integration follow-ups
 
@@ -48,7 +54,7 @@ The shared `checkPaymentProviderContract` runs with explicit body-signature, amb
 
 Core provides opt-in reference-create recovery and evidence-resolution transition contexts, plus `bindFact`'s accounted-full-refund context. The binding exception permits zero only for one evidenced, durably succeeded full local refund and corroborating authenticated status; unexplained reductions, unknown/competing refunds and contradictory statuses are refused. Absent contexts retain legacy behavior. These helpers do not establish live provider semantics or implement API orchestration.
 
-Wired in the API: reference-create fencing and recovery across all lookup paths, and status precedence (ADR 0062 §3, §4). Not yet wired (later PR2 steps): refund holds and durable acknowledgement responses; refund evidence resolution and accounting-generation dedupe; activation/eligibility gates, configuration and matrix/CI integration. The existing package transport gate already refuses live I/O. No live readiness follows from passing stub tests.
+Wired in the API: reference-create fencing and recovery across all lookup paths, and status precedence (ADR 0062 §3, §4). Later PR2 steps wired the acknowledgement, refund holds and evidence resolution (`docs/files/api.md`), and step 5 the stub-only activation/eligibility gate, configuration and the `providers-payment-wayforpay` matrix/CI mode (ADR 0062 §7). The existing package transport gate already refuses live I/O. No live readiness follows from passing stub tests.
 
 ## S1 unknowns: W1–W9
 
@@ -66,6 +72,13 @@ Wired in the API: reference-create fencing and recovery across all lookup paths,
 
 Any unresolved required evidence blocks live activation. Stubs prove none of it. Partial/multiple refunds and remote removal remain disabled. Tests never contact WayForPay or use real credentials.
 
+Further activation blockers (ADR 0062 Open question 9):
+
+- No replacement of a Declined attempt before S1: the terminal-read closure is code-blocked (`blocked_until_s1`) and no authenticated-absence decoder exists, so a Declined attempt is not replaced even after `expiresAt + margin`.
+- The reduced-final-amount exception and the succeeded-refund evidence generation in poll dedupe (ADR 0062 §5) stay unwired until S1/W7; every fact carries `finalAmount: null` and `refunds: []` until then.
+- Our own refund's `RefundInProcessing` callback creates a refund hold. If the operator then resolves that refund `not_accepted`, the hold cannot be accounted for and no new refund is admitted until S1 release evidence exists.
+- A late or duplicate payment of a held attempt queues no automatic refund; attention and the journal note `system:refund-obligation:<attemptId>:<reason>` record the obligation, which the S1 release path must queue.
+
 ## Removal and retained attempts
 
-Before removal, disable new work and drain/reconcile outstanding attempts and uncertain refunds under their original bound credential versions. Keep referenced keys available under ADR 0060; do not delete evidence or resolve uncertainty by elapsed time. Then remove this package directory and its lockfile importer. When API wiring exists, remove its registry/config/matrix entries as documented there; core/apps must never import plugin internals. No provider tables or migrations exist in this package.
+Before removal, disable new work and drain/reconcile outstanding attempts and uncertain refunds under their original bound credential versions. Keep referenced keys available under ADR 0060; do not delete evidence or resolve uncertainty by elapsed time. Then remove this package directory and its lockfile importer. Also remove `wayforpay` from `PAYMENT_PROVIDERS_ENABLED`, `STUB_ONLY_PAYMENT_PROVIDERS` (`packages/config/src/payments.ts`), the `providers-payment-wayforpay` matrix mode and its CI entry, the admin guide (`apps/admin/src/areas/integrations/provider-guides.ts`) and the `WAYFORPAY_*` lines of `.env.example`; core/apps must never import plugin internals. No provider tables or migrations exist in this package.

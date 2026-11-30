@@ -40,6 +40,7 @@ import {
   type PaymentRow,
   type RefundRow,
 } from "./attempts/payments.repository.js";
+import { loadRefundHold } from "./payment-refund-hold.js";
 import { scheduleAfterChange, scheduleAfterPoll } from "./payment-schedule.js";
 import { PaymentProviders } from "./registry/payment-providers.js";
 import {
@@ -49,6 +50,9 @@ import {
 } from "./payment-observation-policy.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `system:refund-obligation:<paymentId>:<reason>`: an automatic refund the refund hold kept from being queued. */
+export const REFUND_OBLIGATION_KEY = "system:refund-obligation:";
 
 export type FactSource = "webhook" | "poll";
 
@@ -485,6 +489,10 @@ export class PaymentFactsService {
     reason: "late_payment" | "duplicate_payment",
     now: Date,
   ): Promise<void> {
+    if (await loadRefundHold(tx, this.payments, row, refunds)) {
+      await this.holdAutomaticRefund(tx, row, reason, now);
+      return;
+    }
     const provider = await this.registry.forPayment(row, tx);
     const decision = decideRefund({
       payment: {
@@ -509,6 +517,28 @@ export class PaymentFactsService {
       reason,
       actor: "system",
       now,
+    });
+  }
+
+  /**
+   * ADR 0062 §4: an unexplained provider refund indication holds automatic admission too. A `requested` row could never
+   * be sent or resolved and would itself block the hold's release, so none is created: attention, plus a bounded journal
+   * note (ids and codes only) that is the durable refund obligation. Release without a local full refund needs S1
+   * evidence, which does not exist yet; the S1 release path must queue the automatic refund from this note.
+   */
+  private async holdAutomaticRefund(
+    tx: Transaction,
+    row: PaymentRow,
+    reason: "late_payment" | "duplicate_payment",
+    now: Date,
+  ): Promise<void> {
+    this.logger.warn(
+      `Payment ${row.id}: automatic refund (${reason}) held by a provider refund indication`,
+    );
+    await this.changes.raiseAttention(tx, row, "external_reversal", now);
+    await this.changes.note(tx, row.id, {
+      source: "system",
+      dedupeKey: `${REFUND_OBLIGATION_KEY}${row.id}:${reason}`,
     });
   }
 

@@ -15,8 +15,8 @@ import {
   type PaymentRow,
   type RefundRow,
 } from "./attempts/payments.repository.js";
-import { STATUS_PRECEDENCE_PROVIDER } from "./payment-observation-policy.js";
 import { PaymentRefundDispatch, REFUND_SEND_CLAIM } from "./payment-refund-dispatch.js";
+import { isResolvableRefund } from "./payment-refund-eligibility.js";
 import { scheduleAfterChange } from "./payment-schedule.js";
 
 export interface ResolveRefundInput {
@@ -109,17 +109,23 @@ export class PaymentRefundResolutionService {
         ? { kind: "resolved", replay: true, refund, payment: row }
         : { kind: "conflict" };
     }
-    if (!isEligible(row, refund, refunds)) {
-      return { kind: "not_allowed", reason: "not_eligible", retryAt: null };
-    }
+    // Stale before eligibility: a refund that moved on (to succeeded or failed) is no longer what the operator saw.
     if (refundStatusOf(refund.status) !== input.expectedStatus) {
       return { kind: "stale" };
     }
-    const now = this.clock.now();
+    if (!isResolvableRefund(row, refund, refunds)) {
+      return { kind: "not_allowed", reason: "not_eligible", retryAt: null };
+    }
     const windowEnd = await this.senderWindowEnd(tx, row.id, refund.id);
-    if (windowEnd !== null && now.getTime() < windowEnd.getTime()) {
+    // The window starts at the claim row's database time, so it is measured on the database clock, never the API's.
+    if (
+      windowEnd !== null &&
+      (await this.payments.databaseNow(tx)).getTime() < windowEnd.getTime()
+    ) {
       return { kind: "not_allowed", reason: "sender_active", retryAt: windowEnd };
     }
+    // The resolution time is the API's, like every other write time of the refund row (`resolved_at >= created_at`).
+    const now = this.clock.now();
     const moved = await this.changes.resolveRefund(tx, row, refund, {
       outcome: input.outcome,
       evidenceReference: input.evidenceReference,
@@ -172,21 +178,4 @@ export class PaymentRefundResolutionService {
       now,
     );
   }
-}
-
-/**
- * Only the one full refund of a succeeded WayForPay attempt with its stable binding, still `unknown` or `processing`
- * (requested, failed and succeeded refunds are not resolution candidates), and no other refund that is not `failed`.
- */
-function isEligible(row: PaymentRow, refund: RefundRow, refunds: readonly RefundRow[]): boolean {
-  return (
-    row.providerCode === STATUS_PRECEDENCE_PROVIDER &&
-    row.status === "succeeded" &&
-    row.providerPaymentId !== null &&
-    (refund.status === "unknown" || refund.status === "processing") &&
-    refund.amount === row.amount &&
-    refund.paymentAmount === row.amount &&
-    refund.currency === row.currency &&
-    refunds.every((entry) => entry.id === refund.id || entry.status === "failed")
-  );
 }

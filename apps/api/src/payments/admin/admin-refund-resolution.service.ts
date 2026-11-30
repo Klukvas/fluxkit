@@ -7,7 +7,7 @@ import {
 } from "../attempts/payment-changes.js";
 import { PaymentsRepository, type RefundRow } from "../attempts/payments.repository.js";
 import { PaymentRefundResolutionService } from "../payment-refund-resolution.service.js";
-import { toAdminPayments, toAdminRefund } from "./admin-payment-view.js";
+import { refundViewOf, toAdminPayments, type AdminPaymentView } from "./admin-payment-view.js";
 import type {
   AdminRefundResolutionResult,
   ResolveRefundBody,
@@ -70,11 +70,14 @@ export class AdminRefundResolutionService {
     if (payment === undefined) {
       throw new Error("A payment view is missing");
     }
-    return { refund: toResolvedRefund(result.refund), payment };
+    return { refund: toResolvedRefund(result.refund, payment), payment };
   }
 }
 
-function toResolvedRefund(row: RefundRow): AdminRefundResolutionResult["refund"] {
+function toResolvedRefund(
+  row: RefundRow,
+  payment: AdminPaymentView,
+): AdminRefundResolutionResult["refund"] {
   if (
     row.resolutionOutcome === null ||
     row.resolutionEvidenceReference === null ||
@@ -83,7 +86,7 @@ function toResolvedRefund(row: RefundRow): AdminRefundResolutionResult["refund"]
     throw new Error("A resolved refund has no stored resolution");
   }
   return {
-    ...toAdminRefund(row),
+    ...refundViewOf(payment, row.id),
     resolution: {
       outcome: outcomeOf(row.resolutionOutcome),
       evidenceReference: row.resolutionEvidenceReference,

@@ -41,7 +41,11 @@ const config: AdminConfig = {
 };
 const money = { locale: "en", config };
 
-const UNKNOWN = refundFixture({ amount: { amount: 18900, currency: "UAH" }, status: "unknown" });
+const UNKNOWN = refundFixture({
+  amount: { amount: 18900, currency: "UAH" },
+  status: "unknown",
+  resolvable: true,
+});
 const WAYFORPAY = paymentFixture({
   providerCode: "wayforpay",
   refunds: [UNKNOWN],
@@ -67,23 +71,13 @@ function problem(rule: string): ProblemDetails {
 }
 
 describe("which refunds an operator may resolve", () => {
-  it("offers only an unknown or processing full refund of a succeeded WayForPay payment, with payments.refund", () => {
-    expect(isResolvableRefund(WAYFORPAY, UNKNOWN, OWNER)).toBe(true);
-    expect(isResolvableRefund(WAYFORPAY, { ...UNKNOWN, status: "processing" }, MANAGER)).toBe(true);
-    expect(isResolvableRefund(WAYFORPAY, UNKNOWN, VIEWER)).toBe(false);
-    expect(isResolvableRefund(WAYFORPAY, UNKNOWN, null)).toBe(false);
-    for (const status of ["requested", "succeeded", "failed"] as const) {
-      expect(isResolvableRefund(WAYFORPAY, { ...UNKNOWN, status }, OWNER), status).toBe(false);
-    }
-    expect(isResolvableRefund({ ...WAYFORPAY, providerCode: "fake" }, UNKNOWN, OWNER)).toBe(false);
-    expect(isResolvableRefund({ ...WAYFORPAY, status: "processing" }, UNKNOWN, OWNER)).toBe(false);
-    expect(
-      isResolvableRefund(
-        WAYFORPAY,
-        { ...UNKNOWN, amount: { amount: 100, currency: "UAH" } },
-        OWNER,
-      ),
-    ).toBe(false);
+  it("offers only a refund the API marks resolvable, and only with payments.refund", () => {
+    expect(isResolvableRefund(UNKNOWN, OWNER)).toBe(true);
+    expect(isResolvableRefund(UNKNOWN, MANAGER)).toBe(true);
+    expect(isResolvableRefund(UNKNOWN, VIEWER)).toBe(false);
+    expect(isResolvableRefund(UNKNOWN, null)).toBe(false);
+    // No provider code or status rule of its own: the server's flag decides (a non-WayForPay refund is never resolvable).
+    expect(isResolvableRefund({ ...UNKNOWN, resolvable: false }, OWNER)).toBe(false);
   });
 });
 
@@ -143,7 +137,7 @@ describe("the resolution screens", () => {
         meId="11111111-1111-4111-8111-111111111111"
         emails={null}
         statusLine={<StatusLine />}
-        canResolveRefund={(entry, refund) => isResolvableRefund(entry, refund, permissions)}
+        canResolveRefund={(refund) => isResolvableRefund(refund, permissions)}
         onResolveRefund={noop}
       />,
       "/orders/o1",
@@ -153,7 +147,8 @@ describe("the resolution screens", () => {
   it("shows Resolve from evidence on the uncertain refund for a refund holder only", () => {
     expect(panel(OWNER)).toContain("Resolve from evidence");
     expect(panel(VIEWER)).not.toContain("Resolve from evidence");
-    expect(panel(OWNER, { ...WAYFORPAY, providerCode: "fake" })).not.toContain(
+    const notResolvable = { ...UNKNOWN, resolvable: false };
+    expect(panel(OWNER, { ...WAYFORPAY, refunds: [notResolvable] })).not.toContain(
       "Resolve from evidence",
     );
     expect(panel(OWNER, WAYFORPAY, true)).toMatch(

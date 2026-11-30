@@ -328,6 +328,7 @@ describe("additive payment provider contracts", () => {
       "refund succeeded with an aborted signal",
     );
     expect(calls).toEqual([
+      { aborted: false, dispatchPresent: false },
       { aborted: false, dispatchPresent: true },
       { aborted: true, dispatchPresent: true },
     ]);
@@ -442,8 +443,12 @@ describe("explicit variant operations require actual results", () => {
         if (abort.aborted || dispatch === undefined || !input.full)
           return paymentProviderFailure("not_sent");
         if (missing === "refund") return noResult();
-        refunded = true;
-        return paymentProviderOk({ status: "succeeded" as const });
+        return dispatch.start(abort, () => {
+          refunded = true;
+          return {
+            completion: Promise.resolve(paymentProviderOk({ status: "succeeded" as const })),
+          };
+        });
       },
     };
     return {
@@ -513,6 +518,53 @@ describe("explicit variant operations require actual results", () => {
   it("accepts the complete body-signature/uncertainty/full-refund variant", async () => {
     const fixture = variant();
     expect(await checkPaymentProviderContract(fixture.provider, fixture.scenario)).toEqual([]);
+  });
+  it("rejects a gated provider that transmits without its dispatch gate or outside it (ADR 0062 §5)", async () => {
+    const fixture = variant();
+    let transmitted = 0;
+    // Deliberate mutant: never starts the supplied gate and transmits whether or not it was given one.
+    const gateIgnoring: PaymentProviderPort = {
+      ...fixture.provider,
+      refund: async (_input, abort) => {
+        if (abort.aborted) return paymentProviderFailure("not_sent");
+        transmitted++;
+        return paymentProviderOk({ status: "succeeded" as const });
+      },
+    };
+    const violations = await checkPaymentProviderContract(gateIgnoring, fixture.scenario);
+    expect(violations).toContain(
+      "refund without its dispatch gate did not refuse locally with not_sent",
+    );
+    expect(violations).toContain(
+      "refund answered without starting exactly one transport inside dispatch.start",
+    );
+    expect(transmitted).toBe(2);
+  });
+  it("rejects a gated provider that starts a transport with an aborted signal", async () => {
+    const fixture = variant();
+    const abortIgnoring: PaymentProviderPort = {
+      ...fixture.provider,
+      refund: async (input, abort, dispatch) => {
+        if (dispatch === undefined || !input.full) return paymentProviderFailure("not_sent");
+        const answer = await dispatch.start(abort, () => ({
+          completion: Promise.resolve(paymentProviderOk({ status: "succeeded" as const })),
+        }));
+        return abort.aborted ? paymentProviderFailure("unavailable") : answer;
+      },
+    };
+    expect(await checkPaymentProviderContract(abortIgnoring, fixture.scenario)).toContain(
+      "refund started a transport inside dispatch.start with an aborted signal",
+    );
+  });
+  it("requires a referenceLookup provider's scenario to supply the refund dispatch gate", async () => {
+    const base = stubProvider();
+    const reference: PaymentProviderPort = {
+      ...base,
+      capabilities: { ...base.capabilities, referenceLookup: true },
+    };
+    expect(await checkPaymentProviderContract(reference, scenario)).toContain(
+      "a referenceLookup provider's refund scenario must supply refundRecovery.dispatch (fix the scenario)",
+    );
   });
   it.each([
     ["create", "createPayment"],

@@ -121,6 +121,7 @@ export function refundFixture(overrides: Partial<AdminPaymentRefund> = {}): Admi
     note: "Damaged item",
     actorAdminId: "11111111-1111-4111-8111-111111111111",
     failureCode: null,
+    resolvable: false,
     createdAt: "2026-10-29T11:00:00.000Z",
     updatedAt: "2026-10-29T11:00:05.000Z",
     ...overrides,

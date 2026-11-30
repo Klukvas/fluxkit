@@ -373,7 +373,7 @@ export function PaymentSection({
         orderStatus={order.status}
         payments={order.payments}
         actionsFor={(payment) => offeredPaymentActions(payment, permissions)}
-        canResolveRefund={(payment, target) => isResolvableRefund(payment, target, permissions)}
+        canResolveRefund={(target) => isResolvableRefund(target, permissions)}
         onResolveRefund={openResolution}
         onAction={onAction}
         busy={busy}

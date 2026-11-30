@@ -10,6 +10,7 @@ import {
   ReferenceTestPaymentProvider,
   referenceTestPaymentProviders,
 } from "../test/reference-provider.js";
+import { offerStubOnlyWayForPay } from "../test/reference-recovery-world.js";
 
 /**
  * ADR 0062 §3 (review R2-M3): prebinding makes `providerPaymentId` non-null while a CREATE is in flight, so a status read
@@ -27,6 +28,8 @@ describe("reference lookups during an in-flight create (real Postgres/Redis)", (
   });
   beforeEach(() => {
     vi.restoreAllMocks();
+    // WayForPay is stub-only (ADR 0062 §7): the TEST ONLY fixture is offered explicitly, as the real gate would refuse it.
+    offerStubOnlyWayForPay(world, provider);
     provider.source.reset();
     provider.beforeCreateGate = undefined;
     provider.afterCreateTransport = undefined;

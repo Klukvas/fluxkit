@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaymentWorld } from "../test/payment-world.js";
 import { testPaymentProviders } from "../test/test-payment-provider.js";
 import { startApp } from "../test/app.js";
@@ -10,6 +10,7 @@ import {
   ReferenceTestPaymentProvider,
   referenceTestPaymentProviders,
 } from "../test/reference-provider.js";
+import { offerStubOnlyWayForPay } from "../test/reference-recovery-world.js";
 
 describe("WayForPay precedence (real Postgres/Redis; TEST ONLY provider)", () => {
   let world: PaymentWorld;
@@ -21,6 +22,9 @@ describe("WayForPay precedence (real Postgres/Redis; TEST ONLY provider)", () =>
     provider = world.app.app.get(ReferenceTestPaymentProvider);
   });
   beforeEach(() => {
+    vi.restoreAllMocks();
+    // WayForPay is stub-only (ADR 0062 §7): the TEST ONLY fixture is offered explicitly, as the real gate would refuse it.
+    offerStubOnlyWayForPay(world, provider);
     provider.source.reset();
     world.clock.advanceMinutes(1);
   });

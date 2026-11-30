@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WayForPayHttp } from "./http.js";
 import { WayForPayPaymentProvider } from "./wayforpay-provider.js";
-import { startStubWayForPay, STUB_MERCHANT, STUB_SECRET } from "./test-support/stub-wayforpay.js";
+import {
+  startStubWayForPay,
+  STUB_MERCHANT,
+  STUB_SECRET,
+  syntheticFact,
+} from "./test-support/stub-wayforpay.js";
 import { createInput, createFence, live, NOW, PAYMENT_ID } from "./test-support/fixtures.js";
 
 describe("real loopback transport (synthetic; requires local bind permission)", () => {
@@ -29,6 +34,24 @@ describe("real loopback transport (synthetic; requires local bind permission)", 
     });
     expect(stub.requests).toHaveLength(2);
   });
+  it.each(["Approved", "Refunded"])(
+    "a credential-authenticated %s read carries no final amount or refunds until S1, whatever amounts it reports",
+    async (transactionStatus) => {
+      // ADR 0062 Open question 9: the reduced-final-amount and accounting-generation paths stay inert until S1/W7.
+      stub.respond((_body, response) => {
+        response.setHeader("content-type", "application/json");
+        response.end(
+          JSON.stringify(
+            syntheticFact(PAYMENT_ID, { transactionStatus, finalAmount: 0, refundAmount: 1250 }),
+          ),
+        );
+      });
+      expect(await port.getPayment(PAYMENT_ID, live())).toMatchObject({
+        ok: true,
+        value: { reference: PAYMENT_ID, finalAmount: null, refunds: [] },
+      });
+    },
+  );
   it("refuses a redirect without following it", async () => {
     stub.respond((_body, response) => {
       response.statusCode = 302;

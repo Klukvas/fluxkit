@@ -409,6 +409,7 @@ const paymentRefund: Shape<Admin.AdminPaymentRefund> = {
     note: { nullable: "string" },
     actorAdminId: { nullable: "string" },
     failureCode: { nullable: "string" },
+    resolvable: "boolean",
     createdAt: "string",
     updatedAt: "string",
   },

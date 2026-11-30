@@ -434,6 +434,11 @@ export interface AdminPaymentRefund {
   actorAdminId: string | null;
   /** The provider's code of a failed refund, never text. */
   failureCode: string | null;
+  /**
+   * The operator evidence resolution route would take this refund now, apart from its sender window: the one `unknown` or
+   * `processing` full refund of a succeeded WayForPay payment with no other active refund. Not a permission check.
+   */
+  resolvable: boolean;
   createdAt: string;
   updatedAt: string;
 }

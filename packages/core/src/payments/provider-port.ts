@@ -305,7 +305,13 @@ export interface PaymentProviderPort {
   refund(
     input: RefundInput,
     signal: ProviderAbortSignal,
-    /** Optional complete per-claim authority gate (ADR 0062); legacy callers keep two arguments. */
+    /**
+     * Optional complete per-claim authority gate (ADR 0062 §5); legacy callers keep two arguments. A provider given
+     * `dispatch` MUST NOT transmit anything except inside `dispatch.start` (its `begin` starts the transport), and a
+     * `referenceLookup` provider refuses a refund without it (`not_sent`, nothing sent). The API treats only a gate that
+     * refused before `begin` as proof that nothing was sent: a timeout or a throw while the gate was never started is
+     * uncertain (`unknown`), so a provider that transmitted outside the gate is never sent a second time.
+     */
     dispatch?: IntegrationTransportGate,
   ): Promise<PaymentProviderResult<{ status: ProviderRefundStatus }>>;
   /** Local signing after successful handling only; now is API-injected non-negative safe Unix seconds. */

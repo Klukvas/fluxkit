@@ -1,12 +1,17 @@
-import { Inject, Injectable } from "@nestjs/common";
-import { PAYMENT_PROVIDER_TIMEOUT_MS, type IntegrationTransportGate } from "@fluxkit/core";
-import { CLOCK, type Clock } from "../auth/clock.js";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import type { IntegrationTransportGate } from "@fluxkit/core";
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository } from "../orders/orders.repository.js";
 import { PaymentsRepository, type PaymentRow } from "./attempts/payments.repository.js";
+import { errorNameOf } from "./payment-provider-call.js";
 import { loadRefundHold } from "./payment-refund-hold.js";
-import { PAYMENT_TIMINGS, PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
+import {
+  PAYMENT_TIMINGS,
+  PAYMENTS_CONFIG,
+  referenceRecoveryMarginMs,
+  type PaymentsConfig,
+} from "./payments-config.js";
 import { PaymentProviders } from "./registry/payment-providers.js";
 
 /** The journal key prefixes of the exactly-once refund send (`PaymentRefundsService`). */
@@ -39,11 +44,15 @@ export function refundSendBefore(claimedAt: Date): Date {
 
 /**
  * Until this instant a sender of the claim may still start its transport or record its result, so an operator cannot
- * supersede it: `sendBefore + margin + 30 s` (ADR 0062 §5). Local sender exclusion only, never proof of non-acceptance.
+ * supersede it: `sendBefore + margin + 30 s` (ADR 0062 §5), with the one shared recovery margin of §3. Local sender
+ * exclusion only, never proof of non-acceptance.
  */
-export function refundSenderWindowEnd(claimedAt: Date, providerTimeoutMs: number): Date {
-  const margin = Math.max(PAYMENT_PROVIDER_TIMEOUT_MS, providerTimeoutMs);
-  return new Date(refundSendBefore(claimedAt).getTime() + margin + RESULT_RECORD_BUDGET_MS);
+export function refundSenderWindowEnd(claimedAt: Date, config: PaymentsConfig): Date {
+  return new Date(
+    refundSendBefore(claimedAt).getTime() +
+      referenceRecoveryMarginMs(config) +
+      RESULT_RECORD_BUDGET_MS,
+  );
 }
 
 /** `unused`: start was never called; `refused`: the gate refused before transport; `started`: transport began. */
@@ -73,18 +82,19 @@ class RefundDispatchClosed extends Error {
  */
 @Injectable()
 export class PaymentRefundDispatch {
+  private readonly logger = new Logger("Payments");
+
   constructor(
     @Inject(DRIZZLE) private readonly database: Database,
     @Inject(OrdersRepository) private readonly orders: OrdersRepository,
     @Inject(PaymentsRepository) private readonly payments: PaymentsRepository,
     @Inject(PaymentProviders) private readonly registry: PaymentProviders,
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
-    @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
   /** The sender window end of a claim made at `claimedAt` with this API's provider timeout. */
   senderWindowEnd(claimedAt: Date): Date {
-    return refundSenderWindowEnd(claimedAt, this.config.providerTimeoutMs);
+    return refundSenderWindowEnd(claimedAt, this.config);
   }
 
   for(claim: RefundSendClaim): RefundDispatch {
@@ -99,13 +109,19 @@ export class PaymentRefundDispatch {
         }
         try {
           const pending = await withTransaction(this.database, async (tx) => {
-            await this.verify(tx, claim);
+            const databaseNow = await this.verify(tx, claim);
             // No await from here to `begin`: the last checks and the transport start are one synchronous step.
             if (closed || state !== "unused" || signal.aborted) throw new RefundDispatchClosed();
-            if (this.clock.now().getTime() >= sendBefore) throw new RefundDispatchClosed();
+            // The deadline counts from the claim row's database time, so it is checked on the database clock.
+            if (databaseNow.getTime() >= sendBefore) throw new RefundDispatchClosed();
             state = "started";
             const started = begin();
-            void started.completion.catch(() => undefined);
+            // Awaited after commit below; a rejection before then must not be unhandled, and is logged by class only.
+            void started.completion.catch((error: unknown) => {
+              this.logger.warn(
+                `Refund ${claim.refundId}: refund_transport_rejected error=${errorNameOf(error)}`,
+              );
+            });
             return started;
           });
           return await pending.completion;
@@ -124,7 +140,8 @@ export class PaymentRefundDispatch {
     };
   }
 
-  private async verify(tx: Transaction, claim: RefundSendClaim): Promise<void> {
+  /** Every locked check of the gate; answers the database time read last, after the locks were taken. */
+  private async verify(tx: Transaction, claim: RefundSendClaim): Promise<Date> {
     await this.orders.lockById(tx, claim.orderId);
     const row = await this.payments.lockById(tx, claim.paymentId);
     const refunds = await this.payments.lockRefundsOfPayment(tx, claim.paymentId);
@@ -149,6 +166,7 @@ export class PaymentRefundDispatch {
     if (await loadRefundHold(tx, this.payments, row, refunds)) throw new RefundDispatchClosed();
     // The managed binding's integration and version are locked here, after the payment rows (lifecycle order).
     await this.registry.assertFactAuthority(tx, row, claim.binding.integrationCredentialVersionId);
+    return this.payments.databaseNow(tx);
   }
 
   /** The claim is the newest generation of this refund and nothing answered it yet. */

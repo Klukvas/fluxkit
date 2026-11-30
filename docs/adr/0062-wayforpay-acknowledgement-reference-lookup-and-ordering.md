@@ -204,3 +204,25 @@ These are explicit review items, not permission to invent vendor behavior or sil
    - Declined: a verified Declined closes the attempt but does not admit a replacement before `expiresAt + margin`, and a transient read
      failure after the horizon may still raise `reconcile_gave_up` attention. Kept until S1 (owner: "Так до проверки S1"). Added to the
      S1 list: can a WayForPay invoice still be paid after a Declined status, and what evidence safely unlocks a retry afterwards.
+9. **Activation blockers and implementation notes (step 4 review, 2026-11-30).** Appended; the accepted text above is unchanged.
+   - No replacement of a Declined attempt before S1. Open question 8 says a verified Declined admits no replacement before
+     `expiresAt + margin`; with the terminal-read closure code-blocked (`blocked_until_s1`, §3) and no authenticated-absence decoder,
+     a Declined WayForPay attempt is not replaced at all in the stub phase, also after the horizon. Only a provably local unsent CREATE
+     closes with proof (§3).
+   - Deferred until S1/W7, an activation blocker: (b) the reduced-final-amount exception of §5 (`bindFact`'s accounted-full-refund
+     context fed by the API's WayForPay policy) and (c) the succeeded-refund evidence-generation digest in WayForPay poll dedupe (§5,
+     last paragraph). Both stay unwired because every WayForPay fact carries `finalAmount: null` and `refunds: []` until S1 establishes
+     the final-amount and reversal semantics (package test `operations.spec.ts`). Live activation needs both implemented against
+     S1 evidence, or this ADR superseded.
+   - Our own refund's `RefundInProcessing` callback creates a refund hold (§4). If the operator then resolves that refund
+     `not_accepted`, nothing local accounts for the indication, so the hold stays and no new refund (automatic or manual) is admitted
+     until S1 defines release evidence that conclusively disproves the indicated refund. Added to the S1 list.
+   - A late or duplicate payment of a held attempt queues no automatic refund row (a requested row could never be resolved and would
+     block release): attention plus the bounded journal note `system:refund-obligation:<attemptId>:<reason>` (ids and codes only) is the
+     durable obligation. Hold release without a local full refund needs S1 evidence, so there is no release path to queue from yet; the
+     S1 release path must queue the automatic refund from that note.
+   - Only a dispatch gate refused before `begin` proves a refund unsent; a gate never started when the call timed out or threw is
+     uncertain (`unknown`), because a provider could have transmitted outside it. The send deadline and the resolution window compare
+     the database clock with the claim row's database `created_at`, never the API clock.
+   - Migration 0027 also creates `payment_refund_resolution_actor_admin_id_idx` for the new foreign key (not in §5's "only these
+     columns" list; an index, no column). Recorded here and in `CHANGELOG.md`.

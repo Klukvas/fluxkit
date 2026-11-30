@@ -70,7 +70,7 @@ describe("TEST ONLY reference-provider fixture authentication", () => {
   });
 });
 
-/** The real adapter's `transactionStatus` table (packages/providers/wayforpay/src/payload.ts); anything else is null. */
+/** The real WayForPay adapter's `transactionStatus` table (its payload module); anything else is null. */
 const ADAPTER_STATUSES: Readonly<Record<string, string>> = {
   InProcessing: "processing",
   Pending: "processing",

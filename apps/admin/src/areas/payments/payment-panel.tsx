@@ -179,7 +179,7 @@ export interface PaymentCardProps {
   meId: string;
   emails: ReadonlyMap<string, string> | null;
   /** Whether to offer "Resolve" on a refund row (`isResolvableRefund`); absent: never. */
-  canResolveRefund?: (payment: AdminPayment, refund: AdminPaymentRefund) => boolean;
+  canResolveRefund?: (refund: AdminPaymentRefund) => boolean;
   onResolveRefund?: (payment: AdminPayment, refund: AdminPaymentRefund) => void;
 }
 
@@ -332,7 +332,7 @@ export function PaymentCard({
         ),
     },
   ];
-  const resolvable = (row: AdminPaymentRefund) => canResolveRefund?.(payment, row) === true;
+  const resolvable = (row: AdminPaymentRefund) => canResolveRefund?.(row) === true;
   const resolveColumn: DataTableColumn<AdminPaymentRefund> | null =
     onResolveRefund !== undefined && payment.refunds.some(resolvable)
       ? {
