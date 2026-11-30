@@ -232,7 +232,9 @@ export class CodShipmentsService {
         return undefined;
       }
       if (outcome.kind !== "ok") {
-        return definitive ? this.shipments.update(tx, locked.id, NO_CLAIM) : locked;
+        return definitive
+          ? this.shipments.update(tx, locked.id, { ...NO_CLAIM, updatedAt: this.clock.now() })
+          : locked;
       }
       const now = this.clock.now();
       const cancelled = await this.move(tx, locked, "cancelled", actor, {

@@ -51,7 +51,10 @@ export class CodShipments {
   async place(kind: PlacedKind = "pickup", lines?: PlaceLine[]): Promise<PlacedForAdmin> {
     const placed = await this.world.place(kind, lines);
     this.orderIds.add(placed.id);
-    await this.setDeadline(placed.id, new Date(this.world.clock.now().getTime() + COD_DEADLINE_HOURS * HOUR));
+    await this.setDeadline(
+      placed.id,
+      new Date(this.world.clock.now().getTime() + COD_DEADLINE_HOURS * HOUR),
+    );
     await this.world.pool.query("update sales_order set payment_method = 'cod' where id = $1", [
       placed.id,
     ]);
@@ -180,7 +183,9 @@ export class CodShipments {
   /** Before `ShipmentWorld.stop`: attention rows and pinned shipments RESTRICT the order fixtures' deletes. */
   async cleanup(): Promise<void> {
     const ids = [...this.orderIds];
-    await this.world.pool.query("delete from cod_attention where order_id = any($1::uuid[])", [ids]);
+    await this.world.pool.query("delete from cod_attention where order_id = any($1::uuid[])", [
+      ids,
+    ]);
     await this.world.pool.query(
       `update sales_order set status = 'cancelled', cod_shipment_id = null
         where id = any($1::uuid[]) and cod_shipment_id is not null`,
