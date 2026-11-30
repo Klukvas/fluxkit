@@ -243,6 +243,7 @@ export interface AdminOrderPaymentView {
 }
 
 export interface AdminOrderView {
+  readonly paymentMethod?: string | null;
   readonly id: string;
   readonly number: string;
   readonly status: OrderStatus;

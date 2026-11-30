@@ -7,7 +7,7 @@ import type {
   StoreResult,
 } from "@fluxkit/api-client";
 import type { Locale } from "@fluxkit/ui";
-import { failureFromResult, failureFromThrown, type Failure } from "./failure";
+import { clientFailure, failureFromResult, failureFromThrown, type Failure } from "./failure";
 import { accountOrderHref, accountOrdersHref, guestOrderHref } from "./order-links";
 import { fieldErrorMessageKey } from "./problem-messages";
 
@@ -217,6 +217,7 @@ export interface LineError {
  * submit of the same body replays safely) or forgotten ("clear"). Every outcome but `placed` carries the message to show.
  */
 export type CheckoutOutcome =
+  | { kind: "paymentRejected"; attempt: "clear"; failure: Failure }
   | { kind: "placed"; attempt: "clear"; refreshCart: true; replay: boolean; href: string }
   | { kind: "retry"; attempt: "keep"; failure: Failure }
   | { kind: "rateLimited"; attempt: "keep"; failure: Failure }
@@ -278,6 +279,23 @@ function problemOutcome(result: StoreFailure, context: OutcomeContext): Checkout
     return { kind: "invalid", attempt: "keep", failure };
   }
   if (result.status === 409) {
+    if (
+      ["payment_method_required", "payment_method_unavailable", "payment_method_stale"].includes(
+        result.problem.rule ?? code,
+      )
+    ) {
+      return {
+        kind: "paymentRejected",
+        attempt: "clear",
+        failure: clientFailure("payment.method.unavailable", [
+          {
+            path: "paymentMethod",
+            code: "payment_method_unavailable",
+            messageKey: "payment.method.unavailable",
+          },
+        ]),
+      };
+    }
     if (code === "shipping_changed") {
       return {
         kind: "shippingChanged",

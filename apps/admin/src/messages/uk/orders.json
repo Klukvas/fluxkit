@@ -303,5 +303,13 @@
   "order.detail.erasedValue": "Стерто",
   "order.detail.contactErased": "Контактні дані цього замовлення (імена, email, телефон та адреси, крім країни) стерто {date} на прохання людини або після закінчення терміну зберігання. Саме замовлення, його позиції, суми, платежі й відправлення збережено.",
   "order.list.contactErased": "Контактні дані стерто",
-  "shipment.refusal.contact_erased": "Контактні дані цього замовлення стерто, тому накладну для нього вже не можна створити чи оновити. Перевізнику нічого не надіслано."
+  "shipment.refusal.contact_erased": "Контактні дані цього замовлення стерто, тому накладну для нього вже не можна створити чи оновити. Перевізнику нічого не надіслано.",
+  "order.list.columnPaymentMethod": "Вибраний спосіб оплати",
+  "order.detail.paymentMethod": "Вибраний спосіб оплати",
+  "order.paymentMethod.monobank": "Карткою через monobank",
+  "order.paymentMethod.liqpay": "Карткою через LiqPay",
+  "order.paymentMethod.wayforpay": "Карткою через WayForPay",
+  "order.paymentMethod.fake": "Тестова онлайн-оплата",
+  "order.paymentMethod.unspecified": "Не вказано",
+  "order.paymentMethod.unknown": "Інший спосіб оплати"
 }

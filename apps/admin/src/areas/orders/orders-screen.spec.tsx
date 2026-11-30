@@ -130,6 +130,7 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     expiredAt: null,
     cancellationReason: null,
     paymentReference: null,
+    paymentMethod: null,
     ...overrides,
   };
 }
@@ -173,6 +174,7 @@ const summary: AdminOrderSummary = {
   customerId: null,
   email: "guest@example.com",
   itemCount: 2,
+  paymentMethod: null,
 };
 
 function results(t: Translator, state: OrderListState, search = ""): string {
@@ -370,6 +372,56 @@ describe("order detail screen", () => {
       null,
     );
     expect(unsafe).not.toContain("<img");
+  });
+});
+
+describe("intended order payment method", () => {
+  it("renders stored methods in list and detail in uk and en, including historical and test labels", async () => {
+    const cases = [
+      ["monobank", "order.paymentMethod.monobank"],
+      ["liqpay", "order.paymentMethod.liqpay"],
+      ["wayforpay", "order.paymentMethod.wayforpay"],
+      ["fake", "order.paymentMethod.fake"],
+      [null, "order.paymentMethod.unspecified"],
+      [undefined, "order.paymentMethod.unspecified"],
+      ["removed-provider", "order.paymentMethod.unknown"],
+    ] as const;
+    for (const locale of ["uk", "en"] as const) {
+      const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
+      for (const [paymentMethod, key] of cases) {
+        const detailHtml = detail(t, order({ paymentMethod }), null);
+        const listHtml = results(t, {
+          status: "ready",
+          data: { items: [{ ...summary, paymentMethod }], total: 1, limit: 20, offset: 0 },
+        });
+        expect(detailHtml).toContain(t("order.detail.paymentMethod"));
+        expect(listHtml).toContain(t("order.list.columnPaymentMethod"));
+        for (const html of [detailHtml, listHtml]) {
+          expect(html).toContain(t(key));
+          expect(html).not.toContain("removed-provider");
+        }
+      }
+    }
+  });
+
+  it("keeps intended method independent from the actual payment panel evidence", () => {
+    const html = renderInRouter(
+      <OrderDetailView
+        t={sentinel}
+        uiLocale="en"
+        order={order({ paymentMethod: "liqpay" })}
+        money={{ locale: "en", config }}
+        history={[]}
+        actions={[]}
+        onAction={noop}
+        busy={false}
+        statusLine={null}
+        payments={<section>Actual monobank attempt</section>}
+      />,
+    );
+    expect(html).toContain("§order.paymentMethod.liqpay");
+    expect(html).toContain("Actual monobank attempt");
+    expect(html).not.toContain("§order.paymentMethod.monobank");
   });
 });
 

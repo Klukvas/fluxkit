@@ -1,13 +1,20 @@
-import { Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
+import { Body, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import { ApiOperation, ApiParam, ApiQuery } from "@nestjs/swagger";
 import { z } from "zod";
 import { StoreController } from "../catalog/store/store-controller.decorator.js";
-import { ApiPaginationQuery, ApiProblemResponses, ApiZodResponse } from "../common/openapi.js";
+import {
+  ApiPaginationQuery,
+  ApiProblemResponses,
+  ApiZodBody,
+  ApiZodResponse,
+} from "../common/openapi.js";
 import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { CurrentCustomer } from "../customers/auth/current-customer.js";
 import { CustomerAuthenticated } from "../customers/auth/customer-authenticated.decorator.js";
 import type { CustomerPrincipal } from "../customers/auth/customer-authenticator.js";
 import {
+  paymentMethodBodySchema,
+  type PaymentMethodBody,
   accountOrdersQuerySchema,
   orderLocaleQuerySchema,
   storeOrderPageSchema,
@@ -17,6 +24,8 @@ import {
   type StoreOrder,
   type StoreOrderPage,
 } from "./orders.schemas.js";
+import { RateLimit } from "../rate-limit/rate-limit.decorator.js";
+import { PaymentMethodService } from "./payment-method.service.js";
 import { StoreOrdersService } from "./store-orders.service.js";
 
 const LOCALE_QUERY = { name: "locale", required: false, schema: { type: "string" } } as const;
@@ -30,7 +39,37 @@ const numberParam = new ZodValidationPipe(z.string().min(1).max(64), "number");
 @StoreController("account/orders")
 @CustomerAuthenticated()
 export class AccountOrdersController {
-  constructor(@Inject(StoreOrdersService) private readonly orders: StoreOrdersService) {}
+  constructor(
+    @Inject(StoreOrdersService) private readonly orders: StoreOrdersService,
+    @Inject(PaymentMethodService) private readonly methods: PaymentMethodService,
+  ) {}
+
+  @Post(":number/payment-method")
+  @RateLimit("guestCancel")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Change an own unpaid order's intended payment method",
+    description:
+      "Current-state compare-and-set; foreign orders return indistinguishable 404. Never renews the payment deadline or reservations.",
+  })
+  @ApiParam({ name: "number", description: "The order number, XXXX-XXXX." })
+  @ApiQuery(LOCALE_QUERY)
+  @ApiZodBody(paymentMethodBodySchema)
+  @ApiZodResponse(200, storeOrderSchema, "Fresh order view.")
+  @ApiProblemResponses(400, 401, 404, 409, 429, 503)
+  changePaymentMethod(
+    @CurrentCustomer() customer: CustomerPrincipal,
+    @Param("number", numberParam) number: string,
+    @Body(new ZodValidationPipe(paymentMethodBodySchema)) body: PaymentMethodBody,
+    @Query(new ZodValidationPipe(orderLocaleQuerySchema)) query: OrderLocaleQuery,
+  ): Promise<StoreOrder> {
+    return this.methods.change(
+      { kind: "customer", customerId: customer.customerId },
+      number,
+      body,
+      query.locale,
+    );
+  }
 
   @Get()
   @ApiOperation({ summary: "The signed-in customer's orders, newest first" })

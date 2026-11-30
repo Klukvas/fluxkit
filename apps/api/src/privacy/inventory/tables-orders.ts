@@ -30,6 +30,7 @@ export const orderTables: Inventory = {
       "status",
       "locale",
       "currency",
+      "payment_method",
       "subtotal_amount",
       "shipping_total",
       "discount_total",

@@ -34,7 +34,7 @@ export interface PaymentProviderMetadata {
 
 /** The value for `SetMetadata(PAYMENT_PROVIDER_METADATA, ...)`. A malformed code is a bug (RangeError). */
 export function paymentProviderMetadata(code: string): PaymentProviderMetadata {
-  if (typeof code !== "string" || !PAYMENT_PROVIDER_CODE_PATTERN.test(code)) {
+  if (typeof code !== "string" || code === "cod" || !PAYMENT_PROVIDER_CODE_PATTERN.test(code)) {
     throw new RangeError(`Not a payment provider code: ${String(code)}`);
   }
   return Object.freeze({ code });

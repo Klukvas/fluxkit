@@ -18,6 +18,10 @@ import type {
   PasswordResetConfirmBody,
   PasswordResetRequestBody,
   VerifyEmailBody,
+  PaymentMethods,
+  PaymentMethodsBody,
+  PaymentMethodBody,
+  GuestPaymentMethodBody,
   CheckoutBody,
   CheckoutResult,
   CreateAccountOrderPaymentBody,
@@ -348,8 +352,9 @@ const paymentHandoff: Shape<PaymentHandoff> = {
   },
 };
 
-const order: Shape<Order> = {
+const order: Shape<Order & { paymentMethod: string | null }> = {
   object: {
+    paymentMethod: { nullable: "string" },
     number: "string",
     status: orderStatus,
     placedAt: "string",
@@ -403,15 +408,22 @@ const order: Shape<Order> = {
   },
 };
 
-const checkoutResult: Shape<CheckoutResult> = {
+const checkoutResult: Shape<
+  Omit<CheckoutResult, "order"> & { order: Order & { paymentMethod: string | null } }
+> = {
   object: { order, accessToken: { optional: "string" } },
 };
 
-const orderList: Shape<OrderList> = {
+const orderList: Shape<
+  Omit<OrderList, "items"> & {
+    items: (OrderList["items"][number] & { paymentMethod: string | null })[];
+  }
+> = {
   object: {
     items: {
       array: {
         object: {
+          paymentMethod: { nullable: "string" },
           number: "string",
           status: orderStatus,
           placedAt: "string",
@@ -786,6 +798,7 @@ const addCartItemBody: Shape<AddCartItemBody> = {
 const setQuantityBody: Shape<SetCartItemQuantityBody> = { object: { quantity: "integer" } };
 const checkoutBody: Shape<CheckoutBody> = {
   object: {
+    paymentMethod: { optional: "string" },
     email: { optional: "string" },
     phone: "string",
     firstName: "string",
@@ -820,18 +833,64 @@ const orderPaymentStatusBody: Shape<OrderPaymentStatusBody> = {
 };
 const orderPaymentHandoffBody: Shape<OrderPaymentHandoffBody> = orderPaymentStatusBody;
 
+const paymentMethods: Shape<PaymentMethods> = {
+  object: {
+    methods: {
+      array: { object: { code: "string", kind: { enum: ["online", "cod"] }, labelKey: "string" } },
+    },
+    manualFallback: "boolean",
+    reasons: {
+      array: {
+        object: {
+          code: { nullable: "string" },
+          reason: {
+            enum: [
+              "zero_total",
+              "no_methods_configured",
+              "provider_unavailable",
+              "currency_not_supported",
+              "public_url_unavailable",
+              "label_unavailable",
+            ],
+          },
+        },
+      },
+    },
+  },
+};
+const paymentMethodsBody: Shape<PaymentMethodsBody> = {
+  object: {
+    shipping: checkoutBody.object.shipping,
+    shippingAddress: checkoutBody.object.shippingAddress,
+  },
+};
+const paymentMethodBody: Shape<PaymentMethodBody> = {
+  object: { paymentMethod: "string", expectedPaymentMethod: { nullable: "string" } },
+};
+const guestPaymentMethodBody: Shape<GuestPaymentMethodBody> = {
+  object: { ...orderAccessBody.object, ...paymentMethodBody.object },
+};
+
 /** Success body per operation, typed by what the client function really returns. */
 type DataOf<N extends OperationName> = Extract<
   Awaited<ReturnType<StoreClient[N]>>,
   { ok: true }
 >["data"];
 
+type CurrentIntent<T> = T extends Order
+  ? T & { paymentMethod: string | null }
+  : T extends OrderList
+    ? Omit<T, "items"> & { items: (T["items"][number] & { paymentMethod: string | null })[] }
+    : T extends CheckoutResult
+      ? Omit<T, "order"> & { order: Order & { paymentMethod: string | null } }
+      : T;
+
 type CurrentResponse<N extends OperationName> =
   DataOf<N> extends {
     items: readonly { listingKey?: string; listingOption?: unknown }[];
   }
     ? CurrentListingPage<DataOf<N>>
-    : DataOf<N>;
+    : CurrentIntent<DataOf<N>>;
 const RESPONSE_SHAPES: { [N in OperationName]: Shape<CurrentResponse<N>> } = {
   register: authResult,
   login: authResult,
@@ -852,6 +911,9 @@ const RESPONSE_SHAPES: { [N in OperationName]: Shape<CurrentResponse<N>> } = {
   removeCartItem: cart,
   acknowledgeCart: cart,
   checkout: checkoutResult,
+  getPaymentMethods: paymentMethods,
+  setOrderPaymentMethod: order,
+  setAccountOrderPaymentMethod: order,
   lookupOrder: order,
   cancelOrder: order,
   listAccountOrders: orderList,
@@ -896,6 +958,9 @@ const REQUEST_SHAPES: { [N in OperationName]: ShapeNode | null } = {
   removeCartItem: null,
   acknowledgeCart: null,
   checkout: checkoutBody,
+  getPaymentMethods: paymentMethodsBody,
+  setOrderPaymentMethod: guestPaymentMethodBody,
+  setAccountOrderPaymentMethod: paymentMethodBody,
   lookupOrder: orderAccessBody,
   cancelOrder: orderAccessBody,
   listAccountOrders: null,

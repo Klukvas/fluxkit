@@ -215,6 +215,7 @@ export class PersonalDataReader {
         expiredAt: order.expiredAt,
         cancellationReason: order.cancellationReason,
         paymentReference: order.paymentReference,
+        paymentMethod: order.paymentMethod,
         contact: {
           email: order.email,
           phone: order.phone,

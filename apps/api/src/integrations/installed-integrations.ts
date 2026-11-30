@@ -13,7 +13,7 @@ import {
   parseIntegrationSecretDeclarations,
   parseIntegrationEnvironments,
   type IntegrationEnvironments,
-  PAYMENT_PROVIDER_CODE_PATTERN,
+  PAYMENT_PLUGIN_CODE_PATTERN,
   SHIPPING_PROVIDER_CODE_PATTERN,
   type IntegrationKind,
   type IntegrationSecretDeclaration,
@@ -45,7 +45,7 @@ export class IntegrationUnavailableError extends Error {
 
 const CODE_PATTERNS: Readonly<Record<IntegrationKind, RegExp>> = {
   email: EMAIL_PROVIDER_CODE_PATTERN,
-  payment: PAYMENT_PROVIDER_CODE_PATTERN,
+  payment: PAYMENT_PLUGIN_CODE_PATTERN,
   shipping: SHIPPING_PROVIDER_CODE_PATTERN,
 };
 

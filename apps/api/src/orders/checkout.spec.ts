@@ -144,6 +144,7 @@ describe("checkout: POST /store/checkout (real app, real Postgres)", () => {
       placedOrders.track(order?.number ?? "");
       expect(accessToken).toMatch(TOKEN);
       expect(order).toEqual({
+        paymentMethod: null,
         number: expect.stringMatching(NUMBER),
         status: "awaiting_payment",
         placedAt: placedAt.toISOString(),

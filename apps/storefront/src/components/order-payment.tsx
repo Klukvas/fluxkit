@@ -15,6 +15,8 @@ import {
   type PayState,
   type PayStore,
 } from "../lib/payment-store";
+import type { MethodChangeSource } from "../lib/payment-method-change";
+import { OrderMethodChange } from "./order-method-change";
 import { useI18n } from "./i18n-provider";
 import { PAYMENT_FOCUS_IDS, PaymentSectionView } from "./payment-section";
 
@@ -54,19 +56,22 @@ export function OrderPayment({
   model,
   orderExpiresAt,
   makeSource,
+  changeSource,
   onOrderChanged,
   onSignedOut,
 }: {
   model: PaymentSectionModel;
   orderExpiresAt: string;
   makeSource: (provider: string | null) => PaySource;
-  onOrderChanged: () => void;
+  changeSource?: MethodChangeSource;
+  onOrderChanged: () => void | Promise<void>;
   onSignedOut?: () => void;
 }) {
   const { locale, t } = useI18n();
   const router = useRouter();
+  const [methodPending, setMethodPending] = useState(false);
   const [chosenProvider, setChosenProvider] = useState<string | null>(null);
-  const provider = selectedPaymentProvider(model.providers, chosenProvider);
+  const provider = model.paymentMethod ?? selectedPaymentProvider(model.providers, chosenProvider);
   const [store, setStore] = useState<PayStore | null>(null);
   const callbacks = useRef({ onOrderChanged, onSignedOut, makeSource });
   callbacks.current = { onOrderChanged, onSignedOut, makeSource };
@@ -81,7 +86,8 @@ export function OrderPayment({
   useEffect(() => {
     // Rebuild only when the shopper's provider choice changes. `makeSource` is read from a ref so an unstable
     // parent callback (or an order re-read after a refused start) cannot wipe the pay outcome and focus target.
-    const source = callbacks.current.makeSource(provider);
+    const original = callbacks.current.makeSource(model.paymentMethod == null ? provider : null);
+    const source = { ...original, identity: { ...original.identity, provider } };
     const storage = sessionAttemptStorage(() => window.sessionStorage);
     let manager: PaymentAttemptManager | null = null;
     setStore(
@@ -101,7 +107,7 @@ export function OrderPayment({
         onSignedOut: () => callbacks.current.onSignedOut?.(),
       }),
     );
-  }, [provider]);
+  }, [provider, model.paymentMethod]);
 
   const state = useSyncExternalStore(
     (listener) => store?.subscribe(listener) ?? (() => {}),
@@ -112,21 +118,37 @@ export function OrderPayment({
   usePayFocus(state);
 
   return (
-    <PaymentSectionView
-      t={t}
-      locale={locale}
-      model={model}
-      orderExpiresAt={orderExpiresAt}
-      pay={state}
-      now={now}
-      selectedProvider={provider}
-      onSelectProvider={setChosenProvider}
-      onPay={() => void store?.pay()}
-      onContinue={(url, paymentId) => store?.continuePayment(url, paymentId)}
-      onCheckStatus={(paymentId) => {
-        store?.rememberReturn(paymentId);
-        router.push(paymentReturnHref(locale, paymentId));
-      }}
-    />
+    <div className="flex flex-col gap-3">
+      <PaymentSectionView
+        disabled={methodPending}
+        t={t}
+        locale={locale}
+        model={model}
+        orderExpiresAt={orderExpiresAt}
+        pay={state}
+        now={now}
+        selectedProvider={provider}
+        onSelectProvider={setChosenProvider}
+        onPay={() => void store?.pay()}
+        onContinue={(url, paymentId) => store?.continuePayment(url, paymentId)}
+        onCheckStatus={(paymentId) => {
+          store?.rememberReturn(paymentId);
+          router.push(paymentReturnHref(locale, paymentId));
+        }}
+      />
+      {model.paymentMethod != null && changeSource !== undefined ? (
+        <OrderMethodChange
+          t={t}
+          canChange={model.canChangeMethod === true}
+          current={model.paymentMethod}
+          codes={model.providers}
+          source={changeSource}
+          onPending={setMethodPending}
+          onChanged={onOrderChanged}
+          onSignedOut={onSignedOut}
+          busy={state.phase === "pending" || state.phase === "redirecting"}
+        />
+      ) : null}
+    </div>
   );
 }

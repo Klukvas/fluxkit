@@ -41,10 +41,10 @@ describe("decideNewPaymentAttempt (ADR 0032 decision 6)", () => {
     });
   });
 
-  it("closes an open (awaiting_customer) attempt: at most one live attempt per order", () => {
+  it("refuses a new attempt while the existing invoice awaits the customer", () => {
     expect(create([a("awaiting_customer"), a("failed", OTHER_PAYMENT_ID)])).toMatchObject({
-      ok: true,
-      invalidate: [PAYMENT_ID],
+      ok: false,
+      rule: "payment_in_progress",
     });
   });
 
@@ -54,9 +54,19 @@ describe("decideNewPaymentAttempt (ADR 0032 decision 6)", () => {
     }
   });
 
-  it("allows a new attempt after failed, expired or invalidated ones", () => {
-    expect(create([a("failed"), a("expired"), a("invalidated")])).toMatchObject({ ok: true });
-  });
+  it.each(["failed", "expired", "invalidated"] as const)(
+    "requires conclusive non-collection for %s, including every older attempt",
+    (status) => {
+      expect(create([a(status)])).toEqual({ ok: false, rule: "payment_in_progress" });
+      expect(create([{ ...a(status), nonCollectionConfirmed: true }])).toMatchObject({ ok: true });
+      expect(
+        create([
+          a("invalidated"),
+          { ...a(status, OTHER_PAYMENT_ID), nonCollectionConfirmed: true },
+        ]),
+      ).toEqual({ ok: false, rule: "payment_in_progress" });
+    },
+  );
 
   it("refuses an order that is not awaiting payment, also one already paid by an attempt", () => {
     for (const status of ["paid", "fulfilled", "cancelled", "expired"] as const) {

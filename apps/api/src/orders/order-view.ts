@@ -131,6 +131,7 @@ export function toStoreOrder(
 ): StoreOrder {
   return {
     number: order.number,
+    paymentMethod: order.paymentMethod,
     status: order.status as StoreOrder["status"],
     placedAt: order.placedAt.toISOString(),
     expiresAt: order.expiresAt.toISOString(),
@@ -166,6 +167,9 @@ export function toStoreOrder(
       at: row.createdAt.toISOString(),
     })),
     payment: {
+      ...(payment.unavailableReason === undefined
+        ? {}
+        : { unavailableReason: payment.unavailableReason }),
       canPay: payment.canPay,
       providers: [...payment.providers],
       latest: payment.latest === null ? null : { ...payment.latest },
@@ -176,6 +180,7 @@ export function toStoreOrder(
 export function toStoreOrderSummary(order: OrderRow, itemCount: number): StoreOrderSummary {
   return {
     number: order.number,
+    paymentMethod: order.paymentMethod,
     status: order.status as StoreOrderSummary["status"],
     placedAt: order.placedAt.toISOString(),
     expiresAt: order.expiresAt.toISOString(),
