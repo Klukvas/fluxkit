@@ -2,6 +2,8 @@
 
 - Storefront default legal texts (plan `docs/plans/2026-11-27-legal-texts.md`; storefront only: no API, schema, dependency or environment variable change): the privacy policy, the public offer (terms of sale) and the cookie policy are now realistic default texts in uk and en, in numbered sections (`legalSections` in `apps/storefront/src/config/legal.ts`, messages `legal.<page>.section.<id>.*`) that describe what the template does; they are templates, not legal advice. Page titles and the checkout and registration link words changed ("Політика конфіденційності", "Публічна оферта", "Політика щодо файлів cookie"; en "Privacy policy", "Terms of sale", "Cookie policy"). The seller block shows new `legal-identity.json` fields `shopTaxId` (ЄДРПОУ / РНОКПП), `shopEmail`, `shopPhone`, and the texts fill in the seller details. **Release check widened** (`STOREFRONT_REQUIRE_LEGAL_TEXT=true`, same variable and values): it also refuses while `apps/storefront/src/config/demo-content.json` `legalTexts` lists a page (the "needs a lawyer's review" box shows on it) and while one of the three new fields is unset; master's intros no longer carry the marker, the marker check stays. **Forks:** add the three fields; remove each `legalTexts` slug only after a lawyer reviewed that page; a fork whose whole text sat in an intro override now gets the template sections beneath it and a refusing release build until it reviews them.
 
+- Automatic deployment refuses to proceed without an executable backup command. On throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.
+
 - Production example: the Postgres, Redis and Meilisearch images are pinned by tag and digest (dev and production Compose files), so a deploy no longer swaps them when an upstream tag moves; Dependabot now watches the Compose files (deploy review D13).
 
 - Rolling deploy: stopping an API or storefront replica no longer answers 502 while nginx still lists its address. The container stays in Docker DNS for 5 s after the process stops accepting, and one refused connection keeps that address out of rotation for 20 s.
@@ -29,6 +31,7 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Production images exclude checkout env files and their backups at any depth, including `infra/meilisearch.env`.
 - Integrations operations: `pnpm integrations:rewrap [--dry-run]` rotates master-key envelopes with resumable batches and an advisory lock, preserving bound credential versions and permanent merchant identity. Migration `0025_integration_baseline_rewrap` permits envelope-only baseline updates under a transaction flag; rollback restores the strict guard.
 - Integrations retention: scheduled cleanup retires at most 100 unused candidates older than 90 days with a system audit event. Admin version metadata shows payment/refund, shipment and email dependency counts/oldest open work; non-candidate retirement stays unavailable pending owner-approved service windows.
 
