@@ -1,4 +1,5 @@
 import {
+  DISCOUNT_CODE_PATTERN,
   PAYMENT_METHOD_CODE_PATTERN,
   CURRENCY_CODES,
   MAX_AMOUNT,
@@ -54,6 +55,19 @@ export const deliverySchema = z
   })
   .strict();
 
+/**
+ * The discount split of an order with a discount snapshot (discounts plan 11): the normalized code and the positive
+ * savings on the lines and on the shipping charge, as the order view gives them. Absent for a code-free order and for a
+ * legacy order (no snapshot), so their variables stay exactly what they were.
+ */
+export const discountLinesSchema = z
+  .object({
+    code: z.string().regex(DISCOUNT_CODE_PATTERN),
+    merchandise: minorUnitsSchema,
+    shipping: minorUnitsSchema,
+  })
+  .strict();
+
 export const orderPlacedVariablesSchema = z
   .object({
     paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
@@ -64,6 +78,8 @@ export const orderPlacedVariablesSchema = z
     subtotal: minorUnitsSchema,
     shipping: minorUnitsSchema,
     discount: minorUnitsSchema,
+    /** Optional (additive, discounts PR 2): queued mails without it render as before. */
+    discountLines: discountLinesSchema.optional(),
     total: minorUnitsSchema,
     delivery: deliverySchema,
     /** `expires_at` (ISO 8601 UTC) while the order awaits payment, else `null`. */
@@ -131,6 +147,7 @@ export const ORDER_PLACED_SAMPLE: OrderPlacedVariables = Object.freeze({
   subtotal: 250_000,
   shipping: 8_000,
   discount: 10_000,
+  discountLines: Object.freeze({ code: "SAMPLE10", merchandise: 10_000, shipping: 0 }),
   total: 248_000,
   delivery: Object.freeze({
     methodTitle: "Sample delivery",

@@ -105,6 +105,7 @@ import {
 import { CheckoutPaymentView, PAYMENT_METHOD_ERROR_ID } from "./payment-method-choice";
 import { createShippingStore } from "../lib/shipping-store";
 import { shippingPriceText } from "../lib/shipping-text";
+import { CheckoutDiscountNotes, CheckoutDiscountRows } from "./checkout-discount";
 import { DeliverySectionView, PickupPointFields } from "./delivery-section";
 import { FormErrorSummary, TextField, fieldMessage } from "./form-parts";
 import { useI18n } from "./i18n-provider";
@@ -586,11 +587,23 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   </dd>
                 </div>
               ) : null}
+              <CheckoutDiscountRows
+                cart={cart}
+                shown={deliveryActive ? shown : null}
+                money={money}
+                t={t}
+              />
               <div className="flex justify-between gap-6 font-semibold">
                 <dt>{t("cart.summary.total")}</dt>
                 <dd className="text-end">{totalText}</dd>
               </div>
             </dl>
+            <CheckoutDiscountNotes
+              cart={cart}
+              shown={deliveryActive ? shown : null}
+              money={money}
+              t={t}
+            />
             <Link
               href={localizedHref(locale, "/cart")}
               className={`self-start underline underline-offset-4 ${focusRing}`}

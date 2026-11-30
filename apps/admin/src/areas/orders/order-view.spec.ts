@@ -173,6 +173,7 @@ describe("lines and totals", () => {
       compareAt: "UAH 29.99",
       quantity: 3,
       lineTotal: "UAH 60.00",
+      discountDetail: { kind: "unavailable" },
       requiresShipping: true,
       reservations: [
         { status: "committed", quantity: 2 },

@@ -17,6 +17,12 @@ import { canCancel, orderMoney, orderStatusKey, type ShopMoney } from "../lib/or
 import type { CancelState } from "../lib/order-store";
 import { orderShippingPriceText, pickupKindKey, shipmentStatusKey } from "../lib/shipping-text";
 import { paymentMethodKey } from "../lib/payment-method-name";
+import {
+  orderDiscountRows,
+  orderLineDiscountDetail,
+  orderShippingDiscountDetail,
+  type DetailRow,
+} from "../lib/discount-lines";
 import { CheckoutSteps } from "./checkout-steps";
 
 /**
@@ -104,6 +110,17 @@ function OrderHeading({ text, number }: { text: string; number: string }) {
   );
 }
 
+/** A line's share of the discount, as informational detail (never added up); nothing without one. */
+function LineDiscountDetail({ detail }: { detail: DetailRow | null }) {
+  if (detail === null) return null;
+  return (
+    <div className="flex gap-2 text-sm text-muted-foreground">
+      <dt>{detail.label}</dt>
+      <dd>{detail.value}</dd>
+    </div>
+  );
+}
+
 export function OrderDetailsView({
   order,
   t,
@@ -119,26 +136,27 @@ export function OrderDetailsView({
   const money = (value: Order["total"]) => orderMoney(value, shop, locale);
   const status = t(orderStatusKey(order.status));
   // The delivery row shows the snapshot's own wording (Free, or paid to the carrier on delivery); without a snapshot (an order
-  // placed before shipping existed) a zero is left out as before. Not money math, a display rule.
+  // placed before shipping existed) a zero is left out as before. Not money math, a display rule. The discount rows follow
+  // the one display rule of discounts plan 11 (`lib/discount-lines.ts`): gross lines and shipping, then the savings.
   const totals: [string, string][] = [
-    ["order.totals.subtotal", money(order.subtotal)],
+    [t("order.totals.subtotal"), money(order.subtotal)],
     ...(order.shipping !== null
       ? [
-          ["order.totals.shipping", orderShippingPriceText(t, order.shipping, money)] as [
+          [t("order.totals.shipping"), orderShippingPriceText(t, order.shipping, money)] as [
             string,
             string,
           ],
         ]
       : order.shippingTotal.amount === 0
         ? []
-        : [["order.totals.shipping", money(order.shippingTotal)] as [string, string]]),
-    ...(order.discountTotal.amount === 0
-      ? []
-      : [["order.totals.discount", money(order.discountTotal)] as [string, string]]),
+        : [[t("order.totals.shipping"), money(order.shippingTotal)] as [string, string]]),
+    ...orderDiscountRows(t, order, money).map((row) => [row.label, row.value] as [string, string]),
     ...(order.taxTotal.amount === 0
       ? []
-      : [["order.totals.tax", money(order.taxTotal)] as [string, string]]),
+      : [[t("order.totals.tax"), money(order.taxTotal)] as [string, string]]),
   ];
+  const shippingDetail =
+    order.shipping === null ? null : orderShippingDiscountDetail(t, order.shipping, order, money);
   const point = order.shipping?.destination ?? null;
   // The four contact fields are null together once the contact data was erased (retention or a privacy request).
   const contactErased = order.contact.email === null;
@@ -269,6 +287,7 @@ export function OrderDetailsView({
                     <dt className="text-sm text-muted-foreground">{t("order.item.total")}</dt>
                     <dd>{money(item.lineTotal)}</dd>
                   </div>
+                  <LineDiscountDetail detail={orderLineDiscountDetail(t, item, order, money)} />
                 </dl>
               </Card>
             </li>
@@ -281,9 +300,9 @@ export function OrderDetailsView({
           {t("order.totals.title")}
         </h2>
         <dl className="flex max-w-sm flex-col gap-1 text-foreground">
-          {totals.map(([key, value]) => (
-            <div key={key} className="flex justify-between gap-6">
-              <dt className="text-muted-foreground">{t(key)}</dt>
+          {totals.map(([label, value]) => (
+            <div key={label} className="flex justify-between gap-6">
+              <dt className="text-muted-foreground">{label}</dt>
               <dd className="text-end">{value}</dd>
             </div>
           ))}
@@ -308,6 +327,12 @@ export function OrderDetailsView({
               <dt className="w-40 text-muted-foreground">{t("order.shipping.price")}</dt>
               <dd>{orderShippingPriceText(t, order.shipping, money)}</dd>
             </div>
+            {shippingDetail === null ? null : (
+              <div className="flex flex-wrap gap-x-6">
+                <dt className="w-40 text-muted-foreground">{shippingDetail.label}</dt>
+                <dd>{shippingDetail.value}</dd>
+              </div>
+            )}
             {point === null ? null : (
               <div className="flex flex-wrap gap-x-6">
                 <dt className="w-40 text-muted-foreground">{t("order.shipping.point")}</dt>

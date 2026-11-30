@@ -66,9 +66,15 @@ export interface TotalRow {
   readonly label: string;
   readonly amount: number;
   readonly strong?: boolean;
+  /** The amount's text when it is not the plain formatted `amount` (a saving shown as a reduction). */
+  readonly text?: string;
 }
 
-/** Label and amount rows (subtotal, shipping, discount, total). */
+function amountText(row: TotalRow, currency: string): string {
+  return row.text ?? formatOrderMoney(row.amount, currency);
+}
+
+/** Label and amount rows (subtotal, shipping, discount lines, total). */
 export function totalsHtml(
   context: EmailRenderContext,
   rows: readonly TotalRow[],
@@ -80,7 +86,7 @@ export function totalsHtml(
     return html`<tr>
       <td style="padding:${theme.space.xs} 0;${weight}">${row.label}</td>
       <td style="padding:${theme.space.xs} 0;text-align:right;${weight}">
-        ${formatOrderMoney(row.amount, currency)}
+        ${amountText(row, currency)}
       </td>
     </tr>`;
   });
@@ -118,7 +124,7 @@ export function orderLinesText(
 }
 
 export function totalsText(rows: readonly TotalRow[], currency: string): string[] {
-  return rows.map((row) => `${row.label}: ${formatOrderMoney(row.amount, currency)}`);
+  return rows.map((row) => `${row.label}: ${amountText(row, currency)}`);
 }
 
 /**

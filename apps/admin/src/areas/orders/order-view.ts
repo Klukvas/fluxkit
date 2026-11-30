@@ -94,6 +94,11 @@ export interface LineRow {
   compareAt: string | null;
   quantity: number;
   lineTotal: string;
+  /**
+   * The line after its share of the discount (informational, never summed): the formatted `paidLineTotal` when the line has
+   * a share, `unavailable` on a legacy order, `null` otherwise (and on every line of a code-free order).
+   */
+  discountDetail: { kind: "paid"; text: string } | { kind: "unavailable" } | null;
   requiresShipping: boolean;
   reservations: AdminOrderItemReservation[];
 }
@@ -121,25 +126,83 @@ export function orderLineRows(
         : moneyText({ amount: item.compareAtAmount, currency: item.unitPrice.currency }, context),
     quantity: item.quantity,
     lineTotal: moneyText(item.lineTotal, context),
+    discountDetail:
+      item.discountAmount === null || item.paidLineTotal === null
+        ? order.discountTotal.amount === 0
+          ? null
+          : { kind: "unavailable" }
+        : item.discountAmount.amount === 0
+          ? null
+          : { kind: "paid", text: moneyText(item.paidLineTotal, context) },
     requiresShipping: item.requiresShipping,
     reservations: item.reservations,
   }));
 }
 
-export type TotalId = "subtotal" | "shipping" | "discount" | "tax" | "total";
+export type TotalId =
+  | "subtotal"
+  | "shipping"
+  | "discount"
+  | "merchandiseDiscount"
+  | "shippingDiscount"
+  | "tax"
+  | "total";
 
-/** The order's totals as the API gives them (the discount signed as the API signs it). */
-export function orderTotalRows(
-  order: AdminOrder,
-  context: MoneyContext,
-): { id: TotalId; text: string }[] {
+export interface TotalRow {
+  id: TotalId;
+  text: string;
+  /** A positive saving of the API shown as a reduction (`order.totals.negative`); never negated here. */
+  negative?: boolean;
+  /** The order's discount code, for the merchandise discount's label. */
+  code?: string;
+}
+
+/**
+ * The order's totals as the API gives them (discounts plan 11): gross subtotal and shipping, then the discount, then tax
+ * and the payable total. With a discount snapshot the one `discount` row is split into the merchandise saving (labelled with
+ * the code) and the shipping saving, each only when not zero; a code-free order and a legacy order (split totals `null`)
+ * keep the one signed `discount` row exactly as before.
+ */
+export function orderTotalRows(order: AdminOrder, context: MoneyContext): TotalRow[] {
   return [
     { id: "subtotal", text: moneyText(order.subtotal, context) },
     { id: "shipping", text: moneyText(order.shippingTotal, context) },
-    { id: "discount", text: moneyText(order.discountTotal, context) },
+    ...discountTotalRows(order, context),
     { id: "tax", text: moneyText(order.taxTotal, context) },
     { id: "total", text: moneyText(order.total, context) },
   ];
+}
+
+function discountTotalRows(order: AdminOrder, context: MoneyContext): TotalRow[] {
+  const merchandise = order.merchandiseDiscountTotal;
+  const shipping = order.shippingDiscountTotal;
+  const snapshot = order.discounts[0];
+  if (snapshot === undefined || merchandise === null || shipping === null) {
+    return [{ id: "discount", text: moneyText(order.discountTotal, context) }];
+  }
+  return [
+    ...(merchandise.amount === 0
+      ? []
+      : [
+          {
+            id: "merchandiseDiscount" as const,
+            text: moneyText(merchandise, context),
+            negative: true,
+            code: snapshot.code,
+          },
+        ]),
+    ...(shipping.amount === 0
+      ? []
+      : [{ id: "shippingDiscount" as const, text: moneyText(shipping, context), negative: true }]),
+  ];
+}
+
+/**
+ * Whether the order's discount allocation is unavailable: an order placed before discount snapshots with a nonzero
+ * `discountTotal` (the split totals are `null`). Its lines and shipping show "allocation unavailable".
+ */
+export function isDiscountAllocationUnavailable(order: AdminOrder): boolean {
+  return order.merchandiseDiscountTotal === null || order.shippingDiscountTotal === null;
 }
 
 /** Who changed the status: the shopper, the system, or an admin labelled per owner answer 11. */

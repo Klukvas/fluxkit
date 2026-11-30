@@ -597,6 +597,70 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
     );
   });
 
+  describe("discount lines (discounts plan 11)", () => {
+    async function placedMail(override: (view: AdminOrderView) => AdminOrderView) {
+      const placed = await placeOrder();
+      const real = owner().app.get<OrderReadPort>(ORDER_READ_PORT);
+      const view = override((await real.getOrder(placed.id)) as AdminOrderView);
+      const handler = new OrderMailHandler(
+        { getOrder: () => Promise.resolve(view) },
+        owner().app.get(EmailOutbox),
+        database(),
+        owner().app.get(CLOCK),
+        owner().app.get(LOCALE_CONFIG),
+      );
+      await handler.handle({
+        id: randomUUID(),
+        type: "order.placed",
+        aggregateId: placed.id,
+        payload: { orderId: placed.id, orderNumber: placed.number, status: "awaiting_payment" },
+        occurredAt: new Date(),
+        previousFailures: 0,
+      });
+      const [row] = await mails(placed.id);
+      return row;
+    }
+
+    it("freezes the code and the split savings of a discount snapshot", async () => {
+      const row = await placedMail((view) => ({
+        ...view,
+        discountTotal: { amount: -1_234, currency: view.currency },
+        discounts: [
+          {
+            source: "coupons",
+            sourceId: randomUUID(),
+            revision: 1,
+            code: "SAVE10",
+            type: "percentage",
+            merchandiseAmount: { amount: 1_234, currency: view.currency },
+            shippingAmount: { amount: 0, currency: view.currency },
+            totalAmount: { amount: 1_234, currency: view.currency },
+          },
+        ],
+        merchandiseDiscountTotal: { amount: 1_234, currency: view.currency },
+        shippingDiscountTotal: { amount: 0, currency: view.currency },
+      }));
+      expect(row?.variables).toMatchObject({
+        discount: 1_234,
+        discountLines: { code: "SAVE10", merchandise: 1_234, shipping: 0 },
+      });
+    });
+
+    it("adds nothing for a code-free order or a legacy one (no snapshot)", async () => {
+      const plain = await placedMail((view) => view);
+      expect(plain?.variables).not.toHaveProperty("discountLines");
+      const legacy = await placedMail((view) => ({
+        ...view,
+        discountTotal: { amount: -500, currency: view.currency },
+        discounts: [],
+        merchandiseDiscountTotal: null,
+        shippingDiscountTotal: null,
+      }));
+      expect(legacy?.variables).toMatchObject({ discount: 500 });
+      expect(legacy?.variables).not.toHaveProperty("discountLines");
+    });
+  });
+
   describe("failures", () => {
     it("a handler that fails does not block the other handlers or events; the event is retried and the mail is made once", async () => {
       const placed = await placeOrder();

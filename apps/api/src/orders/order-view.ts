@@ -137,6 +137,42 @@ function toItem(
   };
 }
 
+/** The totals, the adjustments in the read's locale and the discount members, in the order the response lists them. */
+function storeMoneyView(
+  order: OrderRow,
+  adjustments: readonly OrderAdjustmentRow[],
+  discount: OrderDiscountRow | undefined,
+  locale: StoreLocale,
+) {
+  return {
+    subtotal: money(order.subtotalAmount, order.currency),
+    shippingTotal: money(order.shippingTotal, order.currency),
+    discountTotal: money(order.discountTotal, order.currency),
+    taxTotal: money(order.taxTotal, order.currency),
+    total: money(order.totalAmount, order.currency),
+    adjustments: adjustments.map((row) => ({
+      kind: row.kind,
+      code: row.code,
+      label: text(textMap.parse(row.label), locale),
+      amount: money(row.amount, order.currency),
+      includedInPrice: row.includedInPrice,
+    })),
+    discounts: storeDiscountsView(order, discount),
+    ...discountTotalsView(order, discount),
+  };
+}
+
+function storePaymentView(payment: StoreOrderPaymentView): StoreOrder["payment"] {
+  return {
+    ...(payment.unavailableReason === undefined
+      ? {}
+      : { unavailableReason: payment.unavailableReason }),
+    canPay: payment.canPay,
+    providers: [...payment.providers],
+    latest: payment.latest === null ? null : { ...payment.latest },
+  };
+}
+
 export function toStoreOrder(
   order: OrderRow,
   items: readonly OrderItemRow[],
@@ -157,20 +193,7 @@ export function toStoreOrder(
     expiresAt: order.expiresAt.toISOString(),
     currency: order.currency,
     items: items.map((row) => toItem(row, locale, isDiscountUnavailable)),
-    subtotal: money(order.subtotalAmount, order.currency),
-    shippingTotal: money(order.shippingTotal, order.currency),
-    discountTotal: money(order.discountTotal, order.currency),
-    taxTotal: money(order.taxTotal, order.currency),
-    total: money(order.totalAmount, order.currency),
-    adjustments: adjustments.map((row) => ({
-      kind: row.kind,
-      code: row.code,
-      label: text(textMap.parse(row.label), locale),
-      amount: money(row.amount, order.currency),
-      includedInPrice: row.includedInPrice,
-    })),
-    discounts: storeDiscountsView(order, discount),
-    ...discountTotalsView(order, discount),
+    ...storeMoneyView(order, adjustments, discount, locale),
     contact: {
       email: order.email,
       phone: order.phone,
@@ -191,14 +214,7 @@ export function toStoreOrder(
       status: row.toStatus as StoreOrder["status"],
       at: row.createdAt.toISOString(),
     })),
-    payment: {
-      ...(payment.unavailableReason === undefined
-        ? {}
-        : { unavailableReason: payment.unavailableReason }),
-      canPay: payment.canPay,
-      providers: [...payment.providers],
-      latest: payment.latest === null ? null : { ...payment.latest },
-    },
+    payment: storePaymentView(payment),
   };
 }
 

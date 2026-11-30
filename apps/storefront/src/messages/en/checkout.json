@@ -86,6 +86,7 @@
   "checkout.summary.shipping": "Delivery",
   "checkout.summary.shipping.notChosen": "Choose a delivery method",
   "checkout.summary.total.pending": "Calculated with the delivery",
+  "checkout.discount.total": "Discounts included: {amount}",
   "checkout.blocked.shippingLoading": "Updating the delivery price. Please wait.",
   "checkout.blocked.shippingError": "The delivery options could not be loaded. Try again to continue.",
   "checkout.blocked.confirmShipping": "The delivery price has changed. Check it and confirm to continue.",

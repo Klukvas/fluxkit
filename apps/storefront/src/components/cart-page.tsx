@@ -44,6 +44,8 @@ import { failureText, type Failure } from "../lib/failure";
 import { allowedImageUrl } from "../lib/image-source";
 import { localizedHref } from "../lib/locale-path";
 import { formatMoney } from "../lib/money";
+import { cartDiscountRow, discountStatusNote } from "../lib/discount-lines";
+import { DiscountNoteView, DiscountRowView } from "./discount-rows";
 import {
   createAutosaveRegistry,
   createQuantityAutosave,
@@ -521,7 +523,11 @@ export function CartPageView({
                 <dt className="text-muted-foreground">{t("cart.summary.subtotal")}</dt>
                 <dd>{formatMoney(cart.subtotal, exponent, locale)}</dd>
               </div>
+              <DiscountRowView
+                row={cartDiscountRow(t, cart, (value) => formatMoney(value, exponent, locale))}
+              />
             </dl>
+            <DiscountNoteView note={discountStatusNote(t, cart)} />
             {/* As wide as the summary list above, not the page; renders nothing (no gap) without a threshold. */}
             <FreeShippingProgress
               freeShipping={cart.freeShipping}

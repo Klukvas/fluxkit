@@ -95,6 +95,24 @@ export interface ShippingDecisionInput {
 }
 
 /**
+ * A request shaped for another kind (a pickup point ref for an address method, none for a pickup point, an address for a
+ * pickup point, no address for an address method) means the shopper's page shows the method as it was before an admin
+ * changed its kind: `shipping_changed` with the fresh option (ADR 0029 decision 4, review m-4), never a field error for a
+ * field the page did not offer. A pickup point order's address is the point's, so a sent one is refused too (it would be
+ * silently replaced).
+ */
+function requestMisfitsKind(
+  kind: ReturnType<typeof methodKind>,
+  input: Pick<ShippingDecisionInput, "selection" | "shippingAddress">,
+): boolean {
+  return (
+    !checkSelectionForKind(kind, input.selection).ok ||
+    (kind === "address" && input.shippingAddress === null) ||
+    (kind === "pickup_point" && input.shippingAddress !== null)
+  );
+}
+
+/**
  * The checkout's shipping (ADR 0029 decision 4). Three parts, so that no provider is ever called inside the checkout
  * transaction or under one of its locks:
  * - `prepare`, BEFORE the transaction: resolves a pickup point through the directory cache or ONE provider call (5 s limit);
@@ -158,7 +176,7 @@ export class ShippingCheckoutService {
    * total_out_of_range`.
    */
   async decide(tx: Transaction, input: ShippingDecisionInput): Promise<ShippingDecision> {
-    const { selection, locale } = input;
+    const { selection } = input;
     const method = await this.repository.findByCode(selection.methodCode, tx);
     if (method === undefined || !method.isActive) {
       return { kind: "unavailable", changed: notOffered(selection.methodCode, "inactive") };
@@ -174,16 +192,7 @@ export class ShippingCheckoutService {
       method.providerCode === null
         ? undefined
         : await this.directory.provider(method.providerCode, tx);
-    // A request shaped for another kind (a pickup point ref for an address method, none for a pickup point, an address for
-    // a pickup point, no address for an address method) means the shopper's page shows the method as it was before an
-    // admin changed its kind: `shipping_changed` with the fresh option (ADR 0029 decision 4, review m-4), never a field
-    // error for a field the page did not offer. A pickup point order's address is the point's, so a sent one is refused
-    // too (it would be silently replaced).
-    if (
-      !checkSelectionForKind(kind, selection).ok ||
-      (kind === "address" && input.shippingAddress === null) ||
-      (kind === "pickup_point" && input.shippingAddress !== null)
-    ) {
+    if (requestMisfitsKind(kind, input)) {
       const freshInput = this.quoteInput(
         method,
         provider,
@@ -195,10 +204,20 @@ export class ShippingCheckoutService {
         changed: await this.changedOption(tx, method, freshInput, input),
       };
     }
+    return this.quoteDecision(tx, method, provider, input);
+  }
 
+  /** The quote of a method that fits the request: priced, or `unavailable` with the fresh option. */
+  private async quoteDecision(
+    tx: Transaction,
+    method: StoreShippingMethodRow,
+    provider: ShippingProviderPort | undefined,
+    input: ShippingDecisionInput,
+  ): Promise<ShippingDecision> {
+    const kind = methodKind(method);
     let point: PickupPoint | null = null;
     if (kind === "pickup_point" && provider !== undefined) {
-      point = this.pickupPoint(provider, selection.pickupPointRef ?? "", input.prepared);
+      point = this.pickupPoint(provider, input.selection.pickupPointRef ?? "", input.prepared);
     }
     const countryCode =
       kind === "pickup_point" ? point?.countryCode : input.shippingAddress?.countryCode;
@@ -235,7 +254,8 @@ export class ShippingCheckoutService {
       payer: quote.payer,
       point,
       estimate,
-      option: codeFree === undefined ? null : toShippingOption(method, codeFree, locale, estimate),
+      option:
+        codeFree === undefined ? null : toShippingOption(method, codeFree, input.locale, estimate),
       adjustment: buildShippingAdjustment({
         methodCode: method.code,
         title: method.title as Record<string, string>,

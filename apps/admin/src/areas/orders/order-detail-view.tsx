@@ -30,6 +30,7 @@ import {
   type MoneyContext,
 } from "./order-view";
 import { standaloneLinkClass } from "../../views/links";
+import { orderDiscountPanel } from "./order-discount-panel";
 
 /**
  * The order detail (plan step 8): summary, actions, contact, addresses, lines with their reservations, totals and the
@@ -344,7 +345,19 @@ export function OrderDetailView({
       id: "lineTotal",
       header: t("order.lines.lineTotal"),
       align: "end",
-      cell: (row) => row.lineTotal,
+      cell: (row) =>
+        row.discountDetail === null ? (
+          row.lineTotal
+        ) : (
+          <span className="flex flex-col">
+            <span>{row.lineTotal}</span>
+            <small className="text-muted-foreground">
+              {row.discountDetail.kind === "paid"
+                ? t("order.lines.afterDiscount", { amount: row.discountDetail.text })
+                : t("order.discount.allocationUnavailable")}
+            </small>
+          </span>
+        ),
     },
     {
       id: "reservations",
@@ -367,11 +380,16 @@ export function OrderDetailView({
     },
   ];
 
-  const totals: DescriptionListItem[] = orderTotalRows(order, money).map((row) => ({
-    id: row.id,
-    term: t(`order.totals.${row.id}`),
-    description: row.id === "total" ? <strong>{row.text}</strong> : row.text,
-  }));
+  const totals: DescriptionListItem[] = orderTotalRows(order, money).map((row) => {
+    const text =
+      row.negative === true ? t("order.totals.negative", { amount: row.text }) : row.text;
+    return {
+      id: row.id,
+      term: t(`order.totals.${row.id}`, row.code === undefined ? undefined : { code: row.code }),
+      description: row.id === "total" ? <strong>{text}</strong> : text,
+    };
+  });
+  const discount = orderDiscountPanel(order, t, money);
 
   const historyColumns: DataTableColumn<HistoryRow>[] = [
     { id: "at", header: t("order.history.at"), cell: (row) => formatDateTime(row.at, uiLocale) },
@@ -506,6 +524,15 @@ export function OrderDetailView({
               </li>
             ))}
           </ul>
+        )}
+        {/* The discount snapshot under the totals it explains; absent for a code-free order, which keeps its markup. */}
+        {discount === null ? null : (
+          <section aria-labelledby="order-discount" className="flex flex-col gap-2">
+            <h3 id="order-discount" className="text-base font-semibold text-foreground">
+              {t("order.detail.discount")}
+            </h3>
+            {discount}
+          </section>
         )}
       </Section>
       <Section id="order-history" title={t("order.detail.history")}>

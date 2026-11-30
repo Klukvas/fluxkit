@@ -83,15 +83,98 @@ export interface AdminOrderParts {
   readonly paymentEvents: readonly PaymentEventRow[];
 }
 
-export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
-  const { order } = parts;
-  const isDiscountUnavailable = isDiscountAllocationUnavailable(order, parts.discount);
+/** The order's items with their discount allocations and reservations (`isDiscountUnavailable`: a legacy order). */
+function adminItemsView(
+  parts: AdminOrderParts,
+  isDiscountUnavailable: boolean,
+): AdminOrderDetail["items"] {
   const reservationsOf = new Map<string, { status: string; quantity: number }[]>();
   for (const entry of parts.reservations) {
     const list = reservationsOf.get(entry.orderItemId) ?? [];
     list.push({ status: entry.status, quantity: entry.quantity });
     reservationsOf.set(entry.orderItemId, list);
   }
+  return parts.items.map((row) => ({
+    position: row.position,
+    productId: row.productId,
+    variantId: row.variantId,
+    sku: row.sku,
+    productTitle: textMap.parse(row.productTitle),
+    variantTitle: row.variantTitle === null ? null : textMap.parse(row.variantTitle),
+    optionValues: optionValuesSchema.parse(row.optionValues),
+    imageUrl: row.imageUrl,
+    unitPrice: money(row.unitAmount, row.currency),
+    compareAtAmount: row.compareAtAmount,
+    quantity: row.quantity,
+    lineTotal: money(row.lineTotal, row.currency),
+    ...itemDiscountView(row, isDiscountUnavailable),
+    requiresShipping: row.requiresShipping,
+    reservations: reservationsOf.get(row.id) ?? [],
+  }));
+}
+
+/** The totals, the adjustments and the discount members, in the order the response lists them. */
+function adminMoneyView(parts: AdminOrderParts) {
+  const { order } = parts;
+  return {
+    subtotal: money(order.subtotalAmount, order.currency),
+    shippingTotal: money(order.shippingTotal, order.currency),
+    discountTotal: money(order.discountTotal, order.currency),
+    taxTotal: money(order.taxTotal, order.currency),
+    total: money(order.totalAmount, order.currency),
+    adjustments: parts.adjustments.map((row) => ({
+      kind: row.kind,
+      code: row.code,
+      label: textMap.parse(row.label),
+      amount: money(row.amount, order.currency),
+      includedInPrice: row.includedInPrice,
+      source: row.source,
+    })),
+    discounts: adminDiscountsView(order, parts.discount),
+    ...discountTotalsView(order, parts.discount),
+  };
+}
+
+function adminShippingView(
+  parts: AdminOrderParts,
+  isDiscountUnavailable: boolean,
+): AdminOrderDetail["shipping"] {
+  return parts.shipping === undefined
+    ? null
+    : {
+        methodId: parts.shipping.methodId,
+        ...parseOrderShipping(parts.shipping, isDiscountUnavailable),
+        providerService: parts.shipping.providerService,
+        title: textMap.parse(parts.shipping.title),
+      };
+}
+
+/** The status journal and the lifecycle instants. */
+function adminLifecycleView(parts: AdminOrderParts) {
+  const { order } = parts;
+  return {
+    history: parts.history.map((row) => ({
+      fromStatus: row.fromStatus === null ? null : status(row.fromStatus),
+      toStatus: status(row.toStatus),
+      actorType: actor(row.actorType),
+      actorAdminId: row.actorAdminId,
+      reason: row.reason,
+      at: row.createdAt.toISOString(),
+    })),
+    placedAt: order.placedAt.toISOString(),
+    expiresAt: order.expiresAt.toISOString(),
+    paidAt: instant(order.paidAt),
+    fulfilledAt: instant(order.fulfilledAt),
+    cancelledAt: instant(order.cancelledAt),
+    expiredAt: instant(order.expiredAt),
+    cancellationReason: order.cancellationReason,
+    paymentReference: order.paymentReference,
+  };
+}
+
+export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
+  const { order } = parts;
+  const isDiscountUnavailable = isDiscountAllocationUnavailable(order, parts.discount);
   return {
     id: order.id,
     number: order.number,
@@ -111,65 +194,12 @@ export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
     contactErasedAt: instant(order.contactErasedAt),
     shippingAddress: viewAddress(order, order.shippingAddress),
     billingAddress: viewAddress(order, order.billingAddress),
-    items: parts.items.map((row) => ({
-      position: row.position,
-      productId: row.productId,
-      variantId: row.variantId,
-      sku: row.sku,
-      productTitle: textMap.parse(row.productTitle),
-      variantTitle: row.variantTitle === null ? null : textMap.parse(row.variantTitle),
-      optionValues: optionValuesSchema.parse(row.optionValues),
-      imageUrl: row.imageUrl,
-      unitPrice: money(row.unitAmount, row.currency),
-      compareAtAmount: row.compareAtAmount,
-      quantity: row.quantity,
-      lineTotal: money(row.lineTotal, row.currency),
-      ...itemDiscountView(row, isDiscountUnavailable),
-      requiresShipping: row.requiresShipping,
-      reservations: reservationsOf.get(row.id) ?? [],
-    })),
-    subtotal: money(order.subtotalAmount, order.currency),
-    shippingTotal: money(order.shippingTotal, order.currency),
-    discountTotal: money(order.discountTotal, order.currency),
-    taxTotal: money(order.taxTotal, order.currency),
-    total: money(order.totalAmount, order.currency),
-    adjustments: parts.adjustments.map((row) => ({
-      kind: row.kind,
-      code: row.code,
-      label: textMap.parse(row.label),
-      amount: money(row.amount, order.currency),
-      includedInPrice: row.includedInPrice,
-      source: row.source,
-    })),
-    discounts: adminDiscountsView(order, parts.discount),
-    ...discountTotalsView(order, parts.discount),
-    shipping:
-      parts.shipping === undefined
-        ? null
-        : {
-            methodId: parts.shipping.methodId,
-            ...parseOrderShipping(parts.shipping, isDiscountUnavailable),
-            providerService: parts.shipping.providerService,
-            title: textMap.parse(parts.shipping.title),
-          },
+    items: adminItemsView(parts, isDiscountUnavailable),
+    ...adminMoneyView(parts),
+    shipping: adminShippingView(parts, isDiscountUnavailable),
     shipments: toAdminShipments(parts.shipments, parts.shipmentChanges),
     payments: toAdminPayments(parts.payments, parts.paymentRefunds, parts.paymentEvents),
-    history: parts.history.map((row) => ({
-      fromStatus: row.fromStatus === null ? null : status(row.fromStatus),
-      toStatus: status(row.toStatus),
-      actorType: actor(row.actorType),
-      actorAdminId: row.actorAdminId,
-      reason: row.reason,
-      at: row.createdAt.toISOString(),
-    })),
-    placedAt: order.placedAt.toISOString(),
-    expiresAt: order.expiresAt.toISOString(),
-    paidAt: instant(order.paidAt),
-    fulfilledAt: instant(order.fulfilledAt),
-    cancelledAt: instant(order.cancelledAt),
-    expiredAt: instant(order.expiredAt),
-    cancellationReason: order.cancellationReason,
-    paymentReference: order.paymentReference,
+    ...adminLifecycleView(parts),
   };
 }
 

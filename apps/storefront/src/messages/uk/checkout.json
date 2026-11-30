@@ -86,6 +86,7 @@
   "checkout.summary.shipping": "Доставка",
   "checkout.summary.shipping.notChosen": "Оберіть спосіб доставки",
   "checkout.summary.total.pending": "Рахується разом із доставкою",
+  "checkout.discount.total": "Враховано знижок: {amount}",
   "checkout.blocked.shippingLoading": "Оновлюємо вартість доставки. Зачекайте.",
   "checkout.blocked.shippingError": "Не вдалося завантажити способи доставки. Спробуйте ще раз, щоб продовжити.",
   "checkout.blocked.confirmShipping": "Вартість доставки змінилася. Перевірте її та підтвердьте, щоб продовжити.",

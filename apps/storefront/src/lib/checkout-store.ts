@@ -165,6 +165,23 @@ export interface CheckoutStore {
 
 const NO_STORE = { cache: "no-store" } as const;
 
+/**
+ * The discount consent of the request (discounts plan 6.1): the cart's code and the signed discount total the summary
+ * shows, the chosen option's `discountTotal` with delivery, else the cart's. `null` without a code. An orderable option
+ * without a `discountTotal` would be a broken answer: nothing is invented, the code goes without it and the API refuses
+ * the request (`400 required`), loudly.
+ */
+export function discountConsent(
+  cart: Cart,
+  plan: DeliveryPlan,
+): { code: string; expectedDiscountTotal: Money | null } | null {
+  if (cart.discount === null) return null;
+  return {
+    code: cart.discount.code,
+    expectedDiscountTotal: plan.kind === "ship" ? plan.option.discountTotal : cart.discountTotal,
+  };
+}
+
 export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStore {
   const { client, cart, shipping, locale, config } = options;
   let state = initialCheckoutState;
@@ -212,6 +229,11 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
           needsConfirmation: true,
           lineErrors: null,
         });
+        return;
+      case "discountUnavailable":
+        // The fresh cart (and through it a fresh read of the delivery options) shows the new total; the message says why.
+        cart.applyCart(outcome.cart);
+        set({ pending: false, attemptPersistent: persistent, lineErrors: null });
         return;
       case "shippingChanged":
         // The price the shopper agreed to is gone: read the options again and ask. Nothing is sent by itself.
@@ -301,6 +323,7 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
           // The server's total of the chosen option; the cart's total only when there is no delivery to choose.
           expectedTotal: plan.kind === "ship" ? plan.total : current.total,
           delivery: selectionOf(values, plan),
+          discount: discountConsent(current, plan),
         },
         config,
       );
