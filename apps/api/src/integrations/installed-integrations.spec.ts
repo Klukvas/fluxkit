@@ -15,6 +15,11 @@ describe("InstalledIntegrations", () => {
     environment: {},
     emailRouteDelegated: false,
     emailFromAddress: null,
+    paymentDelegated: false,
+    shippingDelegated: false,
+    shopCurrency: "UAH",
+    orderPaymentTtlMinutes: 30,
+    storefrontPublicUrl: null,
     ...overrides,
   });
 
