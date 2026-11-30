@@ -211,6 +211,14 @@ export const ADMIN_OPERATIONS = {
     [200],
     "orders.write",
   ),
+  /** COD only (ADR 0063 §6): an operator confirms the waybill of an open carrier operation does not exist. No carrier call. */
+  confirmShipmentAbsent: operation(
+    "POST",
+    "/admin/orders/{id}/shipments/{shipmentId}/confirm-absent",
+    [200],
+    "orders.write",
+    { body: "json" },
+  ),
   /** The only file answer: the label PDF (`application/pdf`), a `Blob` in the result. */
   getShipmentLabel: operation(
     "GET",

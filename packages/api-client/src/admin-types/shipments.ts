@@ -65,6 +65,11 @@ export interface CreateAdminShipmentBody {
   payer?: ShipmentPayer;
 }
 
+/** COD only (ADR 0063 §6): why the operator is sure the waybill does not exist; trimmed, 1 to 500 characters. */
+export interface ConfirmAdminShipmentAbsentBody {
+  reason: string;
+}
+
 /** The answer of a create: `shipment.status` is `created`, `failed` (see `failure`) or `unknown` (reconcile it). */
 export interface AdminShipmentCreateResult {
   shipment: AdminShipment;

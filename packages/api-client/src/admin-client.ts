@@ -24,6 +24,7 @@ import type {
   AdminShipment,
   AdminShipmentCreateResult,
   AdminShipmentList,
+  ConfirmAdminShipmentAbsentBody,
   CreateAdminShipmentBody,
   AdminEmailMessage,
   AdminEmailMessageDetail,
@@ -371,6 +372,17 @@ export interface AdminClient {
   reconcileShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   cancelShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   refreshShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
+  /**
+   * COD only (ADR 0063 §6): the operator confirms, with a reason, that the waybill of an open create or cancel claim does
+   * not exist at the carrier. A create claim settles `failed`, a cancel claim `cancelled`; the order's stock holds clear.
+   * `409 rule_violation` `no_open_operation`, `not_cod_shipment`, `cod_dispatched`, `cod_order_not_open`.
+   */
+  confirmShipmentAbsent(
+    id: string,
+    shipmentId: string,
+    body: ConfirmAdminShipmentAbsentBody,
+    options?: CallOptions,
+  ): Result<AdminShipment>;
   /**
    * The label as a PDF `Blob` (the API checked it is a PDF). A browser can also open the route itself as a download:
    * it is a `GET` with the session cookie and no CSRF header.
@@ -837,6 +849,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
       call("cancelShipment", { pathParams: { id, shipmentId }, options: opts }),
     refreshShipment: (id, shipmentId, opts) =>
       call("refreshShipment", { pathParams: { id, shipmentId }, options: opts }),
+    confirmShipmentAbsent: (id, shipmentId, body, opts) =>
+      call("confirmShipmentAbsent", { pathParams: { id, shipmentId }, body, options: opts }),
     getShipmentLabel: (id, shipmentId, opts) =>
       call("getShipmentLabel", { pathParams: { id, shipmentId }, options: opts }),
 

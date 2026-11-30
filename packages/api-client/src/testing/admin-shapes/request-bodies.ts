@@ -72,6 +72,9 @@ export const body = {
       payer: { optional: { enum: ["sender", "recipient"] } },
     },
   } satisfies Shape<Admin.CreateAdminShipmentBody>,
+  confirmShipmentAbsent: {
+    object: { reason: "string" },
+  } satisfies Shape<Admin.ConfirmAdminShipmentAbsentBody>,
   markOrderPaid: {
     object: { reference: "string", amount: moneyInput },
   } satisfies Shape<Admin.MarkAdminOrderPaidBody>,
