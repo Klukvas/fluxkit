@@ -26132,7 +26132,7 @@
     },
     "/webhooks/payments/{provider}": {
       "post": {
-        "description": "Called by the payment provider, never by a browser. The signature is verified over the exact raw body bytes before anything is parsed. 200 with an empty body once the fact is recorded (also for a duplicate or an unknown payment); 401 for a missing or invalid signature; 404 when the provider is not enabled; 503 when it could not be recorded (the provider retries).",
+        "description": "Called by the payment provider, never by a browser. The signature is verified over the exact raw body bytes before anything is parsed. 200 after successful handling (also duplicates and verified unknown payments): empty for legacy providers, or the provider's bounded JSON acknowledgement. Missing or invalid signatures receive an empty 401. 404 when the provider is not enabled; 503 on selection, persistence, authority or acknowledgement failures (the provider retries).",
         "operationId": "PaymentWebhookController_receive",
         "parameters": [
           {
@@ -26158,7 +26158,34 @@
         },
         "responses": {
           "200": {
-            "description": "Recorded (or a duplicate, or not ours). Empty body."
+            "description": "Successfully handled (or a duplicate, or not ours). Empty body for legacy providers; otherwise bounded provider JSON acknowledgement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 8,
+                  "description": "At most 2048 serialized UTF-8 bytes. Keys match ^[A-Za-z][A-Za-z0-9_]{0,63}$; own scalar data properties only.",
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 256,
+                        "nullable": true
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation failed: malformed request or invalid fields (see errors).",
@@ -26171,14 +26198,7 @@
             }
           },
           "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetailsDoc"
-                }
-              }
-            }
+            "description": "Invalid signature or malformed/conflicting locator hints. Empty body; no acknowledgement."
           },
           "404": {
             "description": "Not found.",

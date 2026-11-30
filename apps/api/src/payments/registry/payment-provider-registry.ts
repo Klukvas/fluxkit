@@ -45,6 +45,11 @@ export function implementsPort(value: unknown): value is PaymentProviderPort {
   if (!PORT_METHODS.every((method) => typeof candidate[method] === "function")) {
     return false;
   }
+  if (
+    "webhookAcknowledgement" in candidate &&
+    typeof candidate.webhookAcknowledgement !== "function"
+  )
+    return false;
   const capabilities = candidate.capabilities as Record<string, unknown> | null | undefined;
   return (
     typeof capabilities === "object" &&
@@ -52,7 +57,8 @@ export function implementsPort(value: unknown): value is PaymentProviderPort {
     Array.isArray(capabilities.currencies) &&
     capabilities.currencies.length > 0 &&
     capabilities.currencies.every((code: unknown) => typeof code === "string") &&
-    CAPABILITY_FLAGS.every((flag) => typeof capabilities[flag] === "boolean")
+    CAPABILITY_FLAGS.every((flag) => typeof capabilities[flag] === "boolean") &&
+    (!("referenceLookup" in capabilities) || typeof capabilities.referenceLookup === "boolean")
   );
 }
 

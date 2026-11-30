@@ -201,9 +201,6 @@ describe("fact mapping and contract helpers", () => {
     });
     expect(basketOf(createInput({ lines: [] })).productPrice).toEqual(["1250.00"]);
   });
-  // TODO(fluxkit): step 2 adds the WayForPay scenario variant
-  // checkPaymentProviderContract is monolithic: it requires header signatures, conclusive unknown not_found,
-  // and polling our refund UUID. These contradict the body signature and non-attributable full refund wire contract.
 });
 describe("invoice URL allowlist", () => {
   it.each(["https://secure.wayforpay.com/invoice/demo", "https://secure.wayforpay.com:443/x"])(

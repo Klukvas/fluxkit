@@ -2,11 +2,9 @@ import type { EmailProviderPort } from "../email/provider-port.js";
 import type { PaymentProviderPort, PaymentWebhookInput } from "../payments/provider-port.js";
 import type { ProviderAbortSignal, ShippingProviderPort } from "../shipping/provider-port.js";
 import type { IntegrationKind } from "./secrets.js";
+import type { IntegrationTransportGate } from "./transport-gate.js";
 
-/** A synchronous transport start under authority locks; the remote response is awaited after commit. */
-export interface IntegrationTransportGate {
-  start<T>(signal: ProviderAbortSignal, begin: () => { completion: Promise<T> }): Promise<T>;
-}
+export type { IntegrationTransportGate } from "./transport-gate.js";
 
 export interface ManagedProviderContext {
   readonly kind: IntegrationKind;

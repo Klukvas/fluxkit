@@ -3,17 +3,18 @@ import type {
   LocateWebhook,
   ManagedProviderContext,
   ManagedProviderSecrets,
+  PaymentProviderPort,
 } from "@fluxkit/core";
 import { parseWayForPayEnv } from "./config.js";
 import { WayForPayHttp } from "./http.js";
 import { UUID } from "./payload.js";
 import { parseRawObject } from "./signature.js";
-import { WayForPayPaymentProvider, type WayForPayPort } from "./wayforpay-provider.js";
+import { WayForPayPaymentProvider } from "./wayforpay-provider.js";
 
 export const createOutboundClient = ((
   secrets: ManagedProviderSecrets,
   context: ManagedProviderContext,
-): WayForPayPort => {
+): PaymentProviderPort & Required<Pick<PaymentProviderPort, "webhookAcknowledgement">> => {
   const config = parseWayForPayEnv({
     WAYFORPAY_MERCHANT_ACCOUNT: secrets.merchant_account,
     WAYFORPAY_SECRET_KEY: secrets.secret_key,

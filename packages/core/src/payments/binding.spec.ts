@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindFact, type BindableAttempt } from "./binding.js";
+import { bindFact, type BindFactContext, type BindableAttempt } from "./binding.js";
 import { fact, INVOICE_ID, OTHER_PAYMENT_ID, PAYMENT_ID, uah } from "./test-support.js";
 
 const attempt: BindableAttempt = {
@@ -149,5 +149,93 @@ describe("bindFact", () => {
     expect(() => bindFact({ ...fact(), amount: uah(-1) }, attempt)).toThrow(RangeError);
     expect(() => bindFact(fact(), { ...attempt, id: "not-a-uuid" })).toThrow(RangeError);
     expect(() => bindFact(fact(), { ...attempt, amount: uah(0) })).toThrow(RangeError);
+  });
+});
+
+describe("accounted full local refund (hypothetical authenticated status semantics, not S1)", () => {
+  const localRefund = {
+    id: OTHER_PAYMENT_ID,
+    paymentId: PAYMENT_ID,
+    providerPaymentId: INVOICE_ID,
+    amount: uah(125_000),
+    status: "succeeded" as const,
+    evidence: "validated_direct_response" as const,
+  };
+  const context: BindFactContext = {
+    accountedFullRefund: { credentialAuthenticatedStatus: true, refunds: [localRefund] },
+  };
+  const zero = fact({ finalAmount: uah(0), refunds: [] });
+  it("keeps the default refusal but accepts one durably succeeded full refund under trusted corroboration", () => {
+    expect(bindFact(zero, attempt).ok).toBe(false);
+    expect(bindFact(zero, attempt, context).ok).toBe(true);
+    expect(
+      bindFact(zero, attempt, {
+        accountedFullRefund: {
+          credentialAuthenticatedStatus: true,
+          refunds: [{ ...localRefund, evidence: "operator_evidence" }],
+        },
+      }).ok,
+    ).toBe(true);
+  });
+  it("explicit context refuses contradictory statuses while absent context preserves the legacy zero decisions", () => {
+    for (const status of [
+      "processing",
+      "authorized",
+      "created",
+      "failed",
+      "expired",
+      null,
+    ] as const) {
+      const observation = { ...zero, status };
+      expect(bindFact(observation, attempt).ok).toBe(true);
+      expect(bindFact(observation, attempt, context)).toMatchObject({
+        ok: false,
+        reason: "final_amount_mismatch",
+      });
+    }
+    expect(bindFact({ ...zero, status: "reversed" }, attempt, context).ok).toBe(true);
+    expect(
+      bindFact({ ...zero, status: "reversed" }, attempt, {
+        accountedFullRefund: { credentialAuthenticatedStatus: false, refunds: [localRefund] },
+      }).ok,
+    ).toBe(false);
+  });
+  it("does not relax identity, original money, partial reductions, or refund uncertainty", () => {
+    const badRefunds = [
+      [{ ...localRefund, status: "unknown" as const }],
+      [{ ...localRefund, status: "processing" as const }],
+      [{ ...localRefund, evidence: null }],
+      [{ ...localRefund, amount: uah(124999) }],
+      [{ ...localRefund, amount: { amount: 125000, currency: "EUR" as const } }],
+      [{ ...localRefund, paymentId: OTHER_PAYMENT_ID }],
+      [{ ...localRefund, providerPaymentId: "wrong" }],
+      [localRefund, { ...localRefund, id: PAYMENT_ID, status: "requested" as const }],
+    ];
+    for (const refunds of badRefunds)
+      expect(
+        bindFact(zero, attempt, {
+          accountedFullRefund: { credentialAuthenticatedStatus: true, refunds },
+        }).ok,
+      ).toBe(false);
+    expect(
+      bindFact(zero, attempt, {
+        accountedFullRefund: { credentialAuthenticatedStatus: false, refunds: [localRefund] },
+      }).ok,
+    ).toBe(false);
+    expect(bindFact(fact({ finalAmount: uah(1) }), attempt, context).ok).toBe(false);
+    expect(bindFact({ ...zero, reference: OTHER_PAYMENT_ID }, attempt, context)).toMatchObject({
+      reason: "reference_mismatch",
+    });
+    expect(bindFact({ ...zero, amount: uah(125001) }, attempt, context)).toMatchObject({
+      reason: "amount_mismatch",
+    });
+    expect(
+      bindFact(zero, attempt, {
+        accountedFullRefund: {
+          credentialAuthenticatedStatus: true,
+          refunds: [localRefund, { ...localRefund, id: PAYMENT_ID, status: "failed" }],
+        },
+      }).ok,
+    ).toBe(true);
   });
 });

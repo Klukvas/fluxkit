@@ -1,3 +1,4 @@
+import type { IntegrationTransportGate } from "../integrations/transport-gate.js";
 import type { Money } from "../pricing/money.js";
 import type { ProviderAbortSignal } from "../shipping/provider-port.js";
 import { PAYMENT_CODE_PATTERN, PAYMENT_LIMITS, PAYMENT_PROVIDER_CODE_PATTERN } from "./limits.js";
@@ -5,8 +6,8 @@ import { PAYMENT_CODE_PATTERN, PAYMENT_LIMITS, PAYMENT_PROVIDER_CODE_PATTERN } f
 /*
  * The payment provider port (ADR 0032 decision 3; the ADR 0029 / 0031 pattern). Types and constants only, so a provider
  * package in `packages/providers/<code>` implements it without importing `apps/api`, and core never imports a provider
- * (dependency-cruiser `core-must-not-import-providers`). Internal until the first external plugin, then listed in
- * `docs/contracts/`. The members are exactly those of decision 3; plan step 2 fixed the exact types.
+ * (dependency-cruiser `core-must-not-import-providers`). Additive contracts are registered in `docs/contracts/api.md`;
+ * ADR 0062 extends decision 3 with optional acknowledgement, reference lookup and refund dispatch.
  *
  * Rules every provider follows:
  * - Money crosses the port in minor units with a currency; never a float, never a decimal string.
@@ -169,7 +170,7 @@ export interface ProviderPaymentFact {
   readonly amount: Money;
   /** The provider's final amount (Monobank `finalAmount`) in the amount's currency, `null` until known. */
   readonly finalAmount: Money | null;
-  /** The provider's change time (Monobank `modifiedDate`): the greater one is current (M10). */
+  /** Provider change time (Monobank `modifiedDate`). WayForPay uses Date(0) as an unknown-clock sentinel, never chronology (ADR 0062). */
   readonly modifiedAt: Date;
   /** The provider's error code (`PAYMENT_CODE_PATTERN`), never its text. */
   readonly failureCode: string | null;
@@ -235,7 +236,13 @@ export interface PaymentWebhookInput {
   readonly rawBody: Uint8Array;
 }
 
+export type PaymentWebhookAcknowledgement = Readonly<
+  Record<string, string | number | boolean | null>
+>;
+
 export interface PaymentProviderCapabilities {
+  /** Absent means false. Stable reference lookup promises neither create idempotency nor conclusive absence. */
+  readonly referenceLookup?: boolean;
   /** The ISO 4217 codes the provider takes; the API refuses to start when `SHOP_CURRENCY` is missing (`monobank`: UAH). */
   readonly currencies: readonly string[];
   readonly partialRefunds: boolean;
@@ -269,12 +276,19 @@ export interface PaymentProviderPort {
   ): Promise<PaymentProviderResult<{ invalidated: boolean }>>;
   /**
    * A lost answer is never resent: the refund becomes `unknown` and is settled from `getPayment`'s `refunds` by our
-   * `refundId` (decision 13).
+   * `refundId` (decision 13). Non-attributable full-refund providers must retain uncertainty; aggregates never invent IDs.
    */
   refund(
     input: RefundInput,
     signal: ProviderAbortSignal,
+    /** Optional complete per-claim authority gate (ADR 0062); legacy callers keep two arguments. */
+    dispatch?: IntegrationTransportGate,
   ): Promise<PaymentProviderResult<{ status: ProviderRefundStatus }>>;
+  /** Local signing after successful handling only; now is API-injected non-negative safe Unix seconds. */
+  webhookAcknowledgement?(
+    verifiedFact: ProviderPaymentFact,
+    now: number,
+  ): Promise<PaymentProviderResult<PaymentWebhookAcknowledgement>>;
   /** Verifies the signature over the exact raw bytes first; `invalid_signature` when it does not verify. */
   verifyWebhook(
     input: PaymentWebhookInput,

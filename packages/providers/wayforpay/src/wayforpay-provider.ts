@@ -12,6 +12,7 @@ import {
   type PaymentProviderPort,
   type PaymentProviderResult,
   type PaymentWebhookInput,
+  type PaymentWebhookAcknowledgement,
   type ProviderAbortSignal,
   type ProviderPaymentFact,
   type ProviderRefundStatus,
@@ -32,9 +33,7 @@ import {
 
 export const WAYFORPAY_HTTP = Symbol("WAYFORPAY_HTTP");
 export const WAYFORPAY_CLOCK = Symbol("WAYFORPAY_CLOCK");
-export const WAYFORPAY_CAPABILITIES: PaymentProviderCapabilities & {
-  readonly referenceLookup: true;
-} = Object.freeze({
+export const WAYFORPAY_CAPABILITIES: PaymentProviderCapabilities = Object.freeze({
   currencies: Object.freeze(["UAH"]),
   partialRefunds: false,
   multipleRefunds: false,
@@ -43,29 +42,13 @@ export const WAYFORPAY_CAPABILITIES: PaymentProviderCapabilities & {
   formHandoff: false,
   referenceLookup: true,
 });
-export type PaymentWebhookAcknowledgement = Readonly<
-  Record<string, string | number | boolean | null>
->;
-/** Plugin-local additive port until ADR 0062's shared declarations arrive in step 2. */
-export interface WayForPayPort extends PaymentProviderPort {
-  readonly capabilities: typeof WAYFORPAY_CAPABILITIES;
-  webhookAcknowledgement(
-    fact: ProviderPaymentFact,
-    now: number,
-  ): Promise<PaymentProviderResult<PaymentWebhookAcknowledgement>>;
-  refund(
-    input: RefundInput,
-    signal: ProviderAbortSignal,
-    dispatch?: IntegrationTransportGate,
-  ): Promise<PaymentProviderResult<{ status: ProviderRefundStatus }>>;
-}
 const local = (code: string) => paymentProviderFailure("not_sent", { providerCodes: [code] });
 const uncertain = () =>
   paymentProviderFailure("unavailable", { providerCodes: ["uncertain_response"] });
 
 @Injectable()
 @SetMetadata(PAYMENT_PROVIDER_METADATA, paymentProviderMetadata("wayforpay"))
-export class WayForPayPaymentProvider implements WayForPayPort {
+export class WayForPayPaymentProvider implements PaymentProviderPort {
   readonly code = "wayforpay";
   readonly capabilities = WAYFORPAY_CAPABILITIES;
   constructor(
