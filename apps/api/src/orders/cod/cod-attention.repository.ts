@@ -42,7 +42,9 @@ export interface PastDispatchDeadlineRow {
 /**
  * The `cod_attention` table (ADR 0063 §10). At most one OPEN item per (order, code, payout reference, shipment): the
  * partial unique index `cod_attention_open_key` makes a retry or replay find the open item instead of adding one, so
- * `insertOpen` is idempotent (`ON CONFLICT DO NOTHING` on exactly that index). Resolved items are kept for history.
+ * `insertOpen` is idempotent (`ON CONFLICT DO NOTHING` without a target, so it keeps working when that key gains a
+ * column, such as the amount of a payout item; the only other unique key is the random primary key). Resolved items
+ * are kept for history. A payout item always names the order's pinned shipment (`cod_shipment_id`).
  */
 @Injectable()
 export class CodAttentionRepository {
@@ -52,9 +54,7 @@ export class CodAttentionRepository {
       insert into ${codAttention} (order_id, shipment_id, code, payout_reference, amount, currency)
       values (${item.orderId}, ${item.shipmentId}, ${item.code}, ${item.payoutReference}, ${item.amount},
               ${item.currency})
-      on conflict (order_id, code, coalesce(payout_reference, ''), coalesce(shipment_id::text, ''))
-        where resolved_at is null
-      do nothing`);
+      on conflict do nothing`);
     return (result.rowCount ?? 0) === 1;
   }
 
@@ -86,7 +86,7 @@ export class CodAttentionRepository {
   async resolve(
     tx: Transaction,
     attentionId: string,
-    resolution: { readonly by: string | null; readonly note: string; readonly at: Date },
+    resolution: { readonly by: string | null; readonly note: string },
   ): Promise<CodAttentionRow> {
     const [row] = await tx
       .update(codAttention)
@@ -94,7 +94,8 @@ export class CodAttentionRepository {
         // The admin user is stored only while it exists (the foreign key's SET NULL leaves the same NULL later).
         resolvedBy: sql`(select id from admin_user where id = ${resolution.by}::uuid)`,
         resolutionNote: resolution.note,
-        resolvedAt: resolution.at,
+        // The database clock that wrote created_at, so the CHECK resolved_at >= created_at holds whatever the API's clock.
+        resolvedAt: sql`greatest(now(), ${codAttention.createdAt})`,
       })
       .where(eq(codAttention.id, attentionId))
       .returning();

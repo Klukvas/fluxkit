@@ -87,7 +87,6 @@ export class CodAttentionService {
     adminId: string | null,
     note: string,
   ): Promise<ResolveCodAttentionResult> {
-    const now = this.clock.now();
     return retryOnDeadlock(
       () =>
         withTransaction(this.database, async (tx): Promise<ResolveCodAttentionResult> => {
@@ -102,9 +101,7 @@ export class CodAttentionService {
           if (item.resolvedAt !== null) {
             return { ok: false, reason: "already_resolved" };
           }
-          // An item written by a database clock slightly ahead of the API's must still resolve (CHECK resolved >= created).
-          const at = now.getTime() < item.createdAt.getTime() ? item.createdAt : now;
-          const resolved = await this.attention.resolve(tx, item.id, { by: adminId, note, at });
+          const resolved = await this.attention.resolve(tx, item.id, { by: adminId, note });
           await this.audit.record(tx, adminId, {
             action: "cod_attention.resolved",
             targetKind: "order",

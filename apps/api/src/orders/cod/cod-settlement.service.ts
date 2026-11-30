@@ -192,6 +192,8 @@ export class CodSettlementService {
     if (!decision.ok) {
       return refused(refusalOf(decision), this.partialPayout(order, request, decision));
     }
+    // The order row is already locked FOR UPDATE (settleIn): the payout trigger's FOR SHARE read of it then takes no new
+    // lock, where a SHARE taken first and upgraded later would deadlock two settlements.
     await this.cod.insertPayout(
       tx,
       {

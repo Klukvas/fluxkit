@@ -222,14 +222,16 @@ describe("COD settlement (real Postgres)", () => {
       expect(result.status, JSON.stringify(result.body)).toBe(200);
     }
     const [line] = await world.payoutsOf(first.id);
-    // The waybill key: a second line for the same carrier waybill is refused by the database (unique key).
+    // The waybill key: a line for another dispatched order (its own total, currency and pinned shipment) that names the
+    // first order's carrier waybill is refused by the database (unique key).
+    const third = await world.dispatched();
     await expect(
       world.pool.query(
         `insert into cod_payout (order_id, shipment_id, carrier, waybill, payout_reference, gross_amount, currency)
-         values ($1, $2, $3, $4, 'OTHER', 1, 'UAH')`,
-        [second.id, second.shipmentId, line?.carrier, line?.waybill],
+         values ($1, $2, $3, $4, 'OTHER', $5, 'UAH')`,
+        [third.id, third.shipmentId, line?.carrier, line?.waybill, third.total],
       ),
-    ).rejects.toThrow(/cod_payout_(carrier_waybill|order_id)_key/);
+    ).rejects.toThrow(/cod_payout_carrier_waybill_key/);
   });
 
   it("two parallel identical settlements: one settles, the other replays; one line and one event", async () => {
