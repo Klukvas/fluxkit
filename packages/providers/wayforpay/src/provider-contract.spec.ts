@@ -59,7 +59,11 @@ describe("WayForPay shared provider contract", () => {
         liveSignal: live,
         abortedSignal: aborted,
         unknownLookup: "ambiguous",
-        refundRecovery: { kind: "non_attributable_full", dispatch: gate },
+        refundRecovery: {
+          kind: "non_attributable_full",
+          expectedDirectStatus: "succeeded",
+          dispatch: gate,
+        },
         webhookSignature: {
           kind: "body",
           withoutSignature: (input) => {

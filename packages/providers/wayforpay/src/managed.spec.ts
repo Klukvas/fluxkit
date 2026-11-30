@@ -29,6 +29,19 @@ import {
   syntheticSignature,
 } from "./test-support/stub-wayforpay.js";
 
+// Model removal of the optional sibling without touching its files.
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...fs,
+    readFileSync: (...args: Parameters<typeof fs.readFileSync>) => {
+      if (String(args[0]).includes("/liqpay/"))
+        throw new Error("Optional LiqPay package is unavailable");
+      return fs.readFileSync(...args);
+    },
+  };
+});
+
 const secrets = { merchant_account: STUB_MERCHANT, secret_key: STUB_SECRET };
 const webhook = (overrides: Record<string, unknown> = {}) => ({
   headers: {},
@@ -55,9 +68,6 @@ describe("manifest, env configuration and Nest module", () => {
     const manifest = JSON.parse(
       readFileSync(new URL("../package.json", import.meta.url), "utf8"),
     ) as Record<string, unknown>;
-    const liqpay = JSON.parse(
-      readFileSync(new URL("../../liqpay/package.json", import.meta.url), "utf8"),
-    ) as Record<string, unknown>;
     expect(manifest.fluxkit).toEqual({
       provider: "wayforpay",
       kind: "payment",
@@ -66,8 +76,22 @@ describe("manifest, env configuration and Nest module", () => {
         { field: "secret_key", purpose: "outbound", env: "WAYFORPAY_SECRET_KEY" },
       ],
     });
-    expect(manifest.dependencies).toEqual(liqpay.dependencies);
-    expect(manifest.devDependencies).toEqual(liqpay.devDependencies);
+    expect(manifest.dependencies).toEqual({
+      "@fluxkit/core": "workspace:*",
+      "@nestjs/common": "12.4.2",
+      "reflect-metadata": "0.2.2",
+      rxjs: "7.8.2",
+      zod: "4.6.7",
+    });
+    expect(manifest.devDependencies).toEqual({
+      "@nestjs/platform-express": "12.4.2",
+      "@nestjs/testing": "12.4.2",
+      "@swc/core": "1.16.20",
+      "@types/node": "26.6.5",
+      typescript: "6.0.3",
+      "unplugin-swc": "2.0.0",
+      vitest: "5.0.5",
+    });
     expect(WAYFORPAY_READINESS).toBe("stub_only");
     expect(integrationSetupHelp.en).toContain(
       "Stub-tested only; live activation blocked pending S1",

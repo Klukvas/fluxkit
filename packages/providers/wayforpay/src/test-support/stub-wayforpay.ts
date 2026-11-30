@@ -53,6 +53,28 @@ export function syntheticRefund(
   };
 }
 
+/** Independent synthetic server verification of the documented REFUND request order. */
+export function refundRequestSignatureValid(body: Record<string, unknown>): boolean {
+  if (
+    body.transactionType !== "REFUND" ||
+    [
+      body.merchantAccount,
+      body.orderReference,
+      body.amount,
+      body.currency,
+      body.merchantSignature,
+    ].some((value) => typeof value !== "string")
+  )
+    return false;
+  const expected = createHmac("md5", STUB_SECRET)
+    .update(
+      `${String(body.merchantAccount)};${String(body.orderReference)};${String(body.amount)};${String(body.currency)}`,
+      "utf8",
+    )
+    .digest("hex");
+  return body.merchantAccount === STUB_MERCHANT && body.merchantSignature === expected;
+}
+
 export async function startStubWayForPay() {
   const requests: Record<string, unknown>[] = [];
   let responder: ((body: Record<string, unknown>, response: ServerResponse) => void) | undefined;
@@ -62,6 +84,11 @@ export async function startStubWayForPay() {
     request.on("end", () => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
       requests.push(body);
+      if (body.transactionType === "REFUND" && !refundRequestSignatureValid(body)) {
+        response.statusCode = 400;
+        response.end(JSON.stringify({ reasonCode: "invalid_signature" }));
+        return;
+      }
       if (responder !== undefined) {
         responder(body, response);
         return;

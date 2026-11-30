@@ -57,6 +57,7 @@ export interface PaymentProviderContractScenario {
   /** One direct full refund with no provider-listed local UUID; polling must preserve non-attribution. */
   readonly refundRecovery?: {
     readonly kind: "non_attributable_full";
+    readonly expectedDirectStatus: "succeeded" | "processing";
     readonly dispatch: IntegrationTransportGate;
   };
 }
@@ -415,6 +416,15 @@ export async function checkPaymentProviderContract(
       ),
     );
     if (refunded !== undefined) {
+      const recovery = scenario.refundRecovery;
+      if (
+        recovery !== undefined &&
+        (!refunded.ok || refunded.value.status !== recovery.expectedDirectStatus)
+      ) {
+        violations.push(
+          `refund did not answer the scenario's expected direct full-refund outcome (${recovery.expectedDirectStatus})`,
+        );
+      }
       if (!refunded.ok || !PROVIDER_REFUND_STATUSES.includes(refunded.value.status)) {
         violations.push("refund did not refund the scenario's succeeded payment");
       } else {

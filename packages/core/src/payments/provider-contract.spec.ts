@@ -303,6 +303,7 @@ describe("additive payment provider contracts", () => {
       ...scenario,
       refundRecovery: {
         kind: "non_attributable_full",
+        expectedDirectStatus: "succeeded",
         dispatch: { start: (_abort, begin) => begin().completion },
       },
     };
@@ -345,6 +346,7 @@ describe("additive payment provider contracts", () => {
       unknownLookup: "ambiguous",
       refundRecovery: {
         kind: "non_attributable_full",
+        expectedDirectStatus: "succeeded",
         dispatch: { start: (_abort, begin) => begin().completion },
       },
     };
@@ -456,11 +458,41 @@ describe("explicit variant operations require actual results", () => {
         unknownLookup: "ambiguous",
         refundRecovery: {
           kind: "non_attributable_full",
+          expectedDirectStatus: "succeeded",
           dispatch: { start: (_abort, begin) => begin().completion },
         },
       },
     };
   }
+  it.each(["failed", "processing", "unknown"] as const)(
+    "rejects a direct full-refund %s mapping when the scenario expects succeeded",
+    async (status) => {
+      const fixture = variant();
+      const provider: PaymentProviderPort = {
+        ...fixture.provider,
+        refund: async (_input, abort) =>
+          abort.aborted
+            ? paymentProviderFailure("not_sent")
+            : status === "unknown"
+              ? paymentProviderFailure("unavailable")
+              : paymentProviderOk({ status }),
+      };
+      const explicit = {
+        ...fixture.scenario,
+        refundRecovery: {
+          kind: "non_attributable_full" as const,
+          dispatch: {
+            start: <T>(_abort: ProviderAbortSignal, begin: () => { completion: Promise<T> }) =>
+              begin().completion,
+          },
+          expectedDirectStatus: "succeeded" as const,
+        },
+      };
+      expect(await checkPaymentProviderContract(provider, explicit)).toContain(
+        "refund did not answer the scenario's expected direct full-refund outcome (succeeded)",
+      );
+    },
+  );
   it("accepts the complete body-signature/uncertainty/full-refund variant", async () => {
     const fixture = variant();
     expect(await checkPaymentProviderContract(fixture.provider, fixture.scenario)).toEqual([]);

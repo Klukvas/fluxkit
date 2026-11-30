@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IntegrationTransportGate, ProviderPaymentFact } from "@fluxkit/core";
 import { WayForPayHttp } from "./http.js";
@@ -17,6 +18,7 @@ import {
   syntheticFact,
   syntheticSignature,
   syntheticRefund,
+  refundRequestSignatureValid,
 } from "./test-support/stub-wayforpay.js";
 import { parseRawObject } from "./signature.js";
 import { factOf } from "./payload.js";
@@ -95,7 +97,36 @@ describe("operations through the fetch boundary (synthetic)", () => {
   });
   it("creates apiVersion1 with exact array signature, no contact/return URL", async () => {
     const send = answer({ invoiceUrl: "https://secure.wayforpay.com/invoice/synthetic" });
-    expect(await provider().createPayment(createInput(), live())).toEqual({
+    expect(
+      await provider().createPayment(
+        createInput({
+          lines: [
+            {
+              name: "Чашка",
+              quantity: 2,
+              unitAmount: { amount: 25000, currency: "UAH" },
+              total: { amount: 50000, currency: "UAH" },
+              code: "cup",
+            },
+            {
+              name: "Notebook",
+              quantity: 3,
+              unitAmount: { amount: 20000, currency: "UAH" },
+              total: { amount: 60000, currency: "UAH" },
+              code: "notebook",
+            },
+            {
+              name: "Cable",
+              quantity: 1,
+              unitAmount: { amount: 15000, currency: "UAH" },
+              total: { amount: 15000, currency: "UAH" },
+              code: "cable",
+            },
+          ],
+        }),
+        live(),
+      ),
+    ).toEqual({
       ok: true,
       value: {
         providerPaymentId: PAYMENT_ID,
@@ -113,24 +144,36 @@ describe("operations through the fetch boundary (synthetic)", () => {
       orderTimeout: 590,
       amount: "1250.00",
       currency: "UAH",
-      productName: ["Демо товар"],
-      productCount: [2],
-      productPrice: ["625.00"],
+      productName: ["Чашка", "Notebook", "Cable"],
+      productCount: [2, 3, 1],
+      productPrice: ["250.00", "200.00", "150.00"],
       paymentSystems: "card;applePay;googlePay",
       serviceUrl: createInput().webhookUrl,
     });
     expect(body.merchantSignature).toBe(
-      syntheticSignature([
-        STUB_MERCHANT,
-        "shop.example",
-        PAYMENT_ID,
-        String(body.orderDate),
-        "1250.00",
-        "UAH",
-        "Демо товар",
-        "2",
-        "625.00",
-      ]),
+      // Approved plan: scalar fields, then ALL names, ALL counts, ALL prices (UTF-8).
+      createHmac("md5", STUB_SECRET)
+        .update(
+          [
+            STUB_MERCHANT,
+            "shop.example",
+            PAYMENT_ID,
+            "1796032800",
+            "1250.00",
+            "UAH",
+            "Чашка",
+            "Notebook",
+            "Cable",
+            "2",
+            "3",
+            "1",
+            "250.00",
+            "200.00",
+            "150.00",
+          ].join(";"),
+          "utf8",
+        )
+        .digest("hex"),
     );
     for (const key of [
       "returnUrl",
@@ -142,6 +185,48 @@ describe("operations through the fetch boundary (synthetic)", () => {
       expect(body).not.toHaveProperty(key);
     expect(init.redirect).toBe("error");
     expect(send.mock.calls[0]?.[0]).toBe("http://127.0.0.1:12345/api");
+  });
+  it("signs the outgoing full REFUND and the stub refuses a broken signature", async () => {
+    const send = vi.fn(async (_url: unknown, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return refundRequestSignatureValid(body)
+        ? new Response(JSON.stringify(syntheticRefund(PAYMENT_ID)))
+        : new Response("{}", { status: 400 });
+    });
+    vi.stubGlobal("fetch", send);
+    expect(
+      await provider().refund(
+        {
+          providerPaymentId: PAYMENT_ID,
+          refundId: REFUND_ID,
+          amount: { amount: 125000, currency: "UAH" },
+          full: true,
+        },
+        live(),
+        gate,
+      ),
+    ).toEqual({
+      ok: true,
+      value: { status: "succeeded" },
+    });
+    const body = JSON.parse(String(send.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
+    // Approved plan's REFUND order: merchantAccount; orderReference; amount; currency.
+    const signature = createHmac("md5", STUB_SECRET)
+      .update(`${STUB_MERCHANT};${PAYMENT_ID};1250.00;UAH`, "utf8")
+      .digest("hex");
+    expect(body).toEqual({
+      transactionType: "REFUND",
+      apiVersion: 1,
+      merchantAccount: STUB_MERCHANT,
+      orderReference: PAYMENT_ID,
+      amount: "1250.00",
+      currency: "UAH",
+      comment: "order_refund",
+      merchantSignature: signature,
+    });
+    expect(send.mock.calls[0]?.[0]).toBe("http://127.0.0.1:12345/api");
+    expect(refundRequestSignatureValid({ ...body, merchantSignature: "0".repeat(32) })).toBe(false);
+    expect(refundRequestSignatureValid({ ...body, amount: "1249.99" })).toBe(false);
   });
   it("accepts trusted HTTP local storefront and callback without changing the invoice allowlist", async () => {
     const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });

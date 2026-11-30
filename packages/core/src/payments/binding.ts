@@ -141,8 +141,9 @@ export function bindFact(
   }
   if (
     context.accountedFullRefund !== undefined &&
-    fact.finalAmount?.amount === 0 &&
-    fact.refunds.length === 0 &&
+    fact.finalAmount !== null &&
+    fact.finalAmount.amount < attempt.amount.amount &&
+    fact.finalAmount.amount !== attempt.amount.amount - succeededRefunds &&
     !accountsForFullRefund(fact, attempt, context)
   ) {
     return refused("final_amount_mismatch", "amount_mismatch");

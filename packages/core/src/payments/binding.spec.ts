@@ -200,6 +200,71 @@ describe("accounted full local refund (hypothetical authenticated status semanti
       }).ok,
     ).toBe(false);
   });
+  it("refuses every unlisted partial reduction under explicit context and preserves absent-context decisions", () => {
+    const localRefundSets = [
+      [localRefund],
+      [{ ...localRefund, status: "unknown" as const }],
+      [localRefund, { ...localRefund, id: PAYMENT_ID, status: "processing" as const }],
+    ];
+    for (const status of [
+      "created",
+      "processing",
+      "authorized",
+      "failed",
+      "expired",
+      "reversed",
+      null,
+    ] as const) {
+      const observation = fact({ status, finalAmount: uah(1), refunds: [] });
+      expect(bindFact(observation, attempt), `legacy ${String(status)}`).toEqual({
+        ok: true,
+        bindsProviderPaymentId: false,
+      });
+      for (const refunds of localRefundSets) {
+        expect(
+          bindFact(observation, attempt, {
+            accountedFullRefund: { credentialAuthenticatedStatus: true, refunds },
+          }),
+          String(status),
+        ).toEqual({
+          ok: false,
+          reason: "final_amount_mismatch",
+          attentionCode: "amount_mismatch",
+        });
+      }
+    }
+  });
+  it("does not treat unrelated provider refund entries as accounting for a reduction", () => {
+    for (const status of [
+      "created",
+      "processing",
+      "authorized",
+      "failed",
+      "expired",
+      "reversed",
+      null,
+    ] as const) {
+      for (const refunds of [
+        [refund(124999, "failed")],
+        [refund(124999, "processing")],
+        [refund(10000, "succeeded")],
+      ]) {
+        const observation = fact({ status, finalAmount: uah(1), refunds });
+        expect(bindFact(observation, attempt).ok).toBe(true);
+        expect(bindFact(observation, attempt, context)).toMatchObject({
+          ok: false,
+          reason: "final_amount_mismatch",
+        });
+      }
+      expect(
+        bindFact(
+          fact({ status, finalAmount: uah(115000), refunds: [refund(10000, "succeeded")] }),
+          attempt,
+          context,
+        ).ok,
+      ).toBe(true);
+    }
+  });
   it("does not relax identity, original money, partial reductions, or refund uncertainty", () => {
     const badRefunds = [
       [{ ...localRefund, status: "unknown" as const }],
