@@ -13,10 +13,13 @@ import type { Money } from "../pricing/money.js";
 export const COD_PAYOUT_REFERENCE_MAX_LENGTH = 128;
 
 /*
- * Characters a reference may not contain: controls, invisible format characters (a zero-width space would make two equal
- * looking references differ), line and paragraph separators and lone surrogates.
+ * A reference holds letters, digits, punctuation, symbols and the ASCII space only: two references that look the same must
+ * be the same text, so everything invisible or look-alike is refused (controls, format characters, non-ASCII spaces,
+ * combining and variation marks, private-use and unassigned code points).
  */
-const UNSAFE_REFERENCE_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u;
+const REFERENCE_CHARACTERS = /^[\p{L}\p{N}\p{P}\p{S} ]+$/u;
+/* Letters and symbols that render blank, so they pass the categories above: Hangul fillers and the blank braille cell. */
+const BLANK_LOOKING_CHARACTER = /[\u115F\u1160\u3164\uFFA0\u2800]/u;
 
 export type PayoutReferenceResult =
   | { readonly ok: true; readonly reference: string }
@@ -28,8 +31,8 @@ const INVALID_REFERENCE: PayoutReferenceResult = Object.freeze({
 });
 
 /**
- * The stored form of a payout reference: trimmed, NFC, 1 to 128 visible characters, case preserved (a bank's reference
- * may be case sensitive). The same reference typed with composed or decomposed letters gives the same text, so the
+ * The stored form of a payout reference: trimmed, NFC, 1 to 128 visible characters (letters, digits, punctuation, symbols
+ * and the ASCII space), case preserved (a bank's reference may be case sensitive). The same reference typed with composed or decomposed letters gives the same text, so the
  * database uniqueness and a replay compare what a person sees.
  */
 export function canonicalPayoutReference(raw: unknown): PayoutReferenceResult {
@@ -41,7 +44,8 @@ export function canonicalPayoutReference(raw: unknown): PayoutReferenceResult {
   if (
     length === 0 ||
     length > COD_PAYOUT_REFERENCE_MAX_LENGTH ||
-    UNSAFE_REFERENCE_CHARACTER.test(reference)
+    !REFERENCE_CHARACTERS.test(reference) ||
+    BLANK_LOOKING_CHARACTER.test(reference)
   ) {
     return INVALID_REFERENCE;
   }

@@ -32,10 +32,10 @@ describe("decideCodEligibility (ADR 0063 §7)", () => {
     expect([...COD_INELIGIBLE_REASONS]).toEqual([
       "cod_disabled",
       "no_shipping_method",
-      "no_carrier_delivery",
       "shipping_not_cod",
       "carrier_no_cod",
       "currency_not_supported",
+      "store_pickup",
       "backorder_lines",
       "zero_total",
       "cod_amount_limit",
@@ -81,13 +81,25 @@ describe("decideCodEligibility (ADR 0063 §7)", () => {
 
   it("refuses store pickup (no carrier collects) even when the method is marked for COD", () => {
     expect(
-      decideCodEligibility(
-        input({ shippingMethod: method({ kind: "store_pickup", providerCodCurrencies: null }) }),
-      ),
-    ).toEqual(refused("no_carrier_delivery"));
-    expect(
       decideCodEligibility(input({ shippingMethod: method({ kind: "store_pickup" }) })),
-    ).toEqual(refused("no_carrier_delivery"));
+    ).toEqual(refused("store_pickup"));
+  });
+
+  it("checks store pickup after the method and carrier reasons, before the order lines (§7 order)", () => {
+    const pickup = (overrides: Partial<CodShippingMethodFacts>) =>
+      method({ kind: "store_pickup", ...overrides });
+    expect(decideCodEligibility(input({ shippingMethod: pickup({ codEnabled: false }) }))).toEqual(
+      refused("shipping_not_cod"),
+    );
+    expect(
+      decideCodEligibility(input({ shippingMethod: pickup({ providerCodCurrencies: null }) })),
+    ).toEqual(refused("carrier_no_cod"));
+    expect(
+      decideCodEligibility(input({ shippingMethod: pickup({ providerCodCurrencies: ["EUR"] }) })),
+    ).toEqual(refused("currency_not_supported"));
+    expect(
+      decideCodEligibility(input({ shippingMethod: pickup({}), allLinesOnHand: false, total: 0 })),
+    ).toEqual(refused("store_pickup"));
   });
 
   it("refuses a carrier that does not declare COD, or not for the order currency", () => {
@@ -125,6 +137,13 @@ describe("decideCodEligibility (ADR 0063 §7)", () => {
         input({ total: 9_999_999, shippingMethod: method({ providerCodCurrencies: ["EUR"] }) }),
       ),
     ).toEqual(refused("currency_not_supported"));
+    expect(decideCodEligibility(input({ total: 0, allLinesOnHand: false }))).toEqual(
+      refused("backorder_lines"),
+    );
+    expect(decideCodEligibility(input({ total: 1_000_001, allLinesOnHand: false }))).toEqual(
+      refused("backorder_lines"),
+    );
+    expect(decideCodEligibility(input({ total: 0, maxAmount: 1 }))).toEqual(refused("zero_total"));
   });
 
   it("treats a missing or malformed cap, a malformed total and unknown facts as bugs (RangeError)", () => {

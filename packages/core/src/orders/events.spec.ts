@@ -123,6 +123,27 @@ describe("orderEventTypeForTransition (ADR 0063 §2)", () => {
       orderEventTypeForTransition("paid", "fulfilled", undefined as unknown as null),
     ).toThrow(RangeError);
   });
+
+  it("a COD order never enters or leaves paid (RangeError): COD has no order.paid", () => {
+    expect(() => orderEventTypeForTransition("awaiting_payment", "paid", "cod")).toThrow(
+      RangeError,
+    );
+    expect(() => orderEventTypeForTransition("paid", "fulfilled", "cod")).toThrow(RangeError);
+    expect(() => orderEventTypeForTransition("paid", "cancelled", "cod")).toThrow(RangeError);
+    expect(orderEventTypeForTransition("awaiting_payment", "paid", "monobank")).toBe("order.paid");
+    expect(orderEventTypeForTransition("paid", "cancelled", null)).toBe("order.cancelled");
+  });
+
+  it("a creation (from null) only enters awaiting_payment, whatever the method (RangeError)", () => {
+    for (const method of [null, "monobank", "cod"]) {
+      for (const to of ORDER_STATUSES.filter((status) => status !== "awaiting_payment")) {
+        expect(() => orderEventTypeForTransition(null, to, method), `${method} ${to}`).toThrow(
+          RangeError,
+        );
+      }
+      expect(orderEventTypeForTransition(null, "awaiting_payment", method)).toBe("order.placed");
+    }
+  });
 });
 
 describe("buildOrderEventPayload", () => {

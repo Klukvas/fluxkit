@@ -32,14 +32,14 @@ export interface CodEligibilityInput {
   readonly shippingMethod: CodShippingMethodFacts | null;
 }
 
-/** The reasons, in the order they are checked: the first that applies is the answer. */
+/** The reasons, in the order they are checked (ADR 0063 §7): the first that applies is the answer. */
 export const COD_INELIGIBLE_REASONS = Object.freeze([
   "cod_disabled",
   "no_shipping_method",
-  "no_carrier_delivery",
   "shipping_not_cod",
   "carrier_no_cod",
   "currency_not_supported",
+  "store_pickup",
   "backorder_lines",
   "zero_total",
   "cod_amount_limit",
@@ -86,11 +86,11 @@ function methodReason(
   currency: string,
 ): CodIneligibleReason | null {
   if (method === null) return "no_shipping_method";
-  // Store pickup is checked before the method's own flag: no carrier hands the parcel over or collects the money.
-  if (method.kind === "store_pickup") return "no_carrier_delivery";
   if (method.codEnabled !== true) return "shipping_not_cod";
   if (method.providerCodCurrencies === null) return "carrier_no_cod";
   if (!method.providerCodCurrencies.includes(currency)) return "currency_not_supported";
+  // Even a COD-marked method of a COD carrier: at store pickup no carrier hands the parcel over or collects the money.
+  if (method.kind === "store_pickup") return "store_pickup";
   return null;
 }
 

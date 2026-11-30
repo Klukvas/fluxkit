@@ -90,6 +90,38 @@ describe("canonicalPayoutReference (ADR 0063 §4)", () => {
     }
   });
 
+  it("accepts letters, digits, punctuation, symbols and the ASCII space only", () => {
+    for (const raw of ["Виплата 17/б", "NP#2026-11-30 (batch)", "Ref \u{1F4E6} €5", "Ⅻ-٣"]) {
+      expect(canonicalPayoutReference(raw), raw).toEqual({ ok: true, reference: raw });
+    }
+  });
+
+  it("refuses non-ASCII spaces, combining and variation marks, private-use, unassigned and blank fillers", () => {
+    const refusedCodePoints = [
+      0x00a0, // no-break space
+      0x2007, // figure space
+      0x202f, // narrow no-break space
+      0x3000, // ideographic space
+      0x034f, // combining grapheme joiner
+      0xfe00, // variation selector 1
+      0xfe0f, // variation selector 16
+      0x115f, // Hangul choseong filler (Lo, renders blank)
+      0x1160, // Hangul jungseong filler (Lo, renders blank)
+      0x3164, // Hangul filler (Lo, renders blank)
+      0xffa0, // halfwidth Hangul filler (Lo, renders blank)
+      0x2800, // braille pattern blank (So, renders blank)
+      0xe000, // private use
+      0x0378, // unassigned
+    ];
+    for (const codePoint of refusedCodePoints) {
+      const raw = `REF${String.fromCodePoint(codePoint)}1`;
+      expect(canonicalPayoutReference(raw), codePoint.toString(16)).toEqual({
+        ok: false,
+        reason: "invalid_payout_reference",
+      });
+    }
+  });
+
   it("returns frozen answers", () => {
     expect(Object.isFrozen(canonicalPayoutReference("A"))).toBe(true);
     expect(Object.isFrozen(canonicalPayoutReference(""))).toBe(true);

@@ -112,8 +112,10 @@ export function orderEventTypeFor(status: OrderStatus): OrderEventType {
 /**
  * The event of a transition (`from` is `null` for the creation); `method` is the order's stored payment method. Only the
  * source tells a COD settlement (`fulfilled_unpaid -> fulfilled`, `order.cod_settled`) from an online fulfilment
- * (`order.fulfilled`); everything else is the event of the status entered. A COD status on an order that is not COD
- * is a bug, as is an unknown status (RangeError).
+ * (`order.fulfilled`); everything else is the event of the status entered. These are bugs (RangeError), checked here so
+ * the events stay right whatever the caller checked: an unknown status, a creation into anything but
+ * `awaiting_payment`, `fulfilled_unpaid` on an order that is not COD, and `paid` on a COD order (COD never emits
+ * `order.paid`, ADR 0063 §2).
  */
 export function orderEventTypeForTransition(
   from: OrderStatus | null,
@@ -127,9 +129,16 @@ export function orderEventTypeForTransition(
   if (method !== null && typeof method !== "string") {
     throw new RangeError(`A payment method is a string or null, got ${typeof method}`);
   }
+  if (from === null && to !== "awaiting_payment") {
+    throw new RangeError("An order is created awaiting payment");
+  }
+  const isCod = isCodPaymentMethod(method);
   const touchesCodStatus = from === "fulfilled_unpaid" || to === "fulfilled_unpaid";
-  if (touchesCodStatus && !isCodPaymentMethod(method)) {
+  if (touchesCodStatus && !isCod) {
     throw new RangeError("Only a cash-on-delivery order enters or leaves fulfilled_unpaid");
+  }
+  if (isCod && (from === "paid" || to === "paid")) {
+    throw new RangeError("A cash-on-delivery order never enters or leaves paid");
   }
   if (from === "fulfilled_unpaid" && to === "fulfilled") {
     return "order.cod_settled";
