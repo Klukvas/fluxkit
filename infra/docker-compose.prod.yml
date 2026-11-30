@@ -6,6 +6,8 @@
 # (nginx: TLS, routing, the admin SPA), meilisearch (catalog search, ADR 0034), redis (shared state for several API instances,
 # docs/plans/2026-11-14-multi-instance.md; used with RATE_LIMIT_STORE=redis). Only the edge publishes ports.
 # More than one api replica needs RATE_LIMIT_STORE=redis; infra/deploy/fluxkit-deploy enforces it.
+# Postgres, Meilisearch and Redis are pinned by tag and digest: every deploy pulls the project, and a moved tag would otherwise
+# recreate the database or Redis inside an application release. Updates arrive as Dependabot PRs (docker-compose ecosystem).
 name: ${COMPOSE_PROJECT_NAME:-fluxkit}
 
 x-hardening: &hardening
@@ -36,7 +38,7 @@ x-api-environment: &api-environment
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
@@ -45,6 +47,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     shm_size: 256mb
+    # Memory caps are host settings (docs/deployment.md, "Memory"). Postgres is the last thing the kernel should kill.
+    mem_limit: ${FLUXKIT_POSTGRES_MEM_LIMIT:-1g}
+    oom_score_adj: -500
     security_opt: ["no-new-privileges:true"]
     logging:
       driver: json-file
@@ -59,7 +64,7 @@ services:
   # target. Reachable only by the api on the Compose network: never publish its port or route it through the edge.
   meilisearch:
     <<: *hardening
-    image: getmeili/meilisearch:v1.55.0
+    image: getmeili/meilisearch:v1.55.0@sha256:ff546679970126f8822e15d1b6a06bfbff1f2ce2e43f810cfb5258012f92de5c
     # The master key (MEILI_MASTER_KEY, SECRET, at least 16 bytes) lives in its own file, so the api never receives it: it
     # only creates the API's scoped key (docs/deployment.md). A missing file stops `up`.
     env_file: ["${FLUXKIT_MEILI_ENV_FILE:-meilisearch.env}"]
@@ -67,11 +72,12 @@ services:
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
       # Indexing memory stays below the container limit.
-      MEILI_MAX_INDEXING_MEMORY: 512Mb
+      # Keep FLUXKIT_MEILISEARCH_MEM_LIMIT at least 256m above this budget (docs/deployment.md, "Memory").
+      MEILI_MAX_INDEXING_MEMORY: ${FLUXKIT_MEILISEARCH_INDEXING_MEMORY:-512Mb}
     volumes:
       - meili-data:/meili_data
     tmpfs: ["/tmp"]
-    mem_limit: 1g
+    mem_limit: ${FLUXKIT_MEILISEARCH_MEM_LIMIT:-1g}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:7700/health"]
       interval: 5s
@@ -84,7 +90,7 @@ services:
   # never publish its port or route it through the edge. Runs as the image's redis user (999) so no capability is needed.
   redis:
     <<: *hardening
-    image: redis:8-alpine
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     user: "999:999"
     # Hex password (openssl rand -hex 32), so it can later stand unescaped in REDIS_URL.
     command:
@@ -102,7 +108,7 @@ services:
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     tmpfs: ["/data:uid=999,gid=999"]
-    mem_limit: 256m
+    mem_limit: ${FLUXKIT_REDIS_MEM_LIMIT:-256m}
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -118,6 +124,7 @@ services:
       context: ..
       target: api
     restart: "no"
+    mem_limit: ${FLUXKIT_MIGRATE_MEM_LIMIT:-512m}
     command: ["node", "dist/database/migrate.js"]
     env_file: ["${FLUXKIT_ENV_FILE:-production.env}"]
     environment: *api-environment
@@ -144,7 +151,7 @@ services:
       - media:/var/lib/fluxkit/media
     tmpfs: ["/tmp"]
     # Image uploads need about 512 MB above normal use (ADR 0028, README "Uploaded images").
-    mem_limit: 1g
+    mem_limit: ${FLUXKIT_API_MEM_LIMIT:-1g}
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
@@ -182,7 +189,7 @@ services:
       FLUXKIT_STOP_LINGER_SECONDS: "5"
     # Next's fetch and image caches (lost on restart, which is fine).
     tmpfs: ["/tmp", "/app/apps/storefront/.next/cache:uid=1000,gid=1000,mode=0755"]
-    mem_limit: 1g
+    mem_limit: ${FLUXKIT_STOREFRONT_MEM_LIMIT:-1g}
     depends_on:
       api: { condition: service_healthy }
 
@@ -195,6 +202,7 @@ services:
     environment:
       FLUXKIT_DOMAIN: ${FLUXKIT_DOMAIN:?set FLUXKIT_DOMAIN}
       STOREFRONT_IMAGE_HOSTS: ${STOREFRONT_IMAGE_HOSTS:-}
+    mem_limit: ${FLUXKIT_EDGE_MEM_LIMIT:-128m}
     ports:
       - "${FLUXKIT_HTTP_PORT:-80}:8080"
       - "${FLUXKIT_HTTPS_PORT:-443}:8443"
