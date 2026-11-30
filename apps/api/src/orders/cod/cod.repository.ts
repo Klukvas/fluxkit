@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../../common/transaction.js";
-import { codPayout, inventoryLevel, reservation, shipment } from "../../database/schema/index.js";
-import type { OrderReservationRow, ShipmentRow } from "../orders.repository.js";
+import { codPayout, shipment } from "../../database/schema/index.js";
+import type { ShipmentRow } from "../orders.repository.js";
 
 export type CodPayoutRow = typeof codPayout.$inferSelect;
 export type NewCodPayout = typeof codPayout.$inferInsert;
@@ -96,49 +96,5 @@ export class CodRepository {
       throw new Error("An inserted COD payout was not returned.");
     }
     return row;
-  }
-
-  /**
-   * Clears the expiry holds of an order's reservations before a dispatch commits them (CHECK `expiry_held => active`, ADR
-   * 0063 §5). Takes the level rows `FOR UPDATE` sorted by (variant, location), then updates the reservation rows: the
-   * same order as every reservation batch, so it cannot deadlock with the sweep (level -> reservation). The dispatch's
-   * commit takes the same level locks again (a no-op). Runs in the transition's savepoint: a refused dispatch puts
-   * every hold back. TODO(fluxkit): ADR 0063: move into `ReservationsService` once it owns clearing the holds.
-   */
-  async clearExpiryHolds(
-    tx: Transaction,
-    reservations: readonly OrderReservationRow[],
-  ): Promise<void> {
-    if (reservations.length === 0) {
-      return;
-    }
-    const pairs = [
-      ...new Map(
-        reservations.map((entry) => [`${entry.variantId}:${entry.locationId}`, entry]),
-      ).values(),
-    ];
-    await tx
-      .select({ variantId: inventoryLevel.variantId })
-      .from(inventoryLevel)
-      .where(
-        sql`(${inventoryLevel.variantId}, ${inventoryLevel.locationId}) in (${sql.join(
-          pairs.map((entry) => sql`(${entry.variantId}::uuid, ${entry.locationId}::uuid)`),
-          sql`, `,
-        )})`,
-      )
-      .orderBy(asc(inventoryLevel.variantId), asc(inventoryLevel.locationId))
-      .for("update");
-    await tx
-      .update(reservation)
-      .set({ expiryHeld: false })
-      .where(
-        and(
-          inArray(
-            reservation.id,
-            reservations.map((entry) => entry.reservationId),
-          ),
-          eq(reservation.expiryHeld, true),
-        ),
-      );
   }
 }

@@ -2,7 +2,6 @@ import { Inject, Injectable } from "@nestjs/common";
 import { backorderHoldUntil, type OrderStatus, type StockEffect } from "@fluxkit/core";
 import type { Transaction } from "../common/transaction.js";
 import { ReservationsService } from "../inventory/reservations/reservations.service.js";
-import { CodRepository } from "./cod/cod.repository.js";
 import { OrdersRepository, type OrderReservationRow, type OrderRow } from "./orders.repository.js";
 
 export type TransitionRefusal =
@@ -38,7 +37,6 @@ export class OrderStockEffects {
   constructor(
     @Inject(OrdersRepository) private readonly orders: OrdersRepository,
     @Inject(ReservationsService) private readonly reservations: ReservationsService,
-    @Inject(CodRepository) private readonly cod: CodRepository,
   ) {}
 
   async apply(
@@ -133,8 +131,9 @@ export class OrderStockEffects {
 
   /**
    * COD dispatch (ADR 0063 §2): every reservation of the order is committed, or the whole dispatch is refused
-   * (`reservation_not_active`, `awaiting_stock`); there is no backorder deferral. The expiry holds are cleared first,
-   * under the same level -> reservation locks, because a committed reservation can not stay held (CHECK).
+   * (`reservation_not_active`, `awaiting_stock`); there is no backorder deferral. Committing clears each expiry hold in
+   * the same write (`ReservationsRepository.setStatus`, CHECK `expiry_held => active`), under the batch's level ->
+   * reservation locks; a refused dispatch rolls back with the savepoint and every hold stays.
    */
   private async commitAll(
     tx: Transaction,
@@ -146,7 +145,6 @@ export class OrderStockEffects {
       assertNoCommitted(order, held);
       throw new TransitionRefused("reservation_not_active");
     }
-    await this.cod.clearExpiryHolds(tx, held);
     const results = await this.reservations.commitManyIn(
       tx,
       held.map((entry) => entry.reservationId),
