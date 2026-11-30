@@ -47,7 +47,7 @@ volumes: postgres-data, meili-data, media (MEDIA_DIR), acme-webroot
 
 ## Configuration
 
-`cp infra/production.env.example infra/production.env`, fill it in, `chmod 600 infra/production.env`; likewise `cp infra/meilisearch.env.example infra/meilisearch.env` for the engine's master key (`FLUXKIT_MEILI_ENV_FILE` points elsewhere). The file is git-ignored. Compose reads it for the `${...}` values of `infra/docker-compose.prod.yml` (`--env-file`), and the `api` and `migrate` containers get all of it as their environment. The storefront and the edge get only their own variables. Nothing secret is built into an image.
+`cp infra/production.env.example infra/production.env`, fill it in, `chmod 600 infra/production.env`; likewise `cp infra/meilisearch.env.example infra/meilisearch.env` for the engine's master key (`FLUXKIT_MEILI_ENV_FILE` points elsewhere). The file is git-ignored. Compose uses it for interpolation and as the base environment of `api` and `migrate`. The API service overrides `POSTGRES_USER` and `POSTGRES_PASSWORD` with empty values. The storefront and edge receive only their own variables. Nothing secret is built into an image.
 
 Docker excludes env files and their backups at any depth in the checkout, while keeping `.env.example` and `*.env.example` templates in the build context.
 
@@ -56,6 +56,7 @@ Secrets (generate, store in a password manager, back up with the database where 
 | Variable | Generate | Note |
 |---|---|---|
 | `POSTGRES_PASSWORD` | `openssl rand -hex 32` | Hex only: it is placed unescaped into `DATABASE_URL` by the Compose file |
+| `POSTGRES_APP_PASSWORD` | `openssl rand -hex 32` | Optional API login secret. Use a separate hex password and set `POSTGRES_APP_USER` with it. See [Database roles](#database-roles) |
 | `REDIS_PASSWORD` | `openssl rand -hex 32` | Hex only (it will stand unescaped in `REDIS_URL`). Required by the Compose file since 2026-11-14: an existing host must add it to `production.env` BEFORE it deploys a release with Redis, or `compose pull` stops the deployment (the running release is untouched). Nothing to back up |
 | `MEILI_MASTER_KEY` | `openssl rand -hex 32` | At least 16 bytes. Not in `production.env`: it is in `infra/meilisearch.env` (template `infra/meilisearch.env.example`, `chmod 600`, git-ignored), read only by the engine container, so the API process never holds a key that can mint other keys. Used once to create the scoped key |
 | `MEILI_API_KEY` | created once, see "Catalog search" | The scoped key the API uses; never the master key. Needed only with `SEARCH_ENABLED=true` |
@@ -108,6 +109,8 @@ After a deployment, from two different networks (for example a computer on the h
 
 ## Build and first start
 
+For a separate API login on a fresh database, follow [Database roles](#database-roles) to run `migrate` and provision the login before starting the API.
+
 ```bash
 docker compose --env-file infra/production.env -f infra/docker-compose.prod.yml build
 docker compose --env-file infra/production.env -f infra/docker-compose.prod.yml up -d --wait
@@ -118,7 +121,7 @@ docker compose --env-file infra/production.env -f infra/docker-compose.prod.yml 
 ```
 
 - `migrate` runs `node dist/database/migrate.js` (forward only, advisory lock, prints the applied migrations) and exits; `api` starts only after it exited 0, the storefront after the API is healthy, the edge after both.
-- Other commands of the API image: `node dist/auth/unlock-admin.js --email ...`, `node dist/jobs/run-once.js`. `pnpm seed` refuses production on purpose: no demo data in a live shop.
+- Run `node dist/auth/unlock-admin.js --email ...` and `node dist/jobs/run-once.js` with `docker compose ... run --rm --no-deps api`, as with `create-admin` above. These commands use the API's database login. `pnpm seed` refuses production on purpose: no demo data in a live shop.
 - Then: sign in at `https://<domain>/admin-ui/`, configure the catalog, prices, shipping methods.
 
 ## Catalog search
@@ -203,33 +206,91 @@ The replica configuration uses `dynamic a` (IPv4, DNS refresh 1 s) for both serv
 
 ## Database roles
 
-The example connects the `migrate` and `api` containers as `POSTGRES_USER`, the role that owns every table. Recommended for a live shop: keep that owner role for migrations only and run the API (and `run-once`, `admin:create`, `admin:unlock`) as a second role that owns nothing (privacy plan risk R11).
+Set `POSTGRES_APP_USER` and `POSTGRES_APP_PASSWORD` together to run the API with a dedicated PostgreSQL login. Each shop database needs its own app login name within the PostgreSQL cluster. Replace `fluxkit_app` in the examples with the chosen name. Use an unquoted lowercase identifier (up to 63 letters, digits or underscores, starting with a letter or underscore, with no `pg_` prefix) and a separate unquoted hex password. With both values blank, Compose selects the owner login. With both set, Compose selects the app login and the API's environment and `DATABASE_URL` carry no owner password. Either partial pair makes `docker compose config` fail before any service is created.
 
-- Why: the append-only audit log and journals (`admin_audit_event`, `stock_movement`, `order_item`, `order_adjustment`, `order_status_change`, `order_shipping`, `shipment_status_change`, `payment_event`) are guarded by triggers. Migration `0011` added a `BEFORE TRUNCATE` trigger to each, so `TRUNCATE` (also through `CASCADE`) is refused for every role. A table OWNER can still `ALTER TABLE ... DISABLE TRIGGER` or `DROP TABLE`, and a superuser can do anything; a role without ownership cannot.
-- Migrations run as the owner role (the `migrate` container keeps `DATABASE_URL` with `POSTGRES_USER`). A migration that adds a table gets the grants below automatically through the default privileges.
-- The API needs only `SELECT, INSERT, UPDATE, DELETE` on the tables and `USAGE, SELECT` on the sequences. Foreign key actions (`SET NULL`, `CASCADE`) run with the table owner's rights, so the application role needs nothing extra for them.
+The Compose file uses `${VAR:+...}` to select one of two services in [`infra/docker-compose.db-login.yml`](../infra/docker-compose.db-login.yml). Each partial combination selects a missing service. Nested `:?` checks cannot guard the optional values because the referenced compose-go version resolves the nested replacement before checking the outer variable. [compose-go v1.18.3, `withDefaultWhenPresence` and `withRequired`](https://github.com/compose-spec/compose-go/blob/v1.18.3/template/template.go)
 
-Create the role once, as the owner role, after the first `migrate` run (`docker compose ... exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1`); replace `<owner>` with `POSTGRES_USER` and choose the password with `openssl rand -hex 32`:
+The `migrate` service always connects as `POSTGRES_USER` and owns the tables it creates. The API, scheduler and one-off API commands (`run-once`, `admin:create`, `admin:unlock`) share the application login. The separate login protects the audit and journal triggers from modification by the API process (privacy plan risk R11).
 
-```sql
-CREATE ROLE fluxkit_app LOGIN PASSWORD '<hex password>' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
-GRANT CONNECT ON DATABASE "<POSTGRES_DB>" TO fluxkit_app;
-GRANT USAGE ON SCHEMA public TO fluxkit_app;
-REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO fluxkit_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO fluxkit_app;
--- Tables and sequences of later migrations (created by the owner role) get the same rights.
-ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO fluxkit_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE <owner> IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO fluxkit_app;
--- Never TRUNCATE, TRIGGER or REFERENCES for the application (the GRANT above gives none of them; this documents it).
-REVOKE TRUNCATE, TRIGGER, REFERENCES ON ALL TABLES IN SCHEMA public FROM fluxkit_app;
+Run the following on the host as root, with a release that supports the dedicated login already installed. On a fresh database, leave both credentials blank while starting PostgreSQL and running the owner migration. Skip the `up` and `migrate` commands on a running, migrated shop.
+
+```bash
+export FLUXKIT_ROOT="${FLUXKIT_ROOT:-/opt/fluxkit}"
+export FLUXKIT_ENV_FILE="${FLUXKIT_ENV_FILE:-/etc/fluxkit/production.env}"
+export FLUXKIT_MEILI_ENV_FILE="${FLUXKIT_MEILI_ENV_FILE:-/etc/fluxkit/meilisearch.env}"
+C=(env -u POSTGRES_APP_USER -u POSTGRES_APP_PASSWORD
+  docker compose --env-file "$FLUXKIT_ENV_FILE" -f "$FLUXKIT_ROOT/current/infra/docker-compose.prod.yml")
+
+# Fresh database, with images already available
+"${C[@]}" up -d --wait postgres
+"${C[@]}" run --rm --no-deps -T migrate
 ```
 
-Optional hardening of the journals (the application never updates them, and deletes only audit events older than 365 days in job 12; a client statement is refused by the triggers anyway): `REVOKE UPDATE, DELETE ON stock_movement, order_item, order_adjustment, order_status_change, order_shipping, shipment_status_change, payment_event FROM fluxkit_app; REVOKE UPDATE ON admin_audit_event FROM fluxkit_app;`. Not run against the full test suite: check it in staging before production.
+Keep a root-only copy of the current production env for rollback. Pause other deployments and env edits during the cutover. The helper uses the candidate env to provision and check the login on the running database. The serving API keeps its current credentials throughout this step. Use the same Compose project name as the running release.
 
-Then give the `api` container its own `DATABASE_URL` with `fluxkit_app` (an override of the `api` service's `environment` in `infra/docker-compose.prod.yml`), keep `POSTGRES_PASSWORD` for `postgres` and `migrate` only, and keep the owner password out of the API's environment. The example Compose file does not do this split yet: it is a manual step.
+```bash
+(
+  set +x
+  set -e
+  umask 077
+  unset POSTGRES_APP_USER POSTGRES_APP_PASSWORD
+  candidate=$(mktemp "${FLUXKIT_ENV_FILE}.candidate.XXXXXXXX")
+  trap 'rm -f -- "$candidate"' EXIT
+  trap 'exit 1' HUP INT TERM
+  sed '/^POSTGRES_APP_USER=/d; /^POSTGRES_APP_PASSWORD=/d' "$FLUXKIT_ENV_FILE" > "$candidate"
+  app_password=$(openssl rand -hex 32)
+  printf '\nPOSTGRES_APP_USER=fluxkit_app\nPOSTGRES_APP_PASSWORD=%s\n' "$app_password" >> "$candidate"
+  unset app_password
+  helper="$FLUXKIT_ROOT/current/infra/deploy/fluxkit-db-app-role"
+  FLUXKIT_ENV_FILE="$candidate" "$helper"
+  FLUXKIT_ENV_FILE="$candidate" "$helper" --check
+  mv -- "$candidate" "$FLUXKIT_ENV_FILE"
+)
+```
 
-What was checked (2026-10-30, a scratch database migrated to `0011`, PostgreSQL 16, the grants above plus the optional hardening): the role reads and writes the shop tables, uses the search sequence, inserts an audit event, writes into a table created later by the owner (default privileges), and deleting an admin user still sets `admin_audit_event.admin_user_id` to NULL; it is refused `TRUNCATE` (journal and mutable table), `ALTER TABLE ... DISABLE TRIGGER`, `DROP TABLE`, `UPDATE` of an audit event, `CREATE TABLE` and `SET session_replication_role`. The API, the jobs and the e2e suites were not run under this role.
+After the candidate passes and replaces `production.env`, roll a running shop by deploying the **currently running SHA**. `fluxkit-deploy` includes the bytes of `production.env` in its release digest. A changed digest triggers healthy replacement API and storefront replicas before the old ones drain. With the same SHA and edge/infrastructure settings, this keeps the existing edge and infrastructure in place. On a fresh host with no serving stack, finish with `"${C[@]}" up -d --wait`.
+
+```bash
+running_sha=$(basename "$(readlink -f "$FLUXKIT_ROOT/current")")
+tar -C "$FLUXKIT_ROOT/current" -cf - infra |
+  env -u POSTGRES_APP_USER -u POSTGRES_APP_PASSWORD /usr/local/sbin/fluxkit-deploy deploy "$running_sha"
+```
+
+After the roll, check the database sessions of every serving API replica. The health request runs a query from each replica's pool. The check uses its address on the production Compose network and prints only the container ID, client address and observed PostgreSQL username.
+
+```bash
+(
+  set +x
+  set -e
+  app_role=$(sed -n 's/^POSTGRES_APP_USER=//p' "$FLUXKIT_ENV_FILE")
+  api_ids=$("${C[@]}" ps -q api)
+  [[ -n "$app_role" && -n "$api_ids" ]]
+  for id in $api_ids; do
+    address=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$id")
+    [[ -n "$address" ]]
+    docker exec "$id" node -e 'fetch("http://127.0.0.1:3000/health").then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+    login=$("${C[@]}" exec -T postgres sh -ec '
+      exec psql -XwAt -v ON_ERROR_STOP=1 -v "address=$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+    ' sh "$address" <<'SQL'
+SELECT DISTINCT usename FROM pg_stat_activity
+WHERE datname = current_database() AND client_addr = :'address'::inet AND backend_type = 'client backend';
+SQL
+    )
+    printf '%s %s %s\n' "$id" "$address" "${login:-<no database session>}"
+    [[ "$login" == "$app_role" ]]
+  done
+)
+```
+
+If the roll fails, restore the protected pre-cutover env and retry the running SHA. The deploy script snapshots the env it sees at invocation, which already contains the new pair. For password rotation without interruption, provision a second dedicated login, copy any optional journal hardening to it, run `--check`, then roll with the new pair. Retire the old login after its API replicas drain and the rollback window closes. Changing the password in place requires a short maintenance window because old replicas cannot open new connections after the change.
+
+- The helper creates the login with the comment `managed by fluxkit-db-app-role for database <database name>` and requires a matching marker on reruns. Choose another `POSTGRES_APP_USER` if an existing role lacks that marker. The helper refuses roles with explicit grants on another database or ACL dependencies in it before changing the password. A managed role must have `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION`, zero memberships in either direction, no owned objects, no role-specific settings and no `SET` or `ALTER SYSTEM` grants on parameters. The PostgreSQL parameter-grant catalog requires PostgreSQL 15 or newer.
+- Provisioning resets direct database and managed-schema grants in a transaction. It grants `CONNECT` on the database and `USAGE` on `public` and `drizzle` and revokes `CREATE` from `PUBLIC` on both schemas. The role gets `SELECT, INSERT, UPDATE, DELETE` on public tables, `USAGE, SELECT` on public sequences and `SELECT` on drizzle tables. The owner's schema-specific default grants apply the same rules to later objects.
+- `--check` authenticates over TCP with a temporary mode-0600 password file and verifies each required grant and owner default grant. It accepts the optional journal revokes below. Across `public` and `drizzle`, it rejects effective `TRUNCATE`, `REFERENCES` and `TRIGGER` on tables, plus `INSERT`, `UPDATE` and `DELETE` on `drizzle` tables and anything beyond `USAGE` and `SELECT` on sequences. In a transaction that rolls back, it reads the core journal and verifies that PostgreSQL refuses `TRUNCATE`, `ALTER TABLE ... DISABLE TRIGGER`, `DROP TABLE`, `CREATE TABLE` and `SET session_replication_role = replica`. The session must start with `session_replication_role = origin`.
+
+For optional journal hardening, use `REVOKE UPDATE, DELETE ON stock_movement, order_item, order_adjustment, order_status_change, order_shipping, shipment_status_change, payment_event FROM fluxkit_app;` and `REVOKE UPDATE ON admin_audit_event FROM fluxkit_app;` with the chosen role name. Provisioning preserves the missing rights on journals the role already reads by reapplying those revokes in the same transaction. Audit retention keeps its `DELETE` grant. Exercise jobs and foreign key paths in staging before applying optional revokes.
+
+Local verification covers shell syntax, ShellCheck, diff whitespace and daemon-free Compose rendering for all four credential combinations. The CI `deploy-smoke` job exercises PostgreSQL authentication, privilege drift, journal hardening, API session identity and grants on the later blog journal. Its D8 runtime result and the API end-to-end suites under the new login are pending.
 
 ## Updates and migrations
 
@@ -293,7 +354,7 @@ Notes:
 
 ## Backups
 
-- **Postgres**: `docker compose ... exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > fluxkit-$(date +%F).dump` (daily, kept off the host). Restore into an empty database with `pg_restore`.
+- **Postgres**: `docker compose ... exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > fluxkit-$(date +%F).dump` (daily, kept off the host). Restore into an empty database with `pg_restore --exit-on-error` as the original migration owner. On a fresh cluster where the app role is absent, add `--no-acl` because the dump includes grants to the old role. After restore, provision the configured app role with the helper, reapply any optional journal revokes or site-specific grants from the backup, and run `--check` before starting the API.
 - **Media volume** (`MEDIA_DIR`): back it up AFTER the database dump (files are only added; README "Uploaded images" explains why this order is safe): `docker run --rm -v fluxkit_media:/m:ro -v "$PWD":/b alpine tar -C /m -czf /b/media-$(date +%F).tgz .`
 - **Search index**: no backup needed. It is rebuilt from Postgres (see "Catalog search"); after a database restore run the reindex command.
 - **Secrets**: `infra/production.env` (at least `ORDER_TOKEN_SECRET`) belongs with the backups, encrypted. `SECRETS_ENCRYPTION_KEY` is kept apart from the database dump ("Integration credentials" below): a dump and this key together are the provider keys in the clear.

@@ -1,5 +1,7 @@
 # Changelog
 
+- Production Compose supports a dedicated PostgreSQL login for the API and its one-off commands and rejects partial credentials. The host helper verifies runtime privileges and preserves optional journal restrictions on rerun. Shell checks ran locally. Compose and PostgreSQL runtime checks are in CI `deploy-smoke` (deploy review D8).
+
 - Production example: the Postgres, Redis and Meilisearch images are pinned by tag and digest (dev and production Compose files), so a deploy no longer swaps them when an upstream tag moves; Dependabot now watches the Compose files (deploy review D13).
 
 - Rolling deploy: stopping an API or storefront replica no longer answers 502 while nginx still lists its address. The container stays in Docker DNS for 5 s after the process stops accepting, and one refused connection keeps that address out of rotation for 20 s.

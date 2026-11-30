@@ -25,8 +25,6 @@ x-hardening: &hardening
 x-api-environment: &api-environment
   NODE_ENV: production
   PORT: "3000"
-  # URL-safe password (hex) so it can sit in the URL unescaped.
-  DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
   # One proxy (the edge) sets X-Forwarded-For; with a CDN in front of it this becomes 2 (docs/deployment.md).
   TRUST_PROXY: ${TRUST_PROXY:?set TRUST_PROXY}
   STOREFRONT_PUBLIC_URL: https://${FLUXKIT_DOMAIN:?set FLUXKIT_DOMAIN}
@@ -122,12 +120,18 @@ services:
     restart: "no"
     command: ["node", "dist/database/migrate.js"]
     env_file: ["${FLUXKIT_ENV_FILE:-production.env}"]
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
     tmpfs: ["/tmp"]
     depends_on:
       postgres: { condition: service_healthy }
 
   api:
+    # Only the empty and complete credential pairs select an existing service. Compose rejects either partial pair.
+    extends:
+      file: docker-compose.db-login.yml
+      service: db-login${POSTGRES_APP_USER:+-user}${POSTGRES_APP_PASSWORD:+-password}
     <<: *hardening
     labels:
       # Written by the deploy script; empty with manual Compose, so the next deploy rolls this service.
@@ -140,6 +144,9 @@ services:
     env_file: ["${FLUXKIT_ENV_FILE:-production.env}"]
     environment:
       <<: *api-environment
+      # Override the owner credentials from env_file, including for one-off commands run with this service.
+      POSTGRES_USER: ""
+      POSTGRES_PASSWORD: ""
       # Stay in Docker DNS after the process stops accepting, so nginx can fail over before the address disappears.
       FLUXKIT_STOP_LINGER_SECONDS: "5"
     volumes:
