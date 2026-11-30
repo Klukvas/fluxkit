@@ -91,6 +91,8 @@ const ORDERS_ROUTES = [
   "POST /admin/orders/:id/shipments/:shipmentId/reconcile",
   "POST /admin/orders/:id/shipments/:shipmentId/cancel",
   "POST /admin/orders/:id/shipments/:shipmentId/refresh",
+  // COD only (ADR 0063 §6): the operator confirms an open carrier operation's waybill absent.
+  "POST /admin/orders/:id/shipments/:shipmentId/confirm-absent",
   "GET /admin/orders/:id/shipments/:shipmentId/label",
   // Payments of an order (ADR 0032 decision 18): the same pair; the refund is `payments.refund` (PAYMENTS_ROUTES).
   "GET /admin/orders/:id/payments",
