@@ -207,17 +207,18 @@ Every container has a memory limit; each is a host setting in `production.env` (
 
 | Variable | Default | Note |
 |---|---|---|
-| `FLUXKIT_POSTGRES_MEM_LIMIT` | `1g` | Postgres also has `oom_score_adj: -500`, so the kernel kills other containers before the database |
-| `FLUXKIT_MEILISEARCH_MEM_LIMIT` | `1g` | Grows with the catalog (indexing) |
+| `FLUXKIT_POSTGRES_MEM_LIMIT` | `1g` | Includes used `/dev/shm` pages (`shm_size: 256mb`). An existing large database can hit this cap while the host still has free RAM: measure and set it before upgrading. `oom_score_adj: -500` makes the kernel prefer other victims when the host runs out of memory; it does not guarantee it |
+| `FLUXKIT_MEILISEARCH_MEM_LIMIT` | `1g` | At least 256m above `FLUXKIT_MEILISEARCH_INDEXING_MEMORY` (default `512Mb`, the engine's indexing budget), or a reindex can be killed |
 | `FLUXKIT_REDIS_MEM_LIMIT` | `256m` | At least 160m: Redis runs with `maxmemory 128mb` |
-| `FLUXKIT_MIGRATE_MEM_LIMIT` | `512m` | One-off migration container |
-| `FLUXKIT_API_MEM_LIMIT` | `1g` | Per replica; at least 512m for media processing |
+| `FLUXKIT_MIGRATE_MEM_LIMIT` | `512m` | One-off migration container. A migrate killed at this cap exits 137 and the deploy reports it as a failed or timed-out migration: check `docker inspect --format '{{.State.OOMKilled}}'` and raise the limit |
+| `FLUXKIT_API_MEM_LIMIT` | `1g` | Per replica; about 512 MB above the API's normal use for two concurrent image uploads ("Media", Memory) |
 | `FLUXKIT_STOREFRONT_MEM_LIMIT` | `1g` | Per replica; Next.js image optimisation needs headroom |
 | `FLUXKIT_EDGE_MEM_LIMIT` | `128m` | nginx |
 
 Size them from measured peaks, not guesses: on the host, `cat /sys/fs/cgroup/system.slice/docker-<container id>.scope/memory.peak`
-per container after a busy period (imports, image uploads, a reindex). Leave headroom over the peak, and check that the sum, plus one extra
-API and storefront replica during a rolling deploy, fits RAM plus swap. The defaults are generous caps (their sum exceeds a 4 GB host);
+per container after a busy period (imports, image uploads, a reindex). Leave headroom over the peak. A rolling deploy starts every new
+replica of a service before draining the old ones, so budget the steady sum plus the larger of `FLUXKIT_API_REPLICAS` × API limit and
+`FLUXKIT_STOREFRONT_REPLICAS` × storefront limit, against RAM plus swap. The defaults are generous caps (their sum exceeds a 4 GB host);
 on a small host lower them. A limit only caps a container; it reserves nothing.
 
 The change takes effect on the next deploy: the env file is part of the release digest, so changed limits recreate the services, including a short Postgres restart when its limit changes.
