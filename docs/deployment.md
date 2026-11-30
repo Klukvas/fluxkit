@@ -13,10 +13,13 @@ Plan and decisions: `docs/plans/2026-10-29-production-deploy.md`. Architecture: 
 | Edge proxy (Caddy, alternative) | `infra/proxy/caddy/Caddyfile` | `caddy validate` and `caddy fmt` (Caddy 2.10.2); the admin SPA headers, `X-Forwarded-For` replacement, HSTS and the webhook body limit against a stub upstream. Not run with the real API or storefront, no ACME certificate |
 | Automatic deployment | `.github/workflows/deploy.yml`, `infra/deploy/fluxkit-deploy` (section "Automatic deployment") | `actionlint`, `shellcheck`; the host script against a fake `docker` (arguments, order, return to the previous release); first real run on the test server 2026-11-12 (`7349a1b` to `ad1e09d`: pull, backup, switch, healthy, site checked; `docs/plans/2026-11-10-hetzner-first-deploy.md`, section 16). The return to the previous release has not run on a real host |
 | Smoke test | `scripts/deploy-smoke.sh` (CI job `deploy-smoke`) | Passes locally and in the CI job `deploy-smoke` on GitHub (green for the search engine change, 2026-11-04) |
+| Backup and isolated restore drill (D4) | `infra/backup/`, `scripts/deploy-smoke.sh` | On 2026-11-30, the orchestrator ran the scripts on the test host from an uninstalled temporary copy (twice, the second time the round-3 version): backup and drill exited 0, all 98 published media files were archived with no `.tmp` entry, the migration journal matched (26 rows each), all 14 core table counts matched, and no drill container or volume remained. The Bash spec passes with fake Docker and restic. Pending: the installed systemd timer, real restic and CI smoke |
 | Header copies | `apps/admin/edge-proxy-headers.spec.ts` | Fails when the nginx copy of the `/admin-ui` headers drifts from `apps/admin/security-headers.ts` |
 | `.env.example` completeness | `scripts/check-env-example.mjs` (`pnpm check:env`, CI `verify`) | Fails when the code reads a variable `.env.example` does not list |
 
-Not verified anywhere: a certificate from a real CA, real DNS and public traffic, IPv6 clients, a payment provider calling the webhook, real mail, a restore from backup, an update of a running shop that runs a new migration, more than one host.
+The first Hetzner test deployment restored a dump of the empty database into a scratch database and matched the live row counts. A restore with real data remains pending. See [the first-deploy plan, section 13](plans/2026-11-10-hetzner-first-deploy.md#13-results-2026-11-10).
+
+The production example still needs verification for IPv6 clients, a payment provider calling the webhook, real mail, an update of a running shop that runs a new migration, and more than one host.
 
 ## Topology
 
@@ -256,7 +259,7 @@ What was checked (2026-10-30, a scratch database migrated to `0011`, PostgreSQL 
 ## Updates and migrations
 
 1. Back up (next section). Migrations are forward only; a rollback is manual.
-2. `git pull` (or new image tags), then `docker compose ... build` and `docker compose ... up -d --wait`. With the deploy workflow this step and the backup are automatic (next section).
+2. `git pull` (or new image tags), then `docker compose ... build` and `docker compose ... up -d --wait`. The deploy workflow automates the update and runs a backup when the host tool is installed (next section).
 3. A plain `compose up` recreates changed containers and can interrupt traffic. For rolling replacement use the installed host script (next section): it waits for healthy Postgres, Meilisearch and Redis, runs `migrate` with a 600 s timeout, rolls API then storefront, and finally starts the edge/rest. Additive migrations must keep the serving old code working while they run. Email routing-state cutovers are an exception: stop every sender (all API replicas included) first, as described under "Ordered email fallback and usage".
 4. A failed or timed-out migrate fails the release before API replacement. On timeout (Linux coreutils `timeout`, SIGKILL escalation after another 10 s), the script kills/removes the migrate container, tolerating cleanup errors; Postgres rolls back the interrupted transaction. A non-transactional migration file needs the backup. A replacement that never becomes healthy fails the release; new containers are removed newest stage first, with DNS refresh waits between removals, while old replicas keep serving. The script restores the env file and `current`; rollback recomputes the previous release digest from its release directory and the byte-identical restored `.pre-deploy` env file, so matching old replicas are kept. Services already replaced earlier in the release roll back with healthy previous-version replacements. A migration is never undone automatically: incompatible schema changes can prevent rollback and require the backup.
 5. Rollback: stop the API, run the newest `apps/api/drizzle/NNNN_name.down.sql` against the database (`docker compose ... exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 < apps/api/drizzle/NNNN_name.down.sql`), one migration at a time from the newest, then start the previous image tag. The migrator refuses to run code older than the database. An enabled feature's migrations roll back first, before any core one (section "Optional features").
@@ -270,7 +273,7 @@ and any commit on `main` by hand (Actions -> Deploy -> Run workflow). It is skip
 1. **Images** (GitHub runner, `linux/amd64`): the `api`, `storefront` and `edge` targets, pushed as
    `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<first 7 characters of the commit>`. The host builds nothing.
 2. **Host**: `git archive <commit> infra` goes over SSH to `infra/deploy/fluxkit-deploy`. The script stages the archive privately,
-   then passes the deploy lock and archive to a detached worker. The worker requires an executable backup command before unpacking
+   then passes the deploy lock and archive to a detached worker. The worker requires an executable backup command at `FLUXKIT_DEPLOY_BACKUP` before unpacking
    files or pulling images. It unpacks the files into `/opt/fluxkit/releases/<tag>`, pulls every image,
    runs the backup command, writes the tag into `FLUXKIT_IMAGE_TAG`, points `/opt/fluxkit/current` at the release, starts
    infrastructure and waits up to 600 s for `migrate` to exit 0. It then
@@ -323,11 +326,9 @@ Notes:
 
 ## Backups
 
-- **Postgres**: `docker compose ... exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc > fluxkit-$(date +%F).dump` (daily, kept off the host). Restore into an empty database with `pg_restore`.
-- **Media volume** (`MEDIA_DIR`): back it up AFTER the database dump (files are only added; README "Uploaded images" explains why this order is safe): `docker run --rm -v fluxkit_media:/m:ro -v "$PWD":/b alpine tar -C /m -czf /b/media-$(date +%F).tgz .`
-- **Search index**: no backup needed. It is rebuilt from Postgres (see "Catalog search"); after a database restore run the reindex command.
-- **Secrets**: `infra/production.env` (at least `ORDER_TOKEN_SECRET`) belongs with the backups, encrypted. `SECRETS_ENCRYPTION_KEY` is kept apart from the database dump ("Integration credentials" below): a dump and this key together are the provider keys in the clear.
-- A restore has never been tested in this repository: test one before going live.
+- Install [the host backup tooling](../infra/backup/README.md) before relying on automatic backups. The timer runs at 03:30 UTC daily. Deploy invokes the executable at `FLUXKIT_DEPLOY_BACKUP` (default `/usr/local/sbin/fluxkit-backup`) before switching releases and requires the local set to succeed. Each published set holds a fully read and checksummed Postgres dump and media archive. Retention keeps the last 14 days and at least the newest three sets by default.
+- Configure restic in `/etc/fluxkit/backup.env` for encrypted off-host snapshots, retention and weekly repository checks. The systemd service opts in with `FLUXKIT_BACKUP_OFFHOST=1` and sets `FLUXKIT_BACKUP_OFFHOST_REQUIRED=1` so a configured off-host failure marks the service run failed. Pre-deploy backups use local storage. The timer uploads complete published sets under a separate lock and deadline.
+- Run `fluxkit-restore-drill` locally and with `--from-offhost` before going live. The drill restores Postgres in a disposable, network-isolated container and reads the live journal and counts for comparison. A production restore needs the matching database and media set, `ORDER_TOKEN_SECRET`, and the integration key ring stored apart from the dumps. Rebuild the search index and re-apply post-dump erasures before reopening the shop. [Integration key ring](#integration-credentials-adr-0058), [Catalog search](#catalog-search), [Restore procedure](../infra/backup/README.md#restore-drill).
 
 ## Integration credentials (ADR 0058)
 
