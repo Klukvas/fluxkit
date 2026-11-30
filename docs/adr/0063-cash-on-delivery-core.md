@@ -100,7 +100,8 @@ Facts in the code at `33bdbbe7`:
 ### 4. Payout line
 
 - New table `cod_payout`: one row per COD order (`order_id` unique, FK RESTRICT), `shipment_id` = the order's `cod_shipment_id` (FK RESTRICT), `carrier` and `waybill`
-  copied from that locked shipment (never caller-selected), canonical `payout_reference` (trimmed, NFC, 1-128 visible characters, case preserved), `gross_amount`,
+  copied from that locked shipment (never caller-selected), canonical `payout_reference` (trimmed, NFC, 1-128 code points of letters, digits, punctuation, symbols and the ASCII space only; combining marks left after
+  NFC and blank fillers such as U+3164 or U+2800 are refused; case preserved; the admin refusal message names the allowed characters), `gross_amount`,
   optional `net_amount`, `currency`, `created_by` (staff, FK SET NULL), `created_at`. CHECKs: gross > 0, 0 <= net <= gross. Unique `order_id` and `(carrier, waybill)`
   (one waybill settles one order; one batch reference may cover several waybills).
 - Payout insert, `paid_at`/`payment_reference` (the canonical payout reference), status, journal and `order.cod_settled` commit in one transaction under
@@ -247,11 +248,26 @@ must not run against COD orders.
 - Core settlement refusals beyond the ADR text (step 1 review): `invalid_payout_reference` (the reference fails canonicalisation) and `invalid_amount` (not a
   positive safe integer). The gross check is split into `amount_below_total` (a partial payout, which the API records as `partial_payout`) and
   `amount_above_total`; the admin route reports both as 409 `rule_violation` `amount_mismatch`. A request on an order that already has a payout line is compared
-  with that line first: identical answers the replay, any difference is `cod_payout_conflict`, never an amount reason.
+  with that line first: a malformed reference still answers `invalid_payout_reference` before that comparison; identical answers the replay, any difference
+  is `cod_payout_conflict`, never an amount reason.
+- The reference character rule is enforced by core and the API (400 validation, same rule). PostgreSQL regular expressions have no Unicode property classes, so
+  the DB CHECK enforces only the length and the absence of leading/trailing whitespace. Core re-validates stored references on a replay: making the rule stricter
+  later needs a data check or a migration of existing `cod_payout` rows first.
 - Eligibility reasons keep the §7 names and order (`store_pickup`, not a new name); they are public discovery values from step 4 on.
 
 ## Implementation order (PR3a)
 
+Steps (each reviewed separately; `TODO(fluxkit): ADR 0063 step N` comments refer to these numbers):
+1. Core rules and the minimal apps changes for the new status.
+2. Migration C (`0029_cash_on_delivery`) with privacy inventory.
+3. API: `markPaidIn` COD refusal, shipment claim/holds/fencing, sweep, confirm-absent, dispatch, settlement, closure, `cod_attention`, cancel/expiry guards,
+   job 8/12 changes, shipping port and fake carrier COD.
+4. Checkout: discovery and placement eligibility, COD config, dispatch deadline snapshot.
+5. Mail.
+6. Storefront and admin UI.
+7. Feature-matrix modes, e2e, CI, remaining docs, HANDOFF and the PR.
+
+Rules:
 - Config variables land with their first reader (`pnpm check:env`); migration C lands with its privacy inventory classification.
 - The `markPaidIn` COD refusal is in the first API step; `cod_waybill_pending` expiry/cancel guards and the shipment claim land before or with dispatch admission,
   and all of them before checkout can place a COD order.
