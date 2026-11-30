@@ -61,8 +61,31 @@ export async function deletePaymentsOfOrders(
   ]);
 }
 
+/**
+ * Removes the cash-on-delivery rows that pin a shipment to its order (test cleanup, ADR 0063): the payout lines and the
+ * attention items (they RESTRICT the order and the shipment), then the order's `cod_shipment_id`, which RESTRICTs the
+ * shipment. A dispatched or closed COD order can not lose its pin while it is in that state (CHECKs), so it is moved to
+ * `expired` first: a status only this cleanup gives it, right before the order is deleted.
+ */
+export async function releaseCodRowsOfOrders(
+  pool: pg.Pool,
+  orderIds: readonly string[],
+): Promise<void> {
+  await pool.query("delete from cod_payout where order_id = any($1::uuid[])", [orderIds]);
+  await pool.query("delete from cod_attention where order_id = any($1::uuid[])", [orderIds]);
+  await pool.query(
+    `update sales_order
+        set status = 'expired', expired_at = coalesce(expired_at, now()), cod_shipment_id = null,
+            cod_closure_disposition = null, cod_closure_evidence = null
+      where id = any($1::uuid[]) and (cod_shipment_id is not null or cod_closure_disposition is not null)`,
+    [orderIds],
+  );
+}
+
 /** Deletes orders and everything below them (test cleanup; the application never deletes orders). */
 export async function deleteOrders(pool: pg.Pool, orderIds: readonly string[]): Promise<void> {
+  await releaseCodRowsOfOrders(pool, orderIds);
+  await pool.query("delete from shipment where order_id = any($1::uuid[])", [orderIds]);
   await deletePaymentsOfOrders(pool, orderIds);
   await pool.query("delete from sales_order where id = any($1::uuid[])", [orderIds]);
 }
@@ -89,6 +112,7 @@ export class PlacedOrders {
     );
     const ids = orders.rows.map((row) => row.id);
     await this.pool.query("delete from domain_event where aggregate_id = any($1::uuid[])", [ids]);
+    await releaseCodRowsOfOrders(this.pool, ids);
     // A shipment RESTRICTs its order (and its journal goes with it by cascade); its events are keyed by the shipment id.
     const shipments = await this.pool.query<{ id: string }>(
       "delete from shipment where order_id = any($1::uuid[]) returning id",
