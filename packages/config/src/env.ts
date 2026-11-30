@@ -656,6 +656,9 @@ export interface AppEnv {
    * production; with a provider `ORDER_PAYMENT_TTL_MINUTES` is at least 8.
    */
   enabledPaymentProviders: string[];
+  /** Absent enablement delegates new payments to the admin; present blank remains off. */
+  paymentDelegated: boolean;
+  shippingDelegated: boolean;
   /**
    * `EMAIL_PROVIDER` (ADR 0031): `none` (default) loads no provider and no mail is sent; `resend`, `brevo` or `fake` names the primary
    * provider package the API loads; ordered fallbacks are additive. `fake` is test-only and refused in production.
@@ -826,6 +829,8 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnv {
     enabledPaymentProviders: enabledPaymentProviders(env.PAYMENT_PROVIDERS_ENABLED),
     emailProvider: env.EMAIL_PROVIDER ?? DEFAULT_EMAIL_PROVIDER,
     emailProviderDelegated: source.EMAIL_PROVIDER === undefined,
+    paymentDelegated: source.PAYMENT_PROVIDERS_ENABLED === undefined,
+    shippingDelegated: source.SHIPPING_PROVIDERS_ENABLED === undefined,
     ...emailRoutingValues(
       env.EMAIL_PROVIDER ?? DEFAULT_EMAIL_PROVIDER,
       env.EMAIL_FALLBACK_PROVIDERS,

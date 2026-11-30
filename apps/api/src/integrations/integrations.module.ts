@@ -1,6 +1,15 @@
+import { ShippingActivationService } from "./shipping-activation.service.js";
+import { ShippingProviders } from "../shipping/registry/shipping-providers.js";
+import { PaymentProviders } from "../payments/registry/payment-providers.js";
+import { PaymentActivationService } from "./payment-activation.service.js";
+import { MerchantBaselineCipher } from "./merchant-baseline-cipher.js";
+import { PaymentMerchantEnrollment } from "./payment-merchant-enrollment.js";
 import { Module, type DynamicModule } from "@nestjs/common";
 import { MANAGED_EMAIL_SOURCE } from "../email/registry/email-provider-registry.js";
+import { CandidateBundleWriter } from "./candidate-bundle-writer.js";
 import { InstalledIntegrations } from "./installed-integrations.js";
+import { IntegrationAlerts } from "./integration-alerts.service.js";
+import { IntegrationCheckService } from "./integration-check.service.js";
 import { INTEGRATIONS_CONFIG, type IntegrationsConfig } from "./integrations.config.js";
 import { IntegrationRuntime } from "./integration-runtime.js";
 import { IntegrationsController } from "./integrations.controller.js";
@@ -26,10 +35,27 @@ export class IntegrationsModule {
         InstalledIntegrations,
         IntegrationsRepository,
         IntegrationRuntime,
+        PaymentProviders,
+        ShippingProviders,
+        MerchantBaselineCipher,
+        PaymentMerchantEnrollment,
+        PaymentActivationService,
+        ShippingActivationService,
         { provide: MANAGED_EMAIL_SOURCE, useExisting: IntegrationRuntime },
         IntegrationsService,
+        IntegrationCheckService,
+        IntegrationAlerts,
+        CandidateBundleWriter,
       ],
-      exports: [IntegrationRuntime, MANAGED_EMAIL_SOURCE],
+      exports: [
+        IntegrationRuntime,
+        MANAGED_EMAIL_SOURCE,
+        PaymentProviders,
+        ShippingProviders,
+        IntegrationsRepository,
+        InstalledIntegrations,
+        SecretCipher,
+      ],
     };
   }
 }
