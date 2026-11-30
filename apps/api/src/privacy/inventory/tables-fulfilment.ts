@@ -16,7 +16,7 @@ const actorSetNull = classified("staff", "D20", "excluded", "set_null", ACTOR);
 export const fulfilmentTables: Inventory = {
   shipment: {
     ...none("D13", "next_track_at", "tracking_attempts"),
-    ...many(keptInternal, "id", "order_id", "provider_ref"),
+    ...many(keptInternal, "id", "order_id", "provider_ref", "integration_credential_version_id"),
     ...many(
       kept,
       "provider_code",
@@ -63,7 +63,14 @@ export const fulfilmentTables: Inventory = {
 
   payment: {
     ...none("D14", "check_attempts", "next_check_at", "needs_attention", "attention_code"),
-    ...many(paymentInternal, "id", "order_id", "provider_payment_id", "idempotency_key"),
+    ...many(
+      paymentInternal,
+      "id",
+      "order_id",
+      "provider_payment_id",
+      "idempotency_key",
+      "integration_credential_version_id",
+    ),
     redirect_url: classified(
       "pseudonymous",
       "D14",

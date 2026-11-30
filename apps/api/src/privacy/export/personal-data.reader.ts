@@ -33,8 +33,8 @@ import {
   variant,
 } from "../../database/schema/index.js";
 import { EmailProviderRegistry } from "../../email/registry/index.js";
-import { PaymentProviderRegistry } from "../../payments/registry/index.js";
-import { ShippingProviderRegistry } from "../../shipping/registry/index.js";
+import { PaymentProviders } from "../../payments/registry/payment-providers.js";
+import { ShippingProviders } from "../../shipping/registry/index.js";
 import {
   customerSubject,
   emailSubject,
@@ -104,8 +104,8 @@ export class PersonalDataReader {
   constructor(
     @Inject(LOCALE_CONFIG) private readonly locale: LocaleConfig,
     @Inject(EmailProviderRegistry) private readonly emailProviders: EmailProviderRegistry,
-    @Inject(PaymentProviderRegistry) private readonly paymentProviders: PaymentProviderRegistry,
-    @Inject(ShippingProviderRegistry) private readonly shippingProviders: ShippingProviderRegistry,
+    @Inject(PaymentProviders) private readonly paymentProviders: PaymentProviders,
+    @Inject(ShippingProviders) private readonly shippingProviders: ShippingProviders,
   ) {}
 
   /** The subject of an account id; undefined when the account does not exist. */
@@ -389,18 +389,18 @@ export class PersonalDataReader {
   }
 
   /** The providers the shop uses (codes); no legal role is stated (ADR 0033 decision 7). */
-  processors(): ExportProcessorFacts[] {
+  async processors(db: DbExecutor): Promise<ExportProcessorFacts[]> {
     const primary = this.emailProviders.get();
     const emails = this.emailProviders.list?.() ?? (primary === undefined ? [] : [primary]);
     return [
       ...emails.map((email) => ({ kind: "email" as const, name: email.code })),
-      ...this.paymentProviders.list().map((provider) => ({
+      ...(await this.paymentProviders.processorCodes(db)).map((code) => ({
         kind: "payment" as const,
-        name: provider.code,
+        name: code,
       })),
-      ...this.shippingProviders.list().map((provider) => ({
+      ...(await this.shippingProviders.processorCodes(db)).map((code) => ({
         kind: "shipping" as const,
-        name: provider.code,
+        name: code,
       })),
     ];
   }

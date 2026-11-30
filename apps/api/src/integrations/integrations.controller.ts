@@ -11,6 +11,10 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe.js";
 import { INTEGRATIONS_ADMIN_PERMISSIONS } from "./integrations.permissions.js";
 import {
   emailRouteResponseSchema,
+  checkIntegrationSchema,
+  integrationCheckResponseSchema,
+  type CheckIntegrationBody,
+  type IntegrationCheckResponse,
   integrationDetailResponseSchema,
   integrationListResponseSchema,
   integrationMutationSchema,
@@ -26,6 +30,8 @@ import {
   type SetEmailRouteBody,
 } from "./integrations.schemas.js";
 import { IntegrationsService, type IntegrationActor } from "./integrations.service.js";
+
+import { IntegrationCheckService } from "./integration-check.service.js";
 
 const ID_PARAM = {
   name: "id",
@@ -52,12 +58,14 @@ function actorOf(principal: AdminPrincipal, request: Request): IntegrationActor 
 
 /**
  * Thin HTTP layer of the integration store. Every route needs `integrations.manage` (owner only); every change also
- * asks for the owner's current password. No route returns a secret. Activating email is the only change that makes a
- * stored key usable, and only when `EMAIL_PROVIDER` is absent.
+ * asks for the owner's current password. No route returns a secret. Activation makes a complete stored email/payment bundle usable in delegated mode; shipping remains unavailable.
  */
 @AdminController("integrations", INTEGRATIONS_ADMIN_PERMISSIONS)
 export class IntegrationsController {
-  constructor(@Inject(IntegrationsService) private readonly integrations: IntegrationsService) {}
+  constructor(
+    @Inject(IntegrationsService) private readonly integrations: IntegrationsService,
+    @Inject(IntegrationCheckService) private readonly checks: IntegrationCheckService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -137,12 +145,32 @@ export class IntegrationsController {
     return this.integrations.retireSecret(actorOf(admin, request), id, body);
   }
 
+  @Post(":id/check")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Check a complete saved credential version",
+    description:
+      "Owner-only explicit read, without a current password. Strict limits: 10/min/admin, 30/min/IP, 30/min/provider together; 503 check_unavailable if Redis is unavailable. Candidate, active or draining only; env override 409. No hook returns not_supported; provider failures return unavailable. Ten-second timeout; code-only audit after the call.",
+  })
+  @ApiParam(ID_PARAM)
+  @ApiZodBody(checkIntegrationSchema)
+  @ApiZodResponse(200, integrationCheckResponseSchema, "The code-only check outcome.")
+  @ApiProblemResponses(400, 403, 404, 409, 429, 503)
+  check(
+    @Param("id", idParam) id: string,
+    @Body(new ZodValidationPipe(checkIntegrationSchema)) body: CheckIntegrationBody,
+    @CurrentAdmin() admin: AdminPrincipal,
+    @Req() request: Request,
+  ): Promise<IntegrationCheckResponse> {
+    return this.checks.check(actorOf(admin, request), id, body);
+  }
+
   @Post(":id/activate")
   @HttpCode(200)
   @ApiOperation({
-    summary: "Activate a stored email credential",
+    summary: "Activate a stored email, payment or shipping credential",
     description:
-      "Makes the stored outbound credential the one new mail uses, when `EMAIL_PROVIDER` is absent and `EMAIL_FROM` is set. Payment and shipping answer 409 `integration_runtime_not_ready`. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
+      "Selects a complete stored email/payment/shipping credential for new work when enablement is delegated. Email requires EMAIL_FROM; payment requires supported shop currency, a public storefront URL, merchant enrollment when declared, and no open legacy work. Shipping requires a complete client and no open null-bound legacy shipments. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
   })
   @ApiParam(ID_PARAM)
   @ApiZodBody(integrationMutationSchema)
