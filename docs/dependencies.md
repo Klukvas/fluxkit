@@ -181,6 +181,10 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 - It is a **data processor** of payment data: it receives the order amount and currency, our payment attempt id (`reference`), the payment description ("Order <number>"), the basket lines (product titles, quantities, prices, SKUs, the shipping line) and the shop's return and webhook URLs; the shopper enters card data on Monobank's own page (the shop never sees it). It sends back the payment status, the card system and masked card number (the plugin keeps the system and the last four digits only) and refund records. No shopper name, email or address is sent (`customerEmails` is not used). Its data location, processor terms and settlement terms are UNKNOWN (M25): the owner obtains them with the merchant contract before production and names Monobank in the shop's privacy notice (input to the privacy plan).
 - Only when `PAYMENT_PROVIDERS_ENABLED` names `monobank`; otherwise nothing is sent to Monobank. The live check S1 (test token) has not been run.
 
+## Added in payment choice PR2 (WayForPay, an external HTTP API; not live)
+- **WayForPay** (`https://api.wayforpay.com/api`, invoice pages on `https://secure.wayforpay.com`, ADR 0062): an external service used by `packages/providers/wayforpay` with Node's built-in `fetch` and `node:crypto` (HMAC-MD5 signatures); no npm package is installed (the plugin uses `zod` 4.6.7, already pinned). Nothing of WayForPay runs in or ships with our code, so no licence applies to the template. Commercial terms are the merchant contract's.
+- **Stub-tested only; live activation blocked pending S1.** The code-owned gate (`STUB_ONLY_PAYMENT_PROVIDERS`, `docs/contracts/config.md`) refuses it in production and never offers it for new work elsewhere, and the plugin refuses any non-loopback transport; no request has ever been sent to WayForPay. It would be a **data processor** of payment data once live (see `docs/privacy/processors.md`); its data location, processor and settlement terms are UNKNOWN (W1, W9).
+
 ## Recorded in privacy plan step 11 (Nova Post, an external HTTP API)
 - **Nova Post** (`https://api.novapost.com/v.1.0`, sandbox `https://api-stage.novapost.com/v.1.0`, ADR 0030): an external service called over HTTPS by `packages/providers/nova-post` with Node's built-in `fetch`; no npm package is installed (the plugin uses `zod` 4.6.7, already pinned). Nothing of Nova Post runs in or ships with our code, so no licence applies to the template. The plugin existed before this record; it is added here because it receives personal data.
 - It receives the recipient's first and last name and phone, the pickup point, the order number as client reference, tracking numbers for status calls and the sender profile of the shop (name, phone, email, company); the plugin sends no recipient email. Whether it is a processor or an independent controller, its data location and its terms are UNKNOWN (privacy plan task O2): `TODO(fluxkit): legal review`, listed in `docs/privacy/processors.md`.
@@ -195,7 +199,11 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 
 ## Added for automatic deployment (2026-11-12, plan `docs/plans/2026-11-12-deploy-workflow.md`)
 - **Docker Hub** (`docker.io`): an external registry that stores the production images pushed by `.github/workflows/deploy.yml`. Nothing of it ships in our code; the images hold no personal data and no secret (the Dockerfile reads none at build time). Repositories are public unless made private (`docs/deployment.md`, "Automatic deployment").
-- **GitHub Actions** used only by that workflow, nothing installed into our packages: `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7` (all Apache-2.0, from Docker's own GitHub organisation), versions kept current by Dependabot like the others.
+- **GitHub Actions** used only by that workflow, nothing installed into our packages: `docker/setup-buildx-action` v4, `docker/login-action` v4, `docker/build-push-action` v7 (all Apache-2.0, from Docker's own GitHub organisation), versions kept current by Dependabot like the others. Since 2026-11-27 every action of both workflows is pinned to a full commit SHA with the version in a comment (deploy review D11, `docs/plans/2026-11-27-deploy-review.md`): a moved tag cannot change what runs next to the deploy secrets.
+
+## External backup host tool
+
+- **restic** (BSD-2-Clause) is an optional host package for client-side encrypted backups with SFTP or S3, retention and repository verification. The host script uses `jq` to read snapshot metadata. Setup is in [the backup guide](../infra/backup/README.md).
 
 ## Added in the playful default (Rubik font, SIL OFL 1.1)
 

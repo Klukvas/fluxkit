@@ -1,5 +1,5 @@
 {
-  "id": "e585cd9a-c815-4cc0-935f-77bd7e7e65b9",
+  "id": "185dfa49-39ee-4571-b520-7af558a9cecc",
   "prevId": "94f509a3-f160-4d8f-b8b4-0693fa215235",
   "version": "7",
   "dialect": "postgresql",
@@ -2914,12 +2914,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "discount_selection": {
-          "name": "discount_selection",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2995,10 +2989,6 @@
         "cart_expires_at_check": {
           "name": "cart_expires_at_check",
           "value": "\"cart\".\"expires_at\" > \"cart\".\"created_at\""
-        },
-        "cart_discount_selection_check": {
-          "name": "cart_discount_selection_check",
-          "value": "\"cart\".\"discount_selection\" IS NULL OR CASE WHEN jsonb_typeof(\"cart\".\"discount_selection\") = 'object' THEN coalesce((\"cart\".\"discount_selection\" - 'v' - 'source' - 'code') = '{}'::jsonb AND jsonb_typeof(\"cart\".\"discount_selection\" -> 'v') = 'number' AND (\"cart\".\"discount_selection\" ->> 'v') = '1' AND jsonb_typeof(\"cart\".\"discount_selection\" -> 'source') = 'string' AND (\"cart\".\"discount_selection\" ->> 'source') ~ '^[a-z][a-z0-9_]{0,63}$' AND jsonb_typeof(\"cart\".\"discount_selection\" -> 'code') = 'string' AND (\"cart\".\"discount_selection\" ->> 'code') ~ '^[A-Z0-9][A-Z0-9_-]{0,63}$', false) ELSE false END"
         }
       },
       "isRLSEnabled": false
@@ -3186,7 +3176,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "order_adjustment_order_id_idx": {
+          "name": "order_adjustment_order_id_idx",
+          "columns": [
+            {
+              "expression": "order_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "order_adjustment_order_id_fkey": {
           "name": "order_adjustment_order_id_fkey",
@@ -3199,13 +3205,7 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "order_adjustment_order_id_id_key": {
-          "name": "order_adjustment_order_id_id_key",
-          "nullsNotDistinct": false,
-          "columns": ["order_id", "id"]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
         "order_adjustment_kind_check": {
@@ -3319,13 +3319,6 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
-        },
-        "discount_amount": {
-          "name": "discount_amount",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
         },
         "currency": {
           "name": "currency",
@@ -3461,10 +3454,6 @@
         "order_item_line_total_sum_check": {
           "name": "order_item_line_total_sum_check",
           "value": "\"order_item\".\"line_total\" = \"order_item\".\"unit_amount\" * \"order_item\".\"quantity\""
-        },
-        "order_item_discount_amount_check": {
-          "name": "order_item_discount_amount_check",
-          "value": "\"order_item\".\"discount_amount\" >= 0 AND \"order_item\".\"discount_amount\" <= greatest(\"order_item\".\"line_total\", 0)"
         },
         "order_item_currency_check": {
           "name": "order_item_currency_check",
@@ -4079,227 +4068,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.order_discount": {
-      "name": "order_discount",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "order_id": {
-          "name": "order_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "adjustment_id": {
-          "name": "adjustment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_id": {
-          "name": "source_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "type": {
-          "name": "type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "basis_points": {
-          "name": "basis_points",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "configured_amount": {
-          "name": "configured_amount",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "merchandise_amount": {
-          "name": "merchandise_amount",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shipping_amount": {
-          "name": "shipping_amount",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "order_discount_source_source_id_order_id_idx": {
-          "name": "order_discount_source_source_id_order_id_idx",
-          "columns": [
-            {
-              "expression": "source",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "source_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "order_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "order_discount_source_created_at_id_idx": {
-          "name": "order_discount_source_created_at_id_idx",
-          "columns": [
-            {
-              "expression": "source",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "order_discount_order_id_fkey": {
-          "name": "order_discount_order_id_fkey",
-          "tableFrom": "order_discount",
-          "tableTo": "sales_order",
-          "columnsFrom": ["order_id"],
-          "columnsTo": ["id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "order_discount_order_id_adjustment_id_fkey": {
-          "name": "order_discount_order_id_adjustment_id_fkey",
-          "tableFrom": "order_discount",
-          "tableTo": "order_adjustment",
-          "columnsFrom": ["order_id", "adjustment_id"],
-          "columnsTo": ["order_id", "id"],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "order_discount_order_id_key": {
-          "name": "order_discount_order_id_key",
-          "nullsNotDistinct": false,
-          "columns": ["order_id"]
-        },
-        "order_discount_adjustment_id_key": {
-          "name": "order_discount_adjustment_id_key",
-          "nullsNotDistinct": false,
-          "columns": ["adjustment_id"]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "order_discount_source_check": {
-          "name": "order_discount_source_check",
-          "value": "\"order_discount\".\"source\" ~ '^[a-z][a-z0-9_]{0,63}$'"
-        },
-        "order_discount_revision_check": {
-          "name": "order_discount_revision_check",
-          "value": "\"order_discount\".\"revision\" > 0"
-        },
-        "order_discount_code_check": {
-          "name": "order_discount_code_check",
-          "value": "\"order_discount\".\"code\" ~ '^[A-Z0-9][A-Z0-9_-]{0,63}$'"
-        },
-        "order_discount_type_check": {
-          "name": "order_discount_type_check",
-          "value": "\"order_discount\".\"type\" IN ('percentage', 'fixed', 'free_shipping')"
-        },
-        "order_discount_currency_check": {
-          "name": "order_discount_currency_check",
-          "value": "\"order_discount\".\"currency\" ~ '^[A-Z]{3}$'"
-        },
-        "order_discount_merchandise_amount_check": {
-          "name": "order_discount_merchandise_amount_check",
-          "value": "\"order_discount\".\"merchandise_amount\" >= 0 AND \"order_discount\".\"merchandise_amount\" <= 1000000000000"
-        },
-        "order_discount_shipping_amount_check": {
-          "name": "order_discount_shipping_amount_check",
-          "value": "\"order_discount\".\"shipping_amount\" >= 0 AND \"order_discount\".\"shipping_amount\" <= 1000000000000"
-        },
-        "order_discount_total_check": {
-          "name": "order_discount_total_check",
-          "value": "\"order_discount\".\"merchandise_amount\" + \"order_discount\".\"shipping_amount\" BETWEEN 1 AND 1000000000000"
-        },
-        "order_discount_type_parameters_check": {
-          "name": "order_discount_type_parameters_check",
-          "value": "(\"order_discount\".\"type\" = 'percentage' AND \"order_discount\".\"basis_points\" IS NOT NULL AND \"order_discount\".\"basis_points\" BETWEEN 1 AND 10000 AND \"order_discount\".\"configured_amount\" IS NULL AND \"order_discount\".\"merchandise_amount\" > 0 AND \"order_discount\".\"shipping_amount\" = 0)\n        OR (\"order_discount\".\"type\" = 'fixed' AND \"order_discount\".\"basis_points\" IS NULL AND \"order_discount\".\"configured_amount\" IS NOT NULL AND \"order_discount\".\"configured_amount\" BETWEEN 1 AND 1000000000000 AND \"order_discount\".\"merchandise_amount\" BETWEEN 1 AND \"order_discount\".\"configured_amount\" AND \"order_discount\".\"shipping_amount\" = 0)\n        OR (\"order_discount\".\"type\" = 'free_shipping' AND \"order_discount\".\"basis_points\" IS NULL AND \"order_discount\".\"configured_amount\" IS NULL AND \"order_discount\".\"merchandise_amount\" = 0 AND \"order_discount\".\"shipping_amount\" > 0)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.domain_event": {
       "name": "domain_event",
       "schema": "",
@@ -4589,13 +4357,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "discount_amount": {
-          "name": "discount_amount",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
         "currency": {
           "name": "currency",
           "type": "text",
@@ -4692,10 +4453,6 @@
         "order_shipping_amount_check": {
           "name": "order_shipping_amount_check",
           "value": "\"order_shipping\".\"amount\" >= 0 AND \"order_shipping\".\"amount\" <= 1000000000000"
-        },
-        "order_shipping_discount_amount_check": {
-          "name": "order_shipping_discount_amount_check",
-          "value": "\"order_shipping\".\"discount_amount\" >= 0 AND \"order_shipping\".\"discount_amount\" <= greatest(\"order_shipping\".\"amount\", 0)"
         },
         "order_shipping_currency_check": {
           "name": "order_shipping_currency_check",
@@ -7138,6 +6895,30 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "resolution_outcome": {
+          "name": "resolution_outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution_evidence_reference": {
+          "name": "resolution_evidence_reference",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolution_actor_admin_id": {
+          "name": "resolution_actor_admin_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -7170,6 +6951,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "payment_refund_resolution_actor_admin_id_idx": {
+          "name": "payment_refund_resolution_actor_admin_id_idx",
+          "columns": [
+            {
+              "expression": "resolution_actor_admin_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -7187,6 +6983,15 @@
           "tableFrom": "payment_refund",
           "tableTo": "admin_user",
           "columnsFrom": ["actor_admin_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "payment_refund_resolution_actor_admin_id_fkey": {
+          "name": "payment_refund_resolution_actor_admin_id_fkey",
+          "tableFrom": "payment_refund",
+          "tableTo": "admin_user",
+          "columnsFrom": ["resolution_actor_admin_id"],
           "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
@@ -7233,6 +7038,26 @@
         "payment_refund_failure_code_status_check": {
           "name": "payment_refund_failure_code_status_check",
           "value": "\"payment_refund\".\"failure_code\" IS NULL OR \"payment_refund\".\"status\" = 'failed'"
+        },
+        "payment_refund_resolution_outcome_check": {
+          "name": "payment_refund_resolution_outcome_check",
+          "value": "\"payment_refund\".\"resolution_outcome\" IS NULL OR \"payment_refund\".\"resolution_outcome\" IN ('succeeded', 'not_accepted')"
+        },
+        "payment_refund_resolution_evidence_reference_check": {
+          "name": "payment_refund_resolution_evidence_reference_check",
+          "value": "\"payment_refund\".\"resolution_evidence_reference\" IS NULL OR \"payment_refund\".\"resolution_evidence_reference\" ~ '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$'"
+        },
+        "payment_refund_resolved_at_check": {
+          "name": "payment_refund_resolved_at_check",
+          "value": "\"payment_refund\".\"resolved_at\" IS NULL OR isfinite(\"payment_refund\".\"resolved_at\")"
+        },
+        "payment_refund_resolution_check": {
+          "name": "payment_refund_resolution_check",
+          "value": "(\"payment_refund\".\"resolution_outcome\" IS NULL AND \"payment_refund\".\"resolution_evidence_reference\" IS NULL AND \"payment_refund\".\"resolution_actor_admin_id\" IS NULL AND \"payment_refund\".\"resolved_at\" IS NULL) OR (\"payment_refund\".\"resolution_outcome\" IS NOT NULL AND \"payment_refund\".\"resolution_evidence_reference\" IS NOT NULL AND \"payment_refund\".\"resolved_at\" IS NOT NULL)"
+        },
+        "payment_refund_resolution_state_check": {
+          "name": "payment_refund_resolution_state_check",
+          "value": "\"payment_refund\".\"resolution_outcome\" IS NULL OR (\"payment_refund\".\"amount\" = \"payment_refund\".\"payment_amount\" AND \"payment_refund\".\"resolved_at\" >= \"payment_refund\".\"created_at\" AND ((\"payment_refund\".\"resolution_outcome\" = 'succeeded' AND \"payment_refund\".\"status\" = 'succeeded') OR (\"payment_refund\".\"resolution_outcome\" = 'not_accepted' AND \"payment_refund\".\"status\" = 'failed')))"
         }
       },
       "isRLSEnabled": false

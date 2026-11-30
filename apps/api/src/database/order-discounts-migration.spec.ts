@@ -15,7 +15,7 @@ import {
 } from "../test/order-discount-rows.js";
 
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
-const tag = "0027_order_discounts";
+const tag = "0028_order_discounts";
 
 interface SchemaState {
   table: boolean;
@@ -26,7 +26,7 @@ interface SchemaState {
   adjustmentOrderIndex: string[];
 }
 
-describe("order discounts migration 0027: reversible only without discount history (real Postgres)", () => {
+describe("order discounts migration 0028: reversible only without discount history (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
 
   beforeAll(async () => {
@@ -149,7 +149,7 @@ describe("order discounts migration 0027: reversible only without discount histo
     const down = await readFile(`${folder}/${tag}.down.sql`, "utf8");
     await pool.query(down);
     const orderId = await insertOrderRow(pool);
-    // Before 0027 the item and shipping rows have no discount_amount column at all.
+    // Before 0028 the item and shipping rows have no discount_amount column at all.
     await insertItemRow(pool, orderId);
     await insertShippingRow(pool, orderId);
     await migrate(drizzle(pool), { migrationsFolder: folder });

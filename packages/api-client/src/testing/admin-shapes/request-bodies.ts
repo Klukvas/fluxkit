@@ -3,6 +3,7 @@
 import type * as Admin from "../../admin-types.js";
 import type { Shape } from "../shape.js";
 import { inputType, json, localized, moneyInput, role, uuid } from "./common.js";
+import { resolutionOutcome } from "./payments.js";
 import { level } from "./product-types.js";
 import { shippingKind, shippingPricing } from "./shipping.js";
 
@@ -77,6 +78,13 @@ export const body = {
   refundPayment: {
     object: { amount: moneyInput, note: "string" },
   } satisfies Shape<Admin.RefundAdminPaymentBody>,
+  resolveRefund: {
+    object: {
+      expectedStatus: { enum: ["unknown", "processing"] },
+      outcome: resolutionOutcome,
+      evidenceReference: "string",
+    },
+  } satisfies Shape<Admin.ResolveAdminRefundBody>,
   createAttribute: {
     object: {
       code: "string",

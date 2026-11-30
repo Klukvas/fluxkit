@@ -324,6 +324,9 @@ export class PersonalDataReader {
             status: refund.status,
             reason: refund.reason,
             createdAt: refund.createdAt,
+            // Classified exported (D14); the evidence reference and the resolving admin are never read here.
+            resolutionOutcome: refund.resolutionOutcome,
+            resolvedAt: refund.resolvedAt,
           })),
         })),
         statusHistory: (historyOf.get(order.id) ?? []).map((row) => ({

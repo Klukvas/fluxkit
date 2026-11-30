@@ -3,10 +3,10 @@
 Everything listed here is covered by SemVer. Anything not listed is internal.
 
 Existing:
-- `api.md` - public HTTP API (source of truth: `docs/api/openapi.json`).
+- `api.md` - public HTTP API (source of truth: `docs/api/openapi.json`) and additive payment-provider port contracts (acknowledgement, reference lookup, optional per-call create fence `PaymentCreateFence` `{dispatch: IntegrationTransportGate, marginMs}` and refund dispatch; ADR 0062).
 - `branding.md` - the storefront brand config `apps/storefront/src/config/brand.ts` (fork-owned): logo, icons, theme colour, default social picture.
 - `card-registry.md` - storefront product card registry (fork-owned `cards/custom.ts`, `ProductCardModel`) and the `view` URL parameter (draft).
-- `config.md` - environment variables and the feature package contract.
+- `config.md` - environment variables and the feature package contract, including the code-owned stub-only payment provider gate (`STUB_ONLY_PAYMENT_PROVIDERS`, ADR 0062 §7).
 - [integrations.md](integrations.md) - provider manifest secrets/environments, complete credential bundles, pure runtime factories/hooks/context and final transport gate (ADR 0060; payment/shipping activation remains later).
 - "Feature extension points" below (ADR 0049) - the API kit, feature migrations, a feature's personal-data inventory, `features` on the config routes, the storefront slice of a feature, the admin feature slices (manifest, registry, gating).
 - `header-footer.md` - storefront header and footer composition: the fork-owned `config/header.ts` and `config/footer.ts` (blocks, order, controls, category count, link groups with headings, text lines) (draft; the plan `docs/plans/2026-11-08-design-changeability.md` calls it `layout-config.md`).
@@ -16,7 +16,7 @@ Existing:
 - `personal-data-export.md` - the personal data export document `fluxkit.personal-data-export/v1` (builder only; no route yet).
 - "Pricing extension points" below (draft, discounts plan 4.1) - price adjusters (`@PriceAdjuster`, evaluator request, context and result),
   the transaction read port, the discount usage reader (`DISCOUNT_USAGE`), the cart extension port (`CART_EXTENSION_PORT`, provided by the
-  API's cart module) and the core discount history of migration 0027.
+  API's cart module) and the core discount history of migration 0028.
 - `markdown.md` - safe Markdown (blog plan E9, ADR 0050): the "Fluxkit Markdown" syntax, `parseMarkdown`, the `MarkdownDocument` AST, its error codes and limits, and the `MarkdownView` component of `@fluxkit/ui`.
 - `search.md` - catalog search: routes, facet keys, sort names, limits, the public data rule and what is not contract.
 - `slots.md` - storefront UI slots: the four server-only slots (`header.top`, `product-card.badges`, `product-card.actions`, `footer.columns`), their view-model props and the fork-owned `config/slots.tsx` (draft).
@@ -124,7 +124,7 @@ stage A1). A feature imports these names from `@fluxkit/api-kit` (never `@fluxki
 What exists today: the kit contracts, the API's adjuster registry, the host's one evaluation of a selection (`DiscountEvaluator`), the
 host implementations of the read port and the use counts, `DISCOUNT_USAGE`, `CART_EXTENSION_PORT` (cart module), cart and shipping-option
 pricing with the selection (`docs/api/cart.md`, "Discount selection"; `docs/api/shipping.md`), the discount snapshot writer and the core
-schema of migration 0027. NOT wired yet: the checkout does not call an adjuster, no event is written. With no adjuster loaded (every
+schema of migration 0028. NOT wired yet: the checkout does not call an adjuster, no event is written. With no adjuster loaded (every
 production build today) pricing is the identity and every response is unchanged apart from zero discount fields.
 
 **Price adjusters (`price-adjuster.ts`).**
@@ -187,14 +187,14 @@ the cart's `no-store` middleware covers `/store/cart/*`, errors included. Behavi
 | `removeDiscount(call, source)` | Removes the selection of `source`; none, or one of another source, stays as it is (idempotent). Answers the repriced cart. |
 | Errors | `ProblemException`s of the host: `400 validation_failed` (malformed code, `errors[0].path` `code`), `404 not_found` (no live cart), `409 discount_unavailable` (one generic answer: the code is unknown or not usable for this cart, or the host refuses a `source` with no registered price adjuster). `429 too_many_requests` with `Retry-After`: the host counts every call in two named windows per change: per client address before it resolves the owner (apply `couponApply`, remove `couponRemove`), then per resolved cart owner (customer id, else the guest cart token: `couponApplyCart`, `couponRemoveCart`; `docs/api/cart.md`). A `call` without the route's request and response is a programming error (`TypeError`), and so is a route whose path is not under `/store/cart` in any letter case (an `Error`: CSRF and `no-store` depend on that mount point). |
 
-**Core discount history (migration 0027).** What a placement with a positive benefit writes (single writer
+**Core discount history (migration 0028).** What a placement with a positive benefit writes (single writer
 `apps/api/src/pricing/discount-snapshot.writer.ts`; a direct SQL writer is responsible for the same reconciliation, no deferred trigger
 enforces it):
 
 | Table, column | Rule |
 |---|---|
 | `cart.discount_selection` | NULL or exactly `{v: 1, source, code}` (normalized code, core `CODE_PATTERN` source). No feature foreign key; goes with the cart. |
-| `order_item.discount_amount` | Savings allocated to the line, `0..line_total`; the line stays gross. Default 0 (orders placed before 0027: allocation unavailable). |
+| `order_item.discount_amount` | Savings allocated to the line, `0..line_total`; the line stays gross. Default 0 (orders placed before 0028: allocation unavailable). |
 | `order_shipping.discount_amount` | Savings on the shop charge, `0..amount`; the charge stays gross. Default 0. |
 | `order_adjustment` | Exactly one negative `discount` adjustment per snapshot, `included_in_price = false`, `code` and `source` of the snapshot, amount `-(merchandise + shipping)`; `sales_order.discount_total` equals the order's discount adjustments. |
 | `order_discount` | One immutable row per order (UNIQUE `order_id`, order RESTRICT; UPDATE, DELETE and TRUNCATE refused): `adjustment_id` (same order, composite foreign key), `source`, `source_id` (no feature foreign key), `revision > 0`, `code`, `type` (`percentage` with `basis_points` 1..10 000, `fixed` with `configured_amount` and savings at most it, `free_shipping`), `currency`, `merchandise_amount`, `shipping_amount` (merchandise savings for percentage and fixed, shipping savings for free shipping; total 1..10^12), `created_at`. |
@@ -224,3 +224,5 @@ With the marker in the base, the config files
 (`config/*.ts(x)` above and `components/cards/custom.ts`) are left out of the rule; the files that define the contract
 (`components/cards/types.ts`, `lib/custom-sections.ts`, `lib/slots.ts`) keep it. The template never contains the marker:
 `apps/storefront/src/fork-marker.upstream.spec.ts` (upstream-only, deleted by the fork in the same step) fails if it does.
+
+The additive `PaymentProviderPort.createPayment` third argument (`PaymentCreateFence`) is optional; omitted callers preserve the two-argument behavior. A reference-create caller supplies its complete synchronous authority gate and API-owned timeout margin. `PaymentProviderContractScenario.createFence` exercises both successful and aborted creates. Reference lookup alone does not promise conclusive absence: only trusted authenticated evidence may use the bounded `reference_absent_authenticated` result code, never generic not-found/404/1127. WayForPay does not emit that code before S1.

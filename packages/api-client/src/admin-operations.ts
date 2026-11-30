@@ -247,6 +247,17 @@ export const ADMIN_OPERATIONS = {
     [200],
     "payments.refund",
   ),
+  /**
+   * Records money in the books from operator evidence: never retried by the client. The same outcome and evidence again
+   * answers the stored resolution (200) without a second write.
+   */
+  resolveRefund: operation(
+    "POST",
+    "/admin/payments/{paymentId}/refunds/{refundId}/resolve",
+    [200],
+    "payments.refund",
+    { body: "json" },
+  ),
   createAttribute: operation("POST", "/admin/attributes", [201], "catalog.write", {
     body: "json",
   }),

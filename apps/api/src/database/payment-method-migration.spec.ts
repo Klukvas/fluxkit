@@ -28,16 +28,25 @@ describe("payment method migration: reversible only without stored intent (real 
     };
     const when = journal.entries.find((entry) => entry.tag === tag)?.when;
     expect(when).toBeTypeOf("number");
-    const orderDiscountsWhen = journal.entries.find(
-      (entry) => entry.tag === "0027_order_discounts",
-    )?.when;
+    const orderDiscountsDown = await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8");
+    const refundResolutionDown = await readFile(
+      `${folder}/0027_payment_refund_resolution.down.sql`,
+      "utf8",
+    );
+    const newerWhens = journal.entries
+      .filter((entry) =>
+        ["0027_payment_refund_resolution", "0028_order_discounts"].includes(entry.tag),
+      )
+      .map((entry) => entry.when);
+    expect(newerWhens).toHaveLength(2);
     const before = await pool.query<{ created_at: string }>(
-      "select created_at from drizzle.__drizzle_migrations where created_at <> $1 and created_at <> $2 order by created_at",
-      [when, orderDiscountsWhen],
+      "select created_at from drizzle.__drizzle_migrations where created_at <> all($1) order by created_at",
+      [[when, ...newerWhens]],
     );
     for (let pass = 0; pass < 2; pass += 1) {
-      // The newer migration goes first: the migrator re-applies only what follows the newest journal row.
-      await pool.query(await readFile(`${folder}/0027_order_discounts.down.sql`, "utf8"));
+      // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+      await pool.query(orderDiscountsDown);
+      await pool.query(refundResolutionDown);
       await pool.query(down);
       expect(
         (
@@ -61,6 +70,8 @@ describe("payment method migration: reversible only without stored intent (real 
       values($1,'7K3M-9QX2','awaiting_payment','uk','UAH',100,0,0,0,100,now(),$2,repeat('a',64),now()+interval '1 hour','cod')`,
       [orderId, randomUUID()],
     );
+    await pool.query(orderDiscountsDown);
+    await pool.query(refundResolutionDown);
     const client = await pool.connect();
     try {
       await expect(client.query(down)).rejects.toThrow(/stored payment intent/);

@@ -197,11 +197,11 @@ export const statusSchema = z.enum(ORDER_STATUSES);
 // shipping stay gross, `discountTotal` (signed) is the one discount line of the totals and `total` the payable. The
 // members below are informational detail and are never added up again.
 
-/** The `order_discount.type` values (CHECK in migration 0027). */
+/** The `order_discount.type` values (CHECK in migration 0028). */
 export const ORDER_DISCOUNT_TYPES = ["percentage", "fixed", "free_shipping"] as const;
 
 const UNAVAILABLE =
-  "`null` when the allocation is unavailable: an order placed before discount snapshots (migration 0027) whose `discountTotal` is not zero.";
+  "`null` when the allocation is unavailable: an order placed before discount snapshots (migration 0028) whose `discountTotal` is not zero.";
 
 /** The discount members of an order line (store and admin views). */
 export const orderItemDiscountFields = {
@@ -421,6 +421,10 @@ export const adminPaymentRefundSchema = z.object({
     .string()
     .nullable()
     .meta({ description: "The provider's code of a failed refund, never text." }),
+  resolvable: z.boolean().meta({
+    description:
+      "`POST /admin/payments/{paymentId}/refunds/{refundId}/resolve` would take this refund now, apart from its sender window (ADR 0062 §5): the one `unknown` or `processing` full refund of a `succeeded` WayForPay payment with no other active refund. Derived from fields this view already shows; not a permission check (the route needs `payments.refund`).",
+  }),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

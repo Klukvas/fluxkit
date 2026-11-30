@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 
 /**
- * TEST ONLY: raw rows of an order with a discount snapshot (migration 0027), written with plain SQL so the schema and
+ * TEST ONLY: raw rows of an order with a discount snapshot (migration 0028), written with plain SQL so the schema and
  * migration specs test the database alone. Every helper takes a client, so a spec can run them inside a transaction it
  * rolls back: an `order_discount` row can never be deleted (its order is RESTRICT and the row is immutable).
  */

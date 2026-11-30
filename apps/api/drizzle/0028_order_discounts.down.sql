@@ -1,4 +1,4 @@
--- Hand-written rollback for 0027_order_discounts (drizzle-kit does not generate down migrations).
+-- Hand-written rollback for 0028_order_discounts (drizzle-kit does not generate down migrations).
 -- Refuses to discard discount history: with any order_discount row, or any nonzero item or shipping allocation, it raises
 -- and changes nothing (the snapshot is accounting evidence; plan 2026-11-27-discounts section 7). Only a database that
 -- never placed a discounted order can go down. Cart selections are not evidence and go with their column.
@@ -28,5 +28,5 @@ ALTER TABLE order_item DROP CONSTRAINT order_item_discount_amount_check;
 ALTER TABLE order_item DROP COLUMN discount_amount;
 ALTER TABLE cart DROP CONSTRAINT cart_discount_selection_check;
 ALTER TABLE cart DROP COLUMN discount_selection;
-DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1796041217349;
+DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1796067131733;
 COMMIT;

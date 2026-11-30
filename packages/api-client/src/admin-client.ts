@@ -17,8 +17,10 @@ import type {
   AdminPayment,
   AdminPaymentList,
   AdminPaymentPage,
+  AdminRefundResolutionResult,
   AdminRefundResult,
   RefundAdminPaymentBody,
+  ResolveAdminRefundBody,
   AdminShipment,
   AdminShipmentCreateResult,
   AdminShipmentList,
@@ -371,6 +373,17 @@ export interface AdminClient {
   listPayments(options?: AdminListPaymentsOptions): Result<AdminPaymentPage>;
   /** Closes an attention item (journaled with the admin); the code stays as a record. */
   clearPaymentAttention(paymentId: string, options?: CallOptions): Result<AdminPayment>;
+  /**
+   * Resolves an `unknown` or `processing` full refund from operator evidence (ADR 0062 §5). `409 rule_violation`
+   * `refund_resolution_conflict`, `refund_resolution_stale` or `refund_resolution_not_allowed` (also while a send may
+   * still be running); a missing or foreign refund is 404. The provider is never called.
+   */
+  resolveRefund(
+    paymentId: string,
+    refundId: string,
+    body: ResolveAdminRefundBody,
+    options?: CallOptions,
+  ): Result<AdminRefundResolutionResult>;
 
   // attributes
   createAttribute(body: CreateAdminAttributeBody, options?: CallOptions): Result<AdminAttribute>;
@@ -825,6 +838,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     },
     clearPaymentAttention: (paymentId, opts) =>
       call("clearPaymentAttention", { pathParams: { paymentId }, options: opts }),
+    resolveRefund: (paymentId, refundId, body, opts) =>
+      call("resolveRefund", { pathParams: { paymentId, refundId }, body, options: opts }),
 
     createAttribute: (body, opts) => call("createAttribute", { body, options: opts }),
     listAttributes: (opts) => call("listAttributes", { options: opts }),

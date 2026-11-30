@@ -35,6 +35,7 @@ import {
   payment,
   paymentList,
   paymentPage,
+  refundResolutionResult,
   refundResult,
 } from "./testing/admin-shapes/payments.js";
 import {
@@ -198,6 +199,7 @@ const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   resyncPayment: payment,
   listPayments: paymentPage,
   clearPaymentAttention: payment,
+  resolveRefund: refundResolutionResult,
   createAttribute: attribute,
   listAttributes: attributeList,
   getAttribute: attributeWithOptions,
@@ -354,6 +356,7 @@ const REQUEST_SHAPES: { [N in AdminOperationName]: RequestShapeOf<N> } = {
   resyncPayment: null,
   listPayments: null,
   clearPaymentAttention: null,
+  resolveRefund: body.resolveRefund,
   createAttribute: body.createAttribute,
   listAttributes: null,
   getAttribute: null,

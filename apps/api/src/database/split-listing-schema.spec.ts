@@ -45,7 +45,10 @@ describe("0014 split listing migration (real Postgres, _test database only)", ()
   async function down(): Promise<void> {
     // 0021 is newer than this chain and is not folded into the released 0019 down script. Its journal
     // row would stop the migrator from re-applying 0014.
-    await pool.query(await readFile(`${migrationsFolder}/0027_order_discounts.down.sql`, "utf8"));
+    await pool.query(await readFile(`${migrationsFolder}/0028_order_discounts.down.sql`, "utf8"));
+    await pool.query(
+      await readFile(`${migrationsFolder}/0027_payment_refund_resolution.down.sql`, "utf8"),
+    );
     await pool.query(
       await readFile(`${migrationsFolder}/0026_checkout_payment_method.down.sql`, "utf8"),
     );

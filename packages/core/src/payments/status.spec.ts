@@ -231,3 +231,52 @@ describe("refund statuses", () => {
     );
   });
 });
+
+describe("trusted transition contexts (ADR 0062)", () => {
+  it("allows only the fenced system create recovery when explicitly opted in", () => {
+    expect(decidePaymentTransition("create_unknown", "awaiting_customer", "system").ok).toBe(false);
+    for (const actor of PAYMENT_ACTORS) {
+      expect(
+        decidePaymentTransition("create_unknown", "awaiting_customer", actor, {
+          referenceCreateRecovery: true,
+        }).ok,
+      ).toBe(actor === "system");
+    }
+    expect(
+      decidePaymentTransition("processing", "awaiting_customer", "system", {
+        referenceCreateRecovery: true,
+      }).ok,
+    ).toBe(false);
+    expect(
+      decidePaymentTransition("create_unknown", "awaiting_customer", "system", {
+        referenceCreateRecovery: false,
+      }).ok,
+    ).toBe(false);
+    for (const from of [null, ...PAYMENT_STATUSES])
+      for (const to of PAYMENT_STATUSES)
+        for (const actor of PAYMENT_ACTORS) {
+          const normal = decidePaymentTransition(from, to, actor);
+          const opted = decidePaymentTransition(from, to, actor, { referenceCreateRecovery: true });
+          if (from === "create_unknown" && to === "awaiting_customer" && actor === "system")
+            expect(opted).toEqual({ ok: true, from, to });
+          else expect(opted).toEqual(normal);
+        }
+  });
+  it("allows only admin evidence resolution of uncertain refunds, never reopen or resend", () => {
+    for (const from of REFUND_STATUSES)
+      for (const to of REFUND_STATUSES)
+        for (const actor of PAYMENT_ACTORS) {
+          const normal = decideRefundTransition(from, to, actor);
+          const opted = decideRefundTransition(from, to, actor, { evidenceResolution: true });
+          const extra =
+            actor === "admin" &&
+            (from === "unknown" || from === "processing") &&
+            (to === "succeeded" || to === "failed");
+          if (extra) expect(opted).toEqual({ ok: true, from, to });
+          else expect(opted).toEqual(normal);
+        }
+    expect(
+      decideRefundTransition("unknown", "failed", "admin", { evidenceResolution: false }).ok,
+    ).toBe(false);
+  });
+});

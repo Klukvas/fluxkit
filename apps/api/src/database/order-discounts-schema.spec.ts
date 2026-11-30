@@ -19,7 +19,7 @@ const FOREIGN_KEY_VIOLATION = "23503";
 const NOT_NULL_VIOLATION = "23502";
 const RESTRICT_VIOLATION = "23001";
 
-describe("order discount schema of migration 0027 (real Postgres, rolled back per test)", () => {
+describe("order discount schema of migration 0028 (real Postgres, rolled back per test)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let client: pg.PoolClient;
 

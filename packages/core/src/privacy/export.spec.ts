@@ -358,6 +358,50 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
     expect(document.sessions).toEqual([]);
   });
 
+  it("exports a refund's resolution outcome and time, never its evidence reference or actor (ADR 0062 §5)", () => {
+    const base = facts();
+    const [order] = base.orders;
+    const [payment] = order?.payments ?? [];
+    if (order === undefined || payment === undefined) throw new Error("fixture has no payment");
+    const refund = {
+      amount: 205000,
+      currency: "UAH",
+      status: "succeeded",
+      reason: "admin",
+      createdAt: at("2026-02-02T09:00:00.000Z"),
+      resolutionOutcome: "succeeded",
+      resolvedAt: at("2026-02-02T10:00:00.000Z"),
+      resolutionEvidenceReference: "CASE-42",
+      resolutionActorAdminId: "11111111-1111-4111-8111-111111111111",
+    };
+    const unresolved = { ...refund, resolutionOutcome: null, resolvedAt: null };
+    const document = buildPersonalDataExport({
+      ...base,
+      orders: [{ ...order, payments: [{ ...payment, refunds: [refund, unresolved] }] }],
+    });
+    expect(document.orders[0]?.payments[0]?.refunds).toEqual([
+      {
+        amount: 205000,
+        currency: "UAH",
+        status: "succeeded",
+        reason: "admin",
+        createdAt: "2026-02-02T09:00:00.000Z",
+        resolutionOutcome: "succeeded",
+        resolvedAt: "2026-02-02T10:00:00.000Z",
+      },
+      {
+        amount: 205000,
+        currency: "UAH",
+        status: "succeeded",
+        reason: "admin",
+        createdAt: "2026-02-02T09:00:00.000Z",
+        resolutionOutcome: null,
+        resolvedAt: null,
+      },
+    ]);
+    expect(JSON.stringify(document)).not.toContain("CASE-42");
+  });
+
   it("copies only whitelisted keys: hashes, ids and keys smuggled into the facts never reach the document", () => {
     const polluted = JSON.parse(JSON.stringify(facts())) as Record<string, unknown>;
     const dirty = {

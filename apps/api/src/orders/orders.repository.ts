@@ -351,7 +351,7 @@ export class OrdersRepository {
 
   /**
    * The discount snapshots of the orders (at most one each, UNIQUE order_id; none for an order without a discount and for
-   * every order placed before migration 0027). A core table: read with any feature on, off or deleted.
+   * every order placed before migration 0028). A core table: read with any feature on, off or deleted.
    */
   async listDiscounts(db: DbExecutor, orderIds: readonly string[]): Promise<OrderDiscountRow[]> {
     if (orderIds.length === 0) {

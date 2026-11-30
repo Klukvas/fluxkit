@@ -26,6 +26,7 @@ export const paymentRefund: Shape<Admin.AdminPaymentRefund> = {
     note: { nullable: "string" },
     actorAdminId: { nullable: "string" },
     failureCode: { nullable: "string" },
+    resolvable: "boolean",
     createdAt: "string",
     updatedAt: "string",
   },
@@ -109,4 +110,23 @@ export const paymentPage: Shape<Admin.AdminPaymentPage> = {
 };
 export const refundResult: Shape<Admin.AdminRefundResult> = {
   object: { refund: paymentRefund, payment },
+};
+export const resolutionOutcome = { enum: ["succeeded", "not_accepted"] } as const;
+export const refundResolutionResult: Shape<Admin.AdminRefundResolutionResult> = {
+  object: {
+    refund: {
+      object: {
+        ...paymentRefund.object,
+        resolution: {
+          object: {
+            outcome: resolutionOutcome,
+            evidenceReference: "string",
+            actorAdminId: { nullable: "string" },
+            resolvedAt: "string",
+          },
+        },
+      },
+    },
+    payment,
+  },
 };

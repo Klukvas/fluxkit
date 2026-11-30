@@ -99,12 +99,14 @@ const ORDERS_ROUTES = [
 
 /**
  * Online payments (ADR 0032 decisions 11 and 18): the attention list reads with `orders.read` (its controller's default
- * pair is `orders.read` / `payments.refund`); a refund (declared on the route) and the attention clear need `payments.refund`.
+ * pair is `orders.read` / `payments.refund`); a refund (declared on the route), the attention clear and the operator refund
+ * resolution (ADR 0062 §5) need `payments.refund`.
  */
 const PAYMENTS_ROUTES = [
   "GET /admin/payments",
   "POST /admin/payments/:paymentId/attention/clear",
   "POST /admin/orders/:id/payments/:paymentId/refunds",
+  "POST /admin/payments/:paymentId/refunds/:refundId/resolve",
 ];
 
 /** Shipping settings: declared once on the controllers with their own default pair (`shipping.manage` for reads and writes). */
@@ -329,7 +331,8 @@ describe("admin route permissions", () => {
         expect(access, `${method} ${pattern}`).toEqual({
           kind: "permission",
           permission: method === "GET" ? "orders.read" : "payments.refund",
-          source: pattern.endsWith("/refunds") ? "route" : "default",
+          source:
+            pattern.endsWith("/refunds") || pattern.endsWith("/resolve") ? "route" : "default",
         });
       }
     });

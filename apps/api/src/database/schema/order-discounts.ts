@@ -14,12 +14,12 @@ import {
 import { orderAdjustment, salesOrder } from "./orders.js";
 
 /**
- * The discount snapshot of an order (discounts plan 7, migration 0027): what one code saved, written once at placement
+ * The discount snapshot of an order (discounts plan 7, migration 0028): what one code saved, written once at placement
  * by the API's single snapshot writer (`apps/api/src/pricing/discount-snapshot.writer.ts`), which also reconciles it with
  * the order's item and shipping allocations, its one negative discount adjustment and the header `discount_total`.
  * Core history: no foreign key to a feature table or to the catalog, so it survives a disabled or deleted feature.
  *
- * The hand-written part of `0027_order_discounts.sql` makes the rows immutable (UPDATE, DELETE and TRUNCATE are refused);
+ * The hand-written part of `0028_order_discounts.sql` makes the rows immutable (UPDATE, DELETE and TRUNCATE are refused);
  * the order is RESTRICT, so an order with a snapshot is never deleted.
  *
  * The limits mirror packages/core: MAX_AMOUNT and BASIS_POINTS_PER_UNIT (pricing/limits), DISCOUNT_CODE_PATTERN

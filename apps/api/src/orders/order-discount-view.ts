@@ -16,7 +16,7 @@ import {
  * with the discount feature on, off or deleted. The lines and the shipping stay gross and `discountTotal` stays the one
  * signed discount line of the totals: everything here is informational detail that a reader never adds up again.
  *
- * Legacy rule: an order placed before migration 0027 may have a nonzero `discount_total` but no snapshot. Its stored
+ * Legacy rule: an order placed before migration 0028 may have a nonzero `discount_total` but no snapshot. Its stored
  * allocations are the column defaults (zero), not facts, so they are shown as unavailable (`null`) and never inferred.
  */
 

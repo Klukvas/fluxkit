@@ -43,12 +43,13 @@ const dist = join(import.meta.dirname, "dist");
  * Admin sidebar overflow (PR 325: compact navigation, scroll hint and reveal; already trimmed to fit) plus the
  * payments-to-review counter (PR 314): 461 176 raw, 138 412 gzip (Node 22, gzip level 9; 3 chunks), 12 bytes over the
  * gzip cap; raw moves to 465 800 and gzip to 139 800 (again about measured size plus 1 %, owner's decision 2026-11-15).
- * Discounts PR 2 (stage A2: the API's new problem code `discount_unavailable` in the eager problem-code list and its uk and
- * en `errors` messages, which every problem code has): 465 639 raw, 139 266 gzip before and 465 859 raw, 139 314 gzip after
- * (Node 22, gzip level 9; 3 chunks; the whole +220 bytes are that code and its two messages), 59 bytes over the raw cap;
- * raw moves to 470 500 (about measured size plus 1 %, as before; orchestrator decision 2026-11-30), gzip is unchanged.
+ * WayForPay PR #385 (the refund-resolution operation and method of the admin api-client, which the entry imports: +218
+ * bytes, 465 857 raw alone) and discounts PR 2 (the API's problem code `discount_unavailable` in the eager problem-code
+ * list and its uk and en `errors` messages: +220 bytes, 465 859 raw alone), each raised from 465 639 raw; merged: 466 077
+ * raw, 139 350 gzip (Node 22, gzip level 9; 3 chunks), 277 bytes over the raw cap; raw moves to 470 800 (about measured
+ * size plus 1 %; ONE orchestrator decision of 2026-11-30 covering both increments), gzip is unchanged.
  */
-const INITIAL_JS_BUDGET = { raw: 470_500, gzip: 139_800 };
+const INITIAL_JS_BUDGET = { raw: 470_800, gzip: 139_800 };
 
 /** Every lazily loaded area module of the route table. */
 const AREA_MODULES = [

@@ -33,7 +33,7 @@
     "page": "*",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "plan 2026-11-11-ui-council-decisions, decision 2: the footer link lists and contacts move 8 px to the start (-ms-2; margin is not a recorded property) to line up with the theme switch and the copyright; the footer is masked"
+    "reason": "plan 2026-11-27-legal-texts: the footer's legal links get longer titles and may wrap, so the footer element shot changes size and is left out; its computed styles are still recorded (no difference) and the link texts are checked by the storefront unit tests and e2e"
   },
   {
     "page": "legal-privacy",
@@ -2112,7 +2112,7 @@
     "page": "*",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): every frame changes (palette, Rubik, radii, sticker shadows); computed styles above still guard each selector property by property and show no layout, padding or presence change; whole page masked, frames turn into viewport frames"
+    "reason": "plan 2026-11-27-legal-texts: the legal pages get real titles, so the footer's legal links get longer (uk «Політика конфіденційності», «Публічна оферта», «Політика щодо файлів cookie»; en \"Privacy policy\", \"Terms of sale\", \"Cookie policy\") and may wrap, the checkout and register notice links are renamed, and the privacy page carries the full default text; every page carries the footer, so every full-page frame may change height and only a whole-page mask can declare it; computed styles show no difference (the legal links keep their styles), and the copy is pinned by the storefront unit tests and e2e"
   },
   {
     "page": "home",

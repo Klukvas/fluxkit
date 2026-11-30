@@ -7,8 +7,8 @@ const RESTRICT_VIOLATION = "23001";
 
 /**
  * Every table whose rows are append-only or immutable (a row-level BEFORE UPDATE OR DELETE trigger of migrations 0003,
- * 0004, 0006, 0008, 0009 and 0027; ADR 0012, 0019, 0033, discounts plan section 7). A row trigger does not fire for
- * TRUNCATE, so migration 0011 adds a statement-level BEFORE TRUNCATE trigger to each (0027 to its own table).
+ * 0004, 0006, 0008, 0009 and 0028; ADR 0012, 0019, 0033, discounts plan section 7). A row trigger does not fire for
+ * TRUNCATE, so migration 0011 adds a statement-level BEFORE TRUNCATE trigger to each (0028 to its own table).
  */
 const APPEND_ONLY_TABLES = [
   "admin_audit_event",

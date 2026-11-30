@@ -140,6 +140,16 @@ export const fulfilmentTables: Inventory = {
       "Admin free text that may name staff (the amounts and statuses are exported); admins are told not to type personal data.",
     ),
     actor_admin_id: actorSetNull,
+    // ADR 0062 §5: an operator's evidence resolution of an uncertain full refund.
+    ...many(paymentKept, "resolution_outcome", "resolved_at"),
+    resolution_evidence_reference: classified(
+      "pseudonymous",
+      "D14",
+      "excluded",
+      "keep",
+      "Restricted operational evidence: an opaque case or document id in the operator system (pattern-checked, never a URL, account or card number); shown only to payments.refund readers, never exported, logged or sent in events.",
+    ),
+    resolution_actor_admin_id: actorSetNull,
   },
 
   stock_movement: {

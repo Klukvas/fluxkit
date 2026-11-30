@@ -1,6 +1,8 @@
 import { isSupportedCurrency } from "../pricing/currency.js";
 import type { Money } from "../pricing/money.js";
 import type { ProviderAbortSignal } from "../shipping/provider-port.js";
+import type { IntegrationTransportGate } from "../integrations/transport-gate.js";
+import { isPaymentWebhookAcknowledgement } from "./acknowledgement.js";
 import { bindFact } from "./binding.js";
 import { providerPaymentFactProblems } from "./fact.js";
 import {
@@ -13,10 +15,12 @@ import {
   PAYMENT_PROVIDER_FAILURE_REASONS,
   PROVIDER_REFUND_STATUSES,
   type CreatePaymentInput,
+  type PaymentCreateFence,
   type PaymentProviderPort,
   type PaymentProviderResult,
   type PaymentWebhookInput,
   type ProviderPaymentFact,
+  type RefundInput,
 } from "./provider-port.js";
 
 /*
@@ -30,6 +34,8 @@ import {
 export interface PaymentProviderContractScenario {
   /** A create the stub accepts (its currency one the provider takes). */
   readonly create: CreatePaymentInput;
+  /** Complete create authority and shared recovery margin for providers that require a fenced send. */
+  readonly createFence?: PaymentCreateFence;
   /** A payment the stub reports as succeeded, to refund; `null` when the stub has none (refunds are then not checked). */
   readonly succeededPayment: {
     readonly providerPaymentId: string;
@@ -44,6 +50,20 @@ export interface PaymentProviderContractScenario {
   /** A signal that never fires, and one that has already fired (core has no AbortController). */
   readonly liveSignal: () => ProviderAbortSignal;
   readonly abortedSignal: () => ProviderAbortSignal;
+  /** Defaults retain the header-signature scenario. Body signatures must supply both equivalent negative cases. */
+  readonly webhookSignature?: {
+    readonly kind: "body";
+    readonly withoutSignature: (input: PaymentWebhookInput) => PaymentWebhookInput;
+    readonly tamperSignedField: (input: PaymentWebhookInput) => PaymentWebhookInput;
+  };
+  /** Ambiguous absence must remain unavailable, never conclusive not_found. */
+  readonly unknownLookup?: "ambiguous";
+  /** One direct full refund with no provider-listed local UUID; polling must preserve non-attribution. */
+  readonly refundRecovery?: {
+    readonly kind: "non_attributable_full";
+    readonly expectedDirectStatus: "succeeded" | "processing";
+    readonly dispatch: IntegrationTransportGate;
+  };
 }
 
 type Violations = string[];
@@ -155,6 +175,22 @@ export async function checkPaymentProviderContract(
   const violations: Violations = [];
   const live = scenario.liveSignal;
 
+  // Explicit variants must exercise every operation; a missing answer cannot bypass a guarded assertion.
+  // Keep the legacy scenario helper and its default behavior unchanged.
+  const strictResults =
+    scenario.webhookSignature !== undefined ||
+    scenario.unknownLookup !== undefined ||
+    scenario.refundRecovery !== undefined;
+  function checkedResult<T>(
+    operation: string,
+    answer: PaymentProviderResult<T> | undefined,
+  ): PaymentProviderResult<T> | undefined {
+    if (strictResults && answer === undefined) {
+      violations.push(`${operation} did not answer a PaymentProviderResult with codes, not text`);
+    }
+    return result(violations, operation, answer);
+  }
+
   // Identity and capabilities.
   if (typeof provider.code !== "string" || !PAYMENT_PROVIDER_CODE_PATTERN.test(provider.code)) {
     violations.push("code breaks PAYMENT_PROVIDER_CODE_PATTERN");
@@ -182,6 +218,40 @@ export async function checkPaymentProviderContract(
       violations.push(`capabilities.${name} is not a boolean`);
     }
   }
+  if (
+    typeof capabilities === "object" &&
+    capabilities !== null &&
+    "referenceLookup" in capabilities &&
+    typeof capabilities.referenceLookup !== "boolean"
+  ) {
+    violations.push("capabilities.referenceLookup is not a boolean");
+  }
+  if (
+    "webhookAcknowledgement" in provider &&
+    typeof provider.webhookAcknowledgement !== "function"
+  ) {
+    violations.push("webhookAcknowledgement is not a function");
+  }
+  if (
+    scenario.refundRecovery !== undefined &&
+    (capabilities?.partialRefunds !== false ||
+      capabilities.multipleRefunds !== false ||
+      scenario.succeededPayment === null)
+  ) {
+    violations.push(
+      "non-attributable refund scenario requires one full refund and a succeeded payment",
+    );
+  }
+  if (
+    capabilities?.referenceLookup === true &&
+    scenario.refundRecovery === undefined &&
+    scenario.succeededPayment !== null
+  ) {
+    // The API gives a referenceLookup provider's refund a dispatch gate; only a gated scenario can check that obligation.
+    violations.push(
+      "a referenceLookup provider's refund scenario must supply refundRecovery.dispatch (fix the scenario)",
+    );
+  }
   if (Array.isArray(currencies) && !currencies.includes(scenario.create.amount.currency)) {
     violations.push(
       "the scenario's create amount is not in a currency the provider takes (fix the scenario)",
@@ -189,11 +259,14 @@ export async function checkPaymentProviderContract(
   }
 
   // Create, then read the payment back.
-  const created = result(
-    violations,
+  const created = checkedResult(
     "createPayment",
     await attempt(violations, "createPayment", () =>
-      provider.createPayment(scenario.create, live()),
+      provider.createPayment(
+        scenario.create,
+        live(),
+        ...(scenario.createFence === undefined ? [] : ([scenario.createFence] as const)),
+      ),
     ),
   );
   let providerPaymentId: string | undefined;
@@ -221,8 +294,7 @@ export async function checkPaymentProviderContract(
       providerPaymentId,
       amount: scenario.create.amount,
     };
-    const read = result(
-      violations,
+    const read = checkedResult(
       "getPayment",
       await attempt(violations, "getPayment", () =>
         provider.getPayment(providerPaymentId as string, live()),
@@ -238,8 +310,7 @@ export async function checkPaymentProviderContract(
 
     // Webhooks: a signed one verifies and binds; a changed byte or a missing signature does not.
     const webhook = scenario.webhookFor(providerPaymentId);
-    const verified = result(
-      violations,
+    const verified = checkedResult(
       "verifyWebhook",
       await attempt(violations, "verifyWebhook", () => provider.verifyWebhook(webhook, live())),
     );
@@ -247,11 +318,27 @@ export async function checkPaymentProviderContract(
       if (!verified.ok) {
         violations.push("verifyWebhook refused the scenario's signed webhook");
       } else {
-        checkFact(violations, "verifyWebhook", verified.value, createdAttempt);
+        if (
+          checkFact(violations, "verifyWebhook", verified.value, createdAttempt) &&
+          typeof provider.webhookAcknowledgement === "function"
+        ) {
+          const acknowledge = provider.webhookAcknowledgement.bind(provider);
+          const acknowledged = checkedResult(
+            "webhookAcknowledgement",
+            await attempt(violations, "webhookAcknowledgement", () =>
+              acknowledge(verified.value, 1_796_032_800),
+            ),
+          );
+          if (
+            acknowledged === undefined ||
+            !acknowledged.ok ||
+            !isPaymentWebhookAcknowledgement(acknowledged.value)
+          )
+            violations.push("webhookAcknowledgement answered an invalid acknowledgement");
+        }
       }
     }
-    const forged = result(
-      violations,
+    const forged = checkedResult(
       "verifyWebhook (changed body)",
       await attempt(violations, "verifyWebhook (changed body)", () =>
         provider.verifyWebhook(tampered(webhook), live()),
@@ -260,20 +347,39 @@ export async function checkPaymentProviderContract(
     if (forged !== undefined && (forged.ok || forged.reason !== "invalid_signature")) {
       violations.push("verifyWebhook accepted a body that was changed after signing");
     }
-    const unsigned = result(
-      violations,
+    const unsigned = checkedResult(
       "verifyWebhook (no headers)",
       await attempt(violations, "verifyWebhook (no headers)", () =>
-        provider.verifyWebhook({ headers: {}, rawBody: webhook.rawBody }, live()),
+        provider.verifyWebhook(
+          scenario.webhookSignature === undefined
+            ? { headers: {}, rawBody: webhook.rawBody }
+            : scenario.webhookSignature.withoutSignature(webhook),
+          live(),
+        ),
       ),
     );
     if (unsigned !== undefined && (unsigned.ok || unsigned.reason !== "invalid_signature")) {
-      violations.push("verifyWebhook accepted a webhook without its signature header");
+      violations.push(
+        scenario.webhookSignature === undefined
+          ? "verifyWebhook accepted a webhook without its signature header"
+          : "verifyWebhook accepted a webhook without its body signature",
+      );
+    }
+
+    if (scenario.webhookSignature !== undefined) {
+      const signatureScenario = scenario.webhookSignature;
+      const changed = checkedResult(
+        "verifyWebhook (signed field changed)",
+        await attempt(violations, "verifyWebhook (signed field changed)", () =>
+          provider.verifyWebhook(signatureScenario.tamperSignedField(webhook), live()),
+        ),
+      );
+      if (changed !== undefined && (changed.ok || changed.reason !== "invalid_signature"))
+        violations.push("verifyWebhook accepted a changed signed field");
     }
 
     if (provider.capabilities.invalidateUnpaid) {
-      const invalidated = result(
-        violations,
+      const invalidated = checkedResult(
         "invalidatePayment",
         await attempt(violations, "invalidatePayment", () =>
           provider.invalidatePayment(providerPaymentId as string, live()),
@@ -290,49 +396,85 @@ export async function checkPaymentProviderContract(
     }
   }
 
-  const unknown = result(
-    violations,
+  const unknown = checkedResult(
     "getPayment (unknown)",
     await attempt(violations, "getPayment (unknown)", () =>
       provider.getPayment(scenario.unknownProviderPaymentId, live()),
     ),
   );
-  if (unknown !== undefined && (unknown.ok || unknown.reason !== "not_found")) {
-    violations.push("getPayment did not answer not_found for an unknown payment");
+  if (unknown !== undefined) {
+    if (scenario.unknownLookup === "ambiguous") {
+      if (unknown.ok || unknown.reason !== "unavailable")
+        violations.push("getPayment did not preserve uncertainty for an ambiguous unknown payment");
+    } else if (unknown.ok || unknown.reason !== "not_found") {
+      violations.push("getPayment did not answer not_found for an unknown payment");
+    }
   }
 
   // Refund the paid payment once; the refund must be listed under its refund id afterwards.
   const paid = scenario.succeededPayment;
+  const dispatch =
+    scenario.refundRecovery === undefined
+      ? undefined
+      : countingGate(scenario.refundRecovery.dispatch);
   if (paid !== null) {
     const partial = provider.capabilities.partialRefunds && paid.amount.amount > 1;
     const amount = { amount: partial ? 1 : paid.amount.amount, currency: paid.amount.currency };
-    const refunded = result(
-      violations,
+    const input: RefundInput = {
+      providerPaymentId: paid.providerPaymentId,
+      refundId: CONTRACT_REFUND_ID,
+      amount,
+      full: !partial,
+    };
+    if (dispatch !== undefined) {
+      await checkRefusesWithoutDispatch(violations, provider, input, live());
+    }
+    const refunded = checkedResult(
       "refund",
       await attempt(violations, "refund", () =>
-        provider.refund(
-          {
-            providerPaymentId: paid.providerPaymentId,
-            refundId: CONTRACT_REFUND_ID,
-            amount,
-            full: !partial,
-          },
-          live(),
-        ),
+        provider.refund(input, live(), ...(dispatch === undefined ? [] : [dispatch.gate])),
       ),
     );
+    if (refunded?.ok === true && dispatch !== undefined && dispatch.started() !== 1) {
+      violations.push(
+        "refund answered without starting exactly one transport inside dispatch.start",
+      );
+    }
     if (refunded !== undefined) {
+      const recovery = scenario.refundRecovery;
+      if (
+        recovery !== undefined &&
+        (!refunded.ok || refunded.value.status !== recovery.expectedDirectStatus)
+      ) {
+        violations.push(
+          `refund did not answer the scenario's expected direct full-refund outcome (${recovery.expectedDirectStatus})`,
+        );
+      }
       if (!refunded.ok || !PROVIDER_REFUND_STATUSES.includes(refunded.value.status)) {
         violations.push("refund did not refund the scenario's succeeded payment");
       } else {
-        const after = result(
-          violations,
+        const after = checkedResult(
           "getPayment (refunded)",
           await attempt(violations, "getPayment (refunded)", () =>
             provider.getPayment(paid.providerPaymentId, live()),
           ),
         );
-        if (
+        if (scenario.refundRecovery !== undefined) {
+          if (
+            after !== undefined &&
+            !(
+              after.ok &&
+              checkFact(violations, "getPayment (refunded)", after.value, {
+                id: paid.reference,
+                providerPaymentId: paid.providerPaymentId,
+                amount: paid.amount,
+              }) &&
+              after.value.refunds.length === 0
+            )
+          ) {
+            violations.push("getPayment fabricated attribution for a non-attributable full refund");
+          }
+        } else if (
           after !== undefined &&
           !(
             after.ok &&
@@ -354,7 +496,15 @@ export async function checkPaymentProviderContract(
   // An already aborted signal: every operation rejects or answers a failure, never a success.
   const id = providerPaymentId ?? scenario.unknownProviderPaymentId;
   const calls: [string, (signal: ProviderAbortSignal) => Promise<unknown>][] = [
-    ["createPayment", (s) => provider.createPayment(scenario.create, s)],
+    [
+      "createPayment",
+      (s) =>
+        provider.createPayment(
+          scenario.create,
+          s,
+          ...(scenario.createFence === undefined ? [] : ([scenario.createFence] as const)),
+        ),
+    ],
     ["getPayment", (s) => provider.getPayment(id, s)],
     ["invalidatePayment", (s) => provider.invalidatePayment(id, s)],
     [
@@ -368,11 +518,13 @@ export async function checkPaymentProviderContract(
             full: true,
           },
           s,
+          ...(dispatch === undefined ? [] : [dispatch.gate]),
         ),
     ],
     ["verifyWebhook", (s) => provider.verifyWebhook(scenario.webhookFor(id), s)],
     ["buildCheckoutHandoff", (s) => provider.buildCheckoutHandoff(scenario.create, s)],
   ];
+  const startedBeforeAbort = dispatch?.started() ?? 0;
   for (const [operation, call] of calls) {
     let answer: unknown;
     try {
@@ -384,5 +536,44 @@ export async function checkPaymentProviderContract(
       violations.push(`${operation} succeeded with an aborted signal`);
     }
   }
+  if ((dispatch?.started() ?? 0) !== startedBeforeAbort) {
+    violations.push("refund started a transport inside dispatch.start with an aborted signal");
+  }
   return violations;
+}
+
+/** The scenario's dispatch gate, counting the transports a provider starts inside it (ADR 0062 §5). */
+function countingGate(gate: IntegrationTransportGate): {
+  readonly gate: IntegrationTransportGate;
+  readonly started: () => number;
+} {
+  let started = 0;
+  return {
+    gate: {
+      start: <T>(signal: ProviderAbortSignal, begin: () => { completion: Promise<T> }) =>
+        gate.start(signal, () => {
+          started += 1;
+          return begin();
+        }),
+    },
+    started: () => started,
+  };
+}
+
+/**
+ * ADR 0062 §5: a provider whose refunds go through a dispatch gate must refuse a refund without one, locally
+ * (`not_sent`), because the API only treats a refusal before transport as proof that nothing was sent.
+ */
+async function checkRefusesWithoutDispatch(
+  violations: Violations,
+  provider: PaymentProviderPort,
+  input: RefundInput,
+  signal: ProviderAbortSignal,
+): Promise<void> {
+  const answer = await attempt(violations, "refund (no dispatch)", () =>
+    provider.refund(input, signal),
+  );
+  if (answer !== undefined && (!isResult(answer) || answer.ok || answer.reason !== "not_sent")) {
+    violations.push("refund without its dispatch gate did not refuse locally with not_sent");
+  }
 }

@@ -49,6 +49,8 @@ The async API source exposes active `{code, versionId, port}` snapshots, online 
 
 A package with `accountIdentity` enrolls a permanent `(kind, provider, environment)` merchant identity on a successful complete outbound bundle save; incomplete bundles remain unverified candidates. Identity is AES-GCM encrypted with separate length-prefixed `fluxkit.integration-merchant-baseline/v1` AAD. It is excluded from shopper exports, immutable and not deleted by disable/revoke. Saves compare identity before committing a replacement; activation requires the version's audited enrollment comparison and readable baseline, without repeating the remote read. A missing/expired proof requires a fresh save. Monobank uses merchantId only; LiqPay omits identity/check hooks.
 
+WayForPay (ADR 0062) declares `merchant_account` and `secret_key` (purpose `outbound`, one bundle) and omits identity/check hooks too. It is stub-only (**Stub-tested only; live activation blocked pending S1**, `config.md`, "Stub-only payment providers"): a complete candidate can be saved, but `activate` refuses with `409 rule_violation`, `rule: integration_unavailable`; the source skips an enabled row (code-only warning `wayforpay_stub_only`) and admission refuses it, while other payment rows keep working.
+
 ## Shopper payment availability (PR 2)
 
 - Persisted order/payment views remain readable when new managed admissions fail. Store order `payment` and guest/customer payment status responses add optional `unavailableReason: "payment_not_available"`; it accompanies `canPay: false` / `canRetry: false`. It describes new-work availability, not the persisted payment outcome. Admission remains fail-closed.

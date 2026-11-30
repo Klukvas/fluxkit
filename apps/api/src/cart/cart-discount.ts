@@ -22,7 +22,7 @@ import type { DiscountSelectionRef } from "../pricing/discount-evaluator.js";
  * state one pricing pass decided, and the additive response fields. Pure: no I/O, no money arithmetic beyond core's.
  */
 
-/** `cart.discount_selection` as stored: `{v: 1, source, code}` (a CHECK of migration 0027 enforces the same). */
+/** `cart.discount_selection` as stored: `{v: 1, source, code}` (a CHECK of migration 0028 enforces the same). */
 const storedSelectionSchema = z.strictObject({
   v: z.literal(1),
   source: z.string().refine(isValidCode),

@@ -32,4 +32,6 @@ JSON, UTF-8. The top-level keys appear in this order: `format`, `generatedAt`, `
 
 - PR1 adds nullable order `paymentMethod` (D8 accounting code), kept/exported after contact anonymisation. NULL is legacy/manual unspecified; no method is inferred from a payment attempt. Method-change outbox payloads contain IDs/bounded codes only; no new personal-data table or method-history journal.
 
+- ADR 0062 §5 adds `resolutionOutcome` (`succeeded`, `not_accepted` or `null`) and `resolvedAt` (ISO string or `null`) to each `payments[].refunds[]` entry (`amount`, `currency`, `status`, `reason`, `createdAt`): an operator's evidence resolution of an uncertain refund. The evidence reference and the resolving admin are never exported. This additive field retains v1.
+
 - Discounts PR 2 adds `orders[].lines[].discountAmount`, `orders[].shippingMethod.discountAmount`, `orders[].shippingMethod.estimatedCarrierAmount`, `orders[].discount` and `cart.discountSelection` (additive; v1 retained). Internal ids of the snapshot (`id`, `order_id`, `adjustment_id`, `source_id`) are not exported.

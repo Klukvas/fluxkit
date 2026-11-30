@@ -232,7 +232,7 @@ export const orderItem = pgTable(
     quantity: integer("quantity").notNull(),
     lineTotal: money("line_total").notNull(),
     // Positive savings allocated to this line by the order's discount snapshot (`order_discount`); the line stays gross.
-    // 0 on a line without a discount and on every order placed before migration 0027 (allocation unavailable there).
+    // 0 on a line without a discount and on every order placed before migration 0028 (allocation unavailable there).
     discountAmount: money("discount_amount").notNull().default(0),
     currency: text("currency").notNull(),
     requiresShipping: boolean("requires_shipping").notNull(),
@@ -336,7 +336,7 @@ export const orderAdjustment = pgTable(
       sql`${t.source} IS NULL OR char_length(${t.source}) BETWEEN 1 AND ${sql.raw(`${CODE_MAX_LENGTH}`)}`,
     ),
     // The target of order_discount's composite foreign key: a snapshot names an adjustment of its own order. Its index
-    // leads with order_id, so it also serves the order's adjustment reads (0027 dropped the plain order_id index).
+    // leads with order_id, so it also serves the order's adjustment reads (0028 dropped the plain order_id index).
     unique("order_adjustment_order_id_id_key").on(t.orderId, t.id),
   ],
 );

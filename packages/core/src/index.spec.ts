@@ -257,6 +257,7 @@ describe("public entry point", () => {
     expect(core.PAYMENT_STATUSES).toHaveLength(8);
     expect(core.REFUND_STATUSES).toHaveLength(5);
     expect(core.PAYMENT_PROVIDER_TIMEOUT_MS).toBe(10_000);
+    expect(core.REFERENCE_ABSENT_AUTHENTICATED).toBe("reference_absent_authenticated");
     expect(core.PAYMENT_EXPIRY_DEFERRAL.capMinutes).toBe(30);
     expect(core.PAYMENT_INVOICE_WINDOW.minimumMinutes).toBe(5);
   });
