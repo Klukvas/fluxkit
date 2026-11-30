@@ -140,6 +140,10 @@ export class ReservationsRepository {
     return row;
   }
 
+  /**
+   * Leaving `active` also clears a COD expiry hold in the same write (CHECK `expiry_held => status = 'active'`, ADR 0063
+   * §5): a committed, released or expired reservation has no expiry left to hold.
+   */
   async setStatus(
     db: DbExecutor,
     id: string,
@@ -147,7 +151,20 @@ export class ReservationsRepository {
   ): Promise<ReservationRow> {
     const [row] = await db
       .update(reservation)
-      .set({ status })
+      .set({ status, expiryHeld: false })
+      .where(eq(reservation.id, id))
+      .returning();
+    if (row === undefined) {
+      throw new Error("An updated reservation was not returned.");
+    }
+    return row;
+  }
+
+  /** Sets or clears the COD expiry hold; the caller holds the level and reservation locks and saw the row `active`. */
+  async setExpiryHeld(db: DbExecutor, id: string, expiryHeld: boolean): Promise<ReservationRow> {
+    const [row] = await db
+      .update(reservation)
+      .set({ expiryHeld })
       .where(eq(reservation.id, id))
       .returning();
     if (row === undefined) {
@@ -160,7 +177,8 @@ export class ReservationsRepository {
    * Active reservations due at `now` (`expires_at <= now`), ordered by `(expires_at, id)`, at most `limit`, strictly
    * after the keyset cursor `after` when given. Uses `reservation_status_expires_at_idx`. `expiresAt` of each row is
    * returned as text with microseconds (UTC ISO form) so a cursor built from it compares exactly: a JavaScript `Date`
-   * has milliseconds only and could name the same row again.
+   * has milliseconds only and could name the same row again. A held reservation (`expiry_held`, ADR 0063 §5) is left out
+   * as an optimisation only: `expireOne` re-reads the flag under the row lock, so a stale page cannot expire one.
    */
   async listDue(
     db: DbExecutor,
@@ -177,6 +195,7 @@ export class ReservationsRepository {
       .where(
         and(
           eq(reservation.status, "active"),
+          eq(reservation.expiryHeld, false),
           lte(reservation.expiresAt, now),
           after === undefined
             ? undefined

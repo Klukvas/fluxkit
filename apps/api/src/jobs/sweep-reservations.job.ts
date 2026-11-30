@@ -33,7 +33,8 @@ export const DEFAULT_SWEEP_MAX_ITERATIONS = 100;
 /**
  * The generic stock sweep: `ReservationsService.expireDue(now)` looped on `nextCursor` until it is null. It runs AFTER
  * the order job, so it only finds orphans (a reservation outlives its order by a grace period, ADR 0015). The cursor moves
- * past a reservation that fails, so damaged data cannot make the loop spin.
+ * past a reservation that fails, so damaged data cannot make the loop spin. A reservation held for a COD carrier operation
+ * (`expiry_held`, ADR 0063 §5) is never expired, however late the run: `expireDue` re-reads the hold under the lock.
  */
 export async function sweepReservations(
   deps: { reservations: Pick<ReservationsService, "expireDue"> },
