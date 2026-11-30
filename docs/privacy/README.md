@@ -52,7 +52,7 @@ What the screens say after an action is only what the server confirmed. If the c
 - **Processors** (section 6): data already sent to them is theirs to delete. Ask them under their terms.
 - **Backups.** Erasure changes the live database only. A backup taken before an erasure still holds the data until it ages out under your host's retention. After restoring a backup, erase again every subject erased since the backup was taken: each completed erasure request keeps the erased order numbers and the customer id in its result (never contact data), so the list can be rebuilt from the requests. There is no tool that re-applies them for you yet. TODO(fluxkit): a re-apply tool or script.
 - **Proxy and server logs.** The admin's list searches put an email into a URL (`?q=`, `?recipient=`); configure the edge proxy not to log the query string for `/admin` (`README.md`, deployment notes). The privacy screens themselves never put an address in a URL.
-- **Database privileges.** The append-only audit log and journals and the "erased contact" rule protect against the application, not against a database user with full rights. Run the API with a database role that does not own the tables and has no `TRUNCATE` right; keep the owner role's password out of the application's `.env` (plan risk R11).
+- **Database privileges.** Configure the dedicated API login to keep the owner credentials out of the API container and deny the API table ownership and `TRUNCATE` (privacy plan risk R11). Direct SQL with `UPDATE` can still rewrite erased contact fields. Use the host helper and verify the role before serving traffic. [Database roles](../deployment.md#database-roles)
 
 ## 5. Cookies and the legal pages
 

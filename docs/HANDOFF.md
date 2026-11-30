@@ -3,9 +3,11 @@
 Read this first (Claude Code, Codex or a human). Rules live in `AGENTS.md`; decisions in `docs/adr/` (0001 to 0060, index in `docs/adr/README.md`); plans in `docs/plans/`.
 The long per-step history that used to live here is archived verbatim in `docs/HISTORY.md` (not current). Update this file in every PR that changes project state; keep it short and keep "Last updated" to one line.
 
-Last updated: 2026-11-30, deploy review D4 (backup scripts, PR 379); discounts PR 1: pure core discount evaluation, allocation and gross shipping-charge quote; checkout payment choice (PR1 of the payment-choice plan) in review.
+Last updated: 2026-11-30, deploy review D8 (dedicated API database login, PR 381) and D4 (backup scripts, PR 379); discounts PR 1: pure core discount evaluation, allocation and gross shipping-charge quote; checkout payment choice (PR1 of the payment-choice plan) in review.
 
 ## 1. Current state
+
+- **Deploy review D8 (2026-11-30)** — Provision and check the dedicated login with `fluxkit-db-app-role` after the owner migrates. The helper manages only roles it marks, preserves optional journal revokes and checks each required grant and replication mode. The cutover rolls the running SHA and verifies the serving replicas' database usernames. All four credential combinations were checked locally with Compose. Same-file credential fragments remain open because Compose v2.21 inherits the fragment profile on the API. Runtime `deploy-smoke` and API end-to-end checks under this login are pending. [Database roles](deployment.md#database-roles)
 
 - **Backup tooling (deploy review D4):** Daily Postgres and published-media backups, a local pre-deploy gate at `FLUXKIT_DEPLOY_BACKUP`, timer-driven restic snapshots, and an isolated restore drill. On 2026-11-30, the orchestrator ran the scripts on the test host from an uninstalled temporary copy (twice, the second time the round-3 version): backup and drill exited 0, all 98 published media files were archived with no `.tmp` entry, the migration journal matched (26 rows each), all 14 core table counts matched, and no drill container or volume remained. The Bash spec passes with fake Docker and restic. Pending: the installed systemd timer, real restic and CI smoke. [Backup guide](../infra/backup/README.md).
 
