@@ -90,7 +90,7 @@ Facts in the code at `33bdbbe7`:
   (that table is settlement only), no `paid_at`/`payment_reference` change, no order event; accounting handles the money by hand.
 - **Close COD refusal/return**: new `POST /admin/orders/{id}/cod-closure` (`orders.write`), only in `fulfilled_unpaid`, the only way out of that status besides
   settlement. Body `{disposition, reason, evidenceReference?}` (reason 1-500, stored as the cancellation reason; `evidenceReference` 1-500, stored in
-  `sales_order.cod_closure_evidence`, free text like `payment_reference`). Disposition, stored in `sales_order.cod_closure_disposition` (CHECK, internal operational
+  `sales_order.cod_closure_evidence`, operator free text cleared on erasure, owner decision 5). Disposition, stored in `sales_order.cod_closure_disposition` (CHECK, internal operational
   data), is `returned` or `lost` only (owner decision 2): `returned` requires the pinned shipment in `returning`/`returned` or an `evidenceReference`; `lost`
   always requires an `evidenceReference` (the carrier's loss confirmation). A parcel delivered but not yet remitted is neither: it stays
   `fulfilled_unpaid` until the payout. Moves to `cancelled` with `release_unsold`; nothing is active, so it never restocks.
@@ -109,8 +109,8 @@ Facts in the code at `33bdbbe7`:
 - Replay: on a `fulfilled` COD order, a request with the identical canonical reference, gross and net answers 200 with the order (an omitted net equals a stored
   NULL; a stored net with an omitted net is a conflict). Any difference refuses `cod_payout_conflict`. A closed COD order refuses `cod_order_closed` (above); any
   other status refuses `invalid_transition`.
-- Privacy: the payout reference is copied into `payment_reference`, already classified as free text (D10); `cod_payout.payout_reference` gets the same class, amounts
-  are accounting data (D8/D13). References and amounts never appear in event payloads or logs. A payout that arrives after closure raises an admin attention item "payout after closure"; the order stays `cancelled` and accounting handles the money by hand.
+- Privacy: the payout reference is copied into `payment_reference` (free text, D10, kept as the accounting reference); `cod_payout.payout_reference` is classed
+  with the payout line (D14, exported, kept), amounts are accounting data (see Refinements for every class). References and amounts never appear in event payloads or logs. A payout that arrives after closure raises an admin attention item "payout after closure"; the order stays `cancelled` and accounting handles the money by hand.
   There is no reopening transition (owner decision 4).
 
 ### 5. Dispatch deadline and reservation hold
@@ -157,7 +157,7 @@ Facts in the code at `33bdbbe7`:
   order with an open claim (a COD `pending` or `unknown` row always has one). In one transaction under `sales_order -> shipment -> inventory` locks, fenced by the
   current token: an open create claim settles the shipment `failed`; an open cancel claim settles it `cancelled`. The claim clears and holds clear
   exactly as for a definitive create failure or a confirmed cancellation (release and expire when the deadline has passed). The shipment journal records actor,
-  previous status and the reason in new `shipment_status_change.reason` (free text, classified like `cancellation_reason`; audited); events carry ids only. A later carrier answer for the same token is stale and raises attention (fencing above).
+  previous status and the reason in new `shipment_status_change.reason` (free text in the append-only journal: D13, not exported and not anonymised, see Refinements; audited); events carry ids only. A later carrier answer for the same token is stale and raises attention (fencing above).
 
 ### 7. Checkout eligibility
 
@@ -212,8 +212,8 @@ Facts in the code at `33bdbbe7`:
 - The down migration refuses while any `fulfilled_unpaid` order/journal row, `cod_payout` row, held reservation, open operation claim, shipment with a COD amount,
   stored disposition or closure evidence, `cod_shipment_id`, confirmed COD amount, `cod_attention` row, journal reason or `cod_enabled` method exists.
 - Privacy inventory: every new column classified; tokens and holds are internal IDs/flags, never personal; disposition and `cod_shipment_id` are internal and kept on
-  anonymisation; closure evidence is operator free text like `cancellation_reason` and is set to NULL on anonymisation (it may name the customer); the journal
-  reason and attention references are free text; the payout reference stays like `payment_reference` (accounting); amounts are accounting data.
+  anonymisation; closure evidence is operator free text like `cancellation_reason` and is set to NULL on anonymisation (it may name the customer; owner decision 5); the
+  other classes are listed under Refinements; amounts are accounting data.
 
 ### 11. Contracts and versioning
 
@@ -261,6 +261,17 @@ must not run against COD orders.
   COD amount only with a requested one, `cod_enabled` only with a provider and never store pickup, and the `cod_attention` subject shape (payout codes carry a
   reference and amount, carrier codes a shipment).
 
+- Privacy classes as implemented in migration 0029's inventory (step 2 review), where they differ from or refine the text above:
+  - `sales_order.cod_closure_evidence`: free text, D10, exported, set to NULL on anonymisation (owner decision 5).
+  - `shipment_status_change.reason`: D13, not exported, kept: the shipment journal is append-only (trigger-protected) and is not part of the personal-data
+    export, so it cannot be anonymised in place; staff are told not to type personal data into it. Legal review stays a TODO in the inventory.
+  - `cod_payout.payout_reference`: D14 with the payout line (exported, kept), not D10: it belongs to the settlement record, not to the order's free text.
+  - `cod_attention.payout_reference` and `resolution_note`: not exported, kept: operational items for staff, cleared from view by resolution, never shown to the
+    customer. Legal review stays a TODO in the inventory.
+- `cod_payout` rows are immutable once written (trigger, like `order_discount_immutable` in 0028): a correction is an attention item and a manual accounting
+  step, never an update of the settlement record. The DB also refuses a payout whose gross, currency or shipment differ from the order's total, currency and
+  pinned shipment, and refuses changing an order's `payment_method` or `cod_shipment_id` while a payout exists (defence in depth, step 2 review).
+
 ## Implementation order (PR3a)
 
 Steps (each reviewed separately; `TODO(fluxkit): ADR 0063 step N` comments refer to these numbers):
@@ -286,3 +297,4 @@ Rules:
 2. `not_collected` is dropped ("Убрать «не собрано»"): closure is `returned` or `lost`, gated on shipment evidence (§3).
 3. A refused or closed COD order releases its discount code ("Вернуть"), like an expired unpaid online order (§9, #386 predicate).
 4. A payout after closure raises an admin attention item; the order stays closed and accounting handles the money by hand ("Сигнал в админке"); no reopening (§4).
+5. Closure evidence is cleared on erasure ("Очищать", 2026-11-30): `cod_closure_evidence` is set to NULL by anonymisation like `cancellation_reason`.
