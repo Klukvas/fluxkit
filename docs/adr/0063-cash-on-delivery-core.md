@@ -202,7 +202,8 @@ Facts in the code at `33bdbbe7`:
   (CHECK `returned`/`lost`) and `cod_closure_evidence`; `shipping_method.cod_enabled`; `reservation.expiry_held`; the shipment columns of §6 and §8
   (`cod_confirmed_amount`/`cod_confirmed_currency`, both or none); `shipment_status_change.reason`; table `cod_payout`; table `cod_attention` (order-scoped items:
   `partial_payout`, `payout_after_closure`, `cod_amount_unconfirmed`, `waybill_cancelled_after_dispatch`, `stale_carrier_answer`; optional reference and amount;
-  cleared by an admin with `orders.write`, kept for history). Overdue claims and "past deadline, waybill live, not dispatched" are derived by query, not stored.
+  resolved by an admin through an audited route with a resolution note, `orders.write`, kept for history; at most one open item per (order, code,
+  payout reference or waybill), enforced by a partial unique index, so retries and replays never duplicate it; shown in the admin order view and attention list). Overdue claims and "past deadline, waybill live, not dispatched" are derived by query, not stored.
 - Mandatory CHECKs: the status/timestamp invariants of §2; `operation`/`operation_token`/`operation_claimed_at` all or none; `expiry_held => status = 'active'`;
   payout `gross > 0`, `0 <= net <= gross`. A `cod_payout` row only for a `payment_method = 'cod'` order: a BEFORE INSERT trigger (a cross-table rule a CHECK cannot
   state). Pre-check: the up migration counts rows that would violate the new status CHECKs and refuses with that count, never repairing them; the documented remedy
