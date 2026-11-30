@@ -112,6 +112,7 @@ jobs:
             providers-payment-none,
             providers-payment-monobank,
             providers-payment-liqpay,
+            providers-payment-wayforpay,
             search-on,
             search-off,
           ]

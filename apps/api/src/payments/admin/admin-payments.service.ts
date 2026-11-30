@@ -20,7 +20,7 @@ import {
 import { PaymentReadsService } from "../payment-reads.service.js";
 import { PaymentRefundsService } from "../payment-refunds.service.js";
 import { PAYMENT_RETRY_AFTER_SECONDS } from "../store/store-payments.service.js";
-import { toAdminPayments, toAdminRefund } from "./admin-payment-view.js";
+import { refundViewOf, toAdminPayments } from "./admin-payment-view.js";
 import type {
   AdminPayment,
   AdminPaymentList,
@@ -153,9 +153,10 @@ export class AdminPaymentsService {
     if (refund === undefined || row === undefined) {
       throw new Error("A refund or its payment disappeared after it was requested");
     }
+    const payment = await this.viewOf(row);
     return {
       status: result.replay ? 200 : 202,
-      body: { refund: toAdminRefund(refund), payment: await this.viewOf(row) },
+      body: { refund: refundViewOf(payment, refund.id), payment },
     };
   }
 

@@ -174,12 +174,38 @@ function decide<S extends string>(
   return Object.freeze({ ok: true as const, from, to });
 }
 
-/** `from` is `null` for the creation of the row. A pair outside the table (the same status twice included) is refused. */
+/** Trusted recorder context; never populated from a request or a provider fact. */
+export interface PaymentTransitionContext {
+  readonly referenceCreateRecovery?: boolean;
+}
+
+/** Trusted resolution context; the caller must lock and verify the evidence and exclude a running sender. */
+export interface RefundTransitionContext {
+  readonly evidenceResolution?: boolean;
+}
+
+/** `from` is `null` for creation. Reference recovery is explicitly fenced by the caller (ADR 0062). */
 export function decidePaymentTransition(
   from: PaymentStatus | null,
   to: PaymentStatus,
   actor: PaymentActor,
+  context: PaymentTransitionContext = {},
 ): StatusTransitionDecision<PaymentStatus> {
+  if (
+    context.referenceCreateRecovery === true &&
+    actor === "system" &&
+    from === "create_unknown" &&
+    to === "awaiting_customer"
+  ) {
+    return decide(
+      [rule<PaymentStatus>(from, to, SYSTEM)],
+      PAYMENT_STATUSES,
+      "payment status",
+      from,
+      to,
+      actor,
+    );
+  }
   return decide(PAYMENT_TRANSITIONS, PAYMENT_STATUSES, "payment status", from, to, actor);
 }
 
@@ -188,7 +214,23 @@ export function decideRefundTransition(
   from: RefundStatus | null,
   to: RefundStatus,
   actor: PaymentActor,
+  context: RefundTransitionContext = {},
 ): StatusTransitionDecision<RefundStatus> {
+  if (
+    context.evidenceResolution === true &&
+    (from === "unknown" || from === "processing") &&
+    (to === "succeeded" || to === "failed") &&
+    actor === "admin"
+  ) {
+    return decide(
+      [rule<RefundStatus>(from, to, ["admin"])],
+      REFUND_STATUSES,
+      "refund status",
+      from,
+      to,
+      actor,
+    );
+  }
   return decide(REFUND_TRANSITIONS, REFUND_STATUSES, "refund status", from, to, actor);
 }
 

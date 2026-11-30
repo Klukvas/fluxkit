@@ -315,6 +315,10 @@ export const adminPaymentRefundSchema = z.object({
     .string()
     .nullable()
     .meta({ description: "The provider's code of a failed refund, never text." }),
+  resolvable: z.boolean().meta({
+    description:
+      "`POST /admin/payments/{paymentId}/refunds/{refundId}/resolve` would take this refund now, apart from its sender window (ADR 0062 §5): the one `unknown` or `processing` full refund of a `succeeded` WayForPay payment with no other active refund. Derived from fields this view already shows; not a permission check (the route needs `payments.refund`).",
+  }),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

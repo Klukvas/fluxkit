@@ -134,6 +134,9 @@ export interface ExportRefundFacts {
   readonly status: string;
   readonly reason: string;
   readonly createdAt: Date;
+  /** An operator's evidence resolution (ADR 0062 §5): its outcome and time only, never the evidence or the actor. */
+  readonly resolutionOutcome: string | null;
+  readonly resolvedAt: Date | null;
 }
 
 export interface ExportPaymentFacts {
@@ -364,6 +367,8 @@ function order(facts: ExportOrderFacts) {
         status: refund.status,
         reason: refund.reason,
         createdAt: iso(refund.createdAt),
+        resolutionOutcome: refund.resolutionOutcome,
+        resolvedAt: isoOrNull(refund.resolvedAt),
       })),
     })),
     statusHistory: facts.statusHistory.map((change) => ({

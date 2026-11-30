@@ -134,7 +134,8 @@ describe("payments: the webhook route and verified facts (real Postgres)", () =>
     }
     expect(wrong.status).toBe(401);
     expect(missing.status).toBe(401);
-    expect(JSON.parse(wrong.text)).toMatchObject({ code: "unauthorized" });
+    expect(wrong.text).toBe("");
+    expect(missing.text).toBe("");
     expect(wrong.text).not.toContain(invoiceId);
     expect(await world.eventsOf(paymentId)).toEqual(before);
     expect((await world.orderStatus(placed.id)).status).toBe("awaiting_payment");

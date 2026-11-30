@@ -28,6 +28,7 @@ import {
 import {
   MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER,
   parsePaymentProvidersVariable,
+  STUB_ONLY_PAYMENT_PROVIDERS,
   TEST_ONLY_PAYMENT_PROVIDERS,
 } from "./payments.js";
 import {
@@ -500,6 +501,17 @@ const envSchema = z
           });
         }
       }
+      for (const code of STUB_ONLY_PAYMENT_PROVIDERS.filter((stub) =>
+        payments.codes.includes(stub),
+      )) {
+        if (inProduction) {
+          context.addIssue({
+            code: "custom",
+            path: ["PAYMENT_PROVIDERS_ENABLED"],
+            message: `"${code}" is stub-tested only; live activation is blocked pending S1 (ADR 0062), so it is refused when NODE_ENV is production`,
+          });
+        }
+      }
       if (env.ORDER_PAYMENT_TTL_MINUTES < MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER) {
         context.addIssue({
           code: "custom",
@@ -653,7 +665,7 @@ export interface AppEnv {
   /**
    * Codes from `PAYMENT_PROVIDERS_ENABLED` (ADR 0032 decision 16); the API loads exactly these provider packages. Empty
    * (the default) means no online payment: orders are paid by hand as before. `fake` is test-only and refused in
-   * production; with a provider `ORDER_PAYMENT_TTL_MINUTES` is at least 8.
+   * production, `wayforpay` is stub-only (ADR 0062) and refused there too; with a provider `ORDER_PAYMENT_TTL_MINUTES` is at least 8.
    */
   enabledPaymentProviders: string[];
   /** Absent enablement delegates new payments to the admin; present blank remains off. */

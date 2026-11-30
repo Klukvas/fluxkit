@@ -4,7 +4,9 @@ import type {
   Money,
   PaymentRefundStatus,
   ProblemDetails,
+  RefundResolutionOutcome,
 } from "@fluxkit/api-client";
+import { REFUND_RESOLUTION_RULES } from "./refund-resolution";
 import {
   describeFieldError,
   describeProblem,
@@ -28,6 +30,7 @@ export const PAYMENT_REFUSAL_RULES = [
   "payment_not_available",
   "payment_in_progress",
   "payment_window_too_short",
+  ...REFUND_RESOLUTION_RULES,
 ] as const;
 
 /** Whole seconds of a `Retry-After` header, or `null` when it is missing or not a plausible wait. */
@@ -106,7 +109,9 @@ export type PaymentNotice =
   | { kind: "resynced"; at: string }
   | { kind: "resyncLost" }
   | { kind: "cleared" }
-  | { kind: "clearLost" };
+  | { kind: "clearLost" }
+  | { kind: "resolved"; outcome: RefundResolutionOutcome }
+  | { kind: "resolveLost" };
 
 export function refundNotice(result: AdminRefundResult, httpStatus: number): PaymentNotice {
   const refund: AdminPaymentRefund = result.refund;

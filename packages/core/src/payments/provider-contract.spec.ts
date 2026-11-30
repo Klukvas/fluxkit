@@ -10,6 +10,7 @@ import {
   paymentProviderOk,
   type CreatePaymentInput,
   type PaymentProviderPort,
+  type PaymentProviderResult,
   type PaymentWebhookInput,
   type ProviderPaymentFact,
   type ProviderRefundStatus,
@@ -239,4 +240,349 @@ describe("checkPaymentProviderContract", () => {
       "the scenario's create amount is not in a currency the provider takes (fix the scenario)",
     );
   });
+});
+
+describe("additive payment provider contracts", () => {
+  it("rejects present non-boolean reference lookup and a non-function acknowledgement", async () => {
+    const port = stubProvider();
+    const malformed = {
+      ...port,
+      capabilities: { ...port.capabilities, referenceLookup: "yes" },
+      webhookAcknowledgement: "not a function",
+    } as unknown as PaymentProviderPort;
+    expect(await checkPaymentProviderContract(malformed, scenario)).toEqual(
+      expect.arrayContaining([
+        "capabilities.referenceLookup is not a boolean",
+        "webhookAcknowledgement is not a function",
+      ]),
+    );
+  });
+  it.each([42, "not-capabilities", true])(
+    "reports malformed primitive capabilities %s without throwing",
+    async (capabilities) => {
+      const provider = { ...stubProvider(), capabilities } as unknown as PaymentProviderPort;
+      await expect(checkPaymentProviderContract(provider, scenario)).resolves.toContain(
+        "capabilities.currencies is not a non-empty list of distinct supported currencies",
+      );
+    },
+  );
+  it("rejects an optional acknowledgement that returns no result", async () => {
+    const provider = {
+      ...stubProvider(),
+      webhookAcknowledgement: () => Promise.resolve(undefined),
+    } as unknown as PaymentProviderPort;
+    expect(await checkPaymentProviderContract(provider, scenario)).toContain(
+      "webhookAcknowledgement answered an invalid acknowledgement",
+    );
+  });
+  it("checks optional acknowledgement results against the bounded scalar contract", async () => {
+    const provider = {
+      ...stubProvider(),
+      webhookAcknowledgement: () => Promise.resolve(paymentProviderOk({ nested: {} })),
+    } as unknown as PaymentProviderPort;
+    expect(await checkPaymentProviderContract(provider, scenario)).toContain(
+      "webhookAcknowledgement answered an invalid acknowledgement",
+    );
+  });
+  it("passes the same create fence to successful and aborted creates", async () => {
+    const base = stubProvider();
+    const createFence = {
+      dispatch: { start: (_abort, begin) => begin().completion },
+      marginMs: 20000,
+    } satisfies NonNullable<PaymentProviderContractScenario["createFence"]>;
+    const calls: unknown[] = [];
+    const provider: PaymentProviderPort = {
+      ...base,
+      createPayment: (input, abort, fence) => {
+        calls.push(fence);
+        return base.createPayment(input, abort);
+      },
+    };
+    expect(await checkPaymentProviderContract(provider, { ...scenario, createFence })).toEqual([]);
+    expect(calls).toEqual([createFence, createFence]);
+  });
+  it("exercises abort refusal with the same complete dispatch gate used by the successful refund", async () => {
+    const base = stubProvider();
+    const calls: { aborted: boolean; dispatchPresent: boolean }[] = [];
+    const provider: PaymentProviderPort = {
+      ...base,
+      capabilities: { ...base.capabilities, partialRefunds: false, multipleRefunds: false },
+      refund: async (input, abort, dispatch) => {
+        expect(input.full).toBe(true);
+        calls.push({ aborted: abort.aborted, dispatchPresent: dispatch !== undefined });
+        // Deliberate mutant: ignores the abort whenever the required dispatch exists.
+        return dispatch === undefined
+          ? paymentProviderFailure("not_sent")
+          : paymentProviderOk({ status: "succeeded" as const });
+      },
+    };
+    const variant: PaymentProviderContractScenario = {
+      ...scenario,
+      refundRecovery: {
+        kind: "non_attributable_full",
+        expectedDirectStatus: "succeeded",
+        dispatch: { start: (_abort, begin) => begin().completion },
+      },
+    };
+    expect(await checkPaymentProviderContract(provider, variant)).toContain(
+      "refund succeeded with an aborted signal",
+    );
+    expect(calls).toEqual([
+      { aborted: false, dispatchPresent: false },
+      { aborted: false, dispatchPresent: true },
+      { aborted: true, dispatchPresent: true },
+    ]);
+  });
+  it("checks an ambiguous lookup and a direct full refund without inventing polling attribution", async () => {
+    const base = stubProvider();
+    let sent = 0;
+    const provider: PaymentProviderPort = {
+      ...base,
+      capabilities: {
+        ...base.capabilities,
+        partialRefunds: false,
+        multipleRefunds: false,
+        referenceLookup: true,
+      },
+      getPayment: (id, abort) =>
+        id === scenario.unknownProviderPaymentId
+          ? Promise.resolve(paymentProviderFailure("unavailable"))
+          : base.getPayment(id, abort),
+      refund: async (input, abort, dispatch) => {
+        if (abort.aborted) return paymentProviderFailure("not_sent");
+        if (!input.full || dispatch === undefined) return paymentProviderFailure("not_sent");
+        return dispatch.start(abort, () => {
+          sent++;
+          return {
+            completion: Promise.resolve(paymentProviderOk({ status: "succeeded" as const })),
+          };
+        });
+      },
+    };
+    const variant: PaymentProviderContractScenario = {
+      ...scenario,
+      unknownLookup: "ambiguous",
+      refundRecovery: {
+        kind: "non_attributable_full",
+        expectedDirectStatus: "succeeded",
+        dispatch: { start: (_abort, begin) => begin().completion },
+      },
+    };
+    expect(await checkPaymentProviderContract(provider, variant)).toEqual([]);
+    expect(sent).toBe(1);
+    const falselyAbsent = { ...provider, getPayment: base.getPayment.bind(base) };
+    expect(await checkPaymentProviderContract(falselyAbsent, variant)).toContain(
+      "getPayment did not preserve uncertainty for an ambiguous unknown payment",
+    );
+  });
+});
+
+describe("explicit variant operations require actual results", () => {
+  type Missing =
+    | "create"
+    | "read"
+    | "verified"
+    | "raw_tamper"
+    | "unsigned"
+    | "signed_tamper"
+    | "unknown"
+    | "refund"
+    | "refunded";
+  function variant(missing?: Missing): {
+    provider: PaymentProviderPort;
+    scenario: PaymentProviderContractScenario;
+  } {
+    const base = stubProvider();
+    let verifications = 0;
+    let refunded = false;
+    const noResult = <T>(): PaymentProviderResult<T> =>
+      undefined as unknown as PaymentProviderResult<T>;
+    const provider: PaymentProviderPort = {
+      ...base,
+      capabilities: { ...base.capabilities, partialRefunds: false, multipleRefunds: false },
+      createPayment: (input, abort) =>
+        missing === "create" && !abort.aborted
+          ? Promise.resolve(noResult())
+          : base.createPayment(input, abort),
+      getPayment: (id, abort) => {
+        if (abort.aborted) return base.getPayment(id, abort);
+        if (id === scenario.unknownProviderPaymentId)
+          return Promise.resolve(
+            missing === "unknown" ? noResult() : paymentProviderFailure("unavailable"),
+          );
+        if (
+          (id === "paid_1" && refunded && missing === "refunded") ||
+          (id !== "paid_1" && missing === "read")
+        )
+          return Promise.resolve(noResult());
+        return base.getPayment(id, abort);
+      },
+      verifyWebhook: async (input, abort) => {
+        if (abort.aborted) return paymentProviderFailure("not_sent");
+        verifications++;
+        const stages = ["verified", "raw_tamper", "unsigned", "signed_tamper"];
+        if (stages[verifications - 1] === missing) return noResult();
+        let body: unknown;
+        try {
+          body = JSON.parse(decode(input.rawBody));
+        } catch {
+          return paymentProviderFailure("invalid_signature");
+        }
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          !("invoiceId" in body) ||
+          typeof body.invoiceId !== "string" ||
+          !("signature" in body) ||
+          body.signature !== checksum(encode(body.invoiceId))
+        )
+          return paymentProviderFailure("invalid_signature");
+        return base.getPayment(body.invoiceId, abort);
+      },
+      refund: async (input, abort, dispatch) => {
+        if (abort.aborted || dispatch === undefined || !input.full)
+          return paymentProviderFailure("not_sent");
+        if (missing === "refund") return noResult();
+        return dispatch.start(abort, () => {
+          refunded = true;
+          return {
+            completion: Promise.resolve(paymentProviderOk({ status: "succeeded" as const })),
+          };
+        });
+      },
+    };
+    return {
+      provider,
+      scenario: {
+        ...scenario,
+        webhookFor: (invoiceId) => ({
+          headers: {},
+          rawBody: encode(JSON.stringify({ invoiceId, signature: checksum(encode(invoiceId)) })),
+        }),
+        webhookSignature: {
+          kind: "body",
+          withoutSignature: (input) => ({
+            headers: input.headers,
+            rawBody: encode(
+              JSON.stringify({ ...JSON.parse(decode(input.rawBody)), signature: undefined }),
+            ),
+          }),
+          tamperSignedField: (input) => ({
+            headers: input.headers,
+            rawBody: encode(
+              JSON.stringify({
+                ...JSON.parse(decode(input.rawBody)),
+                invoiceId: "changed_invoice",
+              }),
+            ),
+          }),
+        },
+        unknownLookup: "ambiguous",
+        refundRecovery: {
+          kind: "non_attributable_full",
+          expectedDirectStatus: "succeeded",
+          dispatch: { start: (_abort, begin) => begin().completion },
+        },
+      },
+    };
+  }
+  it.each(["failed", "processing", "unknown"] as const)(
+    "rejects a direct full-refund %s mapping when the scenario expects succeeded",
+    async (status) => {
+      const fixture = variant();
+      const provider: PaymentProviderPort = {
+        ...fixture.provider,
+        refund: async (_input, abort) =>
+          abort.aborted
+            ? paymentProviderFailure("not_sent")
+            : status === "unknown"
+              ? paymentProviderFailure("unavailable")
+              : paymentProviderOk({ status }),
+      };
+      const explicit = {
+        ...fixture.scenario,
+        refundRecovery: {
+          kind: "non_attributable_full" as const,
+          dispatch: {
+            start: <T>(_abort: ProviderAbortSignal, begin: () => { completion: Promise<T> }) =>
+              begin().completion,
+          },
+          expectedDirectStatus: "succeeded" as const,
+        },
+      };
+      expect(await checkPaymentProviderContract(provider, explicit)).toContain(
+        "refund did not answer the scenario's expected direct full-refund outcome (succeeded)",
+      );
+    },
+  );
+  it("accepts the complete body-signature/uncertainty/full-refund variant", async () => {
+    const fixture = variant();
+    expect(await checkPaymentProviderContract(fixture.provider, fixture.scenario)).toEqual([]);
+  });
+  it("rejects a gated provider that transmits without its dispatch gate or outside it (ADR 0062 §5)", async () => {
+    const fixture = variant();
+    let transmitted = 0;
+    // Deliberate mutant: never starts the supplied gate and transmits whether or not it was given one.
+    const gateIgnoring: PaymentProviderPort = {
+      ...fixture.provider,
+      refund: async (_input, abort) => {
+        if (abort.aborted) return paymentProviderFailure("not_sent");
+        transmitted++;
+        return paymentProviderOk({ status: "succeeded" as const });
+      },
+    };
+    const violations = await checkPaymentProviderContract(gateIgnoring, fixture.scenario);
+    expect(violations).toContain(
+      "refund without its dispatch gate did not refuse locally with not_sent",
+    );
+    expect(violations).toContain(
+      "refund answered without starting exactly one transport inside dispatch.start",
+    );
+    expect(transmitted).toBe(2);
+  });
+  it("rejects a gated provider that starts a transport with an aborted signal", async () => {
+    const fixture = variant();
+    const abortIgnoring: PaymentProviderPort = {
+      ...fixture.provider,
+      refund: async (input, abort, dispatch) => {
+        if (dispatch === undefined || !input.full) return paymentProviderFailure("not_sent");
+        const answer = await dispatch.start(abort, () => ({
+          completion: Promise.resolve(paymentProviderOk({ status: "succeeded" as const })),
+        }));
+        return abort.aborted ? paymentProviderFailure("unavailable") : answer;
+      },
+    };
+    expect(await checkPaymentProviderContract(abortIgnoring, fixture.scenario)).toContain(
+      "refund started a transport inside dispatch.start with an aborted signal",
+    );
+  });
+  it("requires a referenceLookup provider's scenario to supply the refund dispatch gate", async () => {
+    const base = stubProvider();
+    const reference: PaymentProviderPort = {
+      ...base,
+      capabilities: { ...base.capabilities, referenceLookup: true },
+    };
+    expect(await checkPaymentProviderContract(reference, scenario)).toContain(
+      "a referenceLookup provider's refund scenario must supply refundRecovery.dispatch (fix the scenario)",
+    );
+  });
+  it.each([
+    ["create", "createPayment"],
+    ["read", "getPayment"],
+    ["verified", "verifyWebhook"],
+    ["raw_tamper", "verifyWebhook (changed body)"],
+    ["unsigned", "verifyWebhook (no headers)"],
+    ["signed_tamper", "verifyWebhook (signed field changed)"],
+    ["unknown", "getPayment (unknown)"],
+    ["refund", "refund"],
+    ["refunded", "getPayment (refunded)"],
+  ] as const)(
+    "rejects missing %s result rather than bypassing the assertion",
+    async (missing, operation) => {
+      const fixture = variant(missing);
+      expect(await checkPaymentProviderContract(fixture.provider, fixture.scenario)).toContain(
+        `${operation} did not answer a PaymentProviderResult with codes, not text`,
+      );
+    },
+  );
 });

@@ -56,4 +56,5 @@
 - `scripts/deploy-smoke-rollout.sh` — feature activation, API outage and real host-script rollout checks, and a pre-deploy backup followed by an isolated restore drill, sourced by the smoke driver.
 - `infra/proxy/nginx/templates/fluxkit.conf.template`, `infra/proxy/caddy/Caddyfile` — route email feedback separately to the API with unchanged raw bytes and a 64-KiB cap; preserve payment forwarding.
 - `scripts/deploy-smoke.sh` — also checks email webhook disabled-provider 404 and edge body-size 413.
-- `scripts/feature-matrix.sh` email modes — blank-secret/disabled routes 404, selected real plugin authenticates an ignored test event (204) and rejects missing credentials (401), with no external send.
+- `scripts/feature-matrix.sh <mode>` - the feature, provider and search matrix (AGENTS.md section 18, CI job `feature-matrix`, `pnpm feature-matrix`): mode parsing and usage, shared helpers (`run_api`, `stop_api`, `expect_status`), the feature and search modes; for every `providers-*` mode it sources `scripts/feature-matrix-providers.sh`.
+- `scripts/feature-matrix-providers.sh` - sourced only, never run: `run_provider_mode`, every `providers-*` mode (documented in its header). Email modes: blank-secret/disabled routes 404, selected real plugin authenticates an ignored test event (204) and rejects missing credentials (401), with no external send.

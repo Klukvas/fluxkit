@@ -1,0 +1,46 @@
+{
+  "name": "@fluxkit/provider-wayforpay",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Stub-only WayForPay payment provider: signed invoice, status, full refund and webhook operations.",
+  "fluxkit": {
+    "provider": "wayforpay",
+    "kind": "payment",
+    "secrets": [
+      {
+        "field": "merchant_account",
+        "purpose": "outbound",
+        "env": "WAYFORPAY_MERCHANT_ACCOUNT"
+      },
+      {
+        "field": "secret_key",
+        "purpose": "outbound",
+        "env": "WAYFORPAY_SECRET_KEY"
+      }
+    ]
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fluxkit/core": "workspace:*",
+    "@nestjs/common": "12.4.2",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/platform-express": "12.4.2",
+    "@nestjs/testing": "12.4.2",
+    "@swc/core": "1.16.20",
+    "@types/node": "26.6.5",
+    "typescript": "6.0.3",
+    "unplugin-swc": "2.0.0",
+    "vitest": "5.0.5"
+  }
+}
