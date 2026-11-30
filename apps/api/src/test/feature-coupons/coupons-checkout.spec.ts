@@ -330,7 +330,7 @@ describe("the coupons feature in the API (real Postgres)", () => {
       ]);
     });
 
-    it("re-checks the definition under its lock: deactivated or expired after the apply is the generic 409, nothing placed", async () => {
+    it("checks the definition again at placement: deactivated or expired after the apply is the generic 409, nothing placed", async () => {
       const deactivated = await coupon();
       await digitalCart();
       await apply(deactivated.code);
@@ -351,6 +351,85 @@ describe("the coupons feature in the API (real Postgres)", () => {
       expect(late.body).toMatchObject({ code: "discount_unavailable" });
       expect(orderIds).toEqual([]);
     });
+  });
+
+  describe("the coupon row lock (an admin edit's FOR UPDATE against the placement's FOR SHARE)", () => {
+    /** An admin-style edit on another connection: `FOR UPDATE` on the coupon row, then `change`, left uncommitted. */
+    async function openEdit(couponId: string, change: string) {
+      const client = await pool.connect();
+      await client.query("begin");
+      await client.query("select id from coupon where id = $1 for update", [couponId]);
+      await client.query(change, [couponId]);
+      return {
+        commit: async () => {
+          await client.query("commit");
+          client.release();
+        },
+        abort: async () => {
+          await client.query("rollback");
+          client.release();
+        },
+      };
+    }
+
+    /** Resolves once a backend waits for a lock in the coupon lookup of a placement (`... for share`). */
+    async function waitForBlockedPlacement(): Promise<void> {
+      const deadline = Date.now() + 5_000;
+      for (;;) {
+        const waiting = await pool.query<{ count: string }>(
+          `select count(*) as count from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'
+              and query ilike '%from coupon where code%for share%'`,
+        );
+        if (Number(waiting.rows[0]?.count) >= 1) return;
+        if (Date.now() > deadline)
+          throw new Error("the placement did not wait for the coupon lock");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    }
+
+    async function snapshotsOf(couponId: string): Promise<number> {
+      const result = await pool.query<{ count: number }>(
+        "select count(*)::int as count from order_discount where source = 'coupons' and source_id = $1",
+        [couponId],
+      );
+      return result.rows[0]?.count ?? -1;
+    }
+
+    it.each([
+      [
+        "A: the edit deactivates the code",
+        "discount_unavailable",
+        "update coupon set active = false, revision = revision + 1, updated_at = now() where id = $1",
+      ],
+      [
+        "B: the edit changes the percentage (10 % to 20 %)",
+        "cart_changed",
+        "update coupon set basis_points = 2000, revision = revision + 1, updated_at = now() where id = $1",
+      ],
+    ] as const)(
+      "%s while a checkout is started: the checkout waits for the edit, then sees it (%s), no order",
+      async (_, code, change) => {
+        const { id, code: couponCodeValue } = await coupon();
+        await digitalCart();
+        expect((await apply(couponCodeValue)).status).toBe(200);
+        const edit = await openEdit(id, change);
+        let placing: ReturnType<typeof place> | undefined;
+        try {
+          placing = place(digitalBody(900, couponCodeValue, -100));
+          await waitForBlockedPlacement();
+        } catch (error) {
+          await edit.abort();
+          throw error;
+        }
+        await edit.commit();
+        const answer = await placing;
+        expect(answer.status, JSON.stringify(answer.body)).toBe(409);
+        expect(answer.body).toMatchObject({ code });
+        expect(orderIds).toEqual([]);
+        expect(await snapshotsOf(id)).toBe(0);
+      },
+    );
   });
 
   describe("eligibility", () => {

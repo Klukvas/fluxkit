@@ -24,7 +24,7 @@ Every route is public (no login needed), sends `Cache-Control: no-store` (errors
 | `DELETE /store/cart` | Delete the whole cart (row and lines) and clear the cookie; the next add starts a new cart. Creates nothing | none | `204` | `429` |
 | `POST /store/cart/acknowledge` | Accept the current prices: each available line takes its current unit price as the price the shopper has seen, which ends its `price_changed` notice. Unavailable lines are unchanged | none | `200` cart (the empty cart when there is none) | `409` unpriceable (see Amounts); `429` |
 
-A feature may add routes that change the cart's discount selection through the host's `CART_EXTENSION_PORT` (see "Discount selection" below). The optional `coupons` feature (off by default) adds `PUT` and `DELETE /store/cart/coupon` (see "Coupon routes" below); without an enabled feature no such route exists.
+A feature may add routes that change the cart's discount selection through the host's `CART_EXTENSION_PORT` (see "Discount selection" below); without an enabled feature no such route exists (the optional `coupons` feature: `docs/api/features-coupons.md`).
 
 A write is one transaction that locks the cart row first, so parallel writes of one cart (two tabs) never lose a unit; the response is priced inside the same transaction, so it is exactly the committed state, and a result that cannot be priced is rolled back (see Amounts).
 
@@ -76,23 +76,6 @@ One discount code per cart, owned by a feature (its `source`); stored on the car
 - **Feature off**: a stored selection whose `source` has no adjuster is ignored (no `discount`, zero fields, nothing read) and kept; it shows again when the feature is back.
 - **Merge at sign-in**: the customer cart's selection is kept when it has one, else the guest's is taken; two different selections add `{code: "discount_selection_changed"}` to `cartNotices` (after `quantity_capped` and `lines_dropped`). The next read prices the kept selection as the customer. An expired customer cart loses its selection.
 - **Lifecycle**: `DELETE /store/cart` and the deletion of an expired cart remove the selection with the row; a write to an expired cart starts without it.
-
-## Coupon routes (feature `coupons`)
-
-Optional feature `coupons` (`FEATURES_ENABLED`, off by default; not to be enabled before discounts PR 4), package `packages/features/coupons`
-(README: tables, evaluation, removal), plan `docs/plans/2026-11-27-discounts.md` sections 9 and 10. With the flag off both routes are `404`
-like an unknown path. Not in `docs/api/openapi.json` (core routes only). Kept in this file because the documentation-file hook blocks
-creating `features-coupons.md`. The admin routes come with discounts PR 3 part C2.
-
-| Endpoint | Auth | Purpose | Request | Response | Errors | Flag |
-|---|---|---|---|---|---|---|
-| `PUT /store/cart/coupon` | guest cart cookie or customer session; `X-Fluxkit-CSRF: 1` | Select a code on the requester's existing live cart (see "Discount selection": one code per cart, replaced atomically, a refusal keeps the previous one, the same code again is a no-op) | body `{code}` (strict; a string of 1 to 128 characters; ASCII trimmed and upper-cased, then `^[A-Z0-9][A-Z0-9_-]{2,31}$`); query `locale` only | `200` cart with `discount: {source: "coupons", code, status}` | `400 validation_failed` (`required`, `invalid_type`, `too_small`, `too_big`, `unknown_field`, `invalid_format` at `code`; checked before any lookup and before the rate windows); `403` without the CSRF header; `404` no live cart; `409 discount_unavailable` (one generic answer: unknown, inactive, deleted, not started, expired, currency, scope, minimum, use limit, a per-customer-limited code for a guest); `429` with `Retry-After` | `coupons` |
-| `DELETE /store/cart/coupon` | same | Remove the cart's `coupons` selection (idempotent; a selection of another source stays) | no body (or `{}`); query `locale` only | `200` cart | `400` (a body field, an unknown parameter), `403`, `404`, `429` | `coupons` |
-
-- Both routes only call the host's `CART_EXTENSION_PORT`, so everything in "Discount selection" applies (owner resolution, `no-store`, the
-  `couponApply`/`couponApplyCart` and `couponRemove`/`couponRemoveCart` windows). The code is never in a URL, a log line or an error body.
-- At checkout (`discountCode`, `docs/api/orders.md`) the coupon's definition row is locked and checked again, so a code deactivated,
-  deleted or expired since the apply is `409 discount_unavailable` with the fresh cart.
 
 ## Limits (core constants, not contract)
 

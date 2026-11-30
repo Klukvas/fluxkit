@@ -15,7 +15,8 @@ Existing:
 - `email-templates.md` - mail templates: the template contract, the registration metadata, the override rule and the built-in keys.
 - `personal-data-export.md` - the personal data export document `fluxkit.personal-data-export/v1` (builder only; no route yet).
 - "Pricing extension points" below (draft, discounts plan 4.1) - price adjusters (`@PriceAdjuster`, evaluator request, context and result),
-  the transaction read port, the discount usage reader (`DISCOUNT_USAGE`), the cart extension port (`CART_EXTENSION_PORT`, provided by the
+  the transaction read port, the discount usage reader (`DISCOUNT_USAGE`), the discount targets port (`DISCOUNT_TARGETS`), the discount
+  history reader (`DISCOUNT_HISTORY`), the cart extension port (`CART_EXTENSION_PORT`, provided by the
   API's cart module) and the core discount history of migration 0028.
 - `markdown.md` - safe Markdown (blog plan E9, ADR 0050): the "Fluxkit Markdown" syntax, `parseMarkdown`, the `MarkdownDocument` AST, its error codes and limits, and the `MarkdownView` component of `@fluxkit/ui`.
 - `search.md` - catalog search: routes, facet keys, sort names, limits, the public data rule and what is not contract.
@@ -46,6 +47,8 @@ never from `@fluxkit/api-kit/internal` (API only, not a contract):
 | `PriceAdjuster({id, source, step, order})` | Marks a provider declared directly in the feature's exported `featureModule` (its `source` is that feature's name; one per source) as a price adjuster (`PriceAdjusterPort.evaluate(request, context)`); types `PriceAdjusterMetadata`, `PriceAdjusterStep`, `PriceAdjusterRequest`, `PriceAdjusterContext`, `PriceAdjusterResult`, `DiscountUsageLimits`. Discovered for loaded features only; details in "Pricing extension points" below |
 | `TransactionReadPort` | Types `TransactionReadPort`, `TransactionReadParameter`, `TransactionReadRow`: tagged-template `SELECT`s in the host's transaction, handed to an adjuster in its context ("Pricing extension points" below) |
 | `DISCOUNT_USAGE` | `@Inject(DISCOUNT_USAGE) usage: DiscountUsageReader` (type `DiscountLimitFacts`): the use facts of a definition for an admin limit edit, from core order history; the port returns no customer ids ("Pricing extension points" below) |
+| `DISCOUNT_TARGETS` | `@Inject(DISCOUNT_TARGETS) targets: DiscountTargetsPort` (type `DiscountTargetKind`, limits `DISCOUNT_TARGETS_LOCK_MAX`, `DISCOUNT_TARGETS_FIND_MAX`): which catalog target ids exist, locked in your admin transaction or read without a lock; the feature never reads the catalog itself ("Pricing extension points" below) |
+| `DISCOUNT_HISTORY` | `@Inject(DISCOUNT_HISTORY) history: DiscountHistoryReader` (types `DiscountUsesQuery`, `DiscountUsesPage`, `DiscountUseRecord`, `DiscountUseState`, `DiscountReportQuery`, `DiscountReport`, `DiscountReportRow`, `DiscountReportRefunds`, `DiscountHistoryPeriod`; limits `DISCOUNT_HISTORY_MAX_DAYS`, `DISCOUNT_USES_MAX_LIMIT`, `DISCOUNT_USES_MAX_OFFSET`): a definition's orders and the source's report from core order history, no personal data ("Pricing extension points" below) |
 | `CART_EXTENSION_PORT` | `@Inject(CART_EXTENSION_PORT) cart: CartExtensionPort` (types `CartExtensionCall`, `CartExtensionCart`): apply or remove the discount selection of the requester's existing cart; provided by the API's cart module ("Pricing extension points" below) |
 
 **Feature migrations.**
@@ -122,7 +125,7 @@ stage A1). A feature imports these names from `@fluxkit/api-kit` (never `@fluxki
 `@fluxkit/core`. Kept in this file because the documentation-file hook blocks creating `pricing.md`.
 
 What exists today: the kit contracts, the API's adjuster registry, the host's one evaluation of a selection (`DiscountEvaluator`), the
-host implementations of the read port and the use counts, `DISCOUNT_USAGE`, `CART_EXTENSION_PORT` (cart module), cart and shipping-option
+host implementations of the read port and the use counts, `DISCOUNT_USAGE`, `DISCOUNT_TARGETS`, `DISCOUNT_HISTORY`, `CART_EXTENSION_PORT` (cart module), cart and shipping-option
 pricing with the selection (`docs/api/cart.md`, "Discount selection"; `docs/api/shipping.md`), the discount snapshot writer and the core
 schema of migration 0028. NOT wired yet: the checkout does not call an adjuster, no event is written. With no adjuster loaded (every
 production build today) pricing is the identity and every response is unchanged apart from zero discount fields.
@@ -174,6 +177,29 @@ AND paid_at IS NULL)` (owner answer 1A; paid cancellations and refunds keep the 
 |---|---|
 | `DISCOUNT_USAGE` | `@Inject(DISCOUNT_USAGE) usage: DiscountUsageReader`, provided by the API's global pricing module. |
 | `DiscountUsageReader.limitFacts(source, definitionId)` | `{totalUses, maxUsesByOneCustomer}` (`DiscountLimitFacts`) for an admin limit edit (a limit must not go below them); guests count toward `totalUses` only. Runs on its OWN connection, a second pool connection while the caller's admin transaction holds one (waited for at most 5 s, then a clear error; size the pool for it): a short READ COMMITTED transaction that takes the host's use lock of the definition, reads both facts in one statement and commits. Call it while the admin transaction holds the definition's parent lock: every placement takes that parent lock before it counts and inserts, so no new use can commit until the edit commits; a concurrent release (unpaid cancellation or expiry) can only lower the facts, which makes the check conservative, never wrong. |
+
+**Discount targets (`discount-targets.ts`, discounts plan 3 "Targets", 6.1 step 3; additive, discounts PR 3).** A feature stores target UUIDs
+without a catalog foreign key and checks them here; it never reads `category`, `product` or `variant` itself. Answers: the existing ids, lower
+case, sorted, deduplicated (an id not in the answer does not exist). Malformed input (a kind other than `category`, `product`, `variant`, an id
+that is not a UUID, more ids than the limit) rejects with a `RangeError` before any statement.
+
+| Name | Shape and rule |
+|---|---|
+| `DISCOUNT_TARGETS` | `@Inject(DISCOUNT_TARGETS) targets: DiscountTargetsPort`, provided by the API's global pricing module. |
+| `lockExisting(transaction, kind, ids)` | At most `DISCOUNT_TARGETS_LOCK_MAX` (100) ids, inside YOUR transaction (`transaction`: the `tx` of `db.transaction(...)` on `FEATURE_DATABASE`, else a `TypeError`), with the placement's lock order: `category` takes the shared category-tree lock (a category write takes it exclusively), `product` and `variant` lock the existing rows `FOR SHARE` in id order. Held until your transaction ends, so a target found here cannot be deleted before your write commits. Call it BEFORE you lock your definition row (tree -> products -> variants -> definition), never after. |
+| `findExisting(kind, ids)` | At most `DISCOUNT_TARGETS_FIND_MAX` (10 000) ids, a plain read on the API's pool without a lock: for marking removed targets when a definition is shown. |
+
+**Discount history (`discount-history.ts`, discounts plan 9; additive, discounts PR 3).** A feature's admin reads of its definitions' orders from
+core order history (`order_discount` with its orders, payments and refunds). Read-only; no contact, email or customer id leaves the port. A
+use state is `held` (awaiting payment), `released` (an unpaid cancellation or expiry) or `paid` (it keeps its use when cancelled or refunded
+later); uses = `held` + `paid` (owner answer 1A). Periods are half-open UTC `[from, to)` on the snapshot's time, `from < to`, at most
+`DISCOUNT_HISTORY_MAX_DAYS` (366) days. Malformed input rejects with a `RangeError` before any statement.
+
+| Name | Shape and rule |
+|---|---|
+| `DISCOUNT_HISTORY` | `@Inject(DISCOUNT_HISTORY) history: DiscountHistoryReader`, provided by the API's global pricing module. |
+| `uses({source, definitionId, period?, limit, offset})` | `{items: [{orderId, orderNumber, placedAt, orderStatus, state, revision, currency, merchandiseSavings, shippingSavings, savings}], total}`, newest snapshot first (then id); `limit` 1 to `DISCOUNT_USES_MAX_LIMIT` (100), `offset` 0 to `DISCOUNT_USES_MAX_OFFSET` (10 000). Amounts are safe integers (each at most 10^12). On the pool. |
+| `report({source, period})` | `{asOf, from, to, rows: [{definitionId, currency, placements, uses, held, released, paid, grantedSavings, paidSavings}], refunds: [{definitionId, currency, refunded, external}]}` in ONE read-only REPEATABLE READ transaction on a connection of its own (`asOf`: that snapshot's time). Every count and amount is an exact base-10 integer STRING (never a JS number: sums can pass 2^53). `grantedSavings`: savings of the uses; `paidSavings`: of the paid orders; refunds never lower them. `refunds`: money returned on the succeeded payments of the same orders, NOT attributed to the discount or a line: `refunded` our succeeded refunds, `external` what the stored final amount shows returned outside the shop beyond our active refunds. |
 
 **Cart extension (`cart-extension.ts`).** Provided by the API's cart module (global; `apps/api/src/cart/cart-extension.service.ts`). Put
 the feature's route under `/store/cart/` (for example `PUT`/`DELETE /store/cart/coupon`): the store CSRF guard covers every `/store` write and

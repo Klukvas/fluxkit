@@ -24,8 +24,9 @@ const ROUTE = "/store/cart/coupon";
 const GENEROUS = { maxAttempts: 10_000, windowMinutes: 10 };
 
 /**
- * Discounts plan 6.1 steps 3 to 5, 6.2 and owner answers 1A and 4A, with real coupon rows (PR 3, C1): the coupon's
- * parent row lock (`FOR UPDATE`) serializes the last use across independent carts, a per-customer limit refuses guests,
+ * Discounts plan 6.1 steps 3 to 5, 6.2 and owner answers 1A and 4A, with real coupon rows (PR 3, C1): the host's use lock
+ * (`serializeDiscountUses`, taken after the coupon row's SHARE lock) serializes the last use across independent carts, so
+ * the second placement's count sees the first one's use; a per-customer limit refuses guests,
  * and an unpaid cancellation frees its use. The counts themselves are the host's (core order history).
  */
 describe("coupon use limits in the API (real Postgres)", () => {
@@ -88,7 +89,10 @@ describe("coupon use limits in the API (real Postgres)", () => {
     return who;
   }
 
-  /** Holds the coupon's parent row lock on a connection of the test until `release` (or the end of the test). */
+  /**
+   * Holds an admin-style `FOR UPDATE` on the coupon row on a connection of the test until `release` (or the end of the
+   * test): a gate that makes both placements wait at their coupon lookup, so they reach the use lock together.
+   */
   async function holdCouponLock(couponId: string): Promise<() => Promise<void>> {
     const client = await pool.connect();
     await client.query("begin");
@@ -147,7 +151,7 @@ describe("coupon use limits in the API (real Postgres)", () => {
     await ensureMigrated();
   });
 
-  it("the last use, two independent carts: the coupon row lock serializes them, exactly one order", async () => {
+  it("the last use, two independent carts: the host's use lock serializes their counts, exactly one order", async () => {
     const { code, id } = await coupon({ totalLimit: 1 });
     const first = await shopperWith(code);
     const second = await shopperWith(code);
@@ -157,7 +161,8 @@ describe("coupon use limits in the API (real Postgres)", () => {
         track(await checkoutAs(who, digitalBody(900, code, -100))),
       ),
     );
-    // Both placements wait on the coupon row (FOR UPDATE), after their cart and catalog locks.
+    // Both placements wait at the coupon lookup (FOR SHARE against the gate's FOR UPDATE), after their cart and catalog
+    // locks; released together, they share the row and serialize on the host's use lock, whose count sees the first use.
     await waitForLockWaiters(2);
     await release();
     const answers = await racing;

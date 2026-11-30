@@ -17,15 +17,27 @@ const CORE_SCOPE: Readonly<
 
 const UNAVAILABLE: PriceAdjusterResult = Object.freeze({ kind: "unavailable" });
 
-/** Whether the definition can be used at `now` in `currency` (plan 3: active, not deleted, `[start, end)`, offered). */
+/**
+ * Whether the parent row alone allows a use at `now` (plan 3: active, not deleted, `[start, end)`). The adjuster decides
+ * this before it reads any child row, so an inactive code costs the same statements as an unknown one. A window shorter
+ * than a millisecond (both bounds read rounded up to the same millisecond) is simply empty here.
+ */
+export function isLiveAt(
+  parent: Pick<CouponDefinition, "deleted" | "active" | "startsAt" | "endsAt">,
+  at: Date,
+): boolean {
+  const now = at.getTime();
+  if (parent.deleted || !parent.active) return false;
+  if (parent.startsAt !== null && now < parent.startsAt.getTime()) return false;
+  return parent.endsAt === null || now < parent.endsAt.getTime();
+}
+
+/** Whether the definition can be used at `now` in `currency` (live, and offered in that currency). */
 function isUsable(
   definition: CouponDefinition,
   at: { readonly now: Date; readonly currency: SupportedCurrency },
 ): boolean {
-  const now = at.now.getTime();
-  if (definition.deleted || !definition.active) return false;
-  if (definition.startsAt !== null && now < definition.startsAt.getTime()) return false;
-  if (definition.endsAt !== null && now >= definition.endsAt.getTime()) return false;
+  if (!isLiveAt(definition, at.now)) return false;
   // No rows: offered in every currency (percentage, free shipping); rows restrict the currencies.
   return (
     definition.currencies.length === 0 ||

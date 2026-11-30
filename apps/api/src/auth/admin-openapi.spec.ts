@@ -14,6 +14,12 @@ import { SOME_ID, sweepRequest } from "../test/routes.js";
 import type { AdminPrincipal } from "./admin-authenticator.js";
 import { RequirePermission } from "./route-access.js";
 
+/**
+ * Permissions that only an optional feature's routes require (discounts plan 15, owner answer 3A: the coupons admin
+ * writes). No core route may use them; the feature's specs prove their routes through the real guard.
+ */
+const FEATURE_ONLY_PERMISSIONS: readonly string[] = ["discounts.manage"];
+
 interface Operation {
   parameters?: {
     name: string;
@@ -278,7 +284,11 @@ describe("the admin part of docs/api/openapi.json", () => {
         adminOperations(paths).map(({ operation }) => operation["x-fluxkit-permission"]),
       );
       for (const permission of PERMISSIONS) {
-        expect(used.has(permission), permission).toBe(true);
+        // A feature-only permission guards feature routes, which this core document never lists; its routes are
+        // proven by the feature's own specs (discounts.manage: apps/api/src/test/feature-coupons/coupons-admin.spec.ts).
+        expect(used.has(permission), permission).toBe(
+          !FEATURE_ONLY_PERMISSIONS.includes(permission),
+        );
         expect(permissionsOf("owner")).toContain(permission);
       }
     });

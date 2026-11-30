@@ -25,8 +25,10 @@ function request(
 }
 
 /*
- * The coupons adjuster against the real tables (discounts plan 6.1 steps 3 and 4): the parent row lock at placement only,
- * the children and the clock after it, and the generic unavailable answer for every lifecycle refusal. The money and the
+ * The coupons adjuster against the real tables (discounts plan 6.1 steps 3 and 4): the parent row's SHARE lock at placement
+ * only (an admin edit's FOR UPDATE waits for it, other placements do not; the use limit is serialized by the host's use
+ * lock), the clock and the lifecycle check after it, the children only for a live definition, and the generic unavailable
+ * answer for every lifecycle refusal. The money and the
  * host's limits are the API's specs (`apps/api/src/test/feature-coupons/`).
  */
 describe("CouponsPriceAdjuster (real Postgres)", () => {
@@ -76,12 +78,20 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
     }
   }
 
-  /** Whether another connection can take the coupon's row lock right now (NOWAIT: never waits). */
-  async function lockFree(couponId: string): Promise<boolean> {
+  /**
+   * Whether another connection can take the coupon's row lock right now (NOWAIT: never waits): `update` is the admin
+   * edit's lock, `share` another placement's.
+   */
+  async function lockFree(couponId: string, mode: "update" | "share" = "update"): Promise<boolean> {
     const other = await database.pool.connect();
     try {
       await other.query("begin");
-      await other.query("select id from coupon where id = $1 for update nowait", [couponId]);
+      await other.query(
+        mode === "update"
+          ? "select id from coupon where id = $1 for update nowait"
+          : "select id from coupon where id = $1 for share nowait",
+        [couponId],
+      );
       return true;
     } catch (error) {
       if ((error as { code?: string }).code === "55P03") return false;
@@ -100,27 +110,31 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
   });
 
   describe("locks and order of reads", () => {
-    it("placement: locks the parent FOR UPDATE first, reads the children, then samples the clock; the lock lasts with the transaction", async () => {
+    it("placement: locks the parent FOR SHARE first, samples the clock, then reads the children; the lock lasts with the transaction", async () => {
       const { id, code } = await add({
         scope: "product",
         targets: ["00000000-0000-4000-8000-000000000001"],
         currencies: [{ currency: "UAH", minimumSubtotal: 0 }],
       });
-      let heldDuring = true;
+      let editBlocked = false;
+      let placementBlocked = true;
       const { result, statements, events } = await evaluate(
         "placement",
         request(code),
         async () => {
-          heldDuring = !(await lockFree(id));
+          editBlocked = !(await lockFree(id, "update"));
+          placementBlocked = !(await lockFree(id, "share"));
         },
       );
       expect(result.kind).toBe("candidate");
       expect(statements).toHaveLength(3);
-      expect(statements[0]).toMatch(/from coupon where code = \$1 for update$/);
+      expect(statements[0]).toMatch(/from coupon where code = \$1 for share$/);
       expect(statements[1]).toMatch(/from coupon_currency where coupon_id = \$1::uuid/);
       expect(statements[2]).toMatch(/from coupon_product where coupon_id = \$1::uuid/);
-      expect(events).toEqual(["query", "query", "query", "now"]);
-      expect(heldDuring).toBe(true);
+      expect(events).toEqual(["query", "now", "query", "query"]);
+      // An admin edit (FOR UPDATE) waits for the placement; another placement of the same code does not.
+      expect(editBlocked).toBe(true);
+      expect(placementBlocked).toBe(false);
       expect(await lockFree(id)).toBe(true);
     });
 
@@ -152,6 +166,30 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
       expect(result).toEqual({ kind: "unavailable" });
       expect(heldDuring).toBe(true);
     });
+
+    it.each([
+      ["inactive", { active: false }],
+      ["deleted", { deleted: true }],
+      ["expired", { endsAt: NOW }],
+      ["not yet started", { startsAt: new Date(NOW.getTime() + 1) }],
+    ] as const)(
+      "%s: decided on the parent row alone, one statement like an unknown code (no child reads)",
+      async (_, input) => {
+        const { code } = await add({
+          scope: "product",
+          targets: ["00000000-0000-4000-8000-000000000002"],
+          currencies: [{ currency: "UAH", minimumSubtotal: 0 }],
+          ...input,
+        });
+        for (const purpose of ["placement", "preview"] as const) {
+          const known = await evaluate(purpose, request(code));
+          const unknown = await evaluate(purpose, request("NOSUCHCODE1"));
+          expect(known.result, purpose).toEqual({ kind: "unavailable" });
+          expect(known.statements, purpose).toHaveLength(1);
+          expect(unknown.statements, purpose).toHaveLength(1);
+        }
+      },
+    );
   });
 
   describe("answers", () => {
@@ -234,7 +272,13 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
       const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
       try {
         const broken = await add({ type: "fixed" });
+        // A preview reads the parent and the children in separate statements, so it may pair a parent with children
+        // of a concurrent edit: it never logs.
         expect((await evaluate("preview", request(broken.code))).result).toEqual({
+          kind: "unavailable",
+        });
+        expect(errors).not.toHaveBeenCalled();
+        expect((await evaluate("placement", request(broken.code))).result).toEqual({
           kind: "unavailable",
         });
         expect(errors).toHaveBeenCalledTimes(1);
@@ -244,7 +288,7 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
         expect(message).not.toContain(broken.code);
         // An inactive or deleted one is simply unavailable: no log.
         const inactive = await add({ type: "fixed", active: false });
-        await evaluate("preview", request(inactive.code));
+        await evaluate("placement", request(inactive.code));
         expect(errors).toHaveBeenCalledTimes(1);
       } finally {
         errors.mockRestore();
@@ -272,6 +316,25 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
       );
       // starts 1 µs after NOW: not started yet.
       expect((await evaluate("preview", request(code))).result).toEqual({ kind: "unavailable" });
+    });
+
+    it("a window shorter than a millisecond is empty, without a false rule-break log", async () => {
+      const errors = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      try {
+        const { code } = await add();
+        // [NOW + 0.2 ms, NOW + 0.7 ms): both bounds round up to NOW + 1 ms, and no integer millisecond lies inside.
+        await database.pool.query(
+          `update coupon set starts_at = $2::timestamptz + interval '200 microseconds',
+                             ends_at = $2::timestamptz + interval '700 microseconds' where code = $1`,
+          [code, NOW.toISOString()],
+        );
+        expect((await evaluate("placement", request(code))).result).toEqual({
+          kind: "unavailable",
+        });
+        expect(errors).not.toHaveBeenCalled();
+      } finally {
+        errors.mockRestore();
+      }
     });
   });
 });

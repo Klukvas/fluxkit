@@ -39,6 +39,7 @@ export const me: Shape<AdminMe> = {
           "payments.refund",
           "privacy.manage",
           "integrations.manage",
+          "discounts.manage",
         ],
       },
     },

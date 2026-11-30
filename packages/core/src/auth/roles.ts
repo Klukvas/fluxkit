@@ -13,6 +13,7 @@ export const PERMISSIONS = Object.freeze([
   "payments.refund",
   "privacy.manage",
   "integrations.manage",
+  "discounts.manage",
 ] as const);
 
 export type AdminRole = (typeof ROLES)[number];
@@ -25,6 +26,8 @@ export type AdminPermission = (typeof PERMISSIONS)[number];
 // Refunds move money, so they need their own permission beyond the order permissions: owner and manager (ADR 0032 decision 11, owner answer 3).
 // Privacy requests, export and erasure of a data subject: owner only, erasure is irreversible (ADR 0033 decision 9, plan question 8).
 // Provider credentials and integration settings: owner only, each change also needs the current password (ADR 0058).
+// Discount campaigns (create, edit, activate, delete codes) change what shoppers pay: owner and manager, not the viewer;
+// reading campaigns and their uses stays `orders.read` (discounts plan 15, owner answer 3A).
 export const ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermission[]>> =
   Object.freeze({
     owner: Object.freeze([...PERMISSIONS]),
@@ -39,6 +42,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermissi
       "shipping.manage",
       "email.manage",
       "payments.refund",
+      "discounts.manage",
     ] as const),
     viewer: Object.freeze(["catalog.read"] as const),
   });

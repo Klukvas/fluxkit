@@ -94,9 +94,12 @@ function singleParent(rows: readonly TransactionReadRow[]): CouponParent | undef
 }
 
 /**
- * The definition row of `code` WITH its row lock (`FOR UPDATE`), held until the caller's transaction ends: the placement
- * takes it before it reads the children, the clock and the host's use counts (plan 6.1 steps 3 to 5); an admin edit
- * takes the same lock, so the two serialize.
+ * The definition row of `code` WITH a SHARE row lock (`FOR SHARE`), held until the caller's transaction ends: the
+ * placement takes it before it reads the clock, the children and the host's use counts (plan 6.1 steps 3 to 5). An admin
+ * edit locks the row `FOR UPDATE`, so an edit waits for the placements that read the definition and they wait for it: a
+ * placement is priced with one committed revision. Placements of the same code do not wait for each other here (a popular
+ * code without limits would otherwise queue every checkout on one row); the use limit is serialized by the host's own use
+ * lock, taken after this one. No lock upgrade: the placement never writes the row.
  */
 export async function lockCouponByCode(
   read: TransactionReadPort,
@@ -108,7 +111,7 @@ export async function lockCouponByCode(
              ceil(extract(epoch from starts_at) * 1000)::bigint::text as starts_at_ms,
              ceil(extract(epoch from ends_at) * 1000)::bigint::text as ends_at_ms,
              total_limit, per_customer_limit, revision, deleted_at is not null as deleted
-        from coupon where code = ${code} for update`,
+        from coupon where code = ${code} for share`,
   );
 }
 

@@ -461,6 +461,9 @@ describe("admin route permissions", () => {
       // Refunds move money: owner and manager, not the viewer.
       expect(permissionsOf("manager")).toContain("payments.refund");
       expect(permissionsOf("viewer")).not.toContain("payments.refund");
+      // Discount campaigns change what shoppers pay: owner and manager, not the viewer (discounts plan 15, answer 3A).
+      expect(permissionsOf("manager")).toContain("discounts.manage");
+      expect(permissionsOf("viewer")).not.toContain("discounts.manage");
       // The customer permissions hold personal data: manager and owner have them, the viewer has neither.
       for (const permission of [
         "customers.read",

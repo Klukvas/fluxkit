@@ -248,7 +248,8 @@
                           "email.manage",
                           "payments.refund",
                           "privacy.manage",
-                          "integrations.manage"
+                          "integrations.manage",
+                          "discounts.manage"
                         ]
                       }
                     }
