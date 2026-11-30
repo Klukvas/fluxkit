@@ -19,7 +19,7 @@ import { terminalReadClosure } from "./payment-observation-policy.js";
 import {
   ReferenceTestPaymentProvider,
   referenceTestPaymentProviders,
-} from "./test-support/reference-provider.js";
+} from "../test/reference-provider.js";
 
 describe("reference create recovery (real Postgres/Redis; hypothetical authenticated absence)", () => {
   let world: PaymentWorld;

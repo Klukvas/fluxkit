@@ -13,7 +13,7 @@ import { PaymentProviders } from "./registry/payment-providers.js";
 import {
   ReferenceTestPaymentProvider,
   referenceTestPaymentProviders,
-} from "./test-support/reference-provider.js";
+} from "../test/reference-provider.js";
 
 type Problem = Partial<Pick<ProblemBody, "code" | "detail" | "rule">>;
 type Resolved = HttpResult<AdminRefundResolutionResult & Problem>;

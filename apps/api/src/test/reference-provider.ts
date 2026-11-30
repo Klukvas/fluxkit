@@ -11,6 +11,7 @@ import {
   type ProviderRefundStatus,
   type RefundInput,
   type ProviderPaymentFact,
+  type ProviderPaymentStatus,
   type PaymentWebhookInput,
   type PaymentProviderPort,
 } from "@fluxkit/core";
@@ -18,11 +19,13 @@ import {
   TestPaymentProvider,
   signedTestWebhook,
   type TestPaymentWebhookBody,
-} from "../../test/test-payment-provider.js";
-import type { LoadedPaymentProvider } from "../registry/index.js";
+} from "./test-payment-provider.js";
+import { STATUS_PRECEDENCE_PROVIDER } from "../payments/payment-observation-policy.js";
+import type { LoadedPaymentProvider } from "../payments/registry/index.js";
 
+/** The raw word a fixture state is reported with; an unpaid invoice is InProcessing (`Pending` is a vendor state of its own). */
 const RAW_STATUS = {
-  created: "Pending",
+  created: "InProcessing",
   processing: "InProcessing",
   authorized: "WaitingAuthComplete",
   succeeded: "Approved",
@@ -30,6 +33,20 @@ const RAW_STATUS = {
   expired: "Expired",
   reversed: "Voided",
 } as const;
+
+/** Mirrors the real adapter's table (packages/providers/wayforpay/src/payload.ts): any other raw word is `null`. */
+const ADAPTER_STATUSES: Readonly<Record<string, ProviderPaymentStatus>> = Object.freeze({
+  InProcessing: "processing",
+  Pending: "processing",
+  WaitingAuthComplete: "authorized",
+  Approved: "succeeded",
+  Expired: "expired",
+  Declined: "failed",
+});
+
+function statusOfRaw(raw: string): ProviderPaymentStatus | null {
+  return Object.hasOwn(ADAPTER_STATUSES, raw) ? (ADAPTER_STATUSES[raw] ?? null) : null;
+}
 
 /** Synthetic authenticated fields; clocks and aggregate refunds deliberately remain outside the signature. */
 function authenticatedBody(body: TestPaymentWebhookBody): Uint8Array {
@@ -51,10 +68,10 @@ function authenticatedBody(body: TestPaymentWebhookBody): Uint8Array {
 
 /** TEST ONLY: synthetic WayForPay-shaped facts, never a vendor protocol or live-evidence fixture. */
 @Injectable()
-@SetMetadata(PAYMENT_PROVIDER_METADATA, paymentProviderMetadata("wayforpay"))
+@SetMetadata(PAYMENT_PROVIDER_METADATA, paymentProviderMetadata(STATUS_PRECEDENCE_PROVIDER))
 export class ReferenceTestPaymentProvider implements PaymentProviderPort {
   readonly source = new TestPaymentProvider();
-  readonly code = "wayforpay";
+  readonly code = STATUS_PRECEDENCE_PROVIDER;
   get capabilities() {
     return {
       ...this.source.capabilities,
@@ -103,17 +120,12 @@ export class ReferenceTestPaymentProvider implements PaymentProviderPort {
   }
 
   factOf(id: string): ProviderPaymentFact {
-    const original = this.source.factOf(id);
+    const invoice = this.source.invoice(id);
+    const providerStatus = invoice.rawStatusOverride ?? RAW_STATUS[invoice.status];
     return {
-      ...original,
-      providerStatus:
-        this.source.invoice(id).rawStatusOverride ?? RAW_STATUS[this.source.invoice(id).status],
-      status:
-        original.status === "created"
-          ? "processing"
-          : original.status === "reversed"
-            ? null
-            : original.status,
+      ...this.source.factOf(id),
+      providerStatus,
+      status: statusOfRaw(providerStatus),
       modifiedAt: new Date(0),
       finalAmount: null,
       refunds: [],
@@ -223,16 +235,9 @@ export class ReferenceTestPaymentProvider implements PaymentProviderPort {
     }
     const answer = await this.source.verifyWebhook({ ...input, rawBody }, signal);
     if (!answer.ok) return answer;
-    const raw = answer.value.providerStatus;
-    const status = Object.entries(RAW_STATUS).find(([, value]) => value === raw)?.[0];
     return paymentProviderOk({
       ...answer.value,
-      status:
-        raw === "Voided"
-          ? null
-          : raw === "Pending"
-            ? "processing"
-            : ((status as ProviderPaymentFact["status"] | undefined) ?? null),
+      status: statusOfRaw(answer.value.providerStatus),
       modifiedAt: new Date(0),
       finalAmount: null,
       refunds: [],
@@ -244,5 +249,5 @@ export class ReferenceTestPaymentProvider implements PaymentProviderPort {
 class ReferenceTestPaymentModule {}
 
 export function referenceTestPaymentProviders(): LoadedPaymentProvider[] {
-  return [{ code: "wayforpay", module: ReferenceTestPaymentModule }];
+  return [{ code: STATUS_PRECEDENCE_PROVIDER, module: ReferenceTestPaymentModule }];
 }

@@ -9,7 +9,7 @@ import { AdminPaymentsService } from "./admin/admin-payments.service.js";
 import {
   ReferenceTestPaymentProvider,
   referenceTestPaymentProviders,
-} from "./test-support/reference-provider.js";
+} from "../test/reference-provider.js";
 
 describe("WayForPay precedence (real Postgres/Redis; TEST ONLY provider)", () => {
   let world: PaymentWorld;

@@ -9,7 +9,7 @@ import { PaymentReadsService } from "./payment-reads.service.js";
 import {
   ReferenceTestPaymentProvider,
   referenceTestPaymentProviders,
-} from "./test-support/reference-provider.js";
+} from "../test/reference-provider.js";
 
 /**
  * ADR 0062 §3 (review R2-M3): prebinding makes `providerPaymentId` non-null while a CREATE is in flight, so a status read

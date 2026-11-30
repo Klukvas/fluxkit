@@ -69,3 +69,62 @@ describe("TEST ONLY reference-provider fixture authentication", () => {
     }
   });
 });
+
+/** The real adapter's `transactionStatus` table (packages/providers/wayforpay/src/payload.ts); anything else is null. */
+const ADAPTER_STATUSES: Readonly<Record<string, string>> = {
+  InProcessing: "processing",
+  Pending: "processing",
+  WaitingAuthComplete: "authorized",
+  Approved: "succeeded",
+  Expired: "expired",
+  Declined: "failed",
+};
+
+describe("TEST ONLY reference-provider raw-status mapping", () => {
+  it("never reports an unpaid fixture invoice as Pending", async () => {
+    const { provider } = await signedFixture();
+    const id = "00000000-0000-4000-8000-000000000001";
+    provider.source.setStatus(id, "created");
+    expect(provider.factOf(id)).toMatchObject({
+      providerStatus: "InProcessing",
+      status: "processing",
+    });
+  });
+  it.each([
+    "created",
+    "processing",
+    "authorized",
+    "succeeded",
+    "failed",
+    "expired",
+    "reversed",
+  ] as const)(
+    "maps the fixture state %s to the adapter's status of its raw word, in reads and in signed webhooks",
+    async (state) => {
+      const { provider } = await signedFixture();
+      const id = "00000000-0000-4000-8000-000000000001";
+      provider.source.setStatus(id, state);
+      const fact = provider.factOf(id);
+      expect(fact.status).toBe(ADAPTER_STATUSES[fact.providerStatus] ?? null);
+      expect(
+        await provider.verifyWebhook(provider.webhookFor(id), new AbortController().signal),
+      ).toMatchObject({
+        ok: true,
+        value: { providerStatus: fact.providerStatus, status: fact.status },
+      });
+    },
+  );
+  it.each(["Pending", "RefundInProcessing", "Refunded", "FutureDiagnostic"])(
+    "maps the raw word %s as the adapter does",
+    async (raw) => {
+      const { provider } = await signedFixture();
+      const id = "00000000-0000-4000-8000-000000000001";
+      provider.source.setUnknownStatus(id, raw);
+      const expected = ADAPTER_STATUSES[raw] ?? null;
+      expect(provider.factOf(id)).toMatchObject({ providerStatus: raw, status: expected });
+      expect(
+        await provider.verifyWebhook(provider.webhookFor(id), new AbortController().signal),
+      ).toMatchObject({ ok: true, value: { providerStatus: raw, status: expected } });
+    },
+  );
+});
