@@ -416,6 +416,62 @@ describe("FakeShippingProvider", () => {
   });
 });
 
+describe("FakeShippingProvider: cash on delivery (ADR 0063 §8)", () => {
+  let fake: FakeShippingProvider;
+
+  beforeEach(() => {
+    fake = new FakeShippingProvider();
+  });
+
+  it("declares COD in UAH and echoes the accepted amount on create and on lookup", async () => {
+    expect(fake.cashOnDelivery).toEqual({ currencies: ["UAH"] });
+    const request = { ...waybillRequest("ORD-COD", "fake-city-kyiv-point-1"), cod: uah(25_000) };
+    const created = await fake.createWaybill(request, signal);
+    expect(created).toMatchObject({ ok: true, value: { cod: uah(25_000) } });
+    const found = await fake.findWaybill({ clientReference: "ORD-COD", ...window }, signal);
+    expect(found).toMatchObject({ ok: true, value: { cod: uah(25_000) } });
+  });
+
+  it("echoes no COD for a waybill without one", async () => {
+    const created = await fake.createWaybill(
+      waybillRequest("ORD-PLAIN", "fake-city-kyiv-point-1"),
+      signal,
+    );
+    expect(created).toMatchObject({ ok: true, value: { cod: null } });
+  });
+
+  it("codEcho omit: the waybill is created but the carrier confirms no amount (create and lookup); reset restores the echo", async () => {
+    fake.codEcho = "omit";
+    const request = { ...waybillRequest("ORD-OMIT", "fake-city-kyiv-point-1"), cod: uah(25_000) };
+    expect(await fake.createWaybill(request, signal)).toMatchObject({
+      ok: true,
+      value: { cod: null },
+    });
+    expect(
+      await fake.findWaybill({ clientReference: "ORD-OMIT", ...window }, signal),
+    ).toMatchObject({ ok: true, value: { cod: null } });
+    fake.reset();
+    expect(fake.codEcho).toBe("echo");
+  });
+
+  it("counts every call per operation, failed and aborted ones included; reset clears the counts", async () => {
+    expect(fake.callCount("createWaybill")).toBe(0);
+    fake.failNext("createWaybill", { reason: "rejected" });
+    await fake.createWaybill(waybillRequest("ORD-C1", "fake-city-kyiv-point-1"), signal);
+    await fake.createWaybill(waybillRequest("ORD-C2", "fake-city-kyiv-point-1"), signal);
+    const aborted = new AbortController();
+    aborted.abort(new Error("aborted"));
+    await expect(
+      fake.track({ trackingNumbers: ["X"], phones: [] }, aborted.signal),
+    ).rejects.toThrow();
+    expect(fake.callCount("createWaybill")).toBe(2);
+    expect(fake.callCount("track")).toBe(1);
+    expect(fake.callCount("cancelWaybill")).toBe(0);
+    fake.reset();
+    expect(fake.callCount("createWaybill")).toBe(0);
+  });
+});
+
 describe("FakeShippingProvider keeps the provider contract (the same check as every provider)", () => {
   it("breaks no rule of ShippingProviderPort", async () => {
     const aborted = new AbortController();
@@ -426,6 +482,10 @@ describe("FakeShippingProvider keeps the provider contract (the same check as ev
       pickupPointRef: "fake-city-kyiv-point-1",
       unknownPickupPointRef: "fake-city-kyiv-point-9",
       waybill: waybillRequest("ORD-CONTRACT", "fake-city-kyiv-point-1"),
+      codWaybill: {
+        ...waybillRequest("ORD-CONTRACT-COD", "fake-city-kyiv-point-1"),
+        cod: uah(25_000),
+      },
       validSettings: {},
       // The fake has no settings of its own and refuses none.
       invalidSettings: null,

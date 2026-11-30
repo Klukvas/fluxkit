@@ -1,5 +1,6 @@
 export * from "./adjustment.js";
 export * from "./availability.js";
+export * from "./cash-on-delivery.js";
 export * from "./events.js";
 export * from "./limits.js";
 export * from "./pricing.js";

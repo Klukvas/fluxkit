@@ -165,6 +165,9 @@ describe("public entry point", () => {
       "shippingProviderMetadata",
       "providerOk",
       "providerFailure",
+      "isCashOnDeliveryCapability",
+      "offersCashOnDelivery",
+      "confirmCodEcho",
     ] as const) {
       expect(typeof core[name], name).toBe("function");
     }
