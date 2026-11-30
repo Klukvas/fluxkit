@@ -2,7 +2,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import { FEATURE_DATABASE } from "@fluxkit/api-kit";
 import { and, count, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import type { CouponCurrencyTerms, CouponScope, CouponType } from "./definition.js";
+import { couponLockKey } from "./code.js";
+import type { CouponCurrencyTerms, CouponScope, CouponTerms, CouponType } from "./definition.js";
 import {
   coupon,
   couponCategory,
@@ -45,22 +46,43 @@ export interface CouponParentValues {
   readonly perCustomerLimit: number | null;
 }
 
+/** The parent columns of a definition's terms. */
+function parentValuesOf(terms: CouponParentValues): CouponParentValues {
+  return {
+    basisPoints: terms.basisPoints,
+    scope: terms.scope,
+    allowSaleItems: terms.allowSaleItems,
+    active: terms.active,
+    startsAt: terms.startsAt,
+    endsAt: terms.endsAt,
+    totalLimit: terms.totalLimit,
+    perCustomerLimit: terms.perCustomerLimit,
+  };
+}
+
 /**
  * Data access of the feature's own tables (discounts plan 7). The catalog and order history are never read here: targets
- * go through the host's `DISCOUNT_TARGETS` port, uses through `DISCOUNT_USAGE` and `DISCOUNT_HISTORY`.
+ * go through the host (`DISCOUNT_ADMIN_WRITES` locks, `DISCOUNT_TARGETS` reads), uses through the write scope's
+ * `limitFacts` and `DISCOUNT_HISTORY`.
  */
 @Injectable()
 export class CouponRepository {
   constructor(@Inject(FEATURE_DATABASE) private readonly db: NodePgDatabase) {}
 
-  /** One transaction on the API's pool (READ COMMITTED, the database default). */
-  transaction<T>(work: (tx: NodePgDatabase) => Promise<T>): Promise<T> {
-    return this.db.transaction((tx) => work(tx as unknown as NodePgDatabase));
-  }
-
   async find(id: string, executor: CouponExecutor = this.db): Promise<CouponRow | undefined> {
     const [row] = await executor.select().from(coupon).where(eq(coupon.id, id));
     return row;
+  }
+
+  /**
+   * The definition's fair key EXCLUSIVE (`couponLockKey`), held until the transaction ends: taken after every catalog
+   * target lock and before `lock`. Placements take it shared before their row lock, so a waiting edit is next in line
+   * however many placements keep coming (C2 review M1).
+   */
+  async lockKey(tx: NodePgDatabase, code: string): Promise<void> {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${couponLockKey(code)}, 0))`,
+    );
   }
 
   /**
@@ -109,7 +131,21 @@ export class CouponRepository {
     return children;
   }
 
-  async insert(
+  /**
+   * The one writer of a new definition (the admin create and the demo seed): the parent row, then its currency and target
+   * rows, in the caller's transaction. The terms must already pass the definition rules.
+   */
+  async create(tx: CouponExecutor, terms: CouponTerms): Promise<CouponRow> {
+    const row = await this.insert(tx, {
+      code: terms.code,
+      type: terms.type,
+      ...parentValuesOf(terms),
+    });
+    await this.replaceChildren(tx, row.id, terms.scope, terms);
+    return row;
+  }
+
+  private async insert(
     tx: CouponExecutor,
     values: CouponParentValues & { readonly code: string; readonly type: CouponType },
   ): Promise<CouponRow> {
@@ -119,10 +155,14 @@ export class CouponRepository {
   }
 
   /** The parent's new values, `revision + 1` and `updated_at = now()`, in one statement. */
-  async update(tx: CouponExecutor, id: string, values: CouponParentValues): Promise<void> {
+  async update(tx: CouponExecutor, id: string, terms: CouponParentValues): Promise<void> {
     await tx
       .update(coupon)
-      .set({ ...values, revision: sql`${coupon.revision} + 1`, updatedAt: sql`now()` })
+      .set({
+        ...parentValuesOf(terms),
+        revision: sql`${coupon.revision} + 1`,
+        updatedAt: sql`now()`,
+      })
       .where(eq(coupon.id, id));
   }
 

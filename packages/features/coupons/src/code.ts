@@ -19,3 +19,13 @@ export function normalizeCouponCode(raw: unknown): string | null {
   const code = normalizeDiscountCode(raw);
   return code !== null && isCouponCode(code) ? code : null;
 }
+
+/**
+ * The text of a definition's fair lock key (`pg_advisory_xact_lock[_shared](hashtextextended(<key>, 0))`, C2 review M1):
+ * a placement takes it SHARED before its row `FOR SHARE`, an admin write EXCLUSIVE before its row `FOR UPDATE`. Row locks
+ * have no fair queue (a stream of share lockers can starve an update for ever); this heavyweight lock does, so a waiting
+ * edit holds back the placements that come after it. Keyed by the code, which never changes.
+ */
+export function couponLockKey(code: string): string {
+  return `coupon-def:${code}`;
+}

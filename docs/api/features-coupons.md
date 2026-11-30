@@ -57,12 +57,15 @@ nor `discounts.manage`; owner and manager have both), the `X-Fluxkit-CSRF: 1` he
   integer STRING (sums can pass 2^53). `refunds`: money returned on the succeeded payments of the same orders, NOT attributed to the
   discount (a refund is an amount of the payment only): `refunded` our succeeded refunds, `external` what the provider's stored final
   amount shows returned outside the shop beyond our active refunds. Refunds never lower `grantedSavings` or `paidSavings`.
+  A definition id of order history that the feature's table no longer has (its rows were removed by hand, for example by the feature's
+  down migration and a later re-install) is reported with `code: null` and `deleted: true`; its counts and amounts are still exact.
 
 ## Store route notes
 
 - Both store routes only call the host's `CART_EXTENSION_PORT`, so everything in `docs/api/cart.md`, "Discount selection" applies (owner
   resolution, `no-store`, the `couponApply`/`couponApplyCart` and `couponRemove`/`couponRemoveCart` windows). The code is never in a URL,
   a log line or an error body.
-- At checkout (`discountCode`, `docs/api/orders.md`) the coupon's definition row is locked (`FOR SHARE`; an admin edit holds `FOR UPDATE`,
-  so the checkout waits for an edit in progress) and checked again, so a code deactivated, deleted or expired since the apply is
+- At checkout (`discountCode`, `docs/api/orders.md`) the coupon's fair key is taken shared and its definition row locked (`FOR SHARE`; an
+  admin write holds the key exclusively and the row `FOR UPDATE`, so the checkout waits for an edit in progress, and an edit waits only for
+  the checkouts that came before it) and checked again, so a code deactivated, deleted or expired since the apply is
   `409 discount_unavailable`, and a changed amount `409 cart_changed`, with the fresh cart.

@@ -2,6 +2,7 @@ import type { PriceAdjusterContext, PriceAdjusterRequest } from "@fluxkit/api-ki
 import { Logger } from "@nestjs/common";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { couponLockKey } from "./code.js";
 import { CouponsPriceAdjuster } from "./coupons.adjuster.js";
 import { insertCoupon, type CouponRowsInput } from "./test/coupon-rows.js";
 import { createMigratedDatabase, type ScratchDatabase } from "./test/database.js";
@@ -102,6 +103,24 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
     }
   }
 
+  /** Whether another connection gets the definition's fair key now (exclusive as an admin write, or shared). */
+  async function keyFree(code: string, mode: "exclusive" | "shared"): Promise<boolean> {
+    const other = await database.pool.connect();
+    try {
+      const fn =
+        mode === "exclusive" ? "pg_try_advisory_xact_lock" : "pg_try_advisory_xact_lock_shared";
+      await other.query("begin");
+      const result = await other.query<{ got: boolean }>(
+        `select ${fn}(hashtextextended($1, 0)) as got`,
+        [couponLockKey(code)],
+      );
+      return result.rows[0]?.got === true;
+    } finally {
+      await other.query("rollback");
+      other.release();
+    }
+  }
+
   beforeAll(async () => {
     database = await createMigratedDatabase();
   });
@@ -110,7 +129,7 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
   });
 
   describe("locks and order of reads", () => {
-    it("placement: locks the parent FOR SHARE first, samples the clock, then reads the children; the lock lasts with the transaction", async () => {
+    it("placement: takes the fair key shared, locks the parent FOR SHARE, samples the clock, then reads the children; the locks last with the transaction", async () => {
       const { id, code } = await add({
         scope: "product",
         targets: ["00000000-0000-4000-8000-000000000001"],
@@ -118,24 +137,34 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
       });
       let editBlocked = false;
       let placementBlocked = true;
+      let editKeyFree = true;
+      let placementKeyFree = false;
       const { result, statements, events } = await evaluate(
         "placement",
         request(code),
         async () => {
           editBlocked = !(await lockFree(id, "update"));
           placementBlocked = !(await lockFree(id, "share"));
+          editKeyFree = await keyFree(code, "exclusive");
+          placementKeyFree = await keyFree(code, "shared");
         },
       );
       expect(result.kind).toBe("candidate");
-      expect(statements).toHaveLength(3);
-      expect(statements[0]).toMatch(/from coupon where code = \$1 for share$/);
-      expect(statements[1]).toMatch(/from coupon_currency where coupon_id = \$1::uuid/);
-      expect(statements[2]).toMatch(/from coupon_product where coupon_id = \$1::uuid/);
-      expect(events).toEqual(["query", "now", "query", "query"]);
-      // An admin edit (FOR UPDATE) waits for the placement; another placement of the same code does not.
+      expect(statements).toHaveLength(4);
+      expect(statements[0]).toMatch(
+        /^select pg_advisory_xact_lock_shared\(hashtextextended\(\$1, 0\)\)$/,
+      );
+      expect(statements[1]).toMatch(/from coupon where code = \$1 for share$/);
+      expect(statements[2]).toMatch(/from coupon_currency where coupon_id = \$1::uuid/);
+      expect(statements[3]).toMatch(/from coupon_product where coupon_id = \$1::uuid/);
+      expect(events).toEqual(["query", "query", "now", "query", "query"]);
+      // An admin edit (key exclusive, row FOR UPDATE) waits for the placement; another placement of the same code does not.
       expect(editBlocked).toBe(true);
+      expect(editKeyFree).toBe(false);
       expect(placementBlocked).toBe(false);
+      expect(placementKeyFree).toBe(true);
       expect(await lockFree(id)).toBe(true);
+      expect(await keyFree(code, "exclusive")).toBe(true);
     });
 
     it("preview: the same reads without any lock", async () => {
@@ -173,7 +202,7 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
       ["expired", { endsAt: NOW }],
       ["not yet started", { startsAt: new Date(NOW.getTime() + 1) }],
     ] as const)(
-      "%s: decided on the parent row alone, one statement like an unknown code (no child reads)",
+      "%s: decided on the parent row alone, the same statements as an unknown code (no child reads)",
       async (_, input) => {
         const { code } = await add({
           scope: "product",
@@ -185,8 +214,10 @@ describe("CouponsPriceAdjuster (real Postgres)", () => {
           const known = await evaluate(purpose, request(code));
           const unknown = await evaluate(purpose, request("NOSUCHCODE1"));
           expect(known.result, purpose).toEqual({ kind: "unavailable" });
-          expect(known.statements, purpose).toHaveLength(1);
-          expect(unknown.statements, purpose).toHaveLength(1);
+          // Placement: the fair key and the parent row; preview: the parent row.
+          const expected = purpose === "placement" ? 2 : 1;
+          expect(known.statements, purpose).toHaveLength(expected);
+          expect(unknown.statements, purpose).toHaveLength(expected);
         }
       },
     );

@@ -1,18 +1,16 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
   DISCOUNT_TARGETS_FIND_MAX,
-  DISCOUNT_TARGETS_LOCK_MAX,
   type DiscountTargetKind,
   type DiscountTargetsPort,
 } from "@fluxkit/api-kit";
-import { isTransaction, type DbExecutor, type Transaction } from "../common/transaction.js";
-import { lockCategoryTreeShared } from "./discount-catalog.js";
+import type { DbExecutor } from "../common/transaction.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KINDS: readonly DiscountTargetKind[] = Object.freeze(["category", "product", "variant"]);
 
 /** Lower-cased, deduplicated, sorted ids; a malformed call (a caller bug) throws before any statement. */
-function checkedIds(kind: unknown, ids: readonly unknown[], max: number): string[] {
+export function checkedTargetIds(kind: unknown, ids: readonly unknown[], max: number): string[] {
   if (!(KINDS as readonly unknown[]).includes(kind)) {
     throw new RangeError("A discount target kind must be category, product or variant");
   }
@@ -40,7 +38,8 @@ function existingStatement(kind: DiscountTargetKind, ids: readonly string[], loc
   }
 }
 
-async function existing(
+/** The existing ids of one kind, frozen; `lock` (inside a transaction only) adds the placement's row locks. */
+export async function existingTargets(
   db: DbExecutor,
   kind: DiscountTargetKind,
   ids: readonly string[],
@@ -53,32 +52,20 @@ async function existing(
   return Object.freeze(result.rows.map((row) => row.id));
 }
 
-function assertTransaction(value: unknown): asserts value is Transaction {
-  if (!isTransaction(value as DbExecutor)) {
-    throw new TypeError(
-      "DiscountTargetsPort.lockExisting needs the transaction of the FEATURE_DATABASE (the tx of db.transaction).",
-    );
-  }
-}
-
 /**
- * The `DISCOUNT_TARGETS` port of the API kit (discounts plan 3 "Targets", 6.1 step 3): a feature's admin write checks its
- * target UUIDs against the catalog with the placement's lock order (category tree shared, then product rows, then variant
- * rows, each `FOR SHARE` in id order), inside the feature's own transaction, before the feature locks its definition row;
- * a read marks removed targets without any lock. Reads `category`, `product` and `variant` ids only.
+ * The `DISCOUNT_TARGETS` port of the API kit (discounts plan 3 "Targets"): a read that marks removed targets when a
+ * definition is shown, without any lock. The locking check of an admin write is `lockTargets` of the
+ * `DISCOUNT_ADMIN_WRITES` scope (`discount-admin-writes.ts`). Reads `category`, `product` and `variant` ids only.
  */
 export function createDiscountTargetsPort(db: DbExecutor): DiscountTargetsPort {
   return Object.freeze({
-    async lockExisting(transaction: unknown, kind: DiscountTargetKind, ids: readonly string[]) {
-      const checked = checkedIds(kind, ids, DISCOUNT_TARGETS_LOCK_MAX);
-      assertTransaction(transaction);
-      if (kind === "category") {
-        await lockCategoryTreeShared(transaction);
-      }
-      return existing(transaction, kind, checked, true);
-    },
     async findExisting(kind: DiscountTargetKind, ids: readonly string[]) {
-      return existing(db, kind, checkedIds(kind, ids, DISCOUNT_TARGETS_FIND_MAX), false);
+      return existingTargets(
+        db,
+        kind,
+        checkedTargetIds(kind, ids, DISCOUNT_TARGETS_FIND_MAX),
+        false,
+      );
     },
   });
 }

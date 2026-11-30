@@ -9,6 +9,7 @@ import { cleanupOrders, money } from "../discount-checkout.js";
 import { requireTestDatabaseUrl } from "../env.js";
 import { FakeClock } from "../fake-clock.js";
 import { ensureMigrated } from "../migrate.js";
+import { insertDiscountedOrder } from "../order-discount-rows.js";
 import { checkoutAs, checkoutBody, orderRow } from "../order-http.js";
 import { Shopper } from "../shopper.js";
 import {
@@ -26,7 +27,8 @@ const GENEROUS = { maxAttempts: 10_000, windowMinutes: 10 };
 /**
  * Discounts plan 6.1 steps 3 to 5, 6.2 and owner answers 1A and 4A, with real coupon rows (PR 3, C1): the host's use lock
  * (`serializeDiscountUses`, taken after the coupon row's SHARE lock) serializes the last use across independent carts, so
- * the second placement's count sees the first one's use; a per-customer limit refuses guests,
+ * the second placement's count sees the first one's use, and a use the same customer commits while their checkout waits is
+ * counted by it; a per-customer limit refuses guests,
  * and an unpaid cancellation frees its use. The counts themselves are the host's (core order history).
  */
 describe("coupon use limits in the API (real Postgres)", () => {
@@ -201,6 +203,33 @@ describe("coupon use limits in the API (real Postgres)", () => {
     const other = await shopperWith(code, await signedIn());
     expect((await track(await checkoutAs(other, digitalBody(900, code, -100)))).status).toBe(201);
     expect(await snapshotCount(id)).toBe(2);
+  });
+
+  it("the same customer: a use of theirs committed while the checkout waits on the coupon is counted after it", async () => {
+    const { code, id } = await coupon({ perCustomerLimit: 1 });
+    const account = await createTestCustomer(db, { password: PASSWORD });
+    customers.push(account.id);
+    const who = new Shopper(running.baseUrl);
+    expect(
+      (await who.post("/store/account/login", { email: account.email, password: PASSWORD })).status,
+    ).toBe(200);
+    await shopperWith(code, who);
+    const release = await holdCouponLock(id);
+    const waiting = checkoutAs(who, digitalBody(900, code, -100));
+    await waitForLockWaiters(1);
+    // The customer's other placement (another session) commits its use first; READ COMMITTED: the count after the
+    // coupon and use locks sees it.
+    const other = await insertDiscountedOrder(pool, {
+      source: "coupons",
+      sourceId: id,
+      customerId: account.id,
+    });
+    orderIds.push(other.orderId);
+    await release();
+    const answer = await track(await waiting);
+    expect(answer.status, JSON.stringify(answer.body)).toBe(409);
+    expect(answer.body).toMatchObject({ code: "discount_unavailable" });
+    expect(await snapshotCount(id)).toBe(1);
   });
 
   it("an unpaid cancellation frees its use (owner answer 1A)", async () => {

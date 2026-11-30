@@ -9,11 +9,13 @@ import type { CartResult } from "../cart-helpers.js";
 import { cleanupOrders, discountRowsOf, money } from "../discount-checkout.js";
 import { requireTestDatabaseUrl } from "../env.js";
 import { FakeClock } from "../fake-clock.js";
+import { CATEGORY_TREE_LOCK_KEY } from "../../catalog/admin/categories/categories.repository.js";
 import { ensureMigrated } from "../migrate.js";
 import { checkoutAs, checkoutBody, orderRow, reservationsOfOrder } from "../order-http.js";
 import { Shopper } from "../shopper.js";
 import {
   COUPONS_MIGRATIONS,
+  CouponCategories,
   couponCode,
   insertCoupon,
   type CouponRowsInput,
@@ -28,13 +30,15 @@ const GENEROUS = { maxAttempts: 10_000, windowMinutes: 10 };
 /**
  * Discounts plan 13, PR 3 acceptance items with real coupon rows (the same items are proven with the fixture adjuster in
  * PR 2's `apps/api/src/orders/*discount*.spec.ts`): the placement clock and TTL are sampled after the coupon-lock wait; a
- * rolled-back placement leaves no snapshot and takes no use; a paid cancellation keeps its use; the percentage's single
- * rounding and remainder allocation across equal lines.
+ * rolled-back placement leaves no snapshot and takes no use; a paid cancellation keeps its use; a category move in progress
+ * (the tree lock) makes a category-scoped placement wait and price on the moved tree; the percentage's single rounding and
+ * remainder allocation across equal lines.
  */
 describe("coupon lifecycle at checkout (real Postgres)", () => {
   const clock = new FakeClock(START);
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   const catalog = new CartCatalog(pool);
+  const categories = new CouponCategories(pool);
   const orderIds: string[] = [];
   const held: (() => Promise<void>)[] = [];
   let running: RunningApp;
@@ -142,6 +146,7 @@ describe("coupon lifecycle at checkout (real Postgres)", () => {
   afterAll(async () => {
     await running.app.close();
     await catalog.cleanup();
+    await categories.cleanup();
     await pool.end();
     await ensureMigrated();
   });
@@ -203,6 +208,50 @@ describe("coupon lifecycle at checkout (real Postgres)", () => {
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({ code: "discount_unavailable" });
     expect(await snapshotCount(id)).toBe(1);
+  });
+
+  it("a category move holding the tree lock: the category-scoped placement waits and is priced on the moved tree", async () => {
+    const parent = await categories.create();
+    const child = await categories.create(parent);
+    const { code, id } = await coupon({ scope: "category", targets: [parent] });
+    const who = new Shopper(running.baseUrl);
+    const { productId, variantId } = await catalog.simple({ price: 1000, digital: true });
+    await categories.assign(productId, child);
+    await who.post("/store/cart/items", { variantId, quantity: 1 });
+    const applied = await who.request<CartResult>("PUT", ROUTE, { body: { code } });
+    expect(applied.body).toMatchObject({ discountTotal: money(-100) });
+
+    // An admin move of the child out of the targeted parent, in progress: the tree lock exclusive, the row moved.
+    const mover = await pool.connect();
+    let open = true;
+    try {
+      await mover.query("begin");
+      await mover.query("select pg_advisory_xact_lock($1)", [CATEGORY_TREE_LOCK_KEY]);
+      await mover.query("update category set parent_id = null where id = $1", [child]);
+      const waiting = place(who, digitalBody(900, code, -100));
+      const deadline = Date.now() + 5_000;
+      for (;;) {
+        const waiters = await pool.query<{ count: string }>(
+          `select count(*) as count from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'
+              and query ilike '%pg_advisory_xact_lock_shared%'`,
+        );
+        if (Number(waiters.rows[0]?.count) >= 1) break;
+        if (Date.now() > deadline)
+          throw new Error("the placement did not wait for the category tree");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await mover.query("commit");
+      open = false;
+      // Priced after the move: the product is no longer under the target, so the code gives nothing; no order.
+      const answer = await waiting;
+      expect(answer.status, JSON.stringify(answer.body)).toBe(409);
+      expect(answer.body).toMatchObject({ code: "discount_unavailable" });
+      expect(await snapshotCount(id)).toBe(0);
+    } finally {
+      if (open) await mover.query("rollback");
+      mover.release();
+    }
   });
 
   it("15 % of three lines of 333: one rounding (149.85 -> 150), allocated 50 + 50 + 50", async () => {

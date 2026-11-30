@@ -262,26 +262,39 @@ export async function discountReportOf(
   });
 }
 
+/** `work` on a connection of its own in ONE read-only REPEATABLE READ transaction: every statement reads one snapshot. */
+async function inReadSnapshot<T>(
+  pool: pg.Pool,
+  work: (transaction: DbExecutor) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    return await drizzle(client, { schema }).transaction(work, {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    });
+  } finally {
+    client.release();
+  }
+}
+
 /**
  * The `DISCOUNT_HISTORY` reader of the API kit (discounts plan 9): a feature's admin use list and report from core order
- * history. `uses` runs on the pool; `report` runs on a connection of its own in ONE read-only REPEATABLE READ transaction,
- * so its counts, savings and refunds are one consistent snapshot. Read-only; no contact, email or customer id is read.
+ * history. Each call runs on a connection of its own in ONE read-only REPEATABLE READ transaction, so a use page and its
+ * total, and the report's counts, savings and refunds, each come from one consistent snapshot. Malformed queries are
+ * refused before any connection is taken. Read-only; no contact, email or customer id is read.
  */
-export function createDiscountHistoryReader(pool: pg.Pool, db: DbExecutor): DiscountHistoryReader {
+export function createDiscountHistoryReader(pool: pg.Pool): DiscountHistoryReader {
   return Object.freeze({
-    uses: (query: DiscountUsesQuery) => discountUsesOf(db, query),
+    async uses(query: DiscountUsesQuery): Promise<DiscountUsesPage> {
+      checkSource(query.source);
+      checkDefinition(query.source, query.definitionId);
+      return inReadSnapshot(pool, (transaction) => discountUsesOf(transaction, query));
+    },
     async report(query: DiscountReportQuery): Promise<DiscountReport> {
       checkSource(query.source);
       checkHistoryPeriod(query.period);
-      const client = await pool.connect();
-      try {
-        return await drizzle(client, { schema }).transaction(
-          (transaction) => discountReportOf(transaction, query),
-          { isolationLevel: "repeatable read", accessMode: "read only" },
-        );
-      } finally {
-        client.release();
-      }
+      return inReadSnapshot(pool, (transaction) => discountReportOf(transaction, query));
     },
   });
 }

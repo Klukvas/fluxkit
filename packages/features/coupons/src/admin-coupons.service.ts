@@ -1,9 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  DISCOUNT_ADMIN_WRITES,
   DISCOUNT_TARGETS,
-  DISCOUNT_USAGE,
+  type DiscountAdminWriteScope,
+  type DiscountAdminWritesPort,
   type DiscountTargetsPort,
-  type DiscountUsageReader,
   type FieldError,
 } from "@fluxkit/api-kit";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -48,33 +49,27 @@ function assertValid(errors: readonly FieldError[]): void {
   if (errors.length > 0) throw validationFailed(errors);
 }
 
-function parentValues(terms: CouponTerms) {
-  return {
-    basisPoints: terms.basisPoints,
-    scope: terms.scope,
-    allowSaleItems: terms.allowSaleItems,
-    active: terms.active,
-    startsAt: terms.startsAt,
-    endsAt: terms.endsAt,
-    totalLimit: terms.totalLimit,
-    perCustomerLimit: terms.perCustomerLimit,
-  };
+/** The host's transaction of one admin write, as the feature's own database handle (ADR 0049). */
+function databaseOf(scope: DiscountAdminWriteScope): NodePgDatabase {
+  return scope.database as NodePgDatabase;
 }
 
 /**
- * The coupon definitions of the admin (discounts plan 6.2, 7 and 9). Every write is one transaction with the plan's lock
- * order: the catalog targets through the host (`DISCOUNT_TARGETS`: category tree shared, product and variant rows
- * `FOR SHARE`), then the coupon row `FOR UPDATE`, so an edit and a placement (`FOR SHARE` on the same row) wait for each
- * other. Every write is checked with the definition rules the adjuster re-checks; a limit is never lowered below the uses
- * counted so far (`DISCOUNT_USAGE.limitFacts`, read while the row lock is held). Codes and types never change; a deleted
- * coupon keeps its code reserved for ever. No audit or domain event (like the catalog and banner writes).
+ * The coupon definitions of the admin (discounts plan 6.2, 7 and 9). Every write is ONE host transaction
+ * (`DISCOUNT_ADMIN_WRITES`, PR 3 decision (e)) with the plan's lock order: the catalog targets through the scope
+ * (`lockTargets`: category tree shared, product and variant rows `FOR SHARE`), then the coupon's fair key exclusive
+ * (`couponLockKey`, which a placement takes shared first) and the coupon row `FOR UPDATE`, so an edit and a placement wait
+ * for each other and a stream of placements cannot starve an edit (C2 review M1). Every write is checked with the definition rules
+ * the adjuster re-checks; a limit is never lowered below the uses counted so far (the scope's `limitFacts`, read in the
+ * same transaction while the row lock is held). Codes and types never change; a deleted coupon keeps its code reserved
+ * for ever. No audit or domain event (like the catalog and banner writes).
  */
 @Injectable()
 export class AdminCouponsService {
   constructor(
     private readonly coupons: CouponRepository,
+    @Inject(DISCOUNT_ADMIN_WRITES) private readonly writes: DiscountAdminWritesPort,
     @Inject(DISCOUNT_TARGETS) private readonly catalog: DiscountTargetsPort,
-    @Inject(DISCOUNT_USAGE) private readonly usage: DiscountUsageReader,
   ) {}
 
   async list(query: ListCouponsQuery): Promise<Paged<AdminCoupon>> {
@@ -116,15 +111,9 @@ export class AdminCouponsService {
     assertValid(termsErrors(terms));
     let created: CouponRow;
     try {
-      created = await this.coupons.transaction(async (tx) => {
-        await this.checkTargets(tx, terms.scope, terms.targets);
-        const row = await this.coupons.insert(tx, {
-          code,
-          type: terms.type,
-          ...parentValues(terms),
-        });
-        await this.coupons.replaceChildren(tx, row.id, terms.scope, terms);
-        return row;
+      created = await this.writes.run(async (scope) => {
+        await this.checkTargets(scope, terms.scope, terms.targets);
+        return this.coupons.create(databaseOf(scope), terms);
       });
     } catch (error) {
       if (isUniqueViolation(error, COUPON_CODE_CONSTRAINT)) throw codeTaken();
@@ -139,12 +128,14 @@ export class AdminCouponsService {
     assertValid(targetFormatErrors(body.targets ?? []));
     const before = await this.coupons.find(id);
     if (before === undefined) throw couponNotFound();
-    await this.coupons.transaction(async (tx) => {
+    await this.writes.run(async (writeScope) => {
+      const tx = databaseOf(writeScope);
       const scope = body.scope ?? (before.scope as CouponScope);
       const existingTargets =
         body.targets === undefined || scope === "order"
           ? undefined
-          : await this.catalog.lockExisting(tx, scope, body.targets);
+          : await writeScope.lockTargets(scope, body.targets);
+      await this.coupons.lockKey(tx, before.code);
       const row = await this.coupons.lock(tx, id);
       if (row === undefined) throw couponNotFound();
       if (row.deletedAt !== null) throw couponDeleted();
@@ -162,8 +153,8 @@ export class AdminCouponsService {
       if (existingTargets !== undefined) {
         assertValid(missingTargetErrors(next.targets, existingTargets));
       }
-      await this.checkLimits(stored, next);
-      await this.coupons.update(tx, id, parentValues(next));
+      await this.checkLimits(writeScope, stored, next);
+      await this.coupons.update(tx, id, next);
       if (
         body.targets !== undefined ||
         body.currencies !== undefined ||
@@ -177,7 +168,11 @@ export class AdminCouponsService {
 
   /** Soft delete, idempotent: a deleted coupon answers the same; the code stays reserved (plan 3, 7). */
   async delete(id: string): Promise<void> {
-    await this.coupons.transaction(async (tx) => {
+    const before = await this.coupons.find(id);
+    if (before === undefined) throw couponNotFound();
+    await this.writes.run(async (scope) => {
+      const tx = databaseOf(scope);
+      await this.coupons.lockKey(tx, before.code);
       const row = await this.coupons.lock(tx, id);
       if (row === undefined) throw couponNotFound();
       if (row.deletedAt !== null) return;
@@ -196,19 +191,23 @@ export class AdminCouponsService {
 
   /** Every target must exist in the catalog now, checked with the host's locks held until the commit. */
   private async checkTargets(
-    tx: NodePgDatabase,
+    writeScope: DiscountAdminWriteScope,
     scope: CouponScope,
     targets: readonly string[],
   ): Promise<void> {
     if (scope === "order" || targets.length === 0) return;
-    const existing = await this.catalog.lockExisting(tx, scope, targets);
+    const existing = await writeScope.lockTargets(scope, targets);
     assertValid(missingTargetErrors(targets, existing));
   }
 
   /** Plan 6.2: read the use facts only when a limit is set or lowered, while the caller holds the row lock. */
-  private async checkLimits(stored: CouponDefinition, next: CouponTerms): Promise<void> {
+  private async checkLimits(
+    writeScope: DiscountAdminWriteScope,
+    stored: CouponDefinition,
+    next: CouponTerms,
+  ): Promise<void> {
     if (!lowersALimit(stored, next)) return;
-    const facts = await this.usage.limitFacts(COUPONS_SOURCE, stored.id);
+    const facts = await writeScope.limitFacts(COUPONS_SOURCE, stored.id);
     const errors = limitErrors(next, facts);
     if (errors.length > 0) throw limitBelowUses(errors);
   }

@@ -1,4 +1,5 @@
 import type { TransactionReadPort, TransactionReadRow } from "@fluxkit/api-kit";
+import { couponLockKey } from "./code.js";
 import {
   COUPON_SCOPES,
   COUPON_TYPES,
@@ -94,8 +95,8 @@ function singleParent(rows: readonly TransactionReadRow[]): CouponParent | undef
 }
 
 /**
- * The definition row of `code` WITH a SHARE row lock (`FOR SHARE`), held until the caller's transaction ends: the
- * placement takes it before it reads the clock, the children and the host's use counts (plan 6.1 steps 3 to 5). An admin
+ * The definition's fair key (shared, `couponLockKey`), then its row WITH a SHARE row lock (`FOR SHARE`), both held until
+ * the caller's transaction ends: the placement takes them before it reads the clock, the children and the host's use counts (plan 6.1 steps 3 to 5). An admin
  * edit locks the row `FOR UPDATE`, so an edit waits for the placements that read the definition and they wait for it: a
  * placement is priced with one committed revision. Placements of the same code do not wait for each other here (a popular
  * code without limits would otherwise queue every checkout on one row); the use limit is serialized by the host's own use
@@ -105,6 +106,8 @@ export async function lockCouponByCode(
   read: TransactionReadPort,
   code: string,
 ): Promise<CouponParent | undefined> {
+  // The fair key first (shared): an admin write waiting for it exclusively holds back this placement, never the reverse.
+  await read.query`select pg_advisory_xact_lock_shared(hashtextextended(${couponLockKey(code)}, 0))`;
   return singleParent(
     await read.query`
       select id::text as id, code, type, basis_points, scope, allow_sale_items, active,

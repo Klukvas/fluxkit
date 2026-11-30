@@ -9,6 +9,7 @@ import { requireTestDatabaseUrl } from "../env.js";
 import { FakeClock } from "../fake-clock.js";
 import { http, type HttpResult } from "../http.js";
 import { ensureMigrated } from "../migrate.js";
+import { insertDiscountedOrder } from "../order-discount-rows.js";
 import { checkoutAs, checkoutBody, orderRow } from "../order-http.js";
 import { Shopper } from "../shopper.js";
 import { COUPONS_MIGRATIONS, couponCode } from "./coupons-world.js";
@@ -17,6 +18,10 @@ const START = new Date("2045-10-01T08:00:00.000Z");
 const BASE = "/admin/coupons";
 const ROUTE = "/store/cart/coupon";
 const GENEROUS = { maxAttempts: 10_000, windowMinutes: 10 };
+/** The longest an edit may wait behind a stream of placements (C2 review M1). */
+const EDIT_BOUND_MS = 2_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface Coupon {
   id: string;
@@ -25,9 +30,11 @@ interface Coupon {
 }
 
 /**
- * Discounts plan 6.1, 6.2 and 9 with real placements: an admin edit (coupon row `FOR UPDATE`) and a placement (`FOR SHARE`)
- * wait for each other, so the placement is priced with the edit's committed revision; the use list without personal data;
- * the report's exact strings, period bounds and current-state classification.
+ * Discounts plan 6.1, 6.2 and 9 with real placements: an admin edit (coupon key exclusive, then the row `FOR UPDATE`) and a
+ * placement (coupon key shared, then the row `FOR SHARE`) wait for each other, so the placement is priced with the edit's
+ * committed revision; the fair key lets an edit through a stream of placements (C2 review M1); a use committed while an
+ * edit waits is counted by it (m2); the use list without personal data; the report's exact strings, period bounds and
+ * current-state classification.
  */
 describe("coupon admin edits against placements, uses and the report (real Postgres)", () => {
   const clock = new FakeClock(START);
@@ -168,7 +175,7 @@ describe("coupon admin edits against placements, uses and the report (real Postg
     it("an edit in progress (row FOR UPDATE, waiting for the use facts) makes a placement wait; the order gets the new revision", async () => {
       const coupon = await activeCoupon();
       const who = await shopperWith(coupon.code);
-      // Hold the host's use lock of the definition: the edit locks the coupon row, then waits in DISCOUNT_USAGE.limitFacts.
+      // Hold the host's use lock of the definition: the edit locks the coupon key and row, then waits in the scope's limitFacts.
       const releaseUses = await hold("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
         `discount-use:coupons:${coupon.id}`,
       ]);
@@ -178,14 +185,94 @@ describe("coupon admin edits against placements, uses and the report (real Postg
       });
       await waitForWaiter("%pg_advisory_xact_lock%");
       const placing = place(who, digitalBody(900, coupon.code, -100));
-      // The placement waits on the coupon row the edit holds.
-      await waitForWaiter("%from coupon where code%for share%");
+      // The placement waits on the coupon key the edit holds (exclusive), before its row lock.
+      await waitForWaiter("%pg_advisory_xact_lock_shared%");
       await releaseUses();
       const edited = await editing;
       expect(edited.status, JSON.stringify(edited.body)).toBe(200);
       const placed = await placing;
       expect(placed.status, JSON.stringify(placed.body)).toBe(201);
       expect(await snapshotRevisions(coupon.id)).toEqual([coupon.revision + 1]);
+    });
+    it("a stream of overlapping placement share locks cannot starve an edit: the fair coupon key (C2 review M1)", async () => {
+      const coupon = await activeCoupon();
+      let streaming = true;
+      // Two stand-ins for placements, each taking what a placement takes (the shared coupon key, then the row FOR SHARE),
+      // staggered so that at every moment one of them holds the row: a row lock alone has no fair queue.
+      const placements = async (offsetMs: number) => {
+        const client = await pool.connect();
+        try {
+          await sleep(offsetMs);
+          while (streaming) {
+            await client.query("begin");
+            await client.query("select pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+              `coupon-def:${coupon.code}`,
+            ]);
+            await client.query("select id from coupon where code = $1 for share", [coupon.code]);
+            await sleep(60);
+            await client.query("commit");
+          }
+        } finally {
+          client.release();
+        }
+      };
+      const stream = [placements(0), placements(30)];
+      try {
+        await sleep(150);
+        const editing = admin("PATCH", `${BASE}/${coupon.id}`, {
+          revision: coupon.revision,
+          basisPoints: 1500,
+        });
+        const outcome = await Promise.race([editing, sleep(EDIT_BOUND_MS).then(() => "starved")]);
+        expect(outcome, "the edit waited longer than the bound").not.toBe("starved");
+        const edited = await editing;
+        expect(edited.status, JSON.stringify(edited.body)).toBe(200);
+        expect(edited.body.revision).toBe(coupon.revision + 1);
+      } finally {
+        streaming = false;
+        await Promise.all(stream);
+      }
+    });
+
+    it("a use committed while a limit edit waits behind its placement is counted: 409 coupon_limit_below_uses (C2 review m2)", async () => {
+      const coupon = await activeCoupon();
+      const first = await insertDiscountedOrder(pool, { source: "coupons", sourceId: coupon.id });
+      orderIds.push(first.orderId);
+      // A placement between its coupon locks and its commit, about to write the second use.
+      const client = await pool.connect();
+      let open = true;
+      try {
+        await client.query("begin");
+        await client.query("select pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+          `coupon-def:${coupon.code}`,
+        ]);
+        await client.query("select id from coupon where id = $1 for share", [coupon.id]);
+        const second = await insertDiscountedOrder(client, {
+          source: "coupons",
+          sourceId: coupon.id,
+        });
+        orderIds.push(second.orderId);
+        // The limit equals the uses committed so far: fine on its own, too low once the placement commits.
+        const editing = admin("PATCH", `${BASE}/${coupon.id}`, {
+          revision: coupon.revision,
+          totalLimit: 1,
+        });
+        await waitForWaiter("%pg_advisory_xact_lock(hashtextextended%");
+        await client.query("commit");
+        open = false;
+        const refused = await editing;
+        expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+        expect(refused.body).toMatchObject({
+          code: "rule_violation",
+          rule: "coupon_limit_below_uses",
+          errors: [{ path: "totalLimit", code: "below_uses" }],
+        });
+        const after = await admin("GET", `${BASE}/${coupon.id}`);
+        expect(after.body.revision).toBe(coupon.revision);
+      } finally {
+        if (open) await client.query("rollback");
+        client.release();
+      }
     });
   });
 

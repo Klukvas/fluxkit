@@ -1,8 +1,14 @@
 import { Global, Module } from "@nestjs/common";
 import { DiscoveryModule } from "@nestjs/core";
-import { DISCOUNT_HISTORY, DISCOUNT_TARGETS, DISCOUNT_USAGE } from "@fluxkit/api-kit";
+import {
+  DISCOUNT_ADMIN_WRITES,
+  DISCOUNT_HISTORY,
+  DISCOUNT_TARGETS,
+  DISCOUNT_USAGE,
+} from "@fluxkit/api-kit";
 import type pg from "pg";
 import { DRIZZLE, PG_POOL, type Database } from "../database/database.module.js";
+import { createDiscountAdminWrites } from "./discount-admin-writes.js";
 import { DiscountEvaluator } from "./discount-evaluator.js";
 import { DiscountEvents } from "./discount-events.js";
 import { createDiscountHistoryReader } from "./discount-history.reader.js";
@@ -16,8 +22,9 @@ import { PriceAdjusterRegistry } from "./price-adjuster.registry.js";
  * The host side of pricing (discounts plan 4 and 4.1): the price adjuster registry of the loaded features, the one
  * evaluation of a discount selection (`DiscountEvaluator`), the one discount snapshot writer, the discount outbox events
  * (`DiscountEvents`) and the public
- * `DISCOUNT_USAGE` reader (a feature's admin limit edits), `DISCOUNT_TARGETS` port (catalog target checks of an admin
- * write) and `DISCOUNT_HISTORY` reader (a feature's admin use list and report) of the API kit. Global so the cart, the checkout and the
+ * `DISCOUNT_USAGE` reader (use facts on a connection of its own), `DISCOUNT_ADMIN_WRITES` port (the host-owned
+ * transaction of a feature's admin write: target locks and use facts on that one connection), `DISCOUNT_TARGETS` port
+ * (removed-target marks on read) and `DISCOUNT_HISTORY` reader (a feature's admin use list and report) of the API kit. Global so the cart, the checkout and the
  * features use them without importing this module. Imports no feature; the transaction-bound ports
  * (`withAdjusterContext`) are plain functions, created per evaluation.
  */
@@ -36,14 +43,19 @@ import { PriceAdjusterRegistry } from "./price-adjuster.registry.js";
       inject: [PG_POOL],
     },
     {
+      provide: DISCOUNT_ADMIN_WRITES,
+      useFactory: (db: Database) => createDiscountAdminWrites(db),
+      inject: [DRIZZLE],
+    },
+    {
       provide: DISCOUNT_TARGETS,
       useFactory: (db: Database) => createDiscountTargetsPort(db),
       inject: [DRIZZLE],
     },
     {
       provide: DISCOUNT_HISTORY,
-      useFactory: (pool: pg.Pool, db: Database) => createDiscountHistoryReader(pool, db),
-      inject: [PG_POOL, DRIZZLE],
+      useFactory: (pool: pg.Pool) => createDiscountHistoryReader(pool),
+      inject: [PG_POOL],
     },
   ],
   exports: [
@@ -52,6 +64,7 @@ import { PriceAdjusterRegistry } from "./price-adjuster.registry.js";
     DiscountEvaluator,
     DiscountEvents,
     DISCOUNT_USAGE,
+    DISCOUNT_ADMIN_WRITES,
     DISCOUNT_TARGETS,
     DISCOUNT_HISTORY,
   ],

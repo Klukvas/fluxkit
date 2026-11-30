@@ -45,13 +45,17 @@
   - `src/admin-coupons.controller.ts` - `/admin/coupons` (`orders.read` for GET, `discounts.manage` for writes; `report` before `:id`).
     `src/admin-schemas.ts` (strict request shapes), `src/admin-responses.ts` (response shapes), `src/admin-problems.ts` (`not_found`,
     `conflict` at `code`, the `rule_violation` rules). Thin HTTP layer.
-  - `src/admin-coupons.service.ts` - list, get, create (always inactive), PATCH (revision, immutable code and type, limits against
-    `DISCOUNT_USAGE.limitFacts` under the row lock), soft delete, code suggestion; lock order: targets through `DISCOUNT_TARGETS`, then the
-    coupon row `FOR UPDATE`. `src/admin-terms.ts` - pure: request and row to `CouponTerms`, rule violations and missing targets as field
+  - `src/admin-coupons.service.ts` - list, get, create (always inactive), PATCH (revision, immutable code and type, limits against the
+    write scope's `limitFacts` under the row lock), soft delete, code suggestion; every write one host transaction (`DISCOUNT_ADMIN_WRITES`);
+    lock order: targets through the scope's `lockTargets`, then the coupon key exclusive, then the coupon row `FOR UPDATE`. `src/admin-terms.ts` - pure: request and row to `CouponTerms`, rule violations and missing targets as field
     errors, `limitErrors`, `lowersALimit`. `src/coupon-history.service.ts` - the use list and the report through `DISCOUNT_HISTORY`, the
     period rule (`periodErrors`). `src/coupon.repository.ts` - Drizzle data access of the feature's own tables only (`FOR UPDATE`, children,
-    list page, soft delete). `src/code-suggestion.ts` - `suggestCouponCode` (16 base32 characters from 10 CSPRNG bytes).
-  - `src/*.spec.ts` - rules and candidate (TDD), the admin terms and limits (TDD), the code suggestion, the routes' declared permissions
+    list page, soft delete; `create` is the one writer of a new definition, `lockKey` the fair key). `src/code-suggestion.ts` -
+    `suggestCouponCode` (16 base32 characters from 10 CSPRNG bytes). `src/code.ts` also `couponLockKey` (the fair key's text).
+  - `src/seed.ts` - the demo seed (`seedRefusals`, `runCouponsSeed`, `seedDemoCoupon`): the guards before any connection, the migration
+    check before any write, then `DEMO10` through `AdminCouponsService.create` on its own connection; never touches an existing `DEMO10`.
+    `src/seed-command.ts` - the entry of the package script `seed` (built output). Must NOT be imported by `src/index.ts` (the API never loads it).
+  - `src/*.spec.ts` - the demo seed's guards and idempotence (`seed.spec.ts`), rules and candidate (TDD), the admin terms and limits (TDD), the code suggestion, the routes' declared permissions
     and their list in `docs/api/features-coupons.md` (`permissions.spec.ts`), inventory, migration up/down/up/down with every CHECK, the adjuster on a scratch
     Postgres database, the store routes with a recording cart port. `src/test/` - TEST ONLY helpers (scratch database, coupon rows, a
     read port over a pg client, the routes' test app); excluded from the build.
@@ -63,7 +67,7 @@ points"). Depends on `@nestjs/common` (with its peers `reflect-metadata` and `rx
 
 - `src/index.ts` - public entry, the minimum set: `ProblemException` (+ `ProblemCode`, `ProblemInit`, `FieldError`, `ProblemExtensions`),
   `RequirePermission`, `AdminController` (+ `DefaultPermissions`), `FEATURE_DATABASE`, `MEDIA_PORT`, `LOCALE_CONFIG` (+ `LocaleConfig`),
-  `PriceAdjuster`, `DISCOUNT_USAGE`, `DISCOUNT_TARGETS`, `DISCOUNT_HISTORY` (with their limit constants) and `CART_EXTENSION_PORT` with
+  `PriceAdjuster`, `DISCOUNT_USAGE`, `DISCOUNT_ADMIN_WRITES`, `DISCOUNT_TARGETS`, `DISCOUNT_HISTORY` (with their limit constants) and `CART_EXTENSION_PORT` with
   their types (`docs/contracts/README.md`, "Pricing extension points").
   Must not export anything else (`route-access.spec.ts` pins the list).
 - `src/internal.ts` - `@fluxkit/api-kit/internal`, for `apps/api` only: the problem tables, the four metadata keys, `PublicAdminRoute`,
@@ -83,8 +87,11 @@ points"). Depends on `@nestjs/common` (with its peers `reflect-metadata` and `rx
   `TransactionReadRow`. Types only: the implementation is host-private (`apps/api/src/pricing/transaction-read.port.ts`).
 - `src/discount-usage.ts` - `DISCOUNT_USAGE` (token), `DiscountUsageReader` (`limitFacts` for admin limit edits), `DiscountLimitFacts`. Must not
   provide a value (the API's pricing module does) or count uses for a feature during evaluation (the host does).
-- `src/discount-targets.ts` - `DISCOUNT_TARGETS`, `DiscountTargetsPort` (`lockExisting` in the caller's transaction with the placement's
-  lock order, `findExisting` without a lock), `DiscountTargetKind`, the id limits. Interface only (`apps/api/src/pricing/discount-targets.port.ts`).
+- `src/discount-admin-writes.ts` - `DISCOUNT_ADMIN_WRITES`, `DiscountAdminWritesPort` (`run(work)`: the host-owned READ COMMITTED transaction
+  of one admin write), `DiscountAdminWriteScope` (`database`, `lockTargets` with the placement's lock order, `limitFacts` under the use lock,
+  all on that transaction). Interface only (`apps/api/src/pricing/discount-admin-writes.ts`).
+- `src/discount-targets.ts` - `DISCOUNT_TARGETS`, `DiscountTargetsPort` (`findExisting` without a lock), `DiscountTargetKind`, the id limits.
+  Interface only (`apps/api/src/pricing/discount-targets.port.ts`).
 - `src/discount-history.ts` - `DISCOUNT_HISTORY`, `DiscountHistoryReader` (`uses`, `report`) and their query, row and report types
   (aggregates as exact integer strings), `DISCOUNT_HISTORY_MAX_DAYS`, the page limits. Interface only (`apps/api/src/pricing/discount-history.reader.ts`).
 - `src/cart-extension.ts` - `CART_EXTENSION_PORT`, `CartExtensionPort` (apply or remove the discount selection of the requester's existing

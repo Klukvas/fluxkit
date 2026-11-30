@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 # Feature and provider matrix (AGENTS.md section 18).
 # Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|search-on|search-off|
-#   on      build, migrate and start the API with FEATURES_ENABLED=example,blog: expect /health, /example/ping, the blog's
-#           table and migrations table, `features` ["blog","example"] in GET /store/config, the blog's store routes (200, an
-#           unknown post 404) and its admin routes with their permissions (every one 401 signed out, where an unknown /admin
-#           path is 404; a viewer reads the list 200 and is refused a write 403)
-#   off     build, migrate and start the API with no features on a database never migrated with the blog: expect /health, 404
-#           on /example/ping and on every blog route (store and admin), no feature in `features`, and neither the `blog_post`
-#           table nor `drizzle.__drizzle_migrations_feature_blog` after the migration and after the API ran (no DB side effects)
-#   deleted remove the feature packages (packages/features/_example and blog) with the blog's storefront and admin slices and
-#           e2e files (the blog README's removal steps), reinstall, generate the storefront registry again (it must name no
-#           blog), then lint, typecheck, boundaries and tests (which build every app) must pass (destructive: CI only)
+#   on      build, migrate and start the API with FEATURES_ENABLED=example,blog,coupons (the combined run): expect /health,
+#           /example/ping, the blog's and the coupons' tables and migrations tables, `features` ["blog","coupons","example"] in
+#           GET /store/config, the blog's store routes (200, an unknown post 404) and its admin routes with their permissions
+#           (every one 401 signed out, where an unknown /admin path is 404; a viewer reads the list 200 and is refused a write
+#           403); the coupons' admin routes (every one 401 signed out; the viewer, without orders.read, 403 on the list) and
+#           store routes (a malformed code 400 before any lookup, no CSRF header 403)
+#   off     build, migrate and start the API with no features on a database never migrated with the blog or the coupons:
+#           expect /health, 404 on /example/ping and on every blog and coupon route (store and admin), no feature in
+#           `features`, and none of `blog_post`, `coupon` (and its child tables), `drizzle.__drizzle_migrations_feature_blog`,
+#           `drizzle.__drizzle_migrations_feature_coupons` after the migration and after the API ran (no DB side effects)
+#   deleted first (before any file is removed) build the discounted history: the coupons' historical fixture runs ON then OFF on
+#           one disposable database it keeps, and writes a manifest (DISCOUNT_HISTORY_MANIFEST); then remove the feature
+#           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files
+#           and the coupons' host specs (apps/api/src/test/feature-coupons) (each feature README's removal steps), reinstall,
+#           generate the storefront registry again (it must name no feature), then lint, typecheck, boundaries and tests (which
+#           build every app) must pass; last, the core history check (apps/api/vitest.history.config.ts) reads the kept
+#           database with the coupons code gone and drops it (destructive: CI only)
 # No mode deletes the features AND the providers: the table guard of apps/api/src/privacy/inventory/source-guards.spec.ts
 # needs files in at least one of the two roots to be a real scan.
 # The provider modes (providers-*) live in scripts/feature-matrix-providers.sh, sourced for those modes only; its header
@@ -72,6 +79,16 @@ blog_tables() {
     case when to_regclass('drizzle.__drizzle_migrations_feature_blog') is null then 'absent' else 'present' end)"
 }
 
+# "<coupon tables> <the coupons' migrations table>": "present" when all five coupon tables exist, "absent" when none
+# does, "partial" otherwise; the migrations table "present" (with its one row of 0000_coupons) or "absent".
+coupon_tables() {
+  db_value "select concat_ws(' ',
+    case (select count(*) from unnest(array['coupon','coupon_currency','coupon_category','coupon_product','coupon_variant']) as t(name)
+            where to_regclass('public.' || name) is not null)
+      when 5 then 'present' when 0 then 'absent' else 'partial' end,
+    case when to_regclass('drizzle.__drizzle_migrations_feature_coupons') is null then 'absent' else 'present' end)"
+}
+
 # expect_status <code> <method> <path> [curl args...]: the API must answer with that status.
 expect_status() {
   local expected="$1" method="$2" path="$3"
@@ -88,6 +105,11 @@ blog_id=00000000-0000-4000-8000-000000000000
 blog_admin_routes=("GET /admin/blog/posts" "GET /admin/blog/posts/${blog_id}" "POST /admin/blog/posts"
   "PATCH /admin/blog/posts/${blog_id}" "POST /admin/blog/posts/${blog_id}/publish"
   "POST /admin/blog/posts/${blog_id}/unpublish" "DELETE /admin/blog/posts/${blog_id}")
+# The coupons' routes (docs/api/features-coupons.md); the id is any well-formed uuid.
+coupon_store_routes=("PUT /store/cart/coupon" "DELETE /store/cart/coupon")
+coupon_admin_routes=("GET /admin/coupons" "GET /admin/coupons/report?from=2045-01-01T00:00:00Z&to=2045-02-01T00:00:00Z"
+  "GET /admin/coupons/${blog_id}" "GET /admin/coupons/${blog_id}/uses" "POST /admin/coupons"
+  "PATCH /admin/coupons/${blog_id}" "DELETE /admin/coupons/${blog_id}" "POST /admin/coupons/code-suggestions")
 
 # Calls the engine with the master key: meili_master <method> <path> [json body]; prints the answer.
 meili_master() {
@@ -198,17 +220,22 @@ case "$mode" in
     # Enabling a feature (docs/deployment.md): the same FEATURES_ENABLED for the migration and the API, the migration first
     # (the API refuses to start while an enabled feature's migrations are missing).
     pnpm build
-    FEATURES_ENABLED=example,blog node apps/api/dist/database/migrate.js
+    FEATURES_ENABLED=example,blog,coupons node apps/api/dist/database/migrate.js
     tables="$(blog_tables)"
     echo "blog tables after the migration: $tables"
     [ "$tables" = "present present" ] || { echo "expected blog_post and its migrations table with the blog enabled" >&2; exit 1; }
-    run_api "example,blog"
+    tables="$(coupon_tables)"
+    echo "coupon tables after the migration: $tables"
+    [ "$tables" = "present present" ] || { echo "expected the coupon tables and their migrations table with coupons enabled" >&2; exit 1; }
+    [ "$(db_value "select count(*) from drizzle.__drizzle_migrations_feature_coupons")" = "1" ] \
+      || { echo "expected the one coupons migration (0000_coupons) recorded" >&2; exit 1; }
+    run_api "example,blog,coupons"
     body="$(curl -fsS "http://127.0.0.1:${port}/example/ping")"
     echo "example/ping -> $body"
     echo "$body" | grep -q '"feature":"example"' || { echo "expected the example feature route" >&2; exit 1; }
     config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
     echo "store/config -> $config"
-    echo "$config" | grep -qF '"features":["blog","example"]' || { echo "expected both enabled features in GET /store/config" >&2; exit 1; }
+    echo "$config" | grep -qF '"features":["blog","coupons","example"]' || { echo "expected the three enabled features in GET /store/config" >&2; exit 1; }
     expect_status 200 GET "/store/blog/posts?locale=uk"
     expect_status 200 GET "/store/blog/sitemap"
     expect_status 404 GET "/store/blog/posts/matrix-post?locale=uk"
@@ -225,17 +252,31 @@ case "$mode" in
     expect_status 200 GET /admin/blog/posts -b "$jar"
     expect_status 403 POST /admin/blog/posts -b "$jar" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
       --data '{"title":{"uk":"Matrix"}}'
+    # The coupons: every admin route 401 signed out (it exists and is guarded); the viewer has no orders.read: 403.
+    for route in "${coupon_admin_routes[@]}"; do
+      expect_status 401 "${route%% *}" "${route#* }" -H 'X-Fluxkit-CSRF: 1'
+    done
+    expect_status 403 GET /admin/coupons -b "$jar"
+    expect_status 403 POST /admin/coupons -b "$jar" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
+      --data '{"code":"MATRIX10","type":"percentage","basisPoints":1000,"scope":"order"}'
     rm -f "$jar"
+    # The coupon store routes exist: a malformed code is 400 before any lookup (no cart needed); without the CSRF header 403.
+    expect_status 400 PUT /store/cart/coupon -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' --data '{"code":"ab"}'
+    expect_status 403 DELETE /store/cart/coupon
     ;;
   off)
-    # The proof needs a database the blog never touched (CI: a fresh service container).
-    tables="$(blog_tables)"
-    [ "$tables" = "absent absent" ] || { echo "run 'off' on a database never migrated with the blog (found: $tables)" >&2; exit 1; }
+    # The proof needs a database the blog and the coupons never touched (CI: a fresh service container).
+    tables="$(blog_tables) $(coupon_tables)"
+    [ "$tables" = "absent absent absent absent" ] \
+      || { echo "run 'off' on a database never migrated with the blog or the coupons (found: $tables)" >&2; exit 1; }
     pnpm build
     FEATURES_ENABLED='' node apps/api/dist/database/migrate.js
     tables="$(blog_tables)"
     echo "blog tables after the migration: $tables"
     [ "$tables" = "absent absent" ] || { echo "the migration without the blog created its tables ($tables)" >&2; exit 1; }
+    tables="$(coupon_tables)"
+    echo "coupon tables after the migration: $tables"
+    [ "$tables" = "absent absent" ] || { echo "the migration without the coupons created their tables ($tables)" >&2; exit 1; }
     run_api ""
     code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/example/ping")"
     echo "example/ping -> HTTP $code"
@@ -249,19 +290,39 @@ case "$mode" in
     for route in "${blog_admin_routes[@]}"; do
       expect_status 404 "${route%% *}" "${route#* }" -H 'X-Fluxkit-CSRF: 1'
     done
+    # The coupon routes answer like an unknown path, with a well-formed request (CSRF header, a valid code).
+    for route in "${coupon_store_routes[@]}"; do
+      expect_status 404 "${route%% *}" "${route#* }" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
+        --data '{"code":"MATRIX10"}'
+    done
+    for route in "${coupon_admin_routes[@]}"; do
+      expect_status 404 "${route%% *}" "${route#* }" -H 'X-Fluxkit-CSRF: 1'
+    done
     # Give the scheduler's first tick a moment to run before the tables are checked again.
     sleep 3
     tables="$(blog_tables)"
     echo "blog tables after the API ran: $tables"
     [ "$tables" = "absent absent" ] || { echo "the API without the blog created its tables ($tables)" >&2; exit 1; }
+    tables="$(coupon_tables)"
+    echo "coupon tables after the API ran: $tables"
+    [ "$tables" = "absent absent" ] || { echo "the API without the coupons created their tables ($tables)" >&2; exit 1; }
     ;;
   deleted)
     [ "${CI:-}" = "true" ] || { echo "refusing to delete files outside CI (set CI=true on a throwaway copy)" >&2; exit 1; }
-    # The blog README's removal steps: the package, its storefront and admin slices and their e2e files. Nothing else of the
-    # template may need them.
-    rm -rf packages/features/_example packages/features/blog \
+    # Before anything is deleted: the coupons' historical fixture places discounted orders with the feature on, reads them
+    # with it off, and keeps its disposable database for the deleted build (discounts plan 13, PR 3). The manifest holds
+    # throwaway test credentials and order tokens of that database only; it lives in a temporary directory.
+    pnpm build
+    history_dir="$(mktemp -d)"
+    export DISCOUNT_HISTORY_MANIFEST="${history_dir}/discount-history.json"
+    pnpm --filter @fluxkit/api exec vitest run src/test/feature-coupons/coupons-history.spec.ts
+    [ -s "$DISCOUNT_HISTORY_MANIFEST" ] || { echo "the historical fixture wrote no manifest" >&2; exit 1; }
+    # Each feature README's removal steps: the blog's package, its storefront and admin slices and their e2e files; the
+    # coupons' package and its host specs (no storefront or admin slice yet). Nothing else of the template may need them.
+    rm -rf packages/features/_example packages/features/blog packages/features/coupons \
       "apps/storefront/src/app/[locale]/(feature-blog)" apps/admin/src/features/blog \
-      apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts
+      apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts \
+      apps/api/src/test/feature-coupons
     pnpm install --no-frozen-lockfile
     # The storefront's registry comes from the slices on disk (its prebuild, pretypecheck and pretest below run this too).
     node scripts/generate-feature-registry.mjs
@@ -270,10 +331,15 @@ case "$mode" in
       || { echo "the storefront registry was not generated" >&2; exit 1; }
     ! grep -qi "blog" apps/storefront/src/features/registry.generated.ts \
       || { echo "the generated storefront registry still names the blog" >&2; cat apps/storefront/src/features/registry.generated.ts >&2; exit 1; }
+    ! grep -qi "coupon" apps/storefront/src/features/registry.generated.ts \
+      || { echo "the generated storefront registry still names the coupons" >&2; exit 1; }
     pnpm lint
     pnpm typecheck
     pnpm check:boundaries
     pnpm test
+    # The discounted history, read by this build without the coupons code (core only; drops the kept database).
+    pnpm --filter @fluxkit/api exec vitest run -c vitest.history.config.ts
+    rm -rf "$history_dir"
     ;;
   providers-*)
     # shellcheck source=scripts/feature-matrix-providers.sh
