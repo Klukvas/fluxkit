@@ -1,12 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { ShippingActivationService } from "./shipping-activation.service.js";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { sql } from "drizzle-orm";
-import {
-  checkIntegrationSecretValue,
-  type IntegrationSecretDeclaration,
-  type IntegrationSecretPurpose,
-} from "@fluxkit/core";
-import type { AdminPrincipal } from "../auth/admin-authenticator.js";
+import { checkIntegrationSecretValue, type IntegrationSecretDeclaration } from "@fluxkit/core";
+import type { IntegrationActor } from "./integration-actor.js";
+export type { IntegrationActor } from "./integration-actor.js";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import { AdminStepUpService, type VerifiedStepUp } from "../auth/step-up/admin-step-up.service.js";
 import {
@@ -28,21 +25,24 @@ import { INTEGRATIONS_CONFIG, type IntegrationsConfig } from "./integrations.con
 import { IntegrationRuntime } from "./integration-runtime.js";
 import { readEmailRouteMode } from "../email/outbox/email-route-policy.js";
 import { storedEmailActivationAllowed } from "./stored-email-route.js";
-import {
-  IntegrationsRepository,
-  type IntegrationRow,
-  type StoredSecretSummary,
-} from "./integrations.repository.js";
+import { IntegrationsRepository, type IntegrationRow } from "./integrations.repository.js";
 import type {
   IntegrationDetailResponse,
   IntegrationListResponse,
   IntegrationMutationBody,
-  IntegrationResponse,
   PutIntegrationSecretBody,
   RetireIntegrationSecretBody,
   SetEmailRouteBody,
 } from "./integrations.schemas.js";
+import { IntegrationAlerts, type IntegrationAlertEvent } from "./integration-alerts.service.js";
+import { CandidateBundleWriter } from "./candidate-bundle-writer.js";
 import { SecretCipher } from "./secret-cipher.js";
+import { integrationResponseView } from "./integration-response-view.js";
+import { PaymentActivationService } from "./payment-activation.service.js";
+import {
+  PaymentMerchantEnrollment,
+  type MerchantEnrollment,
+} from "./payment-merchant-enrollment.js";
 
 const PERMISSION = "integrations.manage";
 
@@ -69,19 +69,10 @@ interface ResolvedIntegration {
   readonly installed: InstalledIntegration;
 }
 
-/** Who asks and from where; the address is only counted by the step-up limits. */
-export interface IntegrationActor {
-  readonly principal: AdminPrincipal;
-  readonly clientAddress: string;
-}
-
 /**
- * The integration store of the admin (ADR 0058, slice 1 of plan 2026-11-16-admin-integrations): which installed
- * providers can hold credentials, whether each secret is set, and saving or retiring a stored one. A saved credential
- * is a candidate only: nothing here hands a stored value to a provider, and no response or log line carries one.
- *
- * Every change: stateless checks first (so a typo costs no password attempt), then the password re-entry with its
- * strict limits, then one transaction that re-checks the owner, moves the revision (compare and set), writes and audits.
+ * Owner-only encrypted credentials and lifecycle management. Email and payment providers activate stored generations;
+ * shipping remains unavailable. Saves and lifecycle changes recheck step-up, CAS the revision, and audit atomically.
+ * Payment identity probes run before the save transaction; its permanent merchant comparison commits with the candidate.
  */
 @Injectable()
 export class IntegrationsService {
@@ -95,6 +86,12 @@ export class IntegrationsService {
     @Inject(AdminAuditWriter) private readonly audit: AdminAuditWriter,
     @Inject(INTEGRATIONS_CONFIG) private readonly config: IntegrationsConfig,
     @Inject(IntegrationRuntime) private readonly runtime: IntegrationRuntime,
+    @Inject(IntegrationAlerts) private readonly alerts: IntegrationAlerts,
+    @Inject(CandidateBundleWriter) private readonly bundles: CandidateBundleWriter,
+    @Inject(ShippingActivationService)
+    private readonly shippingActivation: ShippingActivationService,
+    @Inject(PaymentActivationService) private readonly paymentActivation: PaymentActivationService,
+    @Inject(PaymentMerchantEnrollment) private readonly merchants: PaymentMerchantEnrollment,
   ) {}
 
   async list(): Promise<IntegrationListResponse> {
@@ -112,22 +109,39 @@ export class IntegrationsService {
       // A row of a package that is no longer installed is kept in the database and not offered.
       return match === undefined ? [] : [{ row, installed: match }];
     });
-    const stored = await this.repository.storedSecrets(resolved.map((entry) => entry.row.id));
+    const ids = resolved.map((entry) => entry.row.id);
+    const [stored, versions] = await Promise.all([
+      this.repository.storedSecrets(ids),
+      this.repository.versionHistory(ids),
+    ]);
     return {
       revision,
       storage: this.storage(),
       emailRouteMode,
-      items: resolved.map((entry) => this.view(entry, stored)),
+      items: resolved.map((entry) =>
+        integrationResponseView(
+          entry,
+          stored,
+          versions.filter((version) => version.integrationId === entry.row.id),
+          this.installed,
+          this.cipher,
+        ),
+      ),
     };
   }
 
   async get(id: string): Promise<IntegrationDetailResponse> {
     const resolved = await this.resolve(id);
-    const [revision, stored] = await Promise.all([
+    const [revision, stored, versions] = await Promise.all([
       this.repository.currentRevision(),
       this.repository.storedSecrets([resolved.row.id]),
+      this.repository.versionHistory([resolved.row.id]),
     ]);
-    return { revision, storage: this.storage(), integration: this.view(resolved, stored) };
+    return {
+      revision,
+      storage: this.storage(),
+      integration: integrationResponseView(resolved, stored, versions, this.installed, this.cipher),
+    };
   }
 
   async putSecret(
@@ -151,18 +165,45 @@ export class IntegrationsService {
         INTEGRATION_RULES.envOverride,
       );
     }
+    const candidate = await this.repository.findCandidateForUpdate(
+      this.db,
+      id,
+      declaration.purpose,
+    );
+    this.installed.assertEnvironmentAllowed(
+      resolved.installed,
+      body.environment ??
+        candidate?.environment ??
+        resolved.installed.environments?.default ??
+        "default",
+    );
     await this.assertValueAccepted(resolved.installed, field, body.value);
     await this.assertRevisionFresh(body.expectedRevision);
+    if (
+      body.environment !== undefined &&
+      !(resolved.installed.environments?.values ?? ["default"]).includes(body.environment)
+    ) {
+      throw validationFailed([{ path: "environment", code: "invalid_value" }]);
+    }
     const verified = await this.stepUp.verify({
       principal: actor.principal,
       currentPassword: body.currentPassword,
       clientAddress: actor.clientAddress,
       operation: "integration.secret_changed",
     });
-    await withTransaction(this.db, (transaction) =>
-      this.writeCandidate(transaction, resolved, declaration, body, verified),
+    const enrollment = await this.merchants.prepare(
+      actor,
+      resolved.row,
+      resolved.installed,
+      declaration,
+      body,
+      verified,
+    );
+    const event = await withTransaction(this.db, (transaction) =>
+      this.writeCandidate(transaction, resolved, declaration, body, verified, enrollment),
     );
     this.runtime.drop();
+    await this.alerts.notify(event);
     return this.get(id);
   }
 
@@ -220,6 +261,8 @@ export class IntegrationsService {
       const now = this.clock.now();
       await this.stepUp.assertStillValid(transaction, verified, PERMISSION);
       await this.advanceRevision(transaction, body.expectedRevision, now);
+      if ((await this.repository.findByIdForUpdate(resolved.row.id, transaction)) === undefined)
+        throw notFound("Integration");
       const locked = await this.repository.findVersionForUpdate(transaction, version.id);
       if (locked === undefined || locked.state !== "candidate") throw notRetirable();
       await this.repository.retire(transaction, locked.id, now);
@@ -255,10 +298,11 @@ export class IntegrationsService {
       clientAddress: actor.clientAddress,
       operation: "integration.activated",
     });
-    await withTransaction(this.db, (transaction) =>
+    const event = await withTransaction(this.db, (transaction) =>
       this.writeActivation(transaction, resolved, body, verified),
     );
     this.runtime.drop();
+    await this.alerts.notify(event);
     return this.get(id);
   }
 
@@ -276,7 +320,7 @@ export class IntegrationsService {
       clientAddress: actor.clientAddress,
       operation: "integration.disabled",
     });
-    await withTransaction(this.db, async (transaction) => {
+    const event = await withTransaction(this.db, async (transaction) => {
       const now = this.clock.now();
       await this.stepUp.assertStillValid(transaction, verified, PERMISSION);
       await this.advanceRevision(transaction, body.expectedRevision, now);
@@ -288,7 +332,8 @@ export class IntegrationsService {
         transaction,
         locked.activeOutboundVersionId,
       );
-      if (current?.state === "active") {
+      if (current === undefined) throw notActive();
+      if (current.state === "active") {
         await this.repository.setCredentialState(transaction, current.id, "draining", now);
       }
       await this.repository.setOutboundPointer(
@@ -298,7 +343,7 @@ export class IntegrationsService {
         verified.userId,
         now,
       );
-      await this.audit.record(transaction, verified.userId, {
+      const auditEventId = await this.audit.record(transaction, verified.userId, {
         action: "integration.disabled",
         targetKind: "integration",
         targetId: locked.id,
@@ -308,8 +353,17 @@ export class IntegrationsService {
           version: locked.activeOutboundVersionId,
         },
       });
+      return {
+        auditEventId,
+        action: "integration.disabled" as const,
+        kind: resolved.installed.kind,
+        providerCode: locked.providerCode,
+        generation: current.generation,
+        occurredAt: now,
+      };
     });
     this.runtime.drop();
+    await this.alerts.notify(event);
     return this.get(id);
   }
 
@@ -337,7 +391,7 @@ export class IntegrationsService {
       clientAddress: actor.clientAddress,
       operation: "integration.revoked",
     });
-    await withTransaction(this.db, async (transaction) => {
+    const event = await withTransaction(this.db, async (transaction) => {
       const now = this.clock.now();
       await this.stepUp.assertStillValid(transaction, verified, PERMISSION);
       await this.advanceRevision(transaction, body.expectedRevision, now);
@@ -364,7 +418,7 @@ export class IntegrationsService {
       } else {
         await this.repository.touch(transaction, locked.id, verified.userId, now);
       }
-      await this.audit.record(transaction, verified.userId, {
+      const auditEventId = await this.audit.record(transaction, verified.userId, {
         action: "integration.revoked",
         targetKind: "integration",
         targetId: locked.id,
@@ -376,8 +430,17 @@ export class IntegrationsService {
           version: current.id,
         },
       });
+      return {
+        auditEventId,
+        action: "integration.revoked" as const,
+        kind: resolved.installed.kind,
+        providerCode: locked.providerCode,
+        generation: current.generation,
+        occurredAt: now,
+      };
     });
     this.runtime.drop();
+    await this.alerts.notify(event);
     return this.get(id);
   }
 
@@ -387,48 +450,26 @@ export class IntegrationsService {
     declaration: IntegrationSecretDeclaration,
     body: PutIntegrationSecretBody,
     verified: VerifiedStepUp,
-  ): Promise<void> {
+    enrollment: MerchantEnrollment | undefined,
+  ): Promise<IntegrationAlertEvent> {
     const now = this.clock.now();
     const { row } = resolved;
     await this.stepUp.assertStillValid(transaction, verified, PERMISSION);
     await this.advanceRevision(transaction, body.expectedRevision, now);
-    if ((await this.repository.findByIdForUpdate(row.id, transaction)) === undefined) {
-      throw notFound("Integration");
-    }
-    const purpose: IntegrationSecretPurpose = declaration.purpose;
-    const replaced = await this.repository.findCandidateForUpdate(transaction, row.id, purpose);
-    if (replaced !== undefined) {
-      await this.repository.retire(transaction, replaced.id, now);
-    }
-    const generation = await this.repository.nextGeneration(transaction, row.id);
-    const versionId = randomUUID();
-    const secretId = randomUUID();
-    // The ids exist before the insert, so the envelope is bound to the very row it is stored in.
-    const sealed = this.cipher.seal(
-      {
-        secretId,
-        integrationId: row.id,
-        kind: resolved.installed.kind,
-        providerCode: row.providerCode,
-        field: declaration.field,
-        generation,
-      },
-      body.value,
-    );
-    await this.repository.insertCandidate(
+    const { versionId, generation, replaced } = await this.bundles.write(
       transaction,
-      {
-        id: versionId,
-        integrationId: row.id,
-        generation,
-        purpose,
-        createdBy: verified.userId,
-        createdAt: now,
-      },
-      { id: secretId, field: declaration.field, sealed },
+      row,
+      resolved.installed,
+      declaration,
+      body,
+      verified.userId,
+      now,
     );
+    if (enrollment !== undefined)
+      await this.merchants.enroll(transaction, row, enrollment, verified.userId, now);
+    const purpose = declaration.purpose;
     await this.repository.touch(transaction, row.id, verified.userId, now);
-    await this.audit.record(transaction, verified.userId, {
+    const auditEventId = await this.audit.record(transaction, verified.userId, {
       action: "integration.secret_changed",
       targetKind: "integration",
       targetId: row.id,
@@ -439,14 +480,30 @@ export class IntegrationsService {
         purpose,
         generation,
         version: versionId,
-        replaced: replaced !== undefined,
+        replaced,
+        ...(enrollment === undefined ? {} : { enrollmentMatched: true }),
       },
     });
+    return {
+      auditEventId,
+      action: "integration.secret_changed",
+      kind: resolved.installed.kind,
+      providerCode: row.providerCode,
+      generation: generation,
+      occurredAt: now,
+    };
   }
 
   private async assertActivatable(resolved: ResolvedIntegration): Promise<void> {
     const { row, installed } = resolved;
-    if (row.kind !== "email") throw runtimeNotReady();
+    if (row.kind === "shipping") {
+      await this.shippingActivation.assertActivatable(this.db, resolved);
+      return;
+    }
+    if (row.kind === "payment") {
+      await this.paymentActivation.assertActivatable(this.db, resolved);
+      return;
+    }
     if (!this.config.emailRouteDelegated) {
       throw ruleViolation(
         "EMAIL_PROVIDER is set on the server, so a stored credential cannot be activated.",
@@ -469,6 +526,7 @@ export class IntegrationsService {
     if (this.config.emailFromAddress === null) throw senderRequired();
     const candidate = await this.repository.findCandidateForUpdate(this.db, row.id, "outbound");
     if (candidate === undefined) throw notActivatable();
+    this.assertCandidateEnvironment(installed, candidate.environment);
     const fields = await this.repository.secretFields(this.db, candidate.id);
     if (!outbound.every((entry) => fields.includes(entry.field))) throw notActivatable();
     const enabled = await this.repository.lockEnabled(this.db, "email");
@@ -483,12 +541,27 @@ export class IntegrationsService {
     resolved: ResolvedIntegration,
     body: IntegrationMutationBody,
     verified: VerifiedStepUp,
-  ): Promise<void> {
+  ): Promise<IntegrationAlertEvent> {
     const now = this.clock.now();
     await this.stepUp.assertStillValid(transaction, verified, PERMISSION);
     await this.advanceRevision(transaction, body.expectedRevision, now);
     const locked = await this.repository.findByIdForUpdate(resolved.row.id, transaction);
-    if (locked === undefined || locked.kind !== "email") throw runtimeNotReady();
+    if (locked === undefined) throw runtimeNotReady();
+    if (locked.kind === "shipping")
+      return this.shippingActivation.activate(
+        transaction,
+        { ...resolved, row: locked },
+        verified,
+        now,
+      );
+    if (locked.kind === "payment")
+      return this.paymentActivation.activate(
+        transaction,
+        { ...resolved, row: locked },
+        verified,
+        now,
+      );
+    if (locked.kind !== "email") throw runtimeNotReady();
     const outbound = resolved.installed.secrets.filter((entry) => entry.purpose === "outbound");
     if (
       !this.config.emailRouteDelegated ||
@@ -511,8 +584,21 @@ export class IntegrationsService {
       "outbound",
     );
     if (candidate === undefined) throw notActivatable();
+    this.assertCandidateEnvironment(resolved.installed, candidate.environment);
     const fields = await this.repository.secretFields(transaction, candidate.id);
     if (!outbound.every((entry) => fields.includes(entry.field))) throw notActivatable();
+    try {
+      await this.runtime.validateEmailCandidate(
+        locked.id,
+        resolved.installed,
+        candidate,
+        transaction,
+      );
+    } catch {
+      new Logger(IntegrationsService.name).error("integration_activation_validation_failed");
+      throw ruleViolation("This credential cannot be used.", INTEGRATION_RULES.unavailable);
+    }
+
     if (
       locked.activeOutboundVersionId !== null &&
       locked.activeOutboundVersionId !== candidate.id
@@ -533,7 +619,7 @@ export class IntegrationsService {
       verified.userId,
       now,
     );
-    await this.audit.record(transaction, verified.userId, {
+    const auditEventId = await this.audit.record(transaction, verified.userId, {
       action: "integration.activated",
       targetKind: "integration",
       targetId: locked.id,
@@ -545,6 +631,24 @@ export class IntegrationsService {
         version: candidate.id,
       },
     });
+    return {
+      auditEventId,
+      action: "integration.activated",
+      kind: resolved.installed.kind,
+      providerCode: locked.providerCode,
+      generation: candidate.generation,
+      occurredAt: now,
+    };
+  }
+
+  private assertCandidateEnvironment(installed: InstalledIntegration, environment: string): void {
+    this.installed.assertEnvironmentAllowed(installed, environment);
+    if (!(installed.environments?.values ?? ["default"]).includes(environment)) {
+      throw ruleViolation(
+        "This credential's environment is not available for this provider.",
+        INTEGRATION_RULES.envOverride,
+      );
+    }
   }
 
   private emailRouteMode(): Promise<"equal" | "resend"> {
@@ -590,7 +694,13 @@ export class IntegrationsService {
       throw error;
     }
     if (problem !== undefined) {
-      throw validationFailed([{ path: "value", code: "invalid_format", message: problem }]);
+      throw validationFailed([
+        {
+          path: "value",
+          code: "invalid_format",
+          message: "The credential format is invalid; the value is not shown.",
+        },
+      ]);
     }
   }
 
@@ -607,44 +717,6 @@ export class IntegrationsService {
     if ((await this.repository.advanceRevision(transaction, expected, now)) === undefined) {
       throw revisionStale();
     }
-  }
-
-  private view(
-    resolved: ResolvedIntegration,
-    stored: readonly StoredSecretSummary[],
-  ): IntegrationResponse {
-    const { row, installed } = resolved;
-    return {
-      id: row.id,
-      kind: installed.kind,
-      providerCode: row.providerCode,
-      enabled: row.enabled,
-      updatedAt: row.updatedAt.toISOString(),
-      secrets: installed.secrets.map((declaration) => {
-        const saved = stored.find(
-          (entry) => entry.integrationId === row.id && entry.field === declaration.field,
-        );
-        const isInEnvironment = this.installed.isSetInEnvironment(declaration);
-        return {
-          field: declaration.field,
-          purpose: declaration.purpose,
-          envVariable: declaration.envVariable,
-          state: isInEnvironment ? "env" : saved === undefined ? "not_set" : "set",
-          last4: null,
-          versionId: saved?.versionId ?? null,
-          generation: saved?.generation ?? null,
-          savedAt: saved?.savedAt.toISOString() ?? null,
-          keyAvailable: saved === undefined ? null : this.cipher.hasKey(saved.keyId),
-          versionState:
-            saved?.state === "candidate" ||
-            saved?.state === "active" ||
-            saved?.state === "draining" ||
-            saved?.state === "revoked"
-              ? saved.state
-              : null,
-        };
-      }),
-    };
   }
 }
 

@@ -52,7 +52,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `domain_event` | `aggregate_id`, `payload` | pseudonymous (Q) | D17 | excluded | keep | Ids only, by rule (docs/contracts/events.md); deleted by job 4 seven days after dispatch. |
 | `email_message` | `id`, `template_version`, `attempts`, `next_attempt_at`, `lease_until`, `deadline_at`, `provider_code`, `route_provider_code`, `assigned_provider_code`, `pinned_provider_code`, `pinned_at`, `integration_credential_version_id`, `last_error_code`, `resend_of`, `updated_at` | none | D16 | not_applicable | not_applicable |  |
 | `email_message` | `to_address` | personal (P) | D16 | excluded | delete_row | The account email is exported once; the mail export lists template key, status and times only. |
-| `email_message` | `variables` | personal (P) | D16 | excluded | delete_row | Order lines, totals and a tracking number for rendering; no rendered body is stored. |
+| `email_message` | `variables` | personal (P) | D16 | excluded | delete_row | Order lines, totals and a tracking number for rendering; integration.security_alert uses action/kind/provider/generation/time metadata only. No rendered body is stored. |
 | `email_message` | `template_key`, `locale`, `recipient_kind`, `status`, `created_at`, `sent_at` | pseudonymous (Q) | D16 | included | delete_row |  |
 | `email_message` | `customer_id`, `order_id`, `dedupe_key`, `provider_message_id` | pseudonymous (Q) | D16 | excluded | delete_row | Internal id or provider reference only the shop can use. |
 | `email_message` | `admin_user_id`, `created_by_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
@@ -66,11 +66,14 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `health_check` | all 2 columns | none | D24 | not_applicable | not_applicable | |
 | `integration` | `id`, `kind`, `provider_code`, `enabled`, `active_outbound_version_id`, `created_at`, `updated_at` | none | D26 | not_applicable | not_applicable |  |
 | `integration` | `updated_by` | staff (S) | D26 | excluded | set_null | Admin actor id; admin ids are not exported. |
-| `integration_credential_version` | `id`, `integration_id`, `generation`, `purpose`, `state`, `created_at`, `retired_at`, `revoked_at` | none | D26 | not_applicable | not_applicable |  |
+| `integration_credential_version` | `id`, `integration_id`, `generation`, `purpose`, `environment`, `state`, `created_at`, `retired_at`, `revoked_at` | none | D26 | not_applicable | not_applicable |  |
 | `integration_credential_version` | `created_by` | staff (S) | D26 | excluded | set_null | Admin actor id; admin ids are not exported. |
+| `integration_merchant_baseline` | `id`, `integration_id`, `kind`, `provider_code`, `environment`, `enrollment_source`, `created_at` | none | D26 | not_applicable | not_applicable |  |
+| `integration_merchant_baseline` | `created_by` | staff (S) | D26 | excluded | set_null | Admin actor id; admin ids are not exported. |
+| `integration_merchant_baseline` | `key_id`, `nonce`, `ciphertext`, `tag` | encrypted secret (E) | D26 | excluded | out_of_scope | Permanent encrypted merchant identity of the shop; never exported or erased by shopper requests, and retained across provider lifecycle changes. |
 | `integration_revision` | all 3 columns | none | D26 | not_applicable | not_applicable | |
 | `integration_secret` | `id`, `version_id`, `field`, `created_at` | none | D26 | not_applicable | not_applicable |  |
-| `integration_secret` | `key_id`, `nonce`, `ciphertext`, `tag` | encrypted secret (E) | D26 | excluded | out_of_scope | An encrypted credential of the shop's own provider account (ADR 0058): no shopper's data, never exported or returned by any API, removed only when the owner retires it. |
+| `integration_secret` | `key_id`, `nonce`, `ciphertext`, `tag` | encrypted secret (E) | D26 | excluded | out_of_scope | An encrypted credential of the shop's own provider account (ADR 0058): no shopper's data, never exported or returned by any API, removed when an unused candidate is retired by the owner or the bounded 90-day cleanup. Master-key rewrap changes only the encryption envelope. |
 | `inventory_level` | all 6 columns | none | D24 | not_applicable | not_applicable | |
 | `location` | all 6 columns | none | D24 | not_applicable | not_applicable | |
 | `media` | all 9 columns | none | D24 | not_applicable | not_applicable | |
@@ -91,7 +94,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `order_status_change` | `actor_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `order_status_change` | `reason` | free text (F) | D12 | included | keep | Append-only journal (ADR 0019); admins are told not to type personal data in reasons. TODO(fluxkit): privacy plan step 3 checks which writers fill it. |
 | `payment` | `check_attempts`, `next_check_at`, `needs_attention`, `attention_code` | none | D14 | not_applicable | not_applicable |  |
-| `payment` | `id`, `order_id`, `provider_payment_id`, `idempotency_key` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
+| `payment` | `id`, `order_id`, `provider_payment_id`, `idempotency_key`, `integration_credential_version_id` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `payment` | `redirect_url` | pseudonymous (Q) | D14 | excluded | keep | The provider's hosted payment page address, kept only while the attempt is live; a capability link, never exported. |
 | `payment` | `provider_code`, `amount`, `currency`, `status`, `provider_status`, `provider_modified_at`, `final_amount`, `refunded_amount`, `expires_at`, `order_outcome`, `failure_code`, `card_system`, `card_last4`, `created_at`, `updated_at` | pseudonymous (Q) | D14 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `payment` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
@@ -133,7 +136,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `search_synonym_group` | `id`, `locale`, `terms`, `created_at`, `updated_at` | none | D24 | not_applicable | not_applicable |  |
 | `search_synonym_group` | `created_by_admin_id` | staff (S) | D24 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `shipment` | `next_track_at`, `tracking_attempts` | none | D13 | not_applicable | not_applicable |  |
-| `shipment` | `id`, `order_id`, `provider_ref` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
+| `shipment` | `id`, `order_id`, `provider_ref`, `integration_credential_version_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `shipment` | `provider_code`, `provider_service`, `status`, `carrier_status_code`, `carrier_status_at`, `tracking_number`, `client_reference`, `declared_value_amount`, `currency`, `carrier_cost_amount`, `payer`, `weight_grams`, `length_mm`, `width_mm`, `height_mm`, `seats`, `created_at`, `updated_at`, `cancelled_at`, `delivered_at` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `shipment` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `shipment_status_change` | `id`, `shipment_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
@@ -179,4 +182,4 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | D23 | Catalog images | Job 7 removes abandoned uploads |
 | D24 | No personal data (catalog, pricing, inventory, shipping methods, search, health) | Not applicable |
 | D25 | Accountability (L, LI) | Requests 1095 days after completion, audit events 365 days; only when `ORDER_CONTACT_RETENTION_DAYS` is set (job 12) |
-| D26 | Provider credentials of the shop (C, LI) | Encrypted value until the owner retires it; version rows and ids stay (ADR 0058) |
+| D26 | Provider credentials of the shop (C, LI) | Credential envelopes until eligible candidate retirement (unused candidates strictly older than 90 days: bounded system cleanup); version tombstones and permanent encrypted merchant baselines stay. Rewrap preserves identities; dependency counts expose no shopper data (ADR 0058, ADR 0060) |

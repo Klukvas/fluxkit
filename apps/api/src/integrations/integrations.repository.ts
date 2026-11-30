@@ -14,6 +14,8 @@ import {
   integrationRevision,
   integrationSecret,
 } from "../database/schema/index.js";
+import type { IntegrationVersionResponse } from "./integrations.schemas.js";
+import { versionDependents } from "./version-dependents.js";
 import type { SealedSecret } from "./secret-cipher.js";
 
 export type IntegrationRow = typeof integration.$inferSelect;
@@ -32,6 +34,13 @@ export interface StoredSecretSummary {
 }
 
 const REVISION_ROW_ID = 1;
+/** The store cannot supply a coherent credential snapshot without its singleton revision. */
+export class IntegrationRevisionUnavailableError extends Error {
+  constructor() {
+    super("The integration_revision row is missing");
+    this.name = "IntegrationRevisionUnavailableError";
+  }
+}
 /** Envelopes that still exist. A candidate is listed before an active one so retire keeps working. */
 const VISIBLE_STATES: readonly IntegrationCredentialState[] = [
   "candidate",
@@ -50,7 +59,7 @@ export class IntegrationsRepository {
       .select({ revision: integrationRevision.revision })
       .from(integrationRevision)
       .where(eq(integrationRevision.id, REVISION_ROW_ID));
-    if (row === undefined) throw new Error("The integration_revision row is missing");
+    if (row === undefined) throw new IntegrationRevisionUnavailableError();
     return row.revision;
   }
 
@@ -139,6 +148,45 @@ export class IntegrationsRepository {
       );
   }
 
+  async versionHistory(
+    integrationIds: readonly string[],
+    executor: DbExecutor = this.db,
+  ): Promise<(IntegrationVersionResponse & { integrationId: string })[]> {
+    if (integrationIds.length === 0) return [];
+    const result = await executor.execute<{
+      id: string;
+      integrationId: string;
+      purpose: IntegrationSecretPurpose;
+      generation: number;
+      state: IntegrationVersionResponse["state"];
+      environment: string;
+      createdAt: Date;
+      fields: string[];
+      kind: string;
+    }>(sql`
+      select i.kind, v.id, v.integration_id as "integrationId", v.purpose, v.generation, v.state, v.environment,
+        v.created_at as "createdAt", coalesce((select array_agg(s.field order by s.field) from integration_secret s where s.version_id=v.id), '{}') as fields
+      from (select *, row_number() over (partition by integration_id order by generation desc) as rank
+        from integration_credential_version where ${inArray(integrationCredentialVersion.integrationId, [...integrationIds])}
+        and state <> 'retired') v join integration i on i.id=v.integration_id where v.rank <= 20 order by v.generation desc`);
+    const dependents = await versionDependents(executor, result.rows);
+    return result.rows.map((row) => {
+      const counts = dependents.get(row.id);
+      if (counts === undefined) throw new Error("integration_kind_invalid");
+      return {
+        id: row.id,
+        integrationId: row.integrationId,
+        purpose: row.purpose,
+        generation: row.generation,
+        state: row.state,
+        environment: row.environment,
+        fields: row.fields,
+        dependents: counts,
+        createdAt: new Date(row.createdAt).toISOString(),
+      };
+    });
+  }
+
   async nextGeneration(transaction: DbExecutor, integrationId: string): Promise<number> {
     const [row] = await transaction
       .select({ latest: sql<number>`coalesce(max(${integrationCredentialVersion.generation}), 0)` })
@@ -189,6 +237,16 @@ export class IntegrationsRepository {
     return row;
   }
 
+  /** Defensive check even for candidates: no lifecycle cleanup may strand a durable binding. */
+  async isVersionReferenced(transaction: DbExecutor, versionId: string): Promise<boolean> {
+    const result = await transaction.execute<{ referenced: boolean }>(sql`
+      select exists(select 1 from integration where active_outbound_version_id=${versionId}::uuid)
+        or exists(select 1 from email_message where integration_credential_version_id=${versionId}::uuid)
+        or exists(select 1 from payment where integration_credential_version_id=${versionId}::uuid)
+        or exists(select 1 from shipment where integration_credential_version_id=${versionId}::uuid) as referenced`);
+    return result.rows[0]?.referenced !== false;
+  }
+
   /** The envelope goes, the version stays as a tombstone, so its generation is never reused. */
   async retire(transaction: DbExecutor, versionId: string, now: Date): Promise<void> {
     await transaction.delete(integrationSecret).where(eq(integrationSecret.versionId, versionId));
@@ -205,31 +263,35 @@ export class IntegrationsRepository {
       integrationId: string;
       generation: number;
       purpose: IntegrationSecretPurpose;
+      environment: string;
       createdBy: string;
       createdAt: Date;
     },
-    secret: { id: string; field: string; sealed: SealedSecret },
+    secrets: readonly { id: string; field: string; sealed: SealedSecret }[],
   ): Promise<void> {
     await transaction.insert(integrationCredentialVersion).values({
       id: version.id,
       integrationId: version.integrationId,
       generation: version.generation,
       purpose: version.purpose,
+      environment: version.environment,
       state: "candidate",
       createdAt: version.createdAt,
       // The same NULL the foreign key leaves for a deleted admin (only test principals have no row).
       createdBy: sql`(select "id" from "admin_user" where "id" = ${version.createdBy}::uuid)`,
     });
-    await transaction.insert(integrationSecret).values({
-      id: secret.id,
-      versionId: version.id,
-      field: secret.field,
-      keyId: secret.sealed.keyId,
-      nonce: secret.sealed.nonce,
-      ciphertext: secret.sealed.ciphertext,
-      tag: secret.sealed.tag,
-      createdAt: version.createdAt,
-    });
+    await transaction.insert(integrationSecret).values(
+      secrets.map((secret) => ({
+        id: secret.id,
+        versionId: version.id,
+        field: secret.field,
+        keyId: secret.sealed.keyId,
+        nonce: secret.sealed.nonce,
+        ciphertext: secret.sealed.ciphertext,
+        tag: secret.sealed.tag,
+        createdAt: version.createdAt,
+      })),
+    );
   }
 
   async lockEnabled(transaction: DbExecutor, kind: IntegrationKind): Promise<IntegrationRow[]> {

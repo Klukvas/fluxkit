@@ -3,7 +3,10 @@ import {
   checkIntegrationSecretValue,
   INTEGRATION_SECRET_MAX_BYTES,
   integrationSecretAad,
+  integrationMerchantBaselineAad,
+  type IntegrationMerchantBaselineIdentity,
   parseIntegrationSecretDeclarations,
+  parseIntegrationEnvironments,
   type IntegrationSecretIdentity,
 } from "./secrets.js";
 
@@ -77,6 +80,21 @@ describe("parseIntegrationSecretDeclarations", () => {
     });
   });
 
+  it("accepts several fields in one purpose", () => {
+    expect(
+      parseIntegrationSecretDeclarations([
+        { field: "public_key", purpose: "outbound", env: "LIQPAY_PUBLIC_KEY" },
+        { field: "private_key", purpose: "outbound", env: "LIQPAY_PRIVATE_KEY" },
+      ]),
+    ).toEqual({
+      ok: true,
+      fields: [
+        { field: "public_key", purpose: "outbound", envVariable: "LIQPAY_PUBLIC_KEY" },
+        { field: "private_key", purpose: "outbound", envVariable: "LIQPAY_PRIVATE_KEY" },
+      ],
+    });
+  });
+
   it.each([
     ["not an array", { field: "a" }],
     ["a non-object entry", ["api_key"]],
@@ -88,13 +106,6 @@ describe("parseIntegrationSecretDeclarations", () => {
       [
         { field: "a", purpose: "outbound", env: "X" },
         { field: "a", purpose: "webhook", env: "Y" },
-      ],
-    ],
-    [
-      "a repeated purpose",
-      [
-        { field: "a", purpose: "outbound", env: "X" },
-        { field: "b", purpose: "outbound", env: "Y" },
       ],
     ],
     [
@@ -123,5 +134,96 @@ describe("checkIntegrationSecretValue", () => {
     ["ключ", "invalid_characters"],
   ])("refuses %j as %s", (value, problem) => {
     expect(checkIntegrationSecretValue(value)).toBe(problem);
+  });
+});
+
+describe("parseIntegrationEnvironments", () => {
+  it("uses a fixed default when absent", () => {
+    expect(parseIntegrationEnvironments(undefined, "demo")).toEqual({
+      ok: true,
+      environments: undefined,
+    });
+  });
+  it("reads distinct codes, a member default and an own-prefix selector", () => {
+    expect(
+      parseIntegrationEnvironments(
+        { values: ["sandbox", "production"], default: "sandbox", env: "DEMO_ENVIRONMENT" },
+        "demo",
+      ),
+    ).toEqual({
+      ok: true,
+      environments: {
+        values: ["sandbox", "production"],
+        default: "sandbox",
+        envVariable: "DEMO_ENVIRONMENT",
+      },
+    });
+  });
+  it.each([
+    null,
+    {},
+    { values: [], default: "default", env: "DEMO_ENV" },
+    { values: ["sandbox", "sandbox"], default: "sandbox", env: "DEMO_ENV" },
+    { values: ["Sandbox"], default: "Sandbox", env: "DEMO_ENV" },
+    { values: ["sandbox"], default: "production", env: "DEMO_ENV" },
+    { values: ["sandbox"], default: "sandbox", env: "OTHER_ENV" },
+    {
+      values: Array.from({ length: 9 }, (_, n) => `env${String(n)}`),
+      default: "env0",
+      env: "DEMO_ENV",
+    },
+  ])("refuses an invalid environment declaration %j", (raw) => {
+    expect(parseIntegrationEnvironments(raw, "demo").ok).toBe(false);
+  });
+});
+
+describe("integrationMerchantBaselineAad", () => {
+  const identity: IntegrationMerchantBaselineIdentity = {
+    baselineId: "11111111-1111-4111-8111-111111111111",
+    integrationId: "22222222-2222-4222-8222-222222222222",
+    kind: "payment",
+    providerCode: "monobank",
+    environment: "default",
+    keyId: "k1",
+  };
+  it("uses its own length-prefixed v1 domain and complete identity", () => {
+    const aad = integrationMerchantBaselineAad(identity);
+    const parts: string[] = [];
+    for (let offset = 0; offset < aad.length;) {
+      const length = new DataView(aad.buffer).getUint32(offset, false);
+      parts.push(String.fromCharCode(...aad.subarray(offset + 4, offset + 4 + length)));
+      offset += 4 + length;
+    }
+    expect(parts).toEqual([
+      "fluxkit.integration-merchant-baseline/v1",
+      identity.baselineId,
+      identity.integrationId,
+      "payment",
+      "monobank",
+      "default",
+      "k1",
+    ]);
+  });
+  it.each([
+    { baselineId: "other" },
+    { integrationId: "other" },
+    { kind: "shipping" as const },
+    { providerCode: "other" },
+    { environment: "sandbox" },
+    { keyId: "k2" },
+  ])("binds every identity component %j", (change) => {
+    expect(hex(integrationMerchantBaselineAad({ ...identity, ...change }))).not.toBe(
+      hex(integrationMerchantBaselineAad(identity)),
+    );
+  });
+  it("separates adjacent components and rejects non-ASCII identity", () => {
+    expect(
+      hex(integrationMerchantBaselineAad({ ...identity, providerCode: "ab", environment: "c" })),
+    ).not.toBe(
+      hex(integrationMerchantBaselineAad({ ...identity, providerCode: "a", environment: "bc" })),
+    );
+    expect(() => integrationMerchantBaselineAad({ ...identity, environment: "місто" })).toThrow(
+      /ASCII/,
+    );
   });
 });

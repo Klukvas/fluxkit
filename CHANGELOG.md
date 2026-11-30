@@ -5,6 +5,8 @@
 - Automatic deployments finish or roll back after an SSH disconnect. The client streams status lines and a host log path while Compose and migration output stays in private host logs.
 
 - Automatic deployment refuses to proceed without an executable backup command. For manual deploys on throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.
+- Automatic deployment refuses to proceed without an executable backup command. On throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.
+- Production example: the Postgres, Redis and Meilisearch images are pinned by tag and digest (dev and production Compose files), so a deploy no longer swaps them when an upstream tag moves; Dependabot now watches the Compose files (deploy review D13).
 
 - Rolling deploy: stopping an API or storefront replica no longer answers 502 while nginx still lists its address. The container stays in Docker DNS for 5 s after the process stops accepting, and one refused connection keeps that address out of rotation for 20 s.
 
@@ -30,6 +32,16 @@
 One line per user-visible or schema change.
 
 ## Unreleased
+
+- Production images exclude checkout env files and their backups at any depth, including `infra/meilisearch.env`.
+- Integrations operations: `pnpm integrations:rewrap [--dry-run]` rotates master-key envelopes with resumable batches and an advisory lock, preserving bound credential versions and permanent merchant identity. Migration `0025_integration_baseline_rewrap` permits envelope-only baseline updates under a transaction flag; rollback restores the strict guard.
+- Integrations retention: scheduled cleanup retires at most 100 unused candidates older than 90 days with a system audit event. Admin version metadata shows payment/refund, shipment and email dependency counts/oldest open work; non-candidate retirement stays unavailable pending owner-approved service windows.
+
+- Shipping: with `SHIPPING_PROVIDERS_ENABLED` absent, Nova Post keys saved in Settings → Integrations can be checked and turned on for sandbox or production; each shipment keeps its key version for reconcile, tracking, cancellation and labels. Disable stops new shipments only; revoke stops every later carrier call. Sender profile edits are refused while shipments depend on it. Migration `0024_managed_shipping_credentials`. With the variable set (even blank) nothing changes.
+
+- Payments: with `PAYMENT_PROVIDERS_ENABLED` absent, Monobank and LiqPay keys saved in Settings → Integrations can be checked and turned on; each payment stays bound to the key version it was created with (refunds, reconcile, webhooks), disable stops new payments only, revoke stops every later call. Monobank locks the shop to the first verified merchant. Migration `0023_managed_payment_credentials`. With the variable set (even blank) nothing changes.
+
+- Integrations (ADR 0060): a provider key may have several fields (LiqPay is listed again), keys carry an environment (`fluxkit.environments`), `POST /admin/integrations/{id}/check` runs an explicit read-only connection check, responses list recent key versions, and active owners get a best-effort alert mail after key changes. Migration `0022_integration_credential_environment`.
 
 - Payments (ADR 0059): LiqPay provider (`PAYMENT_PROVIDERS_ENABLED=liqpay`, `LIQPAY_PUBLIC_KEY`, `LIQPAY_PRIVATE_KEY`). Same-origin `/payment/handoff` auto-POSTs signed checkout fields; storefront CSP `form-action` always allows `https://www.liqpay.ua`. Payment webhooks accept JSON or `application/x-www-form-urlencoded` (inbound signature SHA3-256 or SHA-1). Store handoff routes (guest POST + order token; customer session); handoff reuses the create-time locale from the stored redirect URL. Status/refund parse direct JSON answers; HTTP 200 `payment_not_found` maps to `not_found`; `wait_accept`/`wait_compensation` settle as paid; amounts use integer major/minor conversion. Storefront Pay now asks the shopper to choose a provider when several are enabled. Stub-tested only; live S1 not run. No migration.
 
