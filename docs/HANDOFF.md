@@ -3,7 +3,7 @@
 Read this first (Claude Code, Codex or a human). Rules live in `AGENTS.md`; decisions in `docs/adr/` (0001 to 0062, index in `docs/adr/README.md`); plans in `docs/plans/`.
 The long per-step history that used to live here is archived verbatim in `docs/HISTORY.md` (not current). Update this file in every PR that changes project state; keep it short and keep "Last updated" to one line.
 
-Last updated: 2026-11-30, default storefront legal texts and the `legalTexts` review gate (plan `docs/plans/2026-11-27-legal-texts.md`); deploy review D1 (host-verified deploy source, ADR 0061, PR 382), D8 (dedicated API database login, PR 381) and D4 (backup scripts, PR 379); discounts PR 1: pure core discount evaluation, allocation and gross shipping-charge quote; checkout payment choice (PR1 of the payment-choice plan) in review; checkout payment choice (PR1 of the payment-choice plan, PR 372) merged; WayForPay payment provider (PR2 of the payment-choice plan, steps 1-5, stub-only, live blocked pending S1).
+Last updated: 2026-11-30, default storefront legal texts and the `legalTexts` review gate (plan `docs/plans/2026-11-27-legal-texts.md`); deploy review D1 (host-verified deploy source, ADR 0061, PR 382), D8 (dedicated API database login, PR 381) and D4 (backup scripts, PR 379); discounts PR 1: pure core discount evaluation, allocation and gross shipping-charge quote; checkout payment choice (PR1 of the payment-choice plan, PR 372) merged; WayForPay payment provider (PR2 of the payment-choice plan, steps 1-5, stub-only, live blocked pending S1).
 
 ## 1. Current state
 
