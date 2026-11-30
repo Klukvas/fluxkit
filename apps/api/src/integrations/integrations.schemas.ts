@@ -1,5 +1,6 @@
 import {
   INTEGRATION_KINDS,
+  INTEGRATION_SECRET_FIELD_PATTERN,
   INTEGRATION_SECRET_MAX_BYTES,
   INTEGRATION_SECRET_PURPOSES,
 } from "@fluxkit/core";
@@ -28,6 +29,7 @@ const currentPassword = z.string().min(1).max(CURRENT_PASSWORD_MAX_LENGTH).meta(
 
 export const putIntegrationSecretSchema = z.strictObject({
   expectedRevision,
+  environment: z.string().regex(INTEGRATION_SECRET_FIELD_PATTERN).optional(),
   value: z.string().min(1).max(INTEGRATION_SECRET_MAX_BYTES).meta({
     writeOnly: true,
     format: "password",
@@ -85,9 +87,43 @@ export const integrationSecretSchema = z.object({
   }),
   versionState: z.enum(LISTED_CREDENTIAL_STATES).nullable().meta({
     description:
-      "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+      "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
   }),
 });
+
+const resourceDependentsSchema = z.object({
+  open: z.number().int().min(0),
+  total: z.number().int().min(0),
+  oldestOpenAt: timestampSchema.nullable(),
+});
+const versionDependentsSchema = z.union([
+  z.strictObject({ payments: resourceDependentsSchema }),
+  z.strictObject({ shipments: resourceDependentsSchema }),
+  z.strictObject({
+    emails: z.object({ pending: z.number().int().min(0), total: z.number().int().min(0) }),
+  }),
+]);
+
+export const integrationVersionSchema = z.object({
+  id: uuidSchema,
+  purpose: z.enum(INTEGRATION_SECRET_PURPOSES),
+  generation: z.number().int().min(1),
+  state: z.enum(LISTED_CREDENTIAL_STATES),
+  environment: z.string().regex(INTEGRATION_SECRET_FIELD_PATTERN),
+  createdAt: timestampSchema,
+  fields: z.array(z.string()),
+  dependents: versionDependentsSchema,
+});
+export type IntegrationVersionResponse = z.infer<typeof integrationVersionSchema>;
+export const checkIntegrationSchema = z.strictObject({ expectedRevision, versionId: uuidSchema });
+export type CheckIntegrationBody = z.infer<typeof checkIntegrationSchema>;
+export const integrationCheckResponseSchema = z.object({
+  versionId: uuidSchema,
+  code: z.enum(["ok", "invalid_credentials", "unavailable", "rate_limited", "not_supported"]),
+  checkedAt: timestampSchema,
+  retryAfterSeconds: z.number().int().min(0).max(86400).optional(),
+});
+export type IntegrationCheckResponse = z.infer<typeof integrationCheckResponseSchema>;
 
 export const integrationSchema = z.object({
   id: uuidSchema,
@@ -95,9 +131,19 @@ export const integrationSchema = z.object({
   providerCode: z.string(),
   enabled: z.boolean().meta({
     description:
-      "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist.",
+      "True when new email, payment or shipping work uses the stored outbound credential.",
   }),
   secrets: z.array(integrationSecretSchema),
+  versions: z.array(integrationVersionSchema).max(20),
+  environmentSource: z.enum(["env", "store"]),
+  environment: z.string().regex(INTEGRATION_SECRET_FIELD_PATTERN),
+  environments: z
+    .object({
+      values: z.array(z.string()).min(1).max(8),
+      default: z.string(),
+      envVariable: z.string(),
+    })
+    .optional(),
   updatedAt: timestampSchema,
 });
 export type IntegrationResponse = z.infer<typeof integrationSchema>;
