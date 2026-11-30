@@ -7,6 +7,7 @@ import {
   PAYMENT_PROVIDER_TIMEOUT_MS,
   type CreatePaymentInput,
   type PaymentCreated,
+  type PaymentCreateFence,
   type PaymentCheckoutHandoff,
   type PaymentProviderCapabilities,
   type PaymentProviderPort,
@@ -59,7 +60,7 @@ export class WayForPayPaymentProvider implements PaymentProviderPort {
   async createPayment(
     input: CreatePaymentInput,
     signal: ProviderAbortSignal,
-    fence?: { readonly dispatch: IntegrationTransportGate; readonly marginMs: number },
+    fence?: PaymentCreateFence,
   ): Promise<PaymentProviderResult<PaymentCreated>> {
     if (signal.aborted) return local("aborted");
     if (fence === undefined) return local("create_dispatch_required");

@@ -7,6 +7,35 @@ import {
 /** Trusted registered provider code; never selected from a provider fact (ADR 0062 §4). */
 export const STATUS_PRECEDENCE_PROVIDER = "wayforpay";
 
+/** The vendor statuses ADR 0062 §4 maps; any other raw status is a diagnostic-only observation. */
+const RECOGNISED_REFERENCE_STATUSES: ReadonlySet<string> = new Set([
+  "Pending",
+  "InProcessing",
+  "Approved",
+  "Declined",
+  "Expired",
+  "WaitingAuthComplete",
+  "RefundInProcessing",
+  "Refunded",
+  "Voided",
+]);
+
+/** Statuses consistent with an invoice that never collected money; any other observation contradicts absence. */
+const UNPAID_REFERENCE_STATUSES: ReadonlySet<string> = new Set([
+  "Pending",
+  "InProcessing",
+  "Declined",
+  "Expired",
+]);
+
+export function isRecognisedReferenceStatus(providerStatus: string | null): boolean {
+  return providerStatus !== null && RECOGNISED_REFERENCE_STATUSES.has(providerStatus);
+}
+
+export function isUnpaidReferenceStatus(providerStatus: string | null): boolean {
+  return providerStatus !== null && UNPAID_REFERENCE_STATUSES.has(providerStatus);
+}
+
 export function assertObservationClock(code: string | undefined, fact: ProviderPaymentFact): void {
   if (code === STATUS_PRECEDENCE_PROVIDER && fact.modifiedAt.getTime() !== 0) {
     throw new RangeError("WayForPay facts require the unknown-clock sentinel");

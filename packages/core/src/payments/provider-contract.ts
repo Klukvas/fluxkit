@@ -15,6 +15,7 @@ import {
   PAYMENT_PROVIDER_FAILURE_REASONS,
   PROVIDER_REFUND_STATUSES,
   type CreatePaymentInput,
+  type PaymentCreateFence,
   type PaymentProviderPort,
   type PaymentProviderResult,
   type PaymentWebhookInput,
@@ -33,7 +34,7 @@ export interface PaymentProviderContractScenario {
   /** A create the stub accepts (its currency one the provider takes). */
   readonly create: CreatePaymentInput;
   /** Complete create authority and shared recovery margin for providers that require a fenced send. */
-  readonly createFence?: { readonly dispatch: IntegrationTransportGate; readonly marginMs: number };
+  readonly createFence?: PaymentCreateFence;
   /** A payment the stub reports as succeeded, to refund; `null` when the stub has none (refunds are then not checked). */
   readonly succeededPayment: {
     readonly providerPaymentId: string;

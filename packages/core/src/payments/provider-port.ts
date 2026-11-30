@@ -257,6 +257,16 @@ export interface PaymentProviderCapabilities {
   readonly formHandoff: boolean;
 }
 
+/**
+ * The optional per-call create fence of a reference-lookup provider (ADR 0062 §3): `dispatch` is the complete authority
+ * gate the provider starts its transport in (it replaces the default credential gate), and `marginMs` is the API's
+ * shared recovery margin the provider reserves from the remaining invoice window at that start.
+ */
+export interface PaymentCreateFence {
+  readonly dispatch: IntegrationTransportGate;
+  readonly marginMs: number;
+}
+
 export interface PaymentProviderPort {
   /** Matches `PAYMENT_PROVIDER_CODE_PATTERN`, e.g. `monobank`. */
   readonly code: string;
@@ -265,8 +275,8 @@ export interface PaymentProviderPort {
   createPayment(
     input: CreatePaymentInput,
     signal: ProviderAbortSignal,
-    /** Optional complete create authority gate and shared recovery margin (ADR 0062); legacy callers keep two arguments. */
-    fence?: { readonly dispatch: IntegrationTransportGate; readonly marginMs: number },
+    /** Only reference-lookup providers receive it (ADR 0062); legacy callers keep two arguments. */
+    fence?: PaymentCreateFence,
   ): Promise<PaymentProviderResult<PaymentCreated>>;
   getPayment(
     providerPaymentId: string,

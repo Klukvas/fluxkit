@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   bindFact,
   isProviderPaymentFact,
@@ -15,6 +15,7 @@ import { OrdersRepository } from "../orders/orders.repository.js";
 import { PaymentChanges, paymentStatusOf } from "./attempts/payment-changes.js";
 import {
   confirmedHistory,
+  isAcceptedReferenceResult,
   referenceCreateKey,
   referenceObservationKey,
 } from "./attempts/payment-attempt-safety.js";
@@ -24,10 +25,15 @@ import {
   type PaymentEventRow,
 } from "./attempts/payments.repository.js";
 import { PaymentFactsService, moneyOf } from "./payment-facts.service.js";
-import { callPaymentProvider, type PaymentCallOutcome } from "./payment-provider-call.js";
+import {
+  callPaymentProvider,
+  describePaymentCall,
+  type PaymentCallOutcome,
+} from "./payment-provider-call.js";
 import { PaymentProviders } from "./registry/payment-providers.js";
 import { PAYMENT_TIMINGS, PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
 import { scheduleAfterPoll } from "./payment-schedule.js";
+import { isUnpaidReferenceStatus } from "./payment-observation-policy.js";
 
 type ReferenceReadOutcome = PaymentCallOutcome<ProviderPaymentFact> & {
   readonly closureRecorded?: boolean;
@@ -36,6 +42,8 @@ type ReferenceReadOutcome = PaymentCallOutcome<ProviderPaymentFact> & {
 /** Shared by job 11, shopper polling and admin resync. This capability never implies CREATE idempotency. */
 @Injectable()
 export class PaymentReferenceRecovery {
+  private readonly logger = new Logger("Payments");
+
   constructor(
     @Inject(DRIZZLE) private readonly database: Database,
     @Inject(PaymentsRepository) private readonly payments: PaymentsRepository,
@@ -98,6 +106,10 @@ export class PaymentReferenceRecovery {
       call.result.ok && !isProviderPaymentFact(call.result.value)
         ? { ok: false as const, reason: "unavailable" as const, providerCodes: ["malformed_fact"] }
         : call.result;
+    if (!result.ok) {
+      const outcome = result === call.result ? call : { result, kind: "failed" as const };
+      this.logger.warn(`Payment ${row.id}: reference getPayment ${describePaymentCall(outcome)}`);
+    }
     const closureRecorded = await withTransaction(this.database, async (tx) => {
       if (limits !== undefined) await applyJobLimits(tx, limits);
       await this.orders.lockById(tx, row.orderId);
@@ -227,12 +239,16 @@ function sameBinding(current: PaymentRow, captured: PaymentRow): boolean {
   );
 }
 
+/**
+ * Evidence that the reference exists or collected money. For absence any remote observation or accepted create answer
+ * contradicts it; for a terminal read only an observation outside the unpaid statuses does.
+ */
 function contradictory(events: readonly PaymentEventRow[], absence: boolean): boolean {
   return events.some(
     (event) =>
-      (event.source === "poll" || event.source === "webhook") &&
-      (absence ||
-        !["Pending", "InProcessing", "Declined", "Expired"].includes(event.providerStatus ?? "")),
+      (absence && isAcceptedReferenceResult(event)) ||
+      ((event.source === "poll" || event.source === "webhook") &&
+        (absence || !isUnpaidReferenceStatus(event.providerStatus))),
   );
 }
 

@@ -57,32 +57,17 @@ export async function callPaymentProvider<T>(
   try {
     const answer = await Promise.race([started, timedOut]);
     if (answer === "timed_out") {
-      // Explicit create-only callers retain the original promise; legacy calls keep dropping late results.
+      // Explicit create-only callers retain the original promise; legacy calls keep dropping late results. A late
+      // rejection adds nothing: the timeout is already recorded as uncertainty and reconciliation stays scheduled.
       if (lateCreateResult !== undefined) {
         void started.then(
-          (value) => lateCreateResult(value),
+          (value) => lateCreateResult(checkedAnswer(value).result),
           () => undefined,
         );
       }
       return unavailable("timed_out");
     }
-    if (typeof answer !== "object" || answer === null || typeof answer.ok !== "boolean") {
-      return unavailable("threw", "MalformedProviderResult");
-    }
-    if (answer.ok) {
-      return { result: answer, kind: "ok" };
-    }
-    try {
-      const checked = paymentProviderFailure(answer.reason, {
-        providerCodes: answer.providerCodes,
-        ...(answer.retryAfterSeconds === undefined
-          ? {}
-          : { retryAfterSeconds: answer.retryAfterSeconds }),
-      });
-      return { result: checked, kind: "failed" };
-    } catch {
-      return unavailable("threw", "MalformedProviderFailure");
-    }
+    return checkedAnswer(answer);
   } catch (error) {
     if (controller.signal.aborted) {
       return unavailable("timed_out");
@@ -90,6 +75,27 @@ export async function callPaymentProvider<T>(
     return admissionFailure(error) ?? unavailable("threw", errorNameOf(error));
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** The same validation for an on-time and a late answer: a malformed answer is `unavailable`, a failure is rebuilt. */
+function checkedAnswer<T>(answer: PaymentProviderResult<T>): PaymentCallOutcome<T> {
+  if (typeof answer !== "object" || answer === null || typeof answer.ok !== "boolean") {
+    return unavailable("threw", "MalformedProviderResult");
+  }
+  if (answer.ok) {
+    return { result: answer, kind: "ok" };
+  }
+  try {
+    const checked = paymentProviderFailure(answer.reason, {
+      providerCodes: answer.providerCodes,
+      ...(answer.retryAfterSeconds === undefined
+        ? {}
+        : { retryAfterSeconds: answer.retryAfterSeconds }),
+    });
+    return { result: checked, kind: "failed" };
+  } catch {
+    return unavailable("threw", "MalformedProviderFailure");
   }
 }
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaymentWorld } from "../test/payment-world.js";
-import { testPaymentProviders } from "../test/test-payment-provider.js";
+import { TEST_PAYMENT_PROVIDER_CODE, testPaymentProviders } from "../test/test-payment-provider.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { PaymentsRepository } from "./attempts/payments.repository.js";
 import { AdminPaymentsService } from "./admin/admin-payments.service.js";
@@ -38,13 +38,14 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
     const placed = await world.place();
     const id = randomUUID();
     await world.pool.query(
-      `insert into payment (id, order_id, provider_code, provider_payment_id, amount, currency, status, expires_at, next_check_at, created_by) values ($1::uuid, $2::uuid, 'wayforpay', $1::uuid::text, $3, 'UAH', 'create_unknown', $4, $5, 'guest')`,
+      `insert into payment (id, order_id, provider_code, provider_payment_id, amount, currency, status, expires_at, next_check_at, created_by, idempotency_key) values ($1::uuid, $2::uuid, 'wayforpay', $1::uuid::text, $3, 'UAH', 'create_unknown', $4, $5, 'guest', $6::uuid)`,
       [
         id,
         placed.id,
         placed.total,
         new Date(world.clock.now().getTime() + 600000),
         world.clock.now(),
+        randomUUID(),
       ],
     );
     return id;
@@ -120,6 +121,15 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
         providerCode: "wayforpay",
       });
     return { placed, key, create };
+  }
+  /** Both test providers are enabled, so an order placed without a method must name the fake one explicitly. */
+  function createWithFake(placed: { id: string }) {
+    return world.createService.createPaymentForOrder({
+      orderId: placed.id,
+      idempotencyKey: randomUUID(),
+      createdBy: "guest",
+      providerCode: TEST_PAYMENT_PROVIDER_CODE,
+    });
   }
   async function settled(id: string, status: string) {
     for (let tries = 0; tries < 100; tries++) {
@@ -199,6 +209,79 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
       expect(provider.source.calls.createPayment).toBe(0);
     },
   );
+
+  it("a send suspended at the gate and resumed after expiry while still creating starts zero requests", async () => {
+    const pause = barrier();
+    provider.beforeCreateGate = pause.wait;
+    const { placed, create } = await openReference();
+    const pending = create();
+    await pause.ready;
+    const [row] = await world.paymentsOf(placed.id);
+    if (row === undefined) throw new Error("missing attempt");
+    // Released inside the API timeout, so only the gate's own expiry recheck can refuse the send.
+    world.clock.advanceMinutes(30);
+    pause.release();
+    expect((await pending).kind).toBe("provider_unavailable");
+    expect(provider.source.calls.createPayment).toBe(0);
+    expect(await world.payment(row.id)).toMatchObject({
+      status: "create_unknown",
+      provider_payment_id: row.id,
+      redirect_url: null,
+    });
+  });
+
+  it("an on-time answer after the invoice elapsed leaves the attempt unresolved and blocks later absence", async () => {
+    const pause = barrier();
+    provider.afterCreateTransport = pause.wait;
+    const { placed, create } = await openReference();
+    const pending = create();
+    await pause.ready;
+    const [row] = await world.paymentsOf(placed.id);
+    if (row === undefined) throw new Error("missing attempt");
+    world.clock.advanceMinutes(30);
+    pause.release();
+    expect((await pending).kind).toBe("provider_unavailable");
+    expect(await world.payment(row.id)).toMatchObject({
+      status: "create_unknown",
+      provider_payment_id: row.id,
+      redirect_url: null,
+    });
+    expect(provider.source.calls.createPayment).toBe(1);
+    // The accepted answer proves an invoice exists: authenticated absence after the horizon cannot close it.
+    provider.source.reset();
+    world.clock.advanceMinutes(30);
+    await read(row.id, "job11");
+    expect(await world.payment(row.id)).toMatchObject({
+      status: "create_unknown",
+      needs_attention: true,
+    });
+    expect(await confirmed(row.id)).toBe(false);
+  });
+
+  it("legacy providers keep a two-argument create, no prebound ID and dropped late results", async () => {
+    const fake = world.provider();
+    fake.reset();
+    const createSpy = vi.spyOn(fake, "createPayment");
+    const release = fake.hold("createPayment");
+    const placed = await world.place();
+    const result = await createWithFake(placed);
+    expect(result.kind).toBe("provider_unavailable");
+    const [row] = await world.paymentsOf(placed.id);
+    if (row === undefined) throw new Error("missing attempt");
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(createSpy.mock.calls.map((call) => call.length)).toEqual([2]);
+    expect(await world.payment(row.id)).toMatchObject({
+      status: "create_unknown",
+      provider_payment_id: null,
+      redirect_url: null,
+    });
+    expect(
+      (await world.eventsOf(row.id)).filter((event) =>
+        /^(system:reference-|create:reference-)/.test(event.dedupe_key ?? ""),
+      ),
+    ).toEqual([]);
+  });
 
   it("prebinds the same reference and captures a late URL once without a duplicate CREATE", async () => {
     const pause = barrier();
@@ -434,7 +517,7 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
         await vi.waitFor(async () =>
           expect(
             (await world.eventsOf(row.id)).some((event) =>
-              event.dedupe_key?.startsWith("create:reference-result:"),
+              event.dedupe_key?.startsWith("create:reference-created:"),
             ),
           ).toBe(true),
         );
@@ -444,7 +527,7 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
       await vi.waitFor(async () =>
         expect(
           (await world.eventsOf(row.id)).some((event) =>
-            event.dedupe_key?.startsWith("create:reference-result:"),
+            event.dedupe_key?.startsWith("create:reference-created:"),
           ),
         ).toBe(true),
       );
@@ -492,9 +575,9 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
         provider.source.failNext({ operation: "createPayment", reason: "not_sent" });
       else provider.source.failNext({ operation: "createPayment", reason: "unavailable" });
       const placed = await world.place();
-      const result = await world.create(placed);
+      const result = await createWithFake(placed);
       if (result.kind !== "provider_unavailable")
-        throw new Error("fixture create unexpectedly succeeded");
+        throw new Error(`fixture create unexpectedly answered ${result.kind}`);
       const id = result.payment.paymentId;
       expect((await world.payment(id)).provider_payment_id).toBe(id);
       if (scenario === "absence") {
@@ -556,7 +639,7 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
     await vi.waitFor(async () =>
       expect(
         (await world.eventsOf(row.id)).some((event) =>
-          event.dedupe_key?.startsWith("create:reference-result:"),
+          event.dedupe_key?.startsWith("create:reference-created:"),
         ),
       ).toBe(true),
     );
@@ -582,8 +665,8 @@ describe("reference create recovery (real Postgres/Redis; hypothetical authentic
         provider.source.getPayment(id, signal),
       );
       const placed = await world.place();
-      const created = await world.create(placed);
-      if (created.kind !== "created") throw new Error("fixture create failed");
+      const created = await createWithFake(placed);
+      if (created.kind !== "created") throw new Error(`fixture create answered ${created.kind}`);
       const id = created.payment.paymentId;
       provider.source.setStatus(id, "processing");
       await read(id, "admin");

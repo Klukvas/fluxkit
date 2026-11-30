@@ -57,9 +57,9 @@ describe("WayForPay precedence (real Postgres/Redis; TEST ONLY provider)", () =>
     await world.pool.query(
       `insert into payment
       (id, order_id, provider_code, provider_payment_id, amount, currency, status,
-       redirect_url, expires_at, next_check_at, created_by)
-      values ($1::uuid, $2::uuid, 'wayforpay', $1::uuid::text, $3, 'UAH', 'awaiting_customer', $4, $5, $5, 'guest')`,
-      [id, placed.id, placed.total, answer.value.redirectUrl, expiresAt],
+       redirect_url, expires_at, next_check_at, created_by, idempotency_key)
+      values ($1::uuid, $2::uuid, 'wayforpay', $1::uuid::text, $3, 'UAH', 'awaiting_customer', $4, $5, $5, 'guest', $6::uuid)`,
+      [id, placed.id, placed.total, answer.value.redirectUrl, expiresAt, randomUUID()],
     );
     return { placed, paymentId: id, invoiceId: id };
   }

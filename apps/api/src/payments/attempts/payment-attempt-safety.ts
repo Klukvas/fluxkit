@@ -48,6 +48,20 @@ export function referenceObservationKey(
   return `system:reference-closed:${paymentId}:${createHash("sha256").update(ids.join("\n")).digest("hex")}`;
 }
 
+const REFERENCE_CREATED_PREFIX = "create:reference-created:";
+const REFERENCE_RESULT_PREFIX = "create:reference-result:";
+
+/** A journalled create answer: an accepted one proves the invoice exists, any other is only a completion. */
+export function referenceResultKey(paymentId: string, accepted: boolean, digest: string): string {
+  return `${accepted ? REFERENCE_CREATED_PREFIX : REFERENCE_RESULT_PREFIX}${paymentId}:${digest}`;
+}
+
+export function isAcceptedReferenceResult(event: PaymentEventRow): boolean {
+  return (
+    event.source === "create" && event.dedupeKey?.startsWith(REFERENCE_CREATED_PREFIX) === true
+  );
+}
+
 export function referenceUnsentKey(paymentId: string): string {
   return `system:reference-unsent:${paymentId}`;
 }
