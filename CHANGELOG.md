@@ -1,6 +1,7 @@
 # Changelog
 
 - Manual deployments require a successful `CI` run from a push to `main` for the selected commit.
+- Automatic deployment refuses to proceed without an executable backup command. On throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.
 - Production example: the Postgres, Redis and Meilisearch images are pinned by tag and digest (dev and production Compose files), so a deploy no longer swaps them when an upstream tag moves; Dependabot now watches the Compose files (deploy review D13).
 
 - Rolling deploy: stopping an API or storefront replica no longer answers 502 while nginx still lists its address. The container stays in Docker DNS for 5 s after the process stops accepting, and one refused connection keeps that address out of rotation for 20 s.
@@ -28,6 +29,7 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Production images exclude checkout env files and their backups at any depth, including `infra/meilisearch.env`.
 - Integrations operations: `pnpm integrations:rewrap [--dry-run]` rotates master-key envelopes with resumable batches and an advisory lock, preserving bound credential versions and permanent merchant identity. Migration `0025_integration_baseline_rewrap` permits envelope-only baseline updates under a transaction flag; rollback restores the strict guard.
 - Integrations retention: scheduled cleanup retires at most 100 unused candidates older than 90 days with a system audit event. Admin version metadata shows payment/refund, shipment and email dependency counts/oldest open work; non-candidate retirement stays unavailable pending owner-approved service windows.
 
