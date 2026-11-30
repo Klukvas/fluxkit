@@ -255,6 +255,12 @@ must not run against COD orders.
   later needs a data check or a migration of existing `cod_payout` rows first.
 - Eligibility reasons keep the §7 names and order (`store_pickup`, not a new name); they are public discovery values from step 4 on.
 
+- Schema additions in migration 0029 beyond §10 (step 2): same-order composite FKs `(order_id, shipment_id) -> shipment(order_id, id)` for
+  `sales_order.cod_shipment_id` (hand-written in SQL: the Drizzle schema files cannot import each other), `cod_payout` and `cod_attention`, with a new unique
+  `shipment(order_id, id)`; CHECKs `cod_shipment_id` only on a COD order, evidence only with a disposition, an operation claim only on a COD shipment, a confirmed
+  COD amount only with a requested one, `cod_enabled` only with a provider and never store pickup, and the `cod_attention` subject shape (payout codes carry a
+  reference and amount, carrier codes a shipment).
+
 ## Implementation order (PR3a)
 
 Steps (each reviewed separately; `TODO(fluxkit): ADR 0063 step N` comments refer to these numbers):
