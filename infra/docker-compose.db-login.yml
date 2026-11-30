@@ -1,0 +1,9 @@
+# Environment fragments extended by the production API service. The partial-pair names are deliberately absent.
+services:
+  db-login:
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
+  db-login-user-password:
+    environment:
+      # App credentials use a URL-safe identifier and hex password. The service selector requires both.
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-}:${POSTGRES_APP_PASSWORD:-}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}

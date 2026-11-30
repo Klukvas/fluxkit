@@ -1,0 +1,334 @@
+#!/bin/bash
+# Provision or check the application login on the host after the owner has run migrate.
+# The current release and env files resolve as in fluxkit-deploy (docs/deployment.md).
+set +x
+set -euo pipefail
+export LC_ALL=C
+
+FLUXKIT_ROOT=${FLUXKIT_ROOT:-/opt/fluxkit}
+ENV_FILE=${FLUXKIT_ENV_FILE:-/etc/fluxkit/production.env}
+MEILI_ENV_FILE=${FLUXKIT_MEILI_ENV_FILE:-/etc/fluxkit/meilisearch.env}
+COMPOSE_FILE="$FLUXKIT_ROOT/current/infra/docker-compose.prod.yml"
+
+fail() { echo "fluxkit db app role: $*" >&2; exit 1; }
+
+compose() {
+  FLUXKIT_ENV_FILE="$ENV_FILE" FLUXKIT_MEILI_ENV_FILE="$MEILI_ENV_FILE" \
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+}
+
+env_value() { sed -n "s/^$1=//p" "$ENV_FILE"; }
+
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --check ) ]]; then
+  fail "Usage: fluxkit-db-app-role [--check]"
+fi
+[[ -r "$ENV_FILE" && -r "$COMPOSE_FILE" ]] || fail "The production env file and current Compose file must be readable."
+app_role=$(env_value POSTGRES_APP_USER)
+app_password=$(env_value POSTGRES_APP_PASSWORD)
+[[ "$app_role" =~ ^[a-z_][a-z0-9_]{0,62}$ && "$app_role" != pg_* ]] ||
+  fail "Set POSTGRES_APP_USER once as an unquoted lowercase Postgres identifier in the env file (no pg_ prefix)."
+[[ "$app_password" =~ ^[a-fA-F0-9]+$ ]] ||
+  fail "Set POSTGRES_APP_PASSWORD once as an unquoted hex password in the env file."
+[[ "${POSTGRES_APP_USER-$app_role}" == "$app_role" && "${POSTGRES_APP_PASSWORD-$app_password}" == "$app_password" ]] ||
+  fail "Unset shell overrides for POSTGRES_APP_USER and POSTGRES_APP_PASSWORD."
+
+role_identity_sql() {
+  cat <<'SQL'
+DO $$
+DECLARE
+  app pg_roles%ROWTYPE;
+  database_oid oid := (SELECT oid FROM pg_database WHERE datname = current_database());
+BEGIN
+  SELECT * INTO STRICT app FROM pg_roles WHERE rolname = current_setting('fluxkit.app_role');
+  IF shobj_description(app.oid, 'pg_authid') IS DISTINCT FROM
+    'managed by fluxkit-db-app-role for database ' || current_database() THEN
+    RAISE EXCEPTION 'The application role must be managed by this helper for the current database';
+  END IF;
+  IF NOT app.rolcanlogin OR app.rolsuper OR app.rolcreatedb OR app.rolcreaterole
+    OR app.rolinherit OR app.rolbypassrls OR app.rolreplication THEN
+    RAISE EXCEPTION 'The application role has unexpected role attributes';
+  END IF;
+  IF EXISTS (SELECT FROM pg_auth_members WHERE member = app.oid OR roleid = app.oid) THEN
+    RAISE EXCEPTION 'The application role must have no role memberships in either direction';
+  END IF;
+  IF EXISTS (SELECT FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass AND refobjid = app.oid AND deptype = 'o') THEN
+    RAISE EXCEPTION 'The application role must own no objects';
+  END IF;
+  -- Dependencies on databases themselves are shared (dbid = 0).
+  IF EXISTS (
+    SELECT FROM pg_database AS db CROSS JOIN LATERAL aclexplode(db.datacl) AS acl
+    WHERE db.oid <> database_oid AND acl.grantee = app.oid
+  ) OR EXISTS (
+    SELECT FROM pg_shdepend
+    WHERE refclassid = 'pg_authid'::regclass AND refobjid = app.oid AND deptype = 'a'
+      AND ((dbid <> 0 AND dbid <> database_oid)
+        OR (dbid = 0 AND classid = 'pg_database'::regclass AND objid <> database_oid))
+  ) THEN
+    RAISE EXCEPTION 'The application role must have no grants in other databases';
+  END IF;
+  IF EXISTS (SELECT FROM pg_db_role_setting WHERE setrole = app.oid) THEN
+    RAISE EXCEPTION 'The application role must have no role-specific settings';
+  END IF;
+  IF EXISTS (
+    SELECT FROM pg_parameter_acl AS parameter CROSS JOIN LATERAL aclexplode(parameter.paracl) AS acl
+    WHERE acl.grantee IN (app.oid, 0) AND acl.privilege_type IN ('SET', 'ALTER SYSTEM')
+  ) THEN
+    RAISE EXCEPTION 'The application role must have no SET or ALTER SYSTEM grants on parameters';
+  END IF;
+END;
+$$;
+SQL
+}
+
+role_privileges_sql() {
+  cat <<'SQL'
+DO $$
+DECLARE
+  required record;
+BEGIN
+  IF NOT has_database_privilege(current_database(), 'CONNECT')
+    OR NOT has_schema_privilege('public', 'USAGE') OR NOT has_schema_privilege('drizzle', 'USAGE') THEN
+    RAISE EXCEPTION 'The application role requires CONNECT and USAGE on public and drizzle';
+  END IF;
+
+  -- Each has_*_privilege call tests one permission. A comma-separated list would accept any of them.
+  FOR required IN
+    SELECT ns.nspname, rel.relname, rights.permission
+    FROM pg_class AS rel JOIN pg_namespace AS ns ON ns.oid = rel.relnamespace
+    CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS rights(permission)
+    WHERE rel.relkind IN ('r', 'p', 'v', 'm', 'f')
+      AND (ns.nspname = 'public' OR (ns.nspname = 'drizzle' AND rights.permission = 'SELECT'))
+      AND NOT (ns.nspname = 'public' AND (
+        (rights.permission IN ('UPDATE', 'DELETE') AND rel.relname IN ('stock_movement', 'order_item',
+          'order_adjustment', 'order_status_change', 'order_shipping', 'shipment_status_change', 'payment_event'))
+        OR (rights.permission = 'UPDATE' AND rel.relname = 'admin_audit_event')
+      ))
+      AND NOT has_table_privilege(rel.oid, rights.permission)
+  LOOP
+    RAISE EXCEPTION 'Missing application privilege % on %.%', required.permission, required.nspname, required.relname;
+  END LOOP;
+
+  FOR required IN
+    SELECT rel.relname, rights.permission
+    FROM pg_class AS rel CROSS JOIN (VALUES ('USAGE'), ('SELECT')) AS rights(permission)
+    WHERE rel.relnamespace = 'public'::regnamespace AND rel.relkind = 'S'
+      AND NOT has_sequence_privilege(rel.oid, rights.permission)
+  LOOP
+    RAISE EXCEPTION 'Missing application privilege % on public sequence %', required.permission, required.relname;
+  END LOOP;
+
+  FOR required IN
+    SELECT ns.nspname, rel.relname, rights.permission
+    FROM pg_class AS rel JOIN pg_namespace AS ns ON ns.oid = rel.relnamespace
+    CROSS JOIN (VALUES ('TRUNCATE'), ('REFERENCES'), ('TRIGGER'), ('INSERT'), ('UPDATE'), ('DELETE')) AS rights(permission)
+    WHERE rel.relkind IN ('r', 'p', 'v', 'm', 'f') AND ns.nspname IN ('public', 'drizzle')
+      AND (ns.nspname = 'drizzle' OR rights.permission IN ('TRUNCATE', 'REFERENCES', 'TRIGGER'))
+      AND CASE WHEN rights.permission IN ('REFERENCES', 'INSERT', 'UPDATE')
+        THEN has_any_column_privilege(rel.oid, rights.permission)
+        ELSE has_table_privilege(rel.oid, rights.permission) END
+  LOOP
+    RAISE EXCEPTION 'Forbidden application privilege % on %.%', required.permission, required.nspname, required.relname;
+  END LOOP;
+
+  FOR required IN
+    SELECT ns.nspname, rel.relname, rights.permission
+    FROM pg_class AS rel JOIN pg_namespace AS ns ON ns.oid = rel.relnamespace
+    CROSS JOIN (VALUES ('UPDATE'), ('USAGE WITH GRANT OPTION'), ('SELECT WITH GRANT OPTION')) AS rights(permission)
+    WHERE rel.relkind = 'S' AND ns.nspname IN ('public', 'drizzle')
+      AND has_sequence_privilege(rel.oid, rights.permission)
+  LOOP
+    RAISE EXCEPTION 'Forbidden application privilege % on % sequence %', required.permission, required.nspname, required.relname;
+  END LOOP;
+
+  FOR required IN
+    SELECT rights.*
+    FROM (VALUES
+      ('public', 'r', 'SELECT'), ('public', 'r', 'INSERT'), ('public', 'r', 'UPDATE'), ('public', 'r', 'DELETE'),
+      ('public', 'S', 'USAGE'), ('public', 'S', 'SELECT'), ('drizzle', 'r', 'SELECT')
+    ) AS rights(schema_name, object_type, permission)
+    WHERE NOT EXISTS (
+      SELECT FROM pg_default_acl AS def CROSS JOIN LATERAL aclexplode(def.defaclacl) AS acl
+      WHERE def.defaclrole = (SELECT datdba FROM pg_database WHERE datname = current_database())
+        AND def.defaclnamespace = rights.schema_name::regnamespace
+        AND def.defaclobjtype = rights.object_type::"char"
+        AND acl.grantee = session_user::regrole AND acl.privilege_type = rights.permission
+    )
+  LOOP
+    RAISE EXCEPTION 'Missing owner default privilege % on % %', required.permission, required.schema_name,
+      CASE WHEN required.object_type = 'S' THEN 'sequences' ELSE 'tables' END;
+  END LOOP;
+END;
+$$;
+SQL
+}
+
+apply_role() {
+  local result status=0
+  # Only stdin carries the password. Suppress psql diagnostics for this batch so an error
+  # cannot print the expanded ALTER ROLE statement. The transaction rolls back on error.
+  # The single-quoted sh script runs inside the Postgres container.
+  # shellcheck disable=SC2016
+  result=$(
+    {
+      printf '%s\n' "$app_password"
+      cat <<'SQL'
+BEGIN;
+SET LOCAL search_path = pg_catalog;
+-- Serialize with other helper invocations and the owner migrator.
+SELECT pg_advisory_xact_lock(7426002) AS locked \gset
+SET LOCAL fluxkit.app_role TO :'app_role';
+SELECT 'managed by fluxkit-db-app-role for database ' || current_database() AS role_marker \gset
+SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'app_role') AS create_role,
+  EXISTS (
+    SELECT FROM pg_roles WHERE rolname = :'app_role'
+      AND shobj_description(oid, 'pg_authid') IS DISTINCT FROM :'role_marker'
+  ) AS unmanaged_role \gset
+\if :unmanaged_role
+  \echo unmanaged-role
+  \quit
+\endif
+\if :create_role
+CREATE ROLE :"app_role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS NOREPLICATION;
+COMMENT ON ROLE :"app_role" IS :'role_marker';
+\endif
+SQL
+      role_identity_sql
+      cat <<'SQL'
+-- SELECT distinguishes previously granted journals from journals new to this role.
+SELECT coalesce(jsonb_agg(jsonb_build_array(rel.relname, hardenable.permission)), '[]'::jsonb) AS journal_revokes
+FROM pg_class AS rel JOIN pg_namespace AS ns ON ns.oid = rel.relnamespace
+CROSS JOIN (VALUES ('UPDATE'), ('DELETE')) AS hardenable(permission)
+WHERE ns.nspname = 'public' AND (
+  rel.relname IN ('stock_movement', 'order_item', 'order_adjustment', 'order_status_change', 'order_shipping',
+    'shipment_status_change', 'payment_event') OR (rel.relname = 'admin_audit_event' AND hardenable.permission = 'UPDATE')
+) AND has_table_privilege(:'app_role', rel.oid, 'SELECT')
+  AND NOT has_table_privilege(:'app_role', rel.oid, hardenable.permission) \gset
+
+REVOKE ALL PRIVILEGES ON DATABASE :"DBNAME" FROM :"app_role";
+GRANT CONNECT ON DATABASE :"DBNAME" TO :"app_role";
+REVOKE ALL PRIVILEGES ON SCHEMA public, drizzle FROM :"app_role";
+REVOKE CREATE ON SCHEMA public, drizzle FROM PUBLIC;
+GRANT USAGE ON SCHEMA public, drizzle TO :"app_role";
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public, drizzle FROM :"app_role";
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public, drizzle FROM :"app_role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"app_role";
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"app_role";
+GRANT SELECT ON ALL TABLES IN SCHEMA drizzle TO :"app_role";
+SELECT format('REVOKE %s ON TABLE public.%I FROM %I', entry->>1, entry->>0, :'app_role')
+FROM jsonb_array_elements(:'journal_revokes'::jsonb) AS entries(entry) \gexec
+
+-- current_user is the migration owner, as in the migrate service.
+ALTER DEFAULT PRIVILEGES REVOKE ALL PRIVILEGES ON TABLES FROM :"app_role";
+ALTER DEFAULT PRIVILEGES REVOKE ALL PRIVILEGES ON SEQUENCES FROM :"app_role";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public, drizzle REVOKE ALL PRIVILEGES ON TABLES FROM :"app_role";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public, drizzle REVOKE ALL PRIVILEGES ON SEQUENCES FROM :"app_role";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"app_role";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO :"app_role";
+ALTER DEFAULT PRIVILEGES IN SCHEMA drizzle GRANT SELECT ON TABLES TO :"app_role";
+
+-- PostgreSQL can otherwise log or expose the text of a password-bearing utility command.
+SET LOCAL log_statement = 'none';
+SET LOCAL log_duration = off;
+SET LOCAL log_min_duration_statement = -1;
+SET LOCAL log_min_duration_sample = -1;
+SET LOCAL log_transaction_sample_rate = 0;
+SET LOCAL log_statement_stats = off;
+SET LOCAL log_min_error_statement = 'panic';
+SET LOCAL log_min_messages = 'panic';
+SET LOCAL track_activities = off;
+SET LOCAL password_encryption = 'scram-sha-256';
+ALTER ROLE :"app_role" LOGIN PASSWORD :'app_password';
+\unset app_password
+COMMIT;
+SQL
+    } | compose exec -T postgres sh -ec '
+      IFS= read -r password
+      [ "$1" != "$POSTGRES_USER" ] && [ "$password" != "$POSTGRES_PASSWORD" ] || exit 1
+      { printf "%s %s\n" "\\set app_password" "$password"; cat; } |
+        psql -Xqw -v ON_ERROR_STOP=1 -v "app_role=$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+    ' sh "$app_role" 2>/dev/null
+  ) || status=$?
+  [[ "$result" != unmanaged-role ]] ||
+    fail "role exists and is not managed by this helper; pick another POSTGRES_APP_USER or drop it. The role marker must match the current database."
+  [[ "$status" == 0 ]] ||
+    fail "Provisioning failed. Check that postgres is up, migrate ran as the owner, and the app role has separate credentials and no grants in other databases."
+  echo "fluxkit db app role: configured"
+}
+
+check_role() {
+  # The single-quoted sh script runs inside the Postgres container.
+  # shellcheck disable=SC2016
+  {
+    printf '%s\n' "$app_password"
+    cat <<'SQL'
+BEGIN;
+SET LOCAL search_path = pg_catalog;
+SET LOCAL lock_timeout = '2s';
+SET LOCAL statement_timeout = '10s';
+SELECT set_config('fluxkit.app_role', session_user, true) AS app_role \gset
+SQL
+    role_identity_sql
+    role_privileges_sql
+    cat <<'SQL'
+DO $$
+DECLARE
+  probe record;
+  passed boolean := true;
+BEGIN
+  IF current_setting('session_replication_role') <> 'origin' THEN
+    RAISE EXCEPTION 'The application session must start with session_replication_role = origin';
+  END IF;
+
+  FOR probe IN
+    SELECT * FROM (VALUES
+      ('TRUNCATE', 'TRUNCATE public.health_check'),
+      ('ALTER TABLE ... DISABLE TRIGGER', 'ALTER TABLE public.admin_audit_event DISABLE TRIGGER admin_audit_event_no_truncate'),
+      ('DROP TABLE', 'DROP TABLE public.health_check'),
+      ('CREATE TABLE', format('CREATE TABLE public.fluxkit_app_role_probe_%s (id integer)', pg_backend_pid())),
+      ('SET session_replication_role = replica', 'SET session_replication_role = replica')
+    ) AS probes(label, statement)
+  LOOP
+    BEGIN
+      EXECUTE probe.statement;
+      RAISE NOTICE '% refused: no', probe.label;
+      passed := false;
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE '% refused: yes', probe.label;
+    END;
+  END LOOP;
+
+  BEGIN
+    PERFORM created_at FROM drizzle.__drizzle_migrations LIMIT 1;
+    RAISE NOTICE 'SELECT drizzle.__drizzle_migrations allowed: yes';
+  EXCEPTION WHEN insufficient_privilege OR undefined_table OR invalid_schema_name THEN
+    RAISE NOTICE 'SELECT drizzle.__drizzle_migrations allowed: no';
+    passed := false;
+  END;
+
+  IF NOT passed THEN
+    RAISE EXCEPTION 'One or more application role checks failed';
+  END IF;
+  RAISE NOTICE 'Dedicated login and runtime privilege checks passed';
+END;
+$$;
+ROLLBACK;
+SQL
+  } | compose exec -T postgres sh -ec '
+    IFS= read -r password
+    [ "$1" != "$POSTGRES_USER" ] && [ "$password" != "$POSTGRES_PASSWORD" ] || exit 1
+    unset PGPASSWORD
+    umask 077
+    PGPASSFILE=$(mktemp)
+    trap '\''rm -f -- "$PGPASSFILE"'\'' EXIT
+    trap '\''exit 1'\'' HUP INT TERM
+    printf "postgres:5432:*:%s:%s\n" "$1" "$password" >"$PGPASSFILE"
+    unset password
+    PGPASSFILE="$PGPASSFILE" psql -Xqw -v ON_ERROR_STOP=1 -h postgres -p 5432 -U "$1" -d "$POSTGRES_DB"
+  ' sh "$app_role" || fail "Check failed. Confirm the app credentials and database privileges."
+}
+
+if [[ $# -eq 0 ]]; then
+  apply_role
+else
+  check_role
+fi

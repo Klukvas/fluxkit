@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test of the production example (docs/deployment.md): builds the three images, starts
 # infra/docker-compose.prod.yml under its own project name with a throwaway env file and a self-signed certificate,
-# checks routing, headers, TLS, the webhook route, the media volume, the read-only file systems and the per-client rate
-# limit through the edge, then removes the project and its volumes.
+# checks database roles, routing, headers, TLS, the webhook route, the media volume, the read-only file systems and the
+# per-client rate limit through the edge, then removes the project and its volumes.
 #
 # Usage: bash scripts/deploy-smoke.sh [--keep]     (--keep leaves the stack running for a look; remove it with the
 #                                                  `docker compose ... down -v` line the script prints)
@@ -28,6 +28,10 @@ PREFIX=fluxkit-smoke
 ORIGIN="https://${DOMAIN}:${HTTPS_PORT}"
 OWNER_EMAIL=owner@fluxkit.test
 OWNER_PASSWORD=smoke-owner-password-0123456789
+DB_OWNER=fluxkit
+DB_NAME=fluxkit
+DB_APP_ROLE=fluxkit_app
+unset POSTGRES_APP_USER POSTGRES_APP_PASSWORD
 
 fail() {
   echo "FAIL: $*" >&2
@@ -128,9 +132,9 @@ FLUXKIT_IMAGE_PREFIX=${PREFIX}
 FLUXKIT_IMAGE_TAG=${TAG}
 FLUXKIT_HTTP_PORT=127.0.0.1:${HTTP_PORT}
 FLUXKIT_HTTPS_PORT=127.0.0.1:${HTTPS_PORT}
-POSTGRES_USER=fluxkit
+POSTGRES_USER=${DB_OWNER}
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
-POSTGRES_DB=fluxkit
+POSTGRES_DB=${DB_NAME}
 REDIS_PASSWORD=${SMOKE_REDIS_PASSWORD}
 RATE_LIMIT_STORE=redis
 REDIS_URL=redis://:${SMOKE_REDIS_PASSWORD}@redis:6379
@@ -142,6 +146,41 @@ EOF
 # The engine's master key is in its own file: the api never receives it (docs/deployment.md).
 printf 'MEILI_MASTER_KEY=%s\n' "$(openssl rand -hex 24)" >"$WORK/meilisearch.env"
 trap cleanup EXIT
+
+DB_OWNER_PASSWORD=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$WORK/production.env")
+[[ -n "$DB_OWNER_PASSWORD" ]] || fail "missing smoke database owner password"
+assert_db_pair_config() {
+  local user=$1 password=$2 expected_url=$3 services model
+  services=$(POSTGRES_APP_USER="$user" POSTGRES_APP_PASSWORD="$password" compose config --services | sort) ||
+    fail "could not list services for a valid database credential pair"
+  [[ "$services" == $'api\nedge\nmeilisearch\nmigrate\npostgres\nredis\nstorefront' ]] ||
+    fail "unexpected enabled services for a valid database credential pair"
+  model=$(POSTGRES_APP_USER="$user" POSTGRES_APP_PASSWORD="$password" compose config --format json) ||
+    fail "could not render a valid database credential pair"
+  jq -e --arg url "$expected_url" '
+    .services.api | ((.profiles // []) == []) and (.environment.DATABASE_URL == $url)
+  ' <<<"$model" >/dev/null || fail "api profile or database login did not match the credential pair"
+}
+
+assert_partial_db_pair_rejected() {
+  local output format
+  for format in --services '--format=json'; do
+    if output=$(POSTGRES_APP_USER="$1" POSTGRES_APP_PASSWORD="$2" compose config "$format" 2>&1); then
+      fail "$3 was accepted by compose config $format"
+    fi
+    # A partial pair must fail on the missing selector without rendering any secrets.
+    [[ "$output" == *"$4"* && "$output" != *"$DB_OWNER_PASSWORD"* ]] ||
+      fail "$3 did not fail cleanly with the expected missing database login service"
+  done
+  pass "$3 rejected by Compose"
+}
+APP_CONFIG_PASSWORD=$(openssl rand -hex 32)
+assert_db_pair_config '' '' "postgres://${DB_OWNER}:${DB_OWNER_PASSWORD}@postgres:5432/${DB_NAME}"
+assert_db_pair_config "$DB_APP_ROLE" "$APP_CONFIG_PASSWORD" "postgres://${DB_APP_ROLE}:${APP_CONFIG_PASSWORD}@postgres:5432/${DB_NAME}"
+pass "empty and complete database credential pairs select the expected API login and services"
+assert_partial_db_pair_rejected "$DB_APP_ROLE" '' 'username only' 'db-login-user'
+assert_partial_db_pair_rejected '' "$APP_CONFIG_PASSWORD" 'password only' 'db-login-password'
+unset APP_CONFIG_PASSWORD
 
 # --- the deploy script's rolling helpers, without Docker (fast; the real script runs against the stack at the end) ---
 bash infra/deploy/fluxkit-deploy.spec.sh
@@ -266,6 +305,206 @@ MIGRATE_LOG=$(compose logs --no-color migrate)
 [[ "$MIGRATE_LOG" == *"0000_health_check"* ]] || fail "migrate did not apply the migrations"
 pass "migrations applied by the migrate service before the API started"
 
+running_api_ids() {
+  local ids id count=0
+  ids=$(compose ps -q api) || fail "could not list running api containers"
+  for id in $ids; do count=$((count + 1)); done
+  [[ "$count" == 2 ]] || fail "api: $count running containers, expected 2"
+  printf '%s\n' "$ids"
+}
+
+assert_api_database_role() {
+  local expected_role=$1 ids=$2 id address matches container_env
+  for id in $ids; do
+    container_env=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id") ||
+      fail "could not inspect environment of api container $id"
+    [[ ! "$container_env" =~ (^|$'\n')POSTGRES_PASSWORD=[^$'\n'] ]] || fail "api $id received POSTGRES_PASSWORD"
+    [[ ! "$container_env" =~ (^|$'\n')MEILI_MASTER_KEY=[^$'\n'] ]] || fail "api $id received MEILI_MASTER_KEY"
+    if [[ "$expected_role" != "$DB_OWNER" ]]; then
+      [[ "$container_env" != *"$DB_OWNER_PASSWORD"* ]] || fail "api $id received the owner password"
+    fi
+
+    address=$(docker inspect -f "{{(index .NetworkSettings.Networks \"${PROJECT}_default\").IPAddress}}" "$id") ||
+      fail "could not inspect Compose network address of api container $id"
+    [[ -n "$address" ]] || fail "api container has no Compose network address"
+    # Health runs a query through the API's own pool, so there is a backend even when the API was idle.
+    docker exec "$id" node -e "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" ||
+      fail "api database health check failed"
+    matches=$(compose exec -T postgres psql -XwAt -v ON_ERROR_STOP=1 -U "$DB_OWNER" -d "$DB_NAME" \
+      -v "address=$address" -v "expected_role=$expected_role" <<'SQL'
+SELECT count(*) > 0 AND coalesce(bool_and(usename = :'expected_role'), false)
+FROM pg_stat_activity
+WHERE datname = current_database() AND client_addr = :'address'::inet AND backend_type = 'client backend';
+SQL
+    ) || fail "could not check api database sessions"
+    [[ "$matches" == t ]] || fail "missing api sessions or unexpected Postgres login"
+  done
+  pass "all api replicas use Postgres login $expected_role and do not receive the engine master key"
+}
+API_IDS=$(running_api_ids)
+assert_api_database_role "$DB_OWNER" "$API_IDS"
+
+# Bootstrap with the owner fallback, then switch before the HTTP, feature and rollout checks.
+# The helper resolves Compose through FLUXKIT_ROOT/current: point a private root at this checkout. The host deploy
+# fixture (deploy-smoke-rollout.sh) builds its own root-owned tree later.
+DB_ROLE_ROOT="$PWD/$WORK/db-role-root"
+mkdir -p "$DB_ROLE_ROOT"
+ln -s "$PWD" "$DB_ROLE_ROOT/current"
+
+DB_APP_CANDIDATE=$(mktemp "$(pwd)/$WORK/production.candidate.env.XXXXXX")
+cat "$WORK/production.env" >"$DB_APP_CANDIDATE"
+printf 'POSTGRES_APP_USER=%s\nPOSTGRES_APP_PASSWORD=%s\n' "$DB_APP_ROLE" "$(openssl rand -hex 32)" >>"$DB_APP_CANDIDATE"
+
+host_db_app_role() {
+  FLUXKIT_ROOT="$DB_ROLE_ROOT" FLUXKIT_ENV_FILE="$DB_APP_CANDIDATE" \
+    FLUXKIT_MEILI_ENV_FILE="$(pwd)/$WORK/meilisearch.env" \
+    infra/deploy/fluxkit-db-app-role "$@"
+}
+
+db_owner_sql() {
+  compose exec -T postgres psql -XqwAt -v ON_ERROR_STOP=1 -U "$DB_OWNER" -d "$DB_NAME" -v "app_role=$DB_APP_ROLE"
+}
+
+assert_app_role_check_refused() {
+  local reason=$1 expected_error=$2 output
+  if output=$(host_db_app_role --check 2>&1); then fail "role check accepted $reason"; fi
+  [[ "$output" == *"$expected_error"* ]] || fail "role check rejected $reason for an unexpected reason"
+  pass "role check rejected $reason"
+}
+
+assert_app_role_provision_refused() {
+  if host_db_app_role >/dev/null 2>&1; then fail "helper provisioned a role with $1"; fi
+  assert_app_role_check_refused "$@"
+}
+
+db_owner_sql <<'SQL'
+CREATE ROLE :"app_role" LOGIN NOINHERIT;
+SQL
+if unmanaged_error=$(host_db_app_role 2>&1); then fail "helper accepted an unmarked role"; fi
+[[ "$unmanaged_error" == *'role exists and is not managed by this helper; pick another POSTGRES_APP_USER or drop it'* ]] ||
+  fail "helper did not explain why the role was refused"
+pass "provisioning refused an existing unmarked login"
+db_owner_sql <<'SQL'
+DROP ROLE :"app_role";
+SQL
+
+host_db_app_role
+host_db_app_role --check
+wrong_password_env=$(mktemp "$(pwd)/$WORK/production.wrong-password.env.XXXXXX")
+sed '/^POSTGRES_APP_PASSWORD=/d' "$DB_APP_CANDIDATE" >"$wrong_password_env"
+printf 'POSTGRES_APP_PASSWORD=%s\n' "$(openssl rand -hex 32)" >>"$wrong_password_env"
+if auth_error=$(DB_APP_CANDIDATE="$wrong_password_env" host_db_app_role --check 2>&1); then
+  fail "role check accepted the wrong password"
+fi
+[[ "$auth_error" == *'password authentication failed'* ]] || fail "role check did not reach password authentication"
+rm -f -- "$wrong_password_env"
+pass "wrong app password refused: yes"
+
+db_owner_sql <<'SQL'
+CREATE ROLE fluxkit_smoke_membership NOLOGIN;
+GRANT fluxkit_smoke_membership TO :"app_role";
+SQL
+assert_app_role_provision_refused 'an outbound membership' 'no role memberships in either direction'
+db_owner_sql <<'SQL'
+REVOKE fluxkit_smoke_membership FROM :"app_role";
+GRANT :"app_role" TO fluxkit_smoke_membership;
+SQL
+assert_app_role_provision_refused 'an inbound membership' 'no role memberships in either direction'
+db_owner_sql <<'SQL'
+REVOKE :"app_role" FROM fluxkit_smoke_membership;
+DROP ROLE fluxkit_smoke_membership;
+CREATE TABLE public.fluxkit_smoke_owned (id integer);
+ALTER TABLE public.fluxkit_smoke_owned OWNER TO :"app_role";
+SQL
+assert_app_role_provision_refused 'an owned table' 'must own no objects'
+db_owner_sql <<'SQL'
+DROP TABLE public.fluxkit_smoke_owned;
+ALTER ROLE :"app_role" CREATEDB;
+SQL
+assert_app_role_provision_refused 'CREATEDB' 'unexpected role attributes'
+db_owner_sql <<'SQL'
+ALTER ROLE :"app_role" NOCREATEDB;
+SQL
+
+db_owner_sql <<'SQL'
+ALTER ROLE :"app_role" SET statement_timeout = '5s';
+SQL
+assert_app_role_provision_refused 'a role setting' 'no role-specific settings'
+db_owner_sql <<'SQL'
+ALTER ROLE :"app_role" RESET statement_timeout;
+ALTER ROLE :"app_role" IN DATABASE :"DBNAME" SET session_replication_role = replica;
+SQL
+assert_app_role_provision_refused 'a role setting scoped to the database' 'no role-specific settings'
+db_owner_sql <<'SQL'
+ALTER ROLE :"app_role" IN DATABASE :"DBNAME" RESET session_replication_role;
+GRANT SET ON PARAMETER session_replication_role TO :"app_role";
+SQL
+assert_app_role_provision_refused 'a SET grant on session_replication_role' 'no SET or ALTER SYSTEM grants'
+db_owner_sql <<'SQL'
+REVOKE SET ON PARAMETER session_replication_role FROM :"app_role";
+GRANT ALTER SYSTEM ON PARAMETER session_replication_role TO :"app_role";
+SQL
+assert_app_role_provision_refused 'an ALTER SYSTEM grant on session_replication_role' 'no SET or ALTER SYSTEM grants'
+db_owner_sql <<'SQL'
+REVOKE ALTER SYSTEM ON PARAMETER session_replication_role FROM :"app_role";
+ALTER DATABASE :"DBNAME" SET session_replication_role = replica;
+SQL
+assert_app_role_check_refused 'a session starting in replica mode' 'must start with session_replication_role = origin'
+db_owner_sql <<'SQL'
+ALTER DATABASE :"DBNAME" RESET session_replication_role;
+SQL
+
+assert_missing_grant_rejected() {
+  assert_app_role_check_refused "$@"
+  host_db_app_role
+  host_db_app_role --check >/dev/null
+}
+db_owner_sql <<'SQL'
+REVOKE UPDATE ON TABLE public.health_check FROM :"app_role";
+SQL
+assert_missing_grant_rejected 'a missing public table grant' 'Missing application privilege UPDATE on public.health_check'
+db_owner_sql <<'SQL'
+REVOKE DELETE ON TABLE public.admin_audit_event FROM :"app_role";
+SQL
+assert_missing_grant_rejected 'a missing audit retention grant' 'Missing application privilege DELETE on public.admin_audit_event'
+db_owner_sql <<'SQL'
+REVOKE SELECT ON SEQUENCE public.search_sync_seq FROM :"app_role";
+SQL
+assert_missing_grant_rejected 'a missing sequence grant' 'Missing application privilege SELECT on public sequence search_sync_seq'
+db_owner_sql <<'SQL'
+REVOKE SELECT ON TABLE drizzle.__drizzle_migrations FROM :"app_role";
+SQL
+assert_missing_grant_rejected 'a missing migration journal grant' 'Missing application privilege SELECT on drizzle.__drizzle_migrations'
+db_owner_sql <<'SQL'
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE INSERT ON TABLES FROM :"app_role";
+SQL
+assert_missing_grant_rejected 'a missing default table grant' 'Missing owner default privilege INSERT on public tables'
+db_owner_sql <<'SQL'
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE USAGE ON SEQUENCES FROM :"app_role";
+SQL
+assert_missing_grant_rejected 'a missing default sequence grant' 'Missing owner default privilege USAGE on public sequences'
+db_owner_sql <<'SQL'
+ALTER DEFAULT PRIVILEGES IN SCHEMA drizzle REVOKE SELECT ON TABLES FROM :"app_role";
+SQL
+assert_missing_grant_rejected 'a missing default journal grant' 'Missing owner default privilege SELECT on drizzle tables'
+
+db_owner_sql <<'SQL'
+REVOKE UPDATE, DELETE ON stock_movement, order_item, order_adjustment, order_status_change,
+  order_shipping, shipment_status_change, payment_event FROM :"app_role";
+REVOKE UPDATE ON admin_audit_event FROM :"app_role";
+SQL
+host_db_app_role
+host_db_app_role --check
+journals_hardened=$(db_owner_sql <<'SQL'
+SELECT count(*) = 8 AND bool_and(NOT has_table_privilege(:'app_role', oid, 'UPDATE')
+  AND has_table_privilege(:'app_role', oid, 'DELETE') = (relname = 'admin_audit_event'))
+FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('admin_audit_event', 'stock_movement',
+  'order_item', 'order_adjustment', 'order_status_change', 'order_shipping', 'shipment_status_change', 'payment_event');
+SQL
+) || fail "could not check journal hardening"
+[[ "$journals_hardened" == t ]] || fail "helper did not preserve journal hardening on rerun"
+pass "journal hardening survived provisioning: yes"
+
 # --- helpers ---
 CURL=(curl -sS --noproxy "*" --cacert "$CA" --resolve "${DOMAIN}:${HTTPS_PORT}:127.0.0.1")
 HEADERS="$WORK/headers.txt"
@@ -276,11 +515,23 @@ SEARCH_KEY_JSON=$(compose exec -T meilisearch sh -c 'wget -q -O - \
   --post-data "{\"description\":\"fluxkit API\",\"indexes\":[\"fluxkit_*\"],\"expiresAt\":null,\"actions\":[\"search\",\"documents.add\",\"documents.delete\",\"indexes.create\",\"indexes.delete\",\"indexes.swap\",\"settings.update\",\"settings.get\",\"tasks.get\",\"tasks.delete\",\"stats.get\"]}" \
   http://127.0.0.1:7700/keys')
 SEARCH_KEY=$(jq -er .key <<<"$SEARCH_KEY_JSON") || fail "the engine did not return a scoped key"
-printf 'SEARCH_ENABLED=true\nMEILI_API_KEY=%s\n' "$SEARCH_KEY" >>"$WORK/production.env"
-compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
-pass "scoped search key created through the engine container; the API restarted with search on"
-[[ -z "$(compose exec -T --index 1 api printenv MEILI_MASTER_KEY 2>/dev/null || true)" ]] || fail "the api received the engine's master key"
-pass "the api container does not hold the engine's master key"
+printf 'SEARCH_ENABLED=true\nMEILI_API_KEY=%s\n' "$SEARCH_KEY" >>"$DB_APP_CANDIDATE"
+mv "$DB_APP_CANDIDATE" "$WORK/production.env"
+DB_APP_CANDIDATE="$(pwd)/$WORK/production.env"
+api_config=$(compose config --format json 2>/dev/null | jq -ce '.services.api.environment') || fail "could not render api environment"
+owner_password_visible=no
+if [[ "$api_config" == *"$DB_OWNER_PASSWORD"* ]]; then owner_password_visible=yes; fi
+pass "owner password visible in rendered api environment or URL: $owner_password_visible"
+[[ "$owner_password_visible" == no ]] || fail "api model contains the owner password"
+unset api_config
+# The host deploy script is not installed yet (deploy-smoke-rollout.sh); its NEXT rollout runs with these credentials.
+compose up -d --no-build --wait --wait-timeout 300 api storefront >/dev/null ||
+  fail "recreating api and storefront with the app credentials and search settings failed"
+pass "api and storefront recreated after the production env changed"
+assert_replicas api "$TAG"
+assert_replicas storefront "$TAG"
+API_IDS=$(running_api_ids)
+assert_api_database_role "$DB_APP_ROLE" "$API_IDS"
 # An empty catalog still builds, swaps and counts an index: this uses the scoped key for every engine call the API makes
 # (exit 2 = a scheduler tick held the lock at that moment; try again).
 REINDEX_STATUS=2
@@ -427,8 +678,8 @@ MEDIA_URL=$(jq -r .url "$BODY")
 MEDIA_FILE=${MEDIA_URL##*/}
 # core/media/key.ts keyToRelativePath shards a key by its first two byte pairs.
 MEDIA_PATH=${MEDIA_FILE:0:2}/${MEDIA_FILE:2:2}/$MEDIA_FILE
-for index in 1 2; do
-  compose exec -T --index "$index" api ls "/var/lib/fluxkit/media/$MEDIA_PATH" >/dev/null || fail "uploaded media missing from api replica $index"
+for id in $API_IDS; do
+  docker exec "$id" ls "/var/lib/fluxkit/media/$MEDIA_PATH" >/dev/null || fail "uploaded media missing from api container $id"
 done
 pass "the uploaded file is visible on the shared media volume in both api replicas"
 [[ "$MEDIA_URL" == "https://${DOMAIN}/media/"* ]] || fail "upload URL $MEDIA_URL"
@@ -443,12 +694,16 @@ expect_status 404 "missing media"
 pass "upload through the edge is stored on the media volume and served by /media with the API's cache headers"
 
 # --- hardening of the running containers ---
-[[ "$(compose exec -T --index 1 api id -u)" == "1000" ]] || fail "api is not uid 1000"
-[[ "$(compose exec -T --index 1 storefront id -u)" == "1000" ]] || fail "storefront is not uid 1000"
+for id in $API_IDS; do
+  [[ "$(docker exec "$id" id -u)" == "1000" ]] || fail "api $id is not uid 1000"
+  [[ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$id")" == true ]] || fail "api $id root filesystem is not read-only"
+done
+STOREFRONT_IDS=$(compose ps -q storefront) || fail "could not list running storefront containers"
+[[ -n "$STOREFRONT_IDS" ]] || fail "no running storefront containers"
+for id in $STOREFRONT_IDS; do
+  [[ "$(docker exec "$id" id -u)" == "1000" ]] || fail "storefront $id is not uid 1000"
+done
 [[ "$(compose exec -T edge id -u)" == "101" ]] || fail "edge is not uid 101"
-if compose exec -T --index 1 api node -e "require('node:fs').writeFileSync('/app/probe','x')" 2>/dev/null; then
-  fail "the api root file system is writable"
-fi
 NGINX_TEST=$(compose exec -T edge nginx -t 2>&1) || fail "nginx -t: $NGINX_TEST"
 [[ "$NGINX_TEST" == *"syntax is ok"* && "$NGINX_TEST" == *"test is successful"* ]] || fail "nginx -t: $NGINX_TEST"
 pass "non-root users (1000, 1000, 101), read-only root file system, nginx -t inside the edge"

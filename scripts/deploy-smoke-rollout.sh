@@ -85,7 +85,7 @@ done
 # --- real host deployment: new image tags, same locally built images; stub backup, no registry or prune ---
 command -v flock >/dev/null || fail "the host deploy check needs flock (the deploy host is Linux)"
 mkdir -p "$BASE_RELEASE/infra" "$HOST_ROOT/test-bin"
-cp infra/docker-compose.prod.yml "$BASE_RELEASE/infra/"
+cp infra/docker-compose.prod.yml infra/docker-compose.db-login.yml "$BASE_RELEASE/infra/"
 printf '# Opened by the pre-D1 deployment\n' > "$BASE_RELEASE/legacy-only"
 ln -s "$BASE_RELEASE" "$HOST_ROOT/current"
 cat >"$HOST_ROOT/backup" <<'SH'
@@ -326,6 +326,8 @@ assert_roll_traffic() {
 }
 assert_roll_traffic "successful release" true
 assert_replicas api "$NEXT_SHA"
+API_IDS=$(running_api_ids)
+assert_api_database_role "$DB_APP_ROLE" "$API_IDS"
 assert_replicas storefront "$NEXT_SHA"
 [[ "$(readlink "$HOST_ROOT/current")" == "$HOST_ROOT/releases/$NEXT_RELEASE" ]] || fail "current did not switch"
 pass "rolling deploy leaves exactly two healthy api and storefront containers on the new tag, no old containers"
