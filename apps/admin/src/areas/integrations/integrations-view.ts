@@ -25,6 +25,7 @@ export const KNOWN_PROVIDER_CODES = [
   "brevo",
   "monobank",
   "liqpay",
+  "wayforpay",
   "nova_post",
   "fake",
 ] as const;
@@ -36,6 +37,8 @@ export const KNOWN_SECRET_FIELDS = [
   "token",
   "public_key",
   "private_key",
+  "merchant_account",
+  "secret_key",
 ] as const;
 
 /** A label that is either a message key or, for a code the screen does not know, the code itself. */

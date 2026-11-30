@@ -51,6 +51,18 @@ const GUIDES = {
       private_key: "intg.guide.liqpay.privateKey",
     },
   },
+  wayforpay: {
+    stepKeys: [
+      "intg.guide.wayforpay.step1",
+      "intg.guide.wayforpay.step2",
+      "intg.guide.wayforpay.step3",
+    ],
+    links: [{ labelKey: "intg.guide.wayforpay.link.site", href: "https://wayforpay.com/" }],
+    fieldHintKeys: {
+      merchant_account: "intg.guide.wayforpay.merchantAccount",
+      secret_key: "intg.guide.wayforpay.secretKey",
+    },
+  },
   nova_post: {
     stepKeys: [
       "intg.guide.nova_post.step1",

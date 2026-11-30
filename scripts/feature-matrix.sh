@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Feature and provider matrix (AGENTS.md section 18).
-# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|search-on|search-off|
+# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|search-on|search-off|
 #   on      build, migrate and start the API with FEATURES_ENABLED=example,blog: expect /health, /example/ping, the blog's
 #           table and migrations table, `features` ["blog","example"] in GET /store/config, the blog's store routes (200, an
 #           unknown post 404) and its admin routes with their permissions (every one 401 signed out, where an unknown /admin
@@ -18,11 +18,11 @@
 # and so no new public contract.
 #   providers-on      build, start the API with SHIPPING_PROVIDERS_ENABLED=fake, expect the log line to name fake
 #   providers-off     build, start the API with no providers, expect "none" and no mention of fake
-#   providers-deleted remove packages/providers/_fake, _fake-email, _fake-payment, nova-post, resend, brevo, monobank and
-#                     liqpay, reinstall, then lint, typecheck, boundaries and tests must pass, and an API told to load fake
-#                     or nova_post (shipping), or started with EMAIL_PROVIDER=fake or EMAIL_PROVIDER=resend, or with
-#                     PAYMENT_PROVIDERS_ENABLED=fake or PAYMENT_PROVIDERS_ENABLED=monobank or PAYMENT_PROVIDERS_ENABLED=liqpay,
-#                     must refuse to start, loudly (destructive: CI only)
+#   providers-deleted remove packages/providers/_fake, _fake-email, _fake-payment, nova-post, resend, brevo, monobank,
+#                     liqpay and wayforpay, reinstall, then lint, typecheck, boundaries and tests must pass, and an API told
+#                     to load fake or nova_post (shipping), or started with EMAIL_PROVIDER=fake or EMAIL_PROVIDER=resend, or
+#                     with PAYMENT_PROVIDERS_ENABLED=fake, monobank, liqpay or wayforpay, must refuse to start, loudly
+#                     (destructive: CI only)
 #   providers-nova-post build; an API with SHIPPING_PROVIDERS_ENABLED=nova_post and no NOVA_POST_API_KEY must refuse to
 #                     start naming the variable; with an invented key it must start and report nova_post, never print the
 #                     key, and send nothing to Nova Post at startup (the JWT is fetched on first use): the API runs with a
@@ -54,6 +54,13 @@
 #                     print the keys, and send nothing to LiqPay at startup (create is local; status/refund call on demand):
 #                     the API runs with a preloaded fetch wrapper that logs and refuses any request to www.liqpay.ua /
 #                     liqpay.ua, and the log must show the wrapper active and no such request
+#   providers-payment-wayforpay build; ADR 0062 section 7 (stub-tested only; live activation blocked pending S1). An API
+#                     with PAYMENT_PROVIDERS_ENABLED=wayforpay missing WAYFORPAY_MERCHANT_ACCOUNT, then missing
+#                     WAYFORPAY_SECRET_KEY, must refuse to start naming that variable; SHOP_CURRENCY=USD must refuse (UAH
+#                     only); NODE_ENV=production must refuse it as stub-only. With invented credentials it must start, report
+#                     wayforpay and the code-only warning wayforpay_stub_only, keep onlinePayment false (never an active
+#                     provider), never print the credentials and send nothing to a wayforpay.com host (a preloaded fetch
+#                     wrapper logs and refuses any such request); next to liqpay both load and onlinePayment is true
 # Catalog search (ADR 0034) has the observable "Search: <disabled|enabled (<prefix>)>" and the public flag `search` of
 # GET /store/config:
 #   search-off   migrate and seed the test fixture with SEARCH_ENABLED=false, start the API the same way: expect "Search: disabled",
@@ -71,7 +78,7 @@
 #                The key and the prefix's indexes are deleted at the end.
 set -euo pipefail
 
-mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|search-on|search-off}"
+mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|search-on|search-off}"
 : "${DATABASE_URL:?DATABASE_URL must be set}"
 port="${MATRIX_PORT:-3999}"
 # The API refuses to start without it (ADR 0023); this one is throwaway and only lives in the process started below.
@@ -327,7 +334,7 @@ case "$mode" in
     ;;
   providers-deleted)
     [ "${CI:-}" = "true" ] || { echo "refusing to delete files outside CI (set CI=true on a throwaway copy)" >&2; exit 1; }
-    rm -rf packages/providers/_fake packages/providers/_fake-email packages/providers/_fake-payment packages/providers/nova-post packages/providers/resend packages/providers/brevo packages/providers/monobank packages/providers/liqpay
+    rm -rf packages/providers/_fake packages/providers/_fake-email packages/providers/_fake-payment packages/providers/nova-post packages/providers/resend packages/providers/brevo packages/providers/monobank packages/providers/liqpay packages/providers/wayforpay
     pnpm install --no-frozen-lockfile
     pnpm lint
     pnpm typecheck
@@ -355,9 +362,10 @@ case "$mode" in
         || { echo "expected a loud startup error naming the missing email provider $code" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
     done
     # And for the payment providers: an enabled one that is gone stops the startup.
-    for code in fake monobank liqpay; do
+    for code in fake monobank liqpay wayforpay; do
       if PAYMENT_PROVIDERS_ENABLED="$code" MONOBANK_TOKEN=matrix-invented-monobank-token-0000000000 \
-        LIQPAY_PUBLIC_KEY=matrixpk LIQPAY_PRIVATE_KEY=matrixsk PORT="$port" \
+        LIQPAY_PUBLIC_KEY=matrixpk LIQPAY_PRIVATE_KEY=matrixsk \
+        WAYFORPAY_MERCHANT_ACCOUNT=matrix-merchant-0000 WAYFORPAY_SECRET_KEY=matrix-secret-0000000000 PORT="$port" \
         timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
         echo "the API started although the enabled payment provider $code is deleted" >&2
         exit 1
@@ -690,6 +698,97 @@ GUARD
       || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
     ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
       || { echo "the API sent a request to LiqPay at startup" >&2; exit 1; }
+    rm -rf "$guard_dir"
+    ;;
+  providers-payment-wayforpay)
+    pnpm build
+    invented_merchant="matrix-wfp-merchant-$(date +%s)"
+    invented_secret="matrix-wfp-secret-$(date +%s)-0000000000"
+    # Each credential missing on its own: a loud refusal that names that variable (never a value), before anything listens.
+    for missing in WAYFORPAY_MERCHANT_ACCOUNT WAYFORPAY_SECRET_KEY; do
+      if env WAYFORPAY_MERCHANT_ACCOUNT="$invented_merchant" WAYFORPAY_SECRET_KEY="$invented_secret" \
+        env -u "$missing" PAYMENT_PROVIDERS_ENABLED=wayforpay STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 PORT="$port" \
+        timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
+        echo "the API started with PAYMENT_PROVIDERS_ENABLED=wayforpay and no $missing" >&2
+        exit 1
+      fi
+      grep -F "$missing must contain" /tmp/fluxkit-matrix-api.log \
+        || { echo "expected a startup error naming $missing" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+      ! grep -qF -e "$invented_merchant" -e "$invented_secret" /tmp/fluxkit-matrix-api.log \
+        || { echo "the API log contains a WayForPay credential" >&2; exit 1; }
+    done
+    # UAH only: another shop currency stops the startup at the registry.
+    if WAYFORPAY_MERCHANT_ACCOUNT="$invented_merchant" WAYFORPAY_SECRET_KEY="$invented_secret" SHOP_CURRENCY=USD \
+      PAYMENT_PROVIDERS_ENABLED=wayforpay STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 PORT="$port" \
+      timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
+      echo "the API started with wayforpay and SHOP_CURRENCY=USD" >&2
+      exit 1
+    fi
+    grep -F 'Payment provider "wayforpay" does not take the shop currency USD' /tmp/fluxkit-matrix-api.log \
+      || { echo "expected a startup error for the unsupported currency" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    # Stub-only: production refuses it in code, whatever the credentials (no variable lifts this).
+    if NODE_ENV=production WAYFORPAY_MERCHANT_ACCOUNT="$invented_merchant" WAYFORPAY_SECRET_KEY="$invented_secret" \
+      PAYMENT_PROVIDERS_ENABLED=wayforpay STOREFRONT_PUBLIC_URL=https://shop.example PORT="$port" \
+      timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
+      echo "the API started with the stub-only wayforpay provider and NODE_ENV=production" >&2
+      exit 1
+    fi
+    grep -F '"wayforpay" is stub-tested only; live activation is blocked pending S1' /tmp/fluxkit-matrix-api.log \
+      || { echo "expected the stub-only refusal under NODE_ENV=production" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    ! grep -qF -e "$invented_merchant" -e "$invented_secret" /tmp/fluxkit-matrix-api.log \
+      || { echo "the API log contains a WayForPay credential" >&2; exit 1; }
+    # With invented credentials: it loads and makes no request. A preloaded fetch wrapper refuses any WayForPay host.
+    guard_dir="$(mktemp -d)"
+    cat > "$guard_dir/no-wayforpay.mjs" <<'GUARD'
+const realFetch = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const host = new URL(url).hostname;
+  if (host === "wayforpay.com" || host.endsWith(".wayforpay.com") || host === "liqpay.ua" || host.endsWith(".liqpay.ua")) {
+    console.log(`matrix-guard: refused a request to ${host}`);
+    return Promise.reject(new TypeError("matrix-guard: no payment provider request at startup"));
+  }
+  return realFetch(input, init);
+};
+console.log("matrix-guard: active");
+GUARD
+    WAYFORPAY_MERCHANT_ACCOUNT="$invented_merchant" WAYFORPAY_SECRET_KEY="$invented_secret" \
+      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 \
+      MATRIX_NODE_IMPORT="$guard_dir/no-wayforpay.mjs" run_api "" "" "none" "wayforpay"
+    sleep 3
+    grep -F "Payment providers loaded: wayforpay" /tmp/fluxkit-matrix-api.log \
+      || { echo "expected the payment registry to report wayforpay" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    grep -F "wayforpay_stub_only" /tmp/fluxkit-matrix-api.log \
+      || { echo "expected the code-only warning wayforpay_stub_only" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
+    echo "store/config -> $config"
+    echo "$config" | grep -q '"onlinePayment":false' \
+      || { echo "expected onlinePayment false: a stub-only provider is never active" >&2; exit 1; }
+    ! grep -qF -e "$invented_merchant" -e "$invented_secret" /tmp/fluxkit-matrix-api.log \
+      || { echo "the API log contains a WayForPay credential" >&2; exit 1; }
+    grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
+      || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
+      || { echo "the API sent a request to WayForPay at startup" >&2; exit 1; }
+    stop_api
+    # Coexistence: next to LiqPay both load, and the shop still takes online payments through LiqPay.
+    WAYFORPAY_MERCHANT_ACCOUNT="$invented_merchant" WAYFORPAY_SECRET_KEY="$invented_secret" \
+      LIQPAY_PUBLIC_KEY="matrix-invented-liqpay-pk-$(date +%s)" LIQPAY_PRIVATE_KEY="matrix-invented-liqpay-sk-$(date +%s)" \
+      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 \
+      MATRIX_NODE_IMPORT="$guard_dir/no-wayforpay.mjs" run_api "" "" "none" "liqpay,wayforpay"
+    sleep 3
+    grep -F "Payment providers loaded: liqpay,wayforpay" /tmp/fluxkit-matrix-api.log \
+      || { echo "expected the payment registry to report liqpay and wayforpay" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
+    echo "store/config -> $config"
+    echo "$config" | grep -q '"onlinePayment":true' \
+      || { echo "expected onlinePayment true with liqpay next to the stub-only wayforpay" >&2; exit 1; }
+    ! grep -qF -e "$invented_merchant" -e "$invented_secret" /tmp/fluxkit-matrix-api.log \
+      || { echo "the API log contains a WayForPay credential" >&2; exit 1; }
+    grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
+      || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
+      || { echo "the API sent a request to a payment provider at startup" >&2; exit 1; }
     rm -rf "$guard_dir"
     ;;
   search-off)

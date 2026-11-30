@@ -55,6 +55,7 @@ export {
   MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER,
   PAYMENT_PROVIDER_CODE,
   parsePaymentProvidersVariable,
+  STUB_ONLY_PAYMENT_PROVIDERS,
   TEST_ONLY_PAYMENT_PROVIDERS,
   type PaymentProvidersParse,
 } from "./payments.js";

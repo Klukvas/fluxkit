@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { sql } from "drizzle-orm";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Logger } from "@nestjs/common";
 import type { IntegrationResponse as AdminIntegration } from "./integrations.schemas.js";
 import { DRIZZLE, PG_POOL, type Database } from "../database/database.module.js";
 import { createTestAdminUser } from "../test/admin-user-fixtures.js";
@@ -19,6 +20,8 @@ import { ensureMigrated } from "../test/migrate.js";
 import { STRICT_WINDOWS, type StrictWindows } from "../rate-limit/strict-windows.js";
 import { payment, salesOrder } from "../database/schema/index.js";
 import { MerchantBaselineCipher } from "./merchant-baseline-cipher.js";
+import { IntegrationUnavailableError } from "./installed-integrations.js";
+import { PaymentProviders } from "../payments/registry/payment-providers.js";
 
 const PASSWORD = "correct horse battery staple";
 const CODES = [
@@ -36,6 +39,8 @@ const CODES = [
   "lockpay",
   "ttlpay",
   "merchantpair",
+  // A fixture under the stub-only code (ADR 0062 section 7): the gate is keyed by the code, not by the package.
+  "wayforpay",
 ];
 type Problem = { rule?: string; detail?: string };
 type List = { revision: number; items: AdminIntegration[] };
@@ -449,6 +454,45 @@ describe("managed payment enrollment and activation (real HTTP/Postgres/Redis)",
     expect(refused.body.rule).toBe("integration_payment_window_too_short");
     const minimum = await owner("ttlpay", await extraApp({ orderPaymentTtlMinutes: 8 }));
     expect((await change(minimum, "activate")).status).toBe(200);
+  });
+  it("saves a stub-only WayForPay candidate, refuses its activation and keeps a forced row out of new work", async () => {
+    const actor = await owner("wayforpay");
+    expect((await save(actor, "valid")).status).toBe(200);
+    const refused = await change(actor, "activate");
+    expect(refused.status).toBe(409);
+    expect(refused.body.rule).toBe("integration_unavailable");
+    const detail = await actor.call<Detail>("GET", `/admin/integrations/${actor.item.id}`);
+    expect(detail.body.integration.enabled).toBe(false);
+    // Defense in depth: a row switched on behind the API's back is still never offered nor admitted.
+    const candidate = (
+      await db.execute<{ id: string }>(
+        sql`select id from integration_credential_version where integration_id=${actor.item.id}::uuid and state='candidate'`,
+      )
+    ).rows[0];
+    if (candidate === undefined) throw new Error("candidate_missing");
+    await db.execute(
+      sql`update integration_credential_version set state='active' where id=${candidate.id}::uuid`,
+    );
+    await db.execute(
+      sql`update integration set enabled=true, active_outbound_version_id=${candidate.id}::uuid where id=${actor.item.id}::uuid`,
+    );
+    await db.execute(sql`update integration_revision set revision=revision+1`);
+    const warn = vi.spyOn(Logger.prototype, "warn");
+    try {
+      const providers = running.app.get(PaymentProviders);
+      const active = await providers.active();
+      // Resolving at all matters: a stub-only row is skipped, it never turns the whole source unavailable.
+      expect(active.map((entry) => entry.code)).not.toContain("wayforpay");
+      expect(await providers.configuredCodes()).toContain("wayforpay");
+      expect(warn).toHaveBeenCalledWith("wayforpay_stub_only");
+      await expect(db.transaction((tx) => providers.admit(tx, "wayforpay"))).rejects.toBeInstanceOf(
+        IntegrationUnavailableError,
+      );
+    } finally {
+      warn.mockRestore();
+      await db.execute(sql`update integration set enabled=false where id=${actor.item.id}::uuid`);
+      await db.execute(sql`update integration_revision set revision=revision+1`);
+    }
   });
   it("saves an incomplete identity bundle without probing and retains it after a failed complete check", async () => {
     const actor = await owner("merchantpair");
