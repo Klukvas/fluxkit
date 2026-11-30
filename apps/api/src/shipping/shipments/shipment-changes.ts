@@ -77,7 +77,10 @@ export class ShipmentChanges {
       readonly now: Date;
       readonly columns?: ShipmentUpdate;
       readonly carrierStatusCode?: string | null;
-      /** The operator's reason, kept in the journal (confirm absence, ADR 0063 §6); never in the event. */
+      /**
+       * The operator's reason (confirm absence, ADR 0063 §6): append-only journal text, not exported and not anonymised
+       * (D13); never in the event or a log.
+       */
       readonly reason?: string;
     },
   ): Promise<ShipmentChangeResult> {
