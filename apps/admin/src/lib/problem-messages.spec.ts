@@ -86,6 +86,9 @@ const NOT_ERROR_CODES = new Set([
   "currency_not_supported",
   "public_url_unavailable",
   "label_unavailable",
+  // The discount snapshot table and a discount type of the order views (docs/api/orders.md), not codes.
+  "order_discount",
+  "free_shipping",
 ]);
 
 function documentedWords(): Set<string> {

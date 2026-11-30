@@ -84,6 +84,7 @@ describe("admin auth schema (real Postgres)", () => {
       "domain_event",
       "order_item_reservation",
       "order_status_change",
+      "order_discount",
       "order_adjustment",
       "order_item",
       "sales_order",
@@ -127,6 +128,7 @@ describe("admin auth schema (real Postgres)", () => {
     await pool.query('drop function if exists "order_status_change_append_only"()');
     await pool.query('drop function if exists "order_adjustment_append_only"()');
     await pool.query('drop function if exists "order_item_immutable"()');
+    await pool.query('drop function if exists "order_discount_immutable"()');
     await pool.query('drop function if exists "stock_movement_append_only"()');
   }
 

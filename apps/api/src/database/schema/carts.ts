@@ -5,6 +5,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -19,13 +20,16 @@ import { customer } from "./customers.js";
  * found by the hash of its cookie token, a customer cart by `customer_id` (one per customer). A cart line references
  * `variant_id`, never `product_id` (ADR 0004). Same naming conventions as the other schema files.
  *
- * The limits mirror packages/core: MAX_AMOUNT (pricing/limits) and MAX_LINE_QUANTITY (cart/limits). The spec compares them.
+ * The limits mirror packages/core: MAX_AMOUNT (pricing/limits), MAX_LINE_QUANTITY (cart/limits), DISCOUNT_CODE_PATTERN
+ * (pricing/discount-code) and CODE_PATTERN (catalog/limits, the source of a discount selection). The specs compare them.
  */
 
 const MAX_AMOUNT = 1_000_000_000_000;
 const MAX_LINE_QUANTITY = 999;
 const CURRENCY_PATTERN = "^[A-Z]{3}$";
 const SHA256_HEX_PATTERN = "^[0-9a-f]{64}$";
+const DISCOUNT_SOURCE_PATTERN = "^[a-z][a-z0-9_]{0,63}$";
+const DISCOUNT_CODE_PATTERN = "^[A-Z0-9][A-Z0-9_-]{0,63}$";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -42,6 +46,9 @@ export const cart = pgTable(
     // SHA-256 (hex) of the random cart token; the raw token exists only in the cookie. Null for a customer cart.
     tokenHash: text("token_hash"),
     customerId: uuid("customer_id"),
+    // The one selected discount code (discounts plan 7): `{v: 1, source, code}`, the code normalized. No feature foreign
+    // key and no selection id; it goes with the cart. NULL when nothing is selected.
+    discountSelection: jsonb("discount_selection"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -61,6 +68,12 @@ export const cart = pgTable(
     // Exactly one owner: the token (guest) or the customer.
     check("cart_owner_check", sql`(${t.tokenHash} IS NULL) <> (${t.customerId} IS NULL)`),
     check("cart_expires_at_check", sql`${t.expiresAt} > ${t.createdAt}`),
+    // Exactly the three members, typed and bounded. CASE first: `jsonb - text` raises on a scalar instead of failing a CHECK;
+    // coalesce: a missing member makes a comparison NULL, and a CHECK that evaluates to NULL passes.
+    check(
+      "cart_discount_selection_check",
+      sql`${t.discountSelection} IS NULL OR CASE WHEN jsonb_typeof(${t.discountSelection}) = 'object' THEN coalesce((${t.discountSelection} - 'v' - 'source' - 'code') = '{}'::jsonb AND jsonb_typeof(${t.discountSelection} -> 'v') = 'number' AND (${t.discountSelection} ->> 'v') = '1' AND jsonb_typeof(${t.discountSelection} -> 'source') = 'string' AND (${t.discountSelection} ->> 'source') ~ ${sql.raw(`'${DISCOUNT_SOURCE_PATTERN}'`)} AND jsonb_typeof(${t.discountSelection} -> 'code') = 'string' AND (${t.discountSelection} ->> 'code') ~ ${sql.raw(`'${DISCOUNT_CODE_PATTERN}'`)}, false) ELSE false END`,
+    ),
     index("cart_expires_at_idx").on(t.expiresAt),
   ],
 );

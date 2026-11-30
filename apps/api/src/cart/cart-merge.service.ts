@@ -3,6 +3,7 @@ import { mergeCarts, type CartLine } from "@fluxkit/core";
 import { hashSessionToken } from "../auth/session-token.js";
 import type { Transaction } from "../common/transaction.js";
 import { CART_CONFIG, cartExpiry, type CartConfig } from "./cart-config.js";
+import { readDiscountSelection, sameSelection, toStoredSelection } from "./cart-discount.js";
 import { CartRepository, type CartRow } from "./cart.repository.js";
 import type { CartNoticeResponse } from "./cart.schemas.js";
 
@@ -32,7 +33,7 @@ export class CartMergeService {
 
   /**
    * `guestToken` is the `fluxkit_cart` cookie the sign-in request carried. A token that matches no cart (unknown,
-   * expired, already merged) merges nothing. Returns the notices of the merge, empty when nothing was capped or dropped.
+   * expired, already merged) merges nothing. Returns the notices of the merge, empty when nothing was capped, dropped or replaced.
    */
   async mergeGuestCart(
     transaction: Transaction,
@@ -94,16 +95,20 @@ export class CartMergeService {
       await this.carts.deleteCart(guest.id, transaction);
       return [];
     }
-    if (customerCart.expiresAt.getTime() <= now.getTime()) {
+    const customerExpired = customerCart.expiresAt.getTime() <= now.getTime();
+    if (customerExpired) {
       await this.carts.deleteLines(customerCart.id, transaction);
     }
 
     const guestLines = await this.carts.listLines(guest.id, transaction);
-    const customerLines =
-      customerCart.expiresAt.getTime() <= now.getTime()
-        ? []
-        : await this.carts.listLines(customerCart.id, transaction);
+    const customerLines = customerExpired
+      ? []
+      : await this.carts.listLines(customerCart.id, transaction);
     const merged = mergeCarts(customerLines, guestLines);
+    const selection = this.mergeSelections(
+      customerExpired ? null : readDiscountSelection(customerCart.discountSelection),
+      readDiscountSelection(guest.discountSelection),
+    );
 
     const before = new Map(customerLines.map((line) => [line.variantId, line]));
     const added: CartLine[] = [];
@@ -118,8 +123,33 @@ export class CartMergeService {
     }
     await this.carts.updateLines(customerCart.id, changed, now, transaction);
     await this.carts.insertLines(customerCart.id, added, now, transaction);
+    if (!sameSelection(readDiscountSelection(customerCart.discountSelection), selection.kept)) {
+      await this.carts.setDiscountSelection(
+        customerCart.id,
+        selection.kept === null ? null : toStoredSelection(selection.kept),
+        transaction,
+      );
+    }
     await this.carts.deleteCart(guest.id, transaction);
     await this.carts.touch(customerCart.id, now, expiresAt, transaction);
-    return merged.notices.map((notice) => ({ code: notice.code }));
+    return [
+      ...merged.notices.map((notice) => ({ code: notice.code })),
+      ...(selection.changed ? [{ code: "discount_selection_changed" as const }] : []),
+    ];
+  }
+
+  /**
+   * Discounts plan 6.3: the customer's selection when the customer's cart has one, else the guest's. Two different
+   * selections: the customer's stays and the shopper is told (`discount_selection_changed`). The kept one is revalidated
+   * as the customer by the next pricing pass, never here (no adjuster runs inside the sign-in transaction).
+   */
+  private mergeSelections(
+    customer: ReturnType<typeof readDiscountSelection>,
+    guest: ReturnType<typeof readDiscountSelection>,
+  ): { kept: ReturnType<typeof readDiscountSelection>; changed: boolean } {
+    return {
+      kept: customer ?? guest,
+      changed: customer !== null && guest !== null && !sameSelection(customer, guest),
+    };
   }
 }

@@ -73,16 +73,22 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
     };
     const when = journal.entries.find((entry) => entry.tag === tag)?.when;
     expect(when).toBeTypeOf("number");
-    expect(journal.entries.at(-1)?.tag).toBe(tag);
+    // 0028_order_discounts is the only newer migration; its down script goes first so the migrator re-applies both.
+    const newer = journal.entries.slice(
+      journal.entries.findIndex((entry) => entry.tag === tag) + 1,
+    );
+    expect(newer.map((entry) => entry.tag)).toEqual(["0028_order_discounts"]);
+    const orderDiscountsDown = await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8");
     const down = await readFile(`${folder}/${tag}.down.sql`, "utf8");
     expect(down).toContain(`created_at = ${String(when)}`);
     const before = await pool.query<{ created_at: string }>(
-      "select created_at from drizzle.__drizzle_migrations where created_at <> $1 order by created_at",
-      [when],
+      "select created_at from drizzle.__drizzle_migrations where created_at <> all($1) order by created_at",
+      [[when, ...newer.map((entry) => entry.when)]],
     );
     expect(await addedColumns()).toEqual(ADDED_COLUMNS);
     expect(await automaticCheck()).toBe(AUTOMATIC_CHECK);
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(orderDiscountsDown);
       await pool.query(down);
       expect(await addedColumns()).toEqual([]);
       expect(await automaticCheck()).toBe(AUTOMATIC_CHECK);

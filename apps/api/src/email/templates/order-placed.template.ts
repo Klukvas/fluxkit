@@ -51,6 +51,48 @@ function deliveryLines(context: EmailRenderContext, variables: OrderPlacedVariab
   return lines;
 }
 
+/**
+ * The discount rows (discounts plan 11): gross subtotal and shipping above them, the payable total below. With the split of
+ * a discount snapshot: the merchandise saving labelled with the code and the shipping saving, each only when not zero. A
+ * legacy order (no split): the one discount line of the stored total. Savings are shown as reductions (the money
+ * formatter's minus sign); no amount is computed. A code-free order has no row.
+ */
+function discountRows(context: EmailRenderContext, variables: OrderPlacedVariables): TotalRow[] {
+  const { messages } = context;
+  const split = variables.discountLines;
+  if (split === undefined) {
+    return variables.discount > 0
+      ? [
+          {
+            label: formatMessage(messages, `${KEY}.discount`),
+            amount: variables.discount,
+            reduction: true,
+          },
+        ]
+      : [];
+  }
+  return [
+    ...(split.merchandise > 0
+      ? [
+          {
+            label: formatMessage(messages, `${KEY}.discount_code`, { code: split.code }),
+            amount: split.merchandise,
+            reduction: true,
+          },
+        ]
+      : []),
+    ...(split.shipping > 0
+      ? [
+          {
+            label: formatMessage(messages, `${KEY}.shipping_discount`),
+            amount: split.shipping,
+            reduction: true,
+          },
+        ]
+      : []),
+  ];
+}
+
 function render(variables: OrderPlacedVariables, context: EmailRenderContext): EmailRenderOutput {
   const method = paymentMethodParts(context, KEY, variables.paymentMethod);
   const { messages } = context;
@@ -62,9 +104,7 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
   const rows: TotalRow[] = [
     { label: formatMessage(messages, `${KEY}.subtotal`), amount: variables.subtotal },
     { label: formatMessage(messages, `${KEY}.shipping`), amount: variables.shipping },
-    ...(variables.discount > 0
-      ? [{ label: formatMessage(messages, `${KEY}.discount`), amount: variables.discount }]
-      : []),
+    ...discountRows(context, variables),
     { label: formatMessage(messages, `${KEY}.total`), amount: variables.total, strong: true },
   ];
   const delivery = deliveryLines(context, variables);
@@ -134,6 +174,7 @@ export const orderPlacedTemplate: EmailTemplate<OrderPlacedVariables> = Object.f
     "subtotal",
     "shipping",
     "discount",
+    "discountLines",
     "total",
     "delivery",
     "payBefore",

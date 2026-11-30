@@ -21,6 +21,7 @@ import {
   stockProblemLines,
 } from "../lib/cart-model";
 import type { CartState, CartAnnouncement } from "../lib/cart-store";
+import { cartDiscountRow } from "../lib/discount-lines";
 import { failureText } from "../lib/failure";
 import { allowedImageUrl } from "../lib/image-source";
 import { localizedHref } from "../lib/locale-path";
@@ -108,6 +109,13 @@ export function CartDrawerView({
               <dt>{t("cart.summary.subtotal")}</dt>
               <dd>{money(cart.subtotal)}</dd>
             </dl>
+            {/* The code and the details are on the cart page, which the "View cart" link below opens. */}
+            {cartDiscountRow(t, cart, money) === null ? null : (
+              <dl className="flex justify-between gap-3 text-sm tabular-nums">
+                <dt>{t("cart.discount.savings")}</dt>
+                <dd>{money(cart.discountTotal)}</dd>
+              </dl>
+            )}
             <Link
               href={localizedHref(locale, "/cart")}
               className={`${secondaryLinkButton} w-full`}

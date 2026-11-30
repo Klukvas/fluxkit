@@ -161,6 +161,8 @@ describe("checkout: POST /store/checkout (real app, real Postgres)", () => {
             compareAtAmount: 3_000,
             quantity: 2,
             lineTotal: { amount: 5_000, currency: "UAH" },
+            discountAmount: { amount: 0, currency: "UAH" },
+            paidLineTotal: { amount: 5_000, currency: "UAH" },
           },
         ],
         subtotal: { amount: 5_000, currency: "UAH" },
@@ -169,6 +171,9 @@ describe("checkout: POST /store/checkout (real app, real Postgres)", () => {
         taxTotal: { amount: 0, currency: "UAH" },
         total: { amount: 5_000, currency: "UAH" },
         adjustments: [],
+        discounts: [],
+        merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+        shippingDiscountTotal: { amount: 0, currency: "UAH" },
         contact: {
           email: "buyer@example.test",
           phone: "+380501234567",

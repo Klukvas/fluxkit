@@ -122,12 +122,32 @@ function groupDigits(whole: string, separator: string): string {
   return grouped;
 }
 
-/** `exponent` is the shop's `currencyExponent` from `GET /store/config`; without it the currency's Intl default is used. */
+/**
+ * How an amount is shown. `signed`: as the API gives it (a negative amount with the minus sign). `reduction`: a positive
+ * saving of the API shown as a reduction, with the same minus sign a signed amount gets, so every negative money text of
+ * the storefront has one form. The sign is display only: the amount itself is never negated or computed.
+ */
+export type MoneyDisplay = "signed" | "reduction";
+
+/** A money formatter bound to a shop and a locale (`formatMoney` or `orderMoney`); it must honour `display`. */
+export type MoneyText = (money: MoneyValue, display?: MoneyDisplay) => string;
+
+/** U+002D, the sign of every negative money text (signed amounts and reductions alike). */
+const MINUS_SIGN = "-";
+
+/**
+ * `exponent` is the shop's `currencyExponent` from `GET /store/config`; without it the currency's Intl default is used.
+ * A `reduction` of a negative amount is a bug of the caller and throws; a zero reduction has no sign.
+ */
 export function formatMoney(
   money: MoneyValue,
   exponent: number | undefined,
   locale: string,
+  display: MoneyDisplay = "signed",
 ): string {
+  if (display === "reduction" && money.amount < 0) {
+    throw new RangeError("A reduction is shown for a non-negative saving only.");
+  }
   const format = moneyFormat(locale);
   const decimal = minorUnitsToDecimalString(
     money.amount,
@@ -139,7 +159,8 @@ export function formatMoney(
     groupDigits(whole, format.group) +
     (fraction === undefined ? "" : `${format.decimal}${fraction}`);
   const symbol = format.symbols[money.currency] ?? money.currency;
-  const sign = negative ? "-" : "";
+  const reduction = display === "reduction" && money.amount > 0;
+  const sign = negative || reduction ? MINUS_SIGN : "";
   if (format.position === "suffix") return `${sign}${number}${NO_BREAK_SPACE}${symbol}`;
   // A letter code is set apart (`UAH 599.00`); a sign is not (`$9.99`).
   const gap = /\p{L}$/u.test(symbol) ? NO_BREAK_SPACE : "";

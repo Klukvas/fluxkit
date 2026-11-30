@@ -10,10 +10,18 @@ import {
   type RefundRow,
 } from "../../payments/attempts/payments.repository.js";
 import { toAdminShipments } from "../../shipping/shipments/shipment-view.js";
+import {
+  adminDiscountsView,
+  discountTotalsView,
+  isDiscountAllocationUnavailable,
+  itemDiscountView,
+  snapshotsByOrder,
+} from "../order-discount-view.js";
 import { optionValuesSchema, viewAddress, parseOrderShipping, textMap } from "../order-view.js";
 import {
   OrdersRepository,
   type OrderAdjustmentRow,
+  type OrderDiscountRow,
   type OrderItemReservationRow,
   type OrderItemRow,
   type OrderRow,
@@ -64,6 +72,8 @@ export interface AdminOrderParts {
   readonly reservations: readonly OrderItemReservationRow[];
   /** The shipping snapshot; `undefined` for an order without one. */
   readonly shipping: OrderShippingRow | undefined;
+  /** The discount snapshot; `undefined` for an order without a discount and for a legacy one. */
+  readonly discount: OrderDiscountRow | undefined;
   /** The order's shipments, oldest first, and their status journals. */
   readonly shipments: readonly ShipmentRow[];
   readonly shipmentChanges: readonly ShipmentStatusChangeRow[];
@@ -73,49 +83,40 @@ export interface AdminOrderParts {
   readonly paymentEvents: readonly PaymentEventRow[];
 }
 
-export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
-  const { order } = parts;
+/** The order's items with their discount allocations and reservations (`isDiscountUnavailable`: a legacy order). */
+function adminItemsView(
+  parts: AdminOrderParts,
+  isDiscountUnavailable: boolean,
+): AdminOrderDetail["items"] {
   const reservationsOf = new Map<string, { status: string; quantity: number }[]>();
   for (const entry of parts.reservations) {
     const list = reservationsOf.get(entry.orderItemId) ?? [];
     list.push({ status: entry.status, quantity: entry.quantity });
     reservationsOf.set(entry.orderItemId, list);
   }
+  return parts.items.map((row) => ({
+    position: row.position,
+    productId: row.productId,
+    variantId: row.variantId,
+    sku: row.sku,
+    productTitle: textMap.parse(row.productTitle),
+    variantTitle: row.variantTitle === null ? null : textMap.parse(row.variantTitle),
+    optionValues: optionValuesSchema.parse(row.optionValues),
+    imageUrl: row.imageUrl,
+    unitPrice: money(row.unitAmount, row.currency),
+    compareAtAmount: row.compareAtAmount,
+    quantity: row.quantity,
+    lineTotal: money(row.lineTotal, row.currency),
+    ...itemDiscountView(row, isDiscountUnavailable),
+    requiresShipping: row.requiresShipping,
+    reservations: reservationsOf.get(row.id) ?? [],
+  }));
+}
+
+/** The totals, the adjustments and the discount members, in the order the response lists them. */
+function adminMoneyView(parts: AdminOrderParts) {
+  const { order } = parts;
   return {
-    id: order.id,
-    number: order.number,
-    paymentMethod: order.paymentMethod,
-    status: status(order.status),
-    locale: order.locale,
-    currency: order.currency,
-    customerId: order.customerId,
-    // A customer order has no token (CHECK), and keeps none when its customer is deleted: only a guest order has one.
-    isGuest: order.customerId === null && order.accessTokenHash !== null,
-    contact: {
-      email: order.email,
-      phone: order.phone,
-      firstName: order.firstName,
-      lastName: order.lastName,
-    },
-    contactErasedAt: instant(order.contactErasedAt),
-    shippingAddress: viewAddress(order, order.shippingAddress),
-    billingAddress: viewAddress(order, order.billingAddress),
-    items: parts.items.map((row) => ({
-      position: row.position,
-      productId: row.productId,
-      variantId: row.variantId,
-      sku: row.sku,
-      productTitle: textMap.parse(row.productTitle),
-      variantTitle: row.variantTitle === null ? null : textMap.parse(row.variantTitle),
-      optionValues: optionValuesSchema.parse(row.optionValues),
-      imageUrl: row.imageUrl,
-      unitPrice: money(row.unitAmount, row.currency),
-      compareAtAmount: row.compareAtAmount,
-      quantity: row.quantity,
-      lineTotal: money(row.lineTotal, row.currency),
-      requiresShipping: row.requiresShipping,
-      reservations: reservationsOf.get(row.id) ?? [],
-    })),
     subtotal: money(order.subtotalAmount, order.currency),
     shippingTotal: money(order.shippingTotal, order.currency),
     discountTotal: money(order.discountTotal, order.currency),
@@ -129,17 +130,29 @@ export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
       includedInPrice: row.includedInPrice,
       source: row.source,
     })),
-    shipping:
-      parts.shipping === undefined
-        ? null
-        : {
-            methodId: parts.shipping.methodId,
-            ...parseOrderShipping(parts.shipping),
-            providerService: parts.shipping.providerService,
-            title: textMap.parse(parts.shipping.title),
-          },
-    shipments: toAdminShipments(parts.shipments, parts.shipmentChanges),
-    payments: toAdminPayments(parts.payments, parts.paymentRefunds, parts.paymentEvents),
+    discounts: adminDiscountsView(order, parts.discount),
+    ...discountTotalsView(order, parts.discount),
+  };
+}
+
+function adminShippingView(
+  parts: AdminOrderParts,
+  isDiscountUnavailable: boolean,
+): AdminOrderDetail["shipping"] {
+  return parts.shipping === undefined
+    ? null
+    : {
+        methodId: parts.shipping.methodId,
+        ...parseOrderShipping(parts.shipping, isDiscountUnavailable),
+        providerService: parts.shipping.providerService,
+        title: textMap.parse(parts.shipping.title),
+      };
+}
+
+/** The status journal and the lifecycle instants. */
+function adminLifecycleView(parts: AdminOrderParts) {
+  const { order } = parts;
+  return {
     history: parts.history.map((row) => ({
       fromStatus: row.fromStatus === null ? null : status(row.fromStatus),
       toStatus: status(row.toStatus),
@@ -159,8 +172,43 @@ export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
   };
 }
 
+export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
+  const { order } = parts;
+  const isDiscountUnavailable = isDiscountAllocationUnavailable(order, parts.discount);
+  return {
+    id: order.id,
+    number: order.number,
+    paymentMethod: order.paymentMethod,
+    status: status(order.status),
+    locale: order.locale,
+    currency: order.currency,
+    customerId: order.customerId,
+    // A customer order has no token (CHECK), and keeps none when its customer is deleted: only a guest order has one.
+    isGuest: order.customerId === null && order.accessTokenHash !== null,
+    contact: {
+      email: order.email,
+      phone: order.phone,
+      firstName: order.firstName,
+      lastName: order.lastName,
+    },
+    contactErasedAt: instant(order.contactErasedAt),
+    shippingAddress: viewAddress(order, order.shippingAddress),
+    billingAddress: viewAddress(order, order.billingAddress),
+    items: adminItemsView(parts, isDiscountUnavailable),
+    ...adminMoneyView(parts),
+    shipping: adminShippingView(parts, isDiscountUnavailable),
+    shipments: toAdminShipments(parts.shipments, parts.shipmentChanges),
+    payments: toAdminPayments(parts.payments, parts.paymentRefunds, parts.paymentEvents),
+    ...adminLifecycleView(parts),
+  };
+}
+
 /** One list row: no addresses, no phone, no names, no journal. */
-export function toAdminOrderSummary(order: OrderRow, itemCount: number): AdminOrderSummary {
+export function toAdminOrderSummary(
+  order: OrderRow,
+  itemCount: number,
+  discount: OrderDiscountRow | undefined,
+): AdminOrderSummary {
   return {
     id: order.id,
     number: order.number,
@@ -173,12 +221,15 @@ export function toAdminOrderSummary(order: OrderRow, itemCount: number): AdminOr
     customerId: order.customerId,
     email: order.email,
     itemCount,
+    discountTotal: money(order.discountTotal, order.currency),
+    discounts: adminDiscountsView(order, discount),
+    ...discountTotalsView(order, discount),
   };
 }
 
 /**
  * Loads the parts of one order in a fixed number of statements (order, items, journal, adjustments, reservations, shipping,
- * shipments and their journals, payment attempts with their refunds and journals) and
+ * discount snapshot, shipments and their journals, payment attempts with their refunds and journals) and
  * builds the view. Implements `OrderReadPort` (token `ORDER_READ_PORT`): the admin detail route and the plugins share
  * this one method.
  */
@@ -215,6 +266,7 @@ export class AdminOrderViewService implements OrderReadPort {
     const adjustments = await this.orders.listAdjustments(db, [order.id]);
     const reservations = await this.orders.listItemReservations(db, [order.id]);
     const [shipping] = await this.orders.listShipping(db, [order.id]);
+    const [discount] = await this.orders.listDiscounts(db, [order.id]);
     const shipments = await this.orders.listShipments(db, [order.id]);
     const shipmentChanges = await this.orders.listShipmentStatusChanges(
       db,
@@ -231,6 +283,7 @@ export class AdminOrderViewService implements OrderReadPort {
       adjustments,
       reservations,
       shipping,
+      discount,
       shipments,
       shipmentChanges,
       payments,
@@ -239,11 +292,13 @@ export class AdminOrderViewService implements OrderReadPort {
     });
   }
 
+  /** A page of summaries in two statements whatever its size: unit counts and discount snapshots. */
   async summaries(db: DbExecutor, rows: readonly OrderRow[]): Promise<AdminOrderSummary[]> {
-    const counts = await this.orders.itemCounts(
-      db,
-      rows.map((row) => row.id),
+    const ids = rows.map((row) => row.id);
+    const counts = await this.orders.itemCounts(db, ids);
+    const discounts = snapshotsByOrder(await this.orders.listDiscounts(db, ids));
+    return rows.map((row) =>
+      toAdminOrderSummary(row, counts.get(row.id) ?? 0, discounts.get(row.id)),
     );
-    return rows.map((row) => toAdminOrderSummary(row, counts.get(row.id) ?? 0));
   }
 }

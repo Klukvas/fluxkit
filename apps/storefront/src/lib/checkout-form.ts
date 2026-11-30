@@ -172,6 +172,12 @@ export interface CheckoutBodyContext {
   expectedTotal: Money;
   /** The chosen delivery, `null` when the form has none (no shipping method in the shop, or a cart that ships nothing). */
   delivery?: DeliverySelection | null;
+  /**
+   * The cart's discount code as the shopper saw it (`cart.discount.code`) and the signed discount total they agreed to: the
+   * chosen option's `discountTotal`, or the cart's without options. Both copied, never computed; absent without a code, so
+   * a code-free body is exactly the one before discounts.
+   */
+  discount?: { code: string; expectedDiscountTotal: Money | null } | null;
 }
 
 export function buildCheckoutBody(
@@ -190,6 +196,19 @@ export function buildCheckoutBody(
       amount: context.expectedTotal.amount,
       currency: context.expectedTotal.currency,
     },
+    ...(context.discount == null
+      ? {}
+      : {
+          discountCode: context.discount.code,
+          ...(context.discount.expectedDiscountTotal === null
+            ? {}
+            : {
+                expectedDiscountTotal: {
+                  amount: context.discount.expectedDiscountTotal.amount,
+                  currency: context.discount.expectedDiscountTotal.currency,
+                },
+              }),
+        }),
   };
   const delivery = context.requiresShipping ? (context.delivery ?? null) : null;
   // The API refuses an address together with a pickup point (the point is the address) and takes none for a store pickup.

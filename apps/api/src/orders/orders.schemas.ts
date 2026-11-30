@@ -91,6 +91,17 @@ export const checkoutBodySchema = z.strictObject({
     description:
       "The total the shopper saw: the subtotal, plus the option's price when a shipping method is chosen (send the option's `total`). A consent check only: the server prices everything itself; a different total answers 409 `cart_changed` or `shipping_changed`.",
   }),
+  discountCode: z.string().optional().meta({
+    description:
+      "The code of the cart's discount selection as the shopper saw it (`cart.discount.code`); normalized (ASCII trim, upper case). Send it exactly when the cart shows a `discount`; a missing or different code answers 409 `cart_changed`. Requires `expectedDiscountTotal`.",
+  }),
+  expectedDiscountTotal: z
+    .strictObject({ amount: z.number(), currency: z.string() })
+    .optional()
+    .meta({
+      description:
+        "With `discountCode` only (required then): the signed discount total the shopper saw, zero or negative: the chosen option's `discountTotal`, or the cart's `discountTotal` when there are no options. A consent check only; a different value answers 409 `cart_changed`.",
+    }),
 });
 
 /** Proposed shipping context only: never client-supplied money, currency or credentials. */
@@ -182,6 +193,91 @@ export const signedMoneySchema = z.object({
 
 export const statusSchema = z.enum(ORDER_STATUSES);
 
+// ---- Discounts of an order (discounts plan 9 and 11; additive). One display rule for every reader: the lines and the
+// shipping stay gross, `discountTotal` (signed) is the one discount line of the totals and `total` the payable. The
+// members below are informational detail and are never added up again.
+
+/** The `order_discount.type` values (CHECK in migration 0028). */
+export const ORDER_DISCOUNT_TYPES = ["percentage", "fixed", "free_shipping"] as const;
+
+const UNAVAILABLE =
+  "`null` when the allocation is unavailable: an order placed before discount snapshots (migration 0028) whose `discountTotal` is not zero.";
+
+/** The discount members of an order line (store and admin views). */
+export const orderItemDiscountFields = {
+  discountAmount: moneySchemaOf()
+    .nullable()
+    .meta({
+      description: `This line's share of the merchandise discount (positive savings; zero without one). The line stays gross (\`lineTotal\`). ${UNAVAILABLE}`,
+    }),
+  paidLineTotal: moneySchemaOf()
+    .nullable()
+    .meta({
+      description: `\`lineTotal\` minus \`discountAmount\`: informational, never added up again (\`total\` already holds the discount). ${UNAVAILABLE}`,
+    }),
+};
+
+/** The merchandise and shipping savings of the whole order (every order view and summary). */
+export const orderDiscountTotalsFields = {
+  merchandiseDiscountTotal: moneySchemaOf()
+    .nullable()
+    .meta({
+      description: `Savings on the lines, positive; zero without a discount. ${UNAVAILABLE}`,
+    }),
+  shippingDiscountTotal: moneySchemaOf()
+    .nullable()
+    .meta({
+      description: `Savings on the shop's shipping charge, positive; zero without a discount. ${UNAVAILABLE}`,
+    }),
+};
+
+const orderDiscountFields = {
+  source: z.string().meta({
+    description:
+      "The feature that owned the code; kept as history after that feature is switched off or deleted.",
+  }),
+  code: z.string().meta({ description: "The normalized code the shopper used." }),
+  type: z.enum(ORDER_DISCOUNT_TYPES),
+  merchandiseAmount: moneySchemaOf().meta({
+    description: "Savings on the lines: the sum of the items' `discountAmount`.",
+  }),
+  shippingAmount: moneySchemaOf().meta({
+    description: "Savings on the shop's shipping charge: the shipping `discountAmount`.",
+  }),
+  totalAmount: moneySchemaOf().meta({
+    description: "`merchandiseAmount` plus `shippingAmount`: minus the order's `discountTotal`.",
+  }),
+};
+
+const DISCOUNTS_DESCRIPTION =
+  "The discount snapshot of the order: zero or one entry (empty without a discount and for an order placed before discount snapshots).";
+
+/** A discount of an order as the shopper sees it: never an id or a revision. */
+export const storeOrderDiscountSchema = z.object(orderDiscountFields);
+
+/** A discount of an order as an admin (and `OrderReadPort`) sees it: also the definition id and revision. */
+export const adminOrderDiscountSchema = z.object({
+  ...orderDiscountFields,
+  sourceId: uuidSchema.meta({
+    description:
+      "The id of the definition in its feature; no foreign key (the definition may be gone).",
+  }),
+  revision: z
+    .number()
+    .int()
+    .min(1)
+    .meta({ description: "The definition's revision the order was placed with." }),
+});
+
+export const storeOrderDiscountsSchema = z
+  .array(storeOrderDiscountSchema)
+  .max(1)
+  .meta({ description: DISCOUNTS_DESCRIPTION });
+export const adminOrderDiscountsSchema = z
+  .array(adminOrderDiscountSchema)
+  .max(1)
+  .meta({ description: DISCOUNTS_DESCRIPTION });
+
 export const addressOutput = z.object({
   countryCode: z.string(),
   region: z.string().optional(),
@@ -218,6 +314,16 @@ const orderShippingFields = {
     description: "The carrier's informational estimate known at checkout; never charged.",
   }),
   destination: orderPickupPointSchema.nullable().meta({ description: "Only for `pickup_point`." }),
+  discountAmount: moneySchemaOf()
+    .nullable()
+    .meta({
+      description: `The discount on the shop's charge (a free-shipping waiver; positive savings, zero without one). \`amount\` stays gross. ${UNAVAILABLE}`,
+    }),
+  shippingPayableTotal: moneySchemaOf()
+    .nullable()
+    .meta({
+      description: `\`amount\` minus \`discountAmount\`: informational, never added up again. ${UNAVAILABLE}`,
+    }),
 };
 
 /** The store view of the shipping snapshot (ADR 0029 decision 5): the method title in the read's locale. */
@@ -438,6 +544,7 @@ export const storeOrderItemSchema = z.object({
   compareAtAmount: amountSchema.nullable(),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
   lineTotal: moneySchema,
+  ...orderItemDiscountFields,
 });
 
 export const storeOrderSchema = z.object({
@@ -466,6 +573,8 @@ export const storeOrderSchema = z.object({
       includedInPrice: z.boolean(),
     }),
   ),
+  discounts: storeOrderDiscountsSchema,
+  ...orderDiscountTotalsFields,
   contact: z
     .object({
       email: z.string().nullable(),
@@ -499,6 +608,9 @@ export const storeOrderSummarySchema = z.object({
   expiresAt: timestampSchema,
   total: moneySchema,
   itemCount: z.number().int().min(0).meta({ description: "Units over all lines." }),
+  discountTotal: signedMoneySchema,
+  discounts: storeOrderDiscountsSchema,
+  ...orderDiscountTotalsFields,
 });
 
 export const storeOrderPageSchema = z.object({
@@ -522,4 +634,6 @@ export type AdminPayment = z.output<typeof adminPaymentSchema>;
 export type AdminPaymentRefund = z.output<typeof adminPaymentRefundSchema>;
 export type StoreOrderSummary = z.output<typeof storeOrderSummarySchema>;
 export type StoreOrderPage = z.output<typeof storeOrderPageSchema>;
+export type StoreOrderDiscount = z.output<typeof storeOrderDiscountSchema>;
+export type AdminOrderDiscount = z.output<typeof adminOrderDiscountSchema>;
 export type CheckoutResponse = z.output<typeof checkoutResponseSchema>;

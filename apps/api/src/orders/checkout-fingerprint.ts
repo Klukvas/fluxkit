@@ -23,12 +23,17 @@ export interface FingerprintInput {
   readonly expectedTotal: { readonly amount: number; readonly currency: string };
   /** The normalized shipping member (version 2); `null` when none was sent. */
   readonly shipping: { readonly methodCode: string; readonly pickupPointRef?: string } | null;
+  /** The normalized submitted code (discounts plan 6.3); never the cart's selection or a definition lookup. */
+  readonly discountCode?: string | undefined;
+  /** The signed discount total the shopper agreed to; sent together with `discountCode`. */
+  readonly expectedDiscountTotal?:
+    { readonly amount: number; readonly currency: string } | undefined;
 }
 
 /**
- * Omitted paymentMethod preserves the deployed version-2 layout byte for byte. Explicit intent uses version 3.
- * Version 3 optional members are included only when sent: a later optional discounts member can use the same
- * version without changing any existing hash. Never add absent members as null/defaults to this layout.
+ * A request without any optional member (paymentMethod, discountCode, expectedDiscountTotal) keeps the deployed
+ * version-2 layout byte for byte. Any optional member sent makes it version 3, which carries exactly the optional members
+ * that were sent (payment choice #372 and discounts share this one layout). Never add absent members as null/defaults.
  */
 export const FINGERPRINT_VERSION = 2;
 
@@ -59,11 +64,23 @@ export function canonicalJson(value: unknown): string {
 }
 
 export function requestFingerprint(input: FingerprintInput): string {
-  const { paymentMethod, ...legacy } = input;
+  const { paymentMethod, discountCode, expectedDiscountTotal, ...legacy } = input;
+  const optional = {
+    ...(paymentMethod === undefined ? {} : { paymentMethod }),
+    ...(discountCode === undefined ? {} : { discountCode }),
+    ...(expectedDiscountTotal === undefined
+      ? {}
+      : {
+          expectedDiscountTotal: {
+            amount: expectedDiscountTotal.amount,
+            currency: expectedDiscountTotal.currency,
+          },
+        }),
+  };
   const fields =
-    paymentMethod === undefined
+    Object.keys(optional).length === 0
       ? { v: FINGERPRINT_VERSION, ...legacy }
-      : { v: 3, ...legacy, paymentMethod };
+      : { v: 3, ...legacy, ...optional };
   return createHash("sha256").update(canonicalJson(fields)).digest("hex");
 }
 

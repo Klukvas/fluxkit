@@ -627,6 +627,8 @@ describe("checkout with a shipping method (ADR 0029 decision 4; real app, real P
         payer: "shop_charge",
         estimatedCarrierAmount: null,
         destination: null,
+        discountAmount: { amount: 0, currency: "UAH" },
+        shippingPayableTotal: { amount: 500, currency: "UAH" },
       });
       expect(view?.total).toEqual({ amount: 2_500, currency: "UAH" });
     });

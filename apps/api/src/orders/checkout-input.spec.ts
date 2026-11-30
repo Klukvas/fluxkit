@@ -113,6 +113,60 @@ describe("parseCheckoutInput", () => {
     ]);
   });
 
+  describe("discountCode and expectedDiscountTotal (discounts plan 6.3)", () => {
+    const code = {
+      discountCode: "  spring-10 ",
+      expectedDiscountTotal: { amount: -1_250, currency: "UAH" },
+    };
+
+    it("normalizes the code and keeps the signed discount total", () => {
+      const input = parseCheckoutInput({ ...valid, ...code }, undefined);
+      expect(input.discountCode).toBe("SPRING-10");
+      expect(input.expectedDiscountTotal).toEqual({ amount: -1_250, currency: "UAH" });
+    });
+
+    it("accepts a zero discount total (a code without benefit)", () => {
+      const input = parseCheckoutInput(
+        { ...valid, ...code, expectedDiscountTotal: { amount: 0, currency: "UAH" } },
+        undefined,
+      );
+      expect(input.expectedDiscountTotal).toEqual({ amount: 0, currency: "UAH" });
+    });
+
+    it("leaves both members out of a code-free request (no added undefined or null keys)", () => {
+      const input = parseCheckoutInput(valid, undefined);
+      expect("discountCode" in input).toBe(false);
+      expect("expectedDiscountTotal" in input).toBe(false);
+    });
+
+    it("refuses a code that does not normalize", () => {
+      expect(errorsOf({ ...valid, ...code, discountCode: "straße" })).toEqual([
+        { path: "discountCode", code: "invalid_format" },
+      ]);
+    });
+
+    it("requires expectedDiscountTotal with a code and refuses it without one", () => {
+      expect(errorsOf({ ...valid, discountCode: "SPRING10" })).toEqual([
+        { path: "expectedDiscountTotal", code: "required" },
+      ]);
+      expect(
+        errorsOf({ ...valid, expectedDiscountTotal: { amount: -100, currency: "UAH" } }),
+      ).toEqual([{ path: "expectedDiscountTotal", code: "not_allowed_without_discount_code" }]);
+    });
+
+    it("refuses a positive, fractional or foreign-currency-code discount total", () => {
+      expect(
+        errorsOf({ ...valid, ...code, expectedDiscountTotal: { amount: 1, currency: "UAH" } }),
+      ).toEqual([{ path: "expectedDiscountTotal.amount", code: "positive_amount" }]);
+      expect(
+        errorsOf({ ...valid, ...code, expectedDiscountTotal: { amount: -1.5, currency: "UAH" } }),
+      ).toEqual([{ path: "expectedDiscountTotal.amount", code: "not_an_integer" }]);
+      expect(
+        errorsOf({ ...valid, ...code, expectedDiscountTotal: { amount: -1, currency: "XXX" } }),
+      ).toEqual([{ path: "expectedDiscountTotal.currency", code: "unsupported_currency" }]);
+    });
+  });
+
   it("does not change its input", () => {
     const frozen = Object.freeze({
       ...valid,

@@ -257,6 +257,68 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
     ]);
   });
 
+  it("exports the discount: line and shipping allocations, the order's snapshot and the cart selection (discounts plan 10)", () => {
+    const input = facts();
+    const order = input.orders[0];
+    if (order === undefined || order.shippingMethod === null || input.cart === null) {
+      throw new Error("fixture");
+    }
+    const discounted = {
+      ...order,
+      lines: order.lines.map((line) => ({ ...line, discountAmount: 20000 })),
+      shippingMethod: { ...order.shippingMethod, discountAmount: 0, estimatedCarrierAmount: 6000 },
+      discount: {
+        source: "coupons",
+        revision: 2,
+        code: "SPRING10",
+        type: "percentage",
+        currency: "UAH",
+        basisPoints: 1000,
+        configuredAmount: null,
+        merchandiseAmount: 20000,
+        shippingAmount: 0,
+        createdAt: at("2026-02-01T10:00:00.000Z"),
+      },
+    };
+    const document = buildPersonalDataExport({
+      ...input,
+      orders: [discounted],
+      cart: { ...input.cart, discountSelection: { source: "coupons", code: "SUMMER5" } },
+    });
+    const exported = document.orders[0];
+    expect(exported?.lines[0]?.discountAmount).toBe(20000);
+    expect(exported?.shippingMethod).toMatchObject({
+      discountAmount: 0,
+      estimatedCarrierAmount: 6000,
+    });
+    expect(exported?.discount).toEqual({
+      source: "coupons",
+      revision: 2,
+      code: "SPRING10",
+      type: "percentage",
+      currency: "UAH",
+      basisPoints: 1000,
+      configuredAmount: null,
+      merchandiseAmount: 20000,
+      shippingAmount: 0,
+      createdAt: "2026-02-01T10:00:00.000Z",
+    });
+    expect(document.cart?.discountSelection).toEqual({ source: "coupons", code: "SUMMER5" });
+    expect(findForbiddenExportKeys(document)).toEqual([]);
+  });
+
+  it("writes the discount keys as zero or null for an order and cart without a discount", () => {
+    const document = buildPersonalDataExport(facts());
+    const exported = document.orders[0];
+    expect(exported?.lines[0]?.discountAmount).toBe(0);
+    expect(exported?.shippingMethod).toMatchObject({
+      discountAmount: 0,
+      estimatedCarrierAmount: null,
+    });
+    expect(exported?.discount).toBeNull();
+    expect(document.cart?.discountSelection).toBeNull();
+  });
+
   it("is stable: the same facts give byte-identical JSON", () => {
     expect(JSON.stringify(buildPersonalDataExport(facts()))).toBe(
       JSON.stringify(buildPersonalDataExport(facts())),

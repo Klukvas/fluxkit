@@ -1,6 +1,7 @@
 /*
  * The public entry of the API kit (ADR 0049, contract: `docs/contracts/README.md`, "Feature extension points"): the minimum a feature package needs
- * to raise the API's problems, declare admin permissions and reach the API's database, media and locales. Nothing else
+ * to raise the API's problems, declare admin permissions, reach the API's database, media and locales, and take part in
+ * pricing (price adjusters, the transaction read port, the discount usage reader, the cart extension port). Nothing else
  * is exported here on purpose; the API's own internals use `@fluxkit/api-kit/internal`, which features must not import.
  */
 export {
@@ -13,3 +14,29 @@ export {
 export { RequirePermission, type DefaultPermissions } from "./route-access.js";
 export { AdminController } from "./admin-controller.js";
 export { FEATURE_DATABASE, LOCALE_CONFIG, MEDIA_PORT, type LocaleConfig } from "./tokens.js";
+export {
+  PriceAdjuster,
+  type DiscountUsageLimits,
+  type PriceAdjusterContext,
+  type PriceAdjusterMetadata,
+  type PriceAdjusterPort,
+  type PriceAdjusterRequest,
+  type PriceAdjusterResult,
+  type PriceAdjusterStep,
+} from "./price-adjuster.js";
+export type {
+  TransactionReadParameter,
+  TransactionReadPort,
+  TransactionReadRow,
+} from "./transaction-read.js";
+export {
+  DISCOUNT_USAGE,
+  type DiscountLimitFacts,
+  type DiscountUsageReader,
+} from "./discount-usage.js";
+export {
+  CART_EXTENSION_PORT,
+  type CartExtensionCall,
+  type CartExtensionCart,
+  type CartExtensionPort,
+} from "./cart-extension.js";

@@ -231,6 +231,9 @@ export const orderItem = pgTable(
     compareAtAmount: money("compare_at_amount"),
     quantity: integer("quantity").notNull(),
     lineTotal: money("line_total").notNull(),
+    // Positive savings allocated to this line by the order's discount snapshot (`order_discount`); the line stays gross.
+    // 0 on a line without a discount and on every order placed before migration 0028 (allocation unavailable there).
+    discountAmount: money("discount_amount").notNull().default(0),
     currency: text("currency").notNull(),
     requiresShipping: boolean("requires_shipping").notNull(),
     createdAt: createdAt(),
@@ -284,6 +287,11 @@ export const orderItem = pgTable(
       sql`${t.lineTotal} >= 0 AND ${t.lineTotal} <= ${sql.raw(`${MAX_AMOUNT}`)}`,
     ),
     check("order_item_line_total_sum_check", sql`${t.lineTotal} = ${t.unitAmount} * ${t.quantity}`),
+    // greatest(): a negative line total is reported by its own CHECK, not as a discount larger than the line.
+    check(
+      "order_item_discount_amount_check",
+      sql`${t.discountAmount} >= 0 AND ${t.discountAmount} <= greatest(${t.lineTotal}, 0)`,
+    ),
     check("order_item_currency_check", sql`${t.currency} ~ ${sql.raw(`'${CURRENCY_PATTERN}'`)}`),
     index("order_item_product_id_idx").on(t.productId),
     index("order_item_variant_id_idx").on(t.variantId),
@@ -327,7 +335,9 @@ export const orderAdjustment = pgTable(
       "order_adjustment_source_check",
       sql`${t.source} IS NULL OR char_length(${t.source}) BETWEEN 1 AND ${sql.raw(`${CODE_MAX_LENGTH}`)}`,
     ),
-    index("order_adjustment_order_id_idx").on(t.orderId),
+    // The target of order_discount's composite foreign key: a snapshot names an adjustment of its own order. Its index
+    // leads with order_id, so it also serves the order's adjustment reads (0028 dropped the plain order_id index).
+    unique("order_adjustment_order_id_id_key").on(t.orderId, t.id),
   ],
 );
 

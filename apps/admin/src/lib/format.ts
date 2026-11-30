@@ -49,11 +49,31 @@ function formatterFor(locale: string, currency: string, exponent: number): Intl.
   return formatter;
 }
 
-/** `exponent` is the currency's exponent from the admin config. */
-export function formatMoney(money: MoneyValue, exponent: number, locale: string): string {
+/**
+ * How an amount is shown. `signed`: as the API gives it. `reduction`: a positive saving of the API shown as a reduction,
+ * printed by the same Intl formatter as a negative amount, so it carries the locale's own minus sign (one form for every
+ * negative money text). The sign is display only: the amount is never negated or computed.
+ */
+export type MoneyDisplay = "signed" | "reduction";
+
+/**
+ * `exponent` is the currency's exponent from the admin config. A `reduction` of a negative amount is a bug of the caller
+ * and throws; a zero reduction has no sign.
+ */
+export function formatMoney(
+  money: MoneyValue,
+  exponent: number,
+  locale: string,
+  display: MoneyDisplay = "signed",
+): string {
+  if (display === "reduction" && money.amount < 0) {
+    throw new RangeError("A reduction is shown for a non-negative saving only.");
+  }
   const decimal = minorUnitsToDecimalString(money.amount, exponent);
-  // Digits and at most one dot by construction, which is what the string-numeric type states.
-  return formatterFor(locale, money.currency, exponent).format(decimal as `${number}`);
+  // The saving's digits handed to Intl as a negative decimal string: Intl places and draws the sign, nothing is computed.
+  const shown = display === "reduction" && money.amount > 0 ? `-${decimal}` : decimal;
+  // Digits, at most one dot and a leading minus by construction, which is what the string-numeric type states.
+  return formatterFor(locale, money.currency, exponent).format(shown as `${number}`);
 }
 
 export interface DateFormatOptions {

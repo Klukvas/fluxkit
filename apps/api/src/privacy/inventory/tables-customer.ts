@@ -90,6 +90,13 @@ export const customerTables: Inventory = {
       "cascade",
       "Internal id; the export is already scoped to the subject.",
     ),
+    discount_selection: classified(
+      "pseudonymous",
+      "D5",
+      "included",
+      "cascade",
+      "The code selected in the cart ({v, source, code}); cleared with the cart, its expiry or the account.",
+    ),
   },
 
   cart_item: {

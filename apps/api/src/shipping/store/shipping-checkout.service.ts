@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   buildShippingAdjustment,
   checkSelectionForKind,
+  quoteShippingCharge,
   quoteShippingMethod,
   validateAddress,
   type Address,
@@ -9,10 +10,12 @@ import {
   type PickupPoint,
   type ShippingAdjustment,
   type ShippingPayer,
+  type ShippingQuoteInput,
   type ShippingSelection,
   type StoreLocale,
   type ShippingProviderPort,
 } from "@fluxkit/core";
+import type { CartDiscountState } from "../../cart/cart-discount.js";
 import { PRICING_CONFIG, type PricingConfig } from "../../common/pricing-config.js";
 import { findPostgresError } from "../../common/postgres-errors.js";
 import {
@@ -22,10 +25,12 @@ import {
   validationFailed,
 } from "../../common/problem.js";
 import type { Transaction } from "../../common/transaction.js";
+import { DiscountEvaluator } from "../../pricing/discount-evaluator.js";
 import {
   ShippingDirectoryService,
   type PickupPointResolution,
 } from "./shipping-directory.service.js";
+import { quoteForCart, waiverCheck } from "./shipping-discount.js";
 import {
   methodKind,
   notOffered,
@@ -61,12 +66,13 @@ export type ShippingDecision =
       readonly method: StoreShippingMethodRow;
       readonly price: Money;
       readonly payer: ShippingPayer;
-      /** Subtotal plus price, as the options endpoint showed it. */
-      readonly total: Money;
       readonly point: PickupPoint | null;
       readonly estimate: Money | null;
-      /** The option as the options endpoint returns it (the `shipping` member of `shipping_changed`). */
-      readonly option: ShippingOption;
+      /**
+       * The code-free option as the options endpoint returns it (the `shipping` member of `shipping_changed`); `null` with
+       * a discount selection, whose consent answer is always the fresh cart.
+       */
+      readonly option: ShippingOption | null;
       readonly adjustment: ShippingAdjustment;
       /** What `sales_order.shipping_address` stores: the shopper's address, or for a pickup point a readable one. */
       readonly shippingAddress: Address | null;
@@ -78,6 +84,32 @@ export interface ShippingDecisionInput {
   readonly shippingAddress: Address | null;
   readonly locale: StoreLocale;
   readonly prepared: PreparedShipping;
+  /**
+   * The cart's discount selection as the options endpoint prices it, read only when needed; `null` without a selection.
+   * With one, the method is quoted for its gross charge only (core `quoteShippingCharge`) and the caller checks the
+   * payable range once, after the discount (`computeOrderTotals`), as the options endpoint does (discounts plan 5.2), and
+   * a changed option (`shipping_changed`) is quoted with this discount, exactly as the options list it. Without one,
+   * today's `quoteShippingMethod`, its `total_out_of_range` and the code-free changed option.
+   */
+  readonly discount: (() => Promise<CartDiscountState>) | null;
+}
+
+/**
+ * A request shaped for another kind (a pickup point ref for an address method, none for a pickup point, an address for a
+ * pickup point, no address for an address method) means the shopper's page shows the method as it was before an admin
+ * changed its kind: `shipping_changed` with the fresh option (ADR 0029 decision 4, review m-4), never a field error for a
+ * field the page did not offer. A pickup point order's address is the point's, so a sent one is refused too (it would be
+ * silently replaced).
+ */
+function requestMisfitsKind(
+  kind: ReturnType<typeof methodKind>,
+  input: Pick<ShippingDecisionInput, "selection" | "shippingAddress">,
+): boolean {
+  return (
+    !checkSelectionForKind(kind, input.selection).ok ||
+    (kind === "address" && input.shippingAddress === null) ||
+    (kind === "pickup_point" && input.shippingAddress !== null)
+  );
 }
 
 /**
@@ -86,7 +118,8 @@ export interface ShippingDecisionInput {
  * - `prepare`, BEFORE the transaction: resolves a pickup point through the directory cache or ONE provider call (5 s limit);
  *   the checkout skips it when the idempotency key already names an order (a replay never calls a provider);
  * - `decide`, inside the transaction after the cart is priced: reads the method WITHOUT a lock (the lock order of ADR 0015
- *   is unchanged), applies the kind rules, and quotes it with core (`quoteShippingMethod`), from memory only;
+ *   is unchanged), applies the kind rules, and quotes it with core (`quoteShippingMethod`, or with a discount selection
+ *   `quoteShippingCharge`), from memory only;
  * - `write`, after the existing inserts: the `order_shipping` snapshot and the one shipping `order_adjustment` row.
  */
 @Injectable()
@@ -95,6 +128,7 @@ export class ShippingCheckoutService {
     @Inject(ShippingStoreRepository) private readonly repository: ShippingStoreRepository,
     @Inject(ShippingDirectoryService) private readonly directory: ShippingDirectoryService,
     @Inject(PRICING_CONFIG) private readonly pricing: PricingConfig,
+    @Inject(DiscountEvaluator) private readonly evaluator: DiscountEvaluator,
   ) {}
 
   /**
@@ -138,10 +172,11 @@ export class ShippingCheckoutService {
   /**
    * Inside the transaction, from the database and memory only. A request that does not fit the method's current kind is
    * `unavailable` (the consent check answers `shipping_changed`, review m-4). Throws `400` `shipping.pickupPointRef`
-   * `unknown_pickup_point`, `503 shipping_provider_unavailable` and `409 rule_violation total_out_of_range`.
+   * `unknown_pickup_point`, `503 shipping_provider_unavailable` and, code-free only, `409 rule_violation
+   * total_out_of_range`.
    */
   async decide(tx: Transaction, input: ShippingDecisionInput): Promise<ShippingDecision> {
-    const { selection, locale } = input;
+    const { selection } = input;
     const method = await this.repository.findByCode(selection.methodCode, tx);
     if (method === undefined || !method.isActive) {
       return { kind: "unavailable", changed: notOffered(selection.methodCode, "inactive") };
@@ -157,53 +192,38 @@ export class ShippingCheckoutService {
       method.providerCode === null
         ? undefined
         : await this.directory.provider(method.providerCode, tx);
-    // A request shaped for another kind (a pickup point ref for an address method, none for a pickup point, an address for
-    // a pickup point, no address for an address method) means the shopper's page shows the method as it was before an
-    // admin changed its kind: `shipping_changed` with the fresh option (ADR 0029 decision 4, review m-4), never a field
-    // error for a field the page did not offer. A pickup point order's address is the point's, so a sent one is refused
-    // too (it would be silently replaced).
-    if (
-      !checkSelectionForKind(kind, selection).ok ||
-      (kind === "address" && input.shippingAddress === null) ||
-      (kind === "pickup_point" && input.shippingAddress !== null)
-    ) {
-      const fresh = quoteShippingMethod({
-        method: {
-          kind,
-          isActive: method.isActive,
-          currency: method.currency,
-          countryCodes: method.countryCodes,
-          providerCode: method.providerCode,
-          pricing: method.pricing,
-        },
-        providerEnabled: method.providerCode === null || provider !== undefined,
-        shopCurrency: this.pricing.shopCurrency,
-        countryCode: input.shippingAddress?.countryCode,
-        subtotal: input.subtotal,
-      });
-      return { kind: "unavailable", changed: toShippingOption(method, fresh, locale, null) };
+    if (requestMisfitsKind(kind, input)) {
+      const freshInput = this.quoteInput(
+        method,
+        provider,
+        input.shippingAddress?.countryCode,
+        input.subtotal,
+      );
+      return {
+        kind: "unavailable",
+        changed: await this.changedOption(tx, method, freshInput, input),
+      };
     }
+    return this.quoteDecision(tx, method, provider, input);
+  }
 
+  /** The quote of a method that fits the request: priced, or `unavailable` with the fresh option. */
+  private async quoteDecision(
+    tx: Transaction,
+    method: StoreShippingMethodRow,
+    provider: ShippingProviderPort | undefined,
+    input: ShippingDecisionInput,
+  ): Promise<ShippingDecision> {
+    const kind = methodKind(method);
     let point: PickupPoint | null = null;
     if (kind === "pickup_point" && provider !== undefined) {
-      point = this.pickupPoint(provider, selection.pickupPointRef ?? "", input.prepared);
+      point = this.pickupPoint(provider, input.selection.pickupPointRef ?? "", input.prepared);
     }
     const countryCode =
       kind === "pickup_point" ? point?.countryCode : input.shippingAddress?.countryCode;
-    const quote = quoteShippingMethod({
-      method: {
-        kind,
-        isActive: method.isActive,
-        currency: method.currency,
-        countryCodes: method.countryCodes,
-        providerCode: method.providerCode,
-        pricing: method.pricing,
-      },
-      providerEnabled: method.providerCode === null || provider !== undefined,
-      shopCurrency: this.pricing.shopCurrency,
-      countryCode,
-      subtotal: input.subtotal,
-    });
+    const quoteInput = this.quoteInput(method, provider, countryCode, input.subtotal);
+    const codeFree = input.discount === null ? quoteShippingMethod(quoteInput) : undefined;
+    const quote = codeFree ?? quoteShippingCharge(quoteInput);
     if (!quote.available) {
       if (quote.reason === "total_out_of_range") {
         throw ruleViolation(
@@ -211,7 +231,10 @@ export class ShippingCheckoutService {
           "total_out_of_range",
         );
       }
-      return { kind: "unavailable", changed: toShippingOption(method, quote, locale, null) };
+      return {
+        kind: "unavailable",
+        changed: await this.changedOption(tx, method, quoteInput, input),
+      };
     }
     const estimate =
       point === null || provider === undefined
@@ -229,10 +252,10 @@ export class ShippingCheckoutService {
       method,
       price: quote.price,
       payer: quote.payer,
-      total: quote.total,
       point,
       estimate,
-      option: toShippingOption(method, quote, locale, estimate),
+      option:
+        codeFree === undefined ? null : toShippingOption(method, codeFree, input.locale, estimate),
       adjustment: buildShippingAdjustment({
         methodCode: method.code,
         title: method.title as Record<string, string>,
@@ -243,11 +266,15 @@ export class ShippingCheckoutService {
     };
   }
 
-  /** After the order, its lines and reservations: the snapshot and the adjustment, all or nothing with the order. */
+  /**
+   * After the order, its lines and reservations: the snapshot and the adjustment, all or nothing with the order.
+   * `discountAmount`: the waived part of the (gross) charge, from the order's discount decision (0 without one).
+   */
   async write(
     tx: Transaction,
     orderId: string,
     decision: Extract<ShippingDecision, { kind: "priced" }>,
+    discountAmount = 0,
   ): Promise<void> {
     const { method, point, adjustment } = decision;
     try {
@@ -260,6 +287,7 @@ export class ShippingCheckoutService {
         providerService: method.providerService,
         title: { ...adjustment.label },
         amount: decision.price.amount,
+        discountAmount,
         currency: decision.price.currency,
         payer: decision.payer,
         estimatedCarrierAmount: decision.estimate?.amount ?? null,
@@ -291,6 +319,52 @@ export class ShippingCheckoutService {
       includedInPrice: adjustment.includedInPrice,
       source: adjustment.source,
     });
+  }
+
+  /**
+   * The `shipping` member of `shipping_changed`: the method as the options endpoint lists it for this cart. Code-free,
+   * today's `quoteShippingMethod`; with a selection, quoted with the cart's discount (`quoteForCart`, the options' helper),
+   * so the total the shopper is shown is the one a resubmit with the code is placed at.
+   */
+  private async changedOption(
+    tx: Transaction,
+    method: StoreShippingMethodRow,
+    quoteInput: ShippingQuoteInput,
+    input: ShippingDecisionInput,
+  ): Promise<ShippingOption> {
+    if (input.discount === null) {
+      return toShippingOption(method, quoteShippingMethod(quoteInput), input.locale, null);
+    }
+    const discount = await input.discount();
+    const quoted = await quoteForCart(
+      quoteInput,
+      discount,
+      waiverCheck(this.evaluator, tx, discount),
+    );
+    return toShippingOption(method, quoted.quote, input.locale, null, quoted.discount);
+  }
+
+  /** What core quotes a method from: its stored facts, whether its provider is loaded, the destination and the subtotal. */
+  private quoteInput(
+    method: StoreShippingMethodRow,
+    provider: ShippingProviderPort | undefined,
+    countryCode: string | undefined,
+    subtotal: Money,
+  ): ShippingQuoteInput {
+    return {
+      method: {
+        kind: methodKind(method),
+        isActive: method.isActive,
+        currency: method.currency,
+        countryCodes: method.countryCodes,
+        providerCode: method.providerCode,
+        pricing: method.pricing,
+      },
+      providerEnabled: method.providerCode === null || provider !== undefined,
+      shopCurrency: this.pricing.shopCurrency,
+      countryCode,
+      subtotal,
+    };
   }
 
   /** The point resolved before the transaction, else the cache; never a provider call here. */

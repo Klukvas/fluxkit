@@ -45,6 +45,8 @@ function anOrder(overrides: Partial<Order> = {}): Order {
         compareAtAmount: null,
         quantity: 2,
         lineTotal: money(2000),
+        discountAmount: money(0),
+        paidLineTotal: money(2000),
       },
     ],
     // The API's totals; a view that summed the lines would show 2000.
@@ -54,6 +56,9 @@ function anOrder(overrides: Partial<Order> = {}): Order {
     taxTotal: money(0),
     total: money(5555),
     adjustments: [],
+    discounts: [],
+    merchandiseDiscountTotal: money(0),
+    shippingDiscountTotal: money(0),
     contact: { email: "§email", phone: "§phone", firstName: "§first", lastName: "§last" },
     shippingAddress: { countryCode: "UA", city: "§city", line1: "§line1", postalCode: "§zip" },
     billingAddress: null,
@@ -345,6 +350,10 @@ describe("AccountOrdersView", () => {
     expiresAt: "2026-10-19T10:30:00.000Z",
     total: { amount: 1999, currency: "UAH" },
     itemCount: 3,
+    discountTotal: { amount: 0, currency: "UAH" },
+    discounts: [],
+    merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+    shippingDiscountTotal: { amount: 0, currency: "UAH" },
   };
 
   it("lists orders with a link, status, date, item count and the API's total, and pages through links", () => {
@@ -412,6 +421,8 @@ describe("OrderDetailsView: delivery and tracking", () => {
     estimatedCarrierAmount: null,
     destination: null,
     title: "§courier-title",
+    discountAmount: money(0),
+    shippingPayableTotal: money(5000),
   };
   const point = {
     providerRef: "p1",

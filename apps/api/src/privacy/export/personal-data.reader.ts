@@ -22,6 +22,7 @@ import {
   emailMessage,
   emailSuppression,
   orderAdjustment,
+  orderDiscount,
   orderItem,
   orderShipping,
   orderStatusChange,
@@ -32,6 +33,7 @@ import {
   shipment,
   variant,
 } from "../../database/schema/index.js";
+import { readDiscountSelection } from "../../cart/cart-discount.js";
 import { EmailProviderRegistry } from "../../email/registry/index.js";
 import { PaymentProviders } from "../../payments/registry/payment-providers.js";
 import { ShippingProviders } from "../../shipping/registry/index.js";
@@ -83,6 +85,12 @@ function addressOf(value: unknown): ExportAddressFacts | null {
   return result as unknown as ExportAddressFacts;
 }
 
+/** The stored `{v, source, code}` as exported `{source, code}`; a value the CHECK would refuse throws, as in the cart. */
+function selectionOf(stored: unknown): { source: string; code: string } | null {
+  const selection = readDiscountSelection(stored);
+  return selection === null ? null : { source: selection.source, code: selection.code };
+}
+
 function group<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
   const map = new Map<K, T[]>();
   for (const row of rows) {
@@ -95,8 +103,8 @@ function group<T, K>(rows: readonly T[], key: (row: T) => K): Map<K, T[]> {
 
 /**
  * Reads the personal data of one subject for the export (ADR 0033 decision 7): the account, every order in the subject's
- * scope (`subjectOrdersCondition`, ADR 0035), their lines, adjustments, journal, shipping snapshot, shipments and payments with
- * refunds, the mail rows in scope, the sessions and the cart. A fixed number of statements whatever the
+ * scope (`subjectOrdersCondition`, ADR 0035), their lines, adjustments, discount snapshot, journal, shipping snapshot,
+ * shipments and payments with refunds, the mail rows in scope, the sessions and the cart with its selected discount code. A fixed number of statements whatever the
  * number of orders (no N+1). Returns facts for core `buildPersonalDataExport`, which copies only the allowed keys.
  */
 @Injectable()
@@ -140,34 +148,52 @@ export class PersonalDataReader {
   async orderFacts(db: DbExecutor, orders: readonly OrderRow[]): Promise<ExportOrderFacts[]> {
     if (orders.length === 0) return [];
     const ids = orders.map((row) => row.id);
-    const [items, adjustments, history, shippings, shipments, payments] = await Promise.all([
-      db
-        .select()
-        .from(orderItem)
-        .where(inArray(orderItem.orderId, ids))
-        .orderBy(asc(orderItem.orderId), asc(orderItem.position)),
-      db
-        .select()
-        .from(orderAdjustment)
-        .where(inArray(orderAdjustment.orderId, ids))
-        .orderBy(asc(orderAdjustment.createdAt), asc(orderAdjustment.id)),
-      db
-        .select()
-        .from(orderStatusChange)
-        .where(inArray(orderStatusChange.orderId, ids))
-        .orderBy(asc(orderStatusChange.createdAt), asc(orderStatusChange.id)),
-      db.select().from(orderShipping).where(inArray(orderShipping.orderId, ids)),
-      db
-        .select()
-        .from(shipment)
-        .where(inArray(shipment.orderId, ids))
-        .orderBy(asc(shipment.createdAt), asc(shipment.id)),
-      db
-        .select()
-        .from(payment)
-        .where(inArray(payment.orderId, ids))
-        .orderBy(asc(payment.createdAt), asc(payment.id)),
-    ]);
+    const [items, adjustments, history, shippings, shipments, payments, discounts] =
+      await Promise.all([
+        db
+          .select()
+          .from(orderItem)
+          .where(inArray(orderItem.orderId, ids))
+          .orderBy(asc(orderItem.orderId), asc(orderItem.position)),
+        db
+          .select()
+          .from(orderAdjustment)
+          .where(inArray(orderAdjustment.orderId, ids))
+          .orderBy(asc(orderAdjustment.createdAt), asc(orderAdjustment.id)),
+        db
+          .select()
+          .from(orderStatusChange)
+          .where(inArray(orderStatusChange.orderId, ids))
+          .orderBy(asc(orderStatusChange.createdAt), asc(orderStatusChange.id)),
+        db.select().from(orderShipping).where(inArray(orderShipping.orderId, ids)),
+        db
+          .select()
+          .from(shipment)
+          .where(inArray(shipment.orderId, ids))
+          .orderBy(asc(shipment.createdAt), asc(shipment.id)),
+        db
+          .select()
+          .from(payment)
+          .where(inArray(payment.orderId, ids))
+          .orderBy(asc(payment.createdAt), asc(payment.id)),
+        // The snapshot without its internal ids (`id`, `adjustment_id`, `source_id`; inventory: excluded).
+        db
+          .select({
+            orderId: orderDiscount.orderId,
+            source: orderDiscount.source,
+            revision: orderDiscount.revision,
+            code: orderDiscount.code,
+            type: orderDiscount.type,
+            currency: orderDiscount.currency,
+            basisPoints: orderDiscount.basisPoints,
+            configuredAmount: orderDiscount.configuredAmount,
+            merchandiseAmount: orderDiscount.merchandiseAmount,
+            shippingAmount: orderDiscount.shippingAmount,
+            createdAt: orderDiscount.createdAt,
+          })
+          .from(orderDiscount)
+          .where(inArray(orderDiscount.orderId, ids)),
+      ]);
     const refunds =
       payments.length === 0
         ? []
@@ -185,6 +211,7 @@ export class PersonalDataReader {
     const adjustmentsOf = group(adjustments, (row) => row.orderId);
     const historyOf = group(history, (row) => row.orderId);
     const shippingOf = new Map(shippings.map((row) => [row.orderId, row]));
+    const discountOf = new Map(discounts.map(({ orderId, ...row }) => [orderId, row]));
     const shipmentsOf = group(shipments, (row) => row.orderId);
     const paymentsOf = group(payments, (row) => row.orderId);
     const refundsOf = group(refunds, (row) => row.paymentId);
@@ -241,6 +268,7 @@ export class PersonalDataReader {
             compareAtAmount: row.compareAtAmount,
             quantity: row.quantity,
             lineTotal: row.lineTotal,
+            discountAmount: row.discountAmount,
             currency: row.currency,
             requiresShipping: row.requiresShipping,
           };
@@ -263,6 +291,8 @@ export class PersonalDataReader {
                 providerCode: shipping.providerCode,
                 title: text(shipping.title),
                 amount: shipping.amount,
+                discountAmount: shipping.discountAmount,
+                estimatedCarrierAmount: shipping.estimatedCarrierAmount,
                 currency: shipping.currency,
                 destination:
                   shipping.destination !== null &&
@@ -271,6 +301,7 @@ export class PersonalDataReader {
                     ? (shipping.destination as Record<string, unknown>)
                     : null,
               },
+        discount: discountOf.get(order.id) ?? null,
         shipments: (shipmentsOf.get(order.id) ?? []).map((row) => ({
           providerCode: row.providerCode,
           status: row.status,
@@ -361,7 +392,7 @@ export class PersonalDataReader {
   async cartFacts(db: DbExecutor, subject: ResolvedSubject): Promise<ExportCartFacts | null> {
     if (subject.customer === undefined) return null;
     const [owned] = await db
-      .select({ id: cart.id })
+      .select({ id: cart.id, discountSelection: cart.discountSelection })
       .from(cart)
       .where(eq(cart.customerId, subject.customer.id));
     if (owned === undefined) return null;
@@ -389,6 +420,7 @@ export class PersonalDataReader {
         seenUnitAmount: line.seenUnitAmount ?? 0,
         seenCurrency: line.seenCurrency ?? "",
       })),
+      discountSelection: selectionOf(owned.discountSelection),
     };
   }
 

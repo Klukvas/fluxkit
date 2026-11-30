@@ -8,8 +8,10 @@ const accountingKept = classified("pseudonymous", "D8", "included", "keep", ACCO
 const internalIdKept = classified("pseudonymous", "D8", "excluded", "keep", INTERNAL_ID);
 const lineKept = classified("pseudonymous", "D11", "included", "keep", ACCOUNTING);
 const lineIdKept = classified("pseudonymous", "D11", "excluded", "keep", INTERNAL_ID);
+const DISCOUNT_SOURCE_ID =
+  "Id of the discount definition in the feature that owned it; meaningless without the feature, the code is exported.";
 
-/** Orders and their lines, adjustments, journal and shipping snapshot (plan rows D6 to D12). */
+/** Orders and their lines, adjustments, discount snapshot, journal and shipping snapshot (plan rows D6 to D12). */
 export const orderTables: Inventory = {
   sales_order: {
     ...many(
@@ -109,6 +111,7 @@ export const orderTables: Inventory = {
       "compare_at_amount",
       "quantity",
       "line_total",
+      "discount_amount",
       "currency",
       "requires_shipping",
       "created_at",
@@ -125,6 +128,25 @@ export const orderTables: Inventory = {
       "amount",
       "included_in_price",
       "source",
+      "created_at",
+    ),
+  },
+
+  // Discounts plan section 10: accounting evidence of the savings, kept after the contact is anonymised.
+  order_discount: {
+    ...many(lineIdKept, "id", "order_id", "adjustment_id"),
+    source_id: classified("pseudonymous", "D11", "excluded", "keep", DISCOUNT_SOURCE_ID),
+    ...many(
+      lineKept,
+      "source",
+      "revision",
+      "code",
+      "type",
+      "currency",
+      "basis_points",
+      "configured_amount",
+      "merchandise_amount",
+      "shipping_amount",
       "created_at",
     ),
   },
@@ -158,6 +180,7 @@ export const orderTables: Inventory = {
       "provider_service",
       "title",
       "amount",
+      "discount_amount",
       "currency",
       "payer",
       "estimated_carrier_amount",
