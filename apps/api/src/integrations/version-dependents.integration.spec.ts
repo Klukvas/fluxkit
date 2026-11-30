@@ -44,7 +44,7 @@ describe("version retention review counts (real Postgres)", () => {
   async function order() {
     const id = randomUUID();
     await pool.query(
-      "insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at) values($1,$2,'paid','uk','UAH',100,0,0,0,100,now(),gen_random_uuid(),repeat('a',64),now()+interval '1 hour')",
+      "insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at,paid_at) values($1,$2,'paid','uk','UAH',100,0,0,0,100,now(),gen_random_uuid(),repeat('a',64),now()+interval '1 hour',now())",
       [id, `${id.slice(0, 4).toUpperCase()}-${id.slice(4, 8).toUpperCase()}`],
     );
     return id;

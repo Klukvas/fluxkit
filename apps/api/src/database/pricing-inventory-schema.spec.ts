@@ -49,6 +49,13 @@ describe("pricing and inventory schema (real Postgres)", () => {
     await pool.query(
       'alter table if exists "shipment" drop constraint if exists "shipment_integration_credential_version_id_fkey"',
     );
+    // Migration 0029 (ADR 0063) points sales_order at its pinned COD shipment: drop that link and the COD tables first.
+    await pool.query(
+      'alter table if exists "sales_order" drop constraint if exists "sales_order_cod_shipment_id_fkey"',
+    );
+    await pool.query('drop table if exists "cod_attention"');
+    await pool.query('drop table if exists "cod_payout"');
+    await pool.query('drop function if exists "cod_payout_requires_cod_order"()');
     // Reverse dependency order, no CASCADE (same reasoning as migrations.spec.ts).
     for (const name of [
       "integration_merchant_baseline",

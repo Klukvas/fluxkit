@@ -183,6 +183,7 @@ describe("privacy schema (migration 0009, real Postgres)", () => {
     idempotency_key: randomUUID(),
     request_fingerprint: "a".repeat(64),
     expires_at: FUTURE,
+    paid_at: "2026-09-30T00:00:00Z",
     fulfilled_at: "2026-10-01T00:00:00Z",
     ...extra,
   });

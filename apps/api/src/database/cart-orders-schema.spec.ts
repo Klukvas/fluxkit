@@ -26,15 +26,6 @@ import * as ordersSchema from "./schema/orders.js";
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
-/*
- * TODO(fluxkit): ADR 0063 step 2 (migration C) adds `fulfilled_unpaid` to the three status CHECKs. Until it lands the
- * database refuses that core status, so these specs compare the CHECKs with core minus it and assert the refusal.
- */
-const STATUSES_AWAITING_MIGRATION: readonly string[] = ["fulfilled_unpaid"];
-const DATABASE_ORDER_STATUSES = ORDER_STATUSES.filter(
-  (status) => !STATUSES_AWAITING_MIGRATION.includes(status),
-);
-
 /** Same value in every spec that needs the migrated schema: they run in parallel workers on one database. */
 const SCHEMA_LOCK_KEY = 7_426_001;
 
@@ -78,6 +69,13 @@ describe("cart, customers and orders schema (real Postgres)", () => {
     await pool.query(
       'alter table if exists "shipment" drop constraint if exists "shipment_integration_credential_version_id_fkey"',
     );
+    // Migration 0029 (ADR 0063) points sales_order at its pinned COD shipment: drop that link and the COD tables first.
+    await pool.query(
+      'alter table if exists "sales_order" drop constraint if exists "sales_order_cod_shipment_id_fkey"',
+    );
+    await pool.query('drop table if exists "cod_attention"');
+    await pool.query('drop table if exists "cod_payout"');
+    await pool.query('drop function if exists "cod_payout_requires_cod_order"()');
     // Reverse dependency order, no CASCADE (same reasoning as migrations.spec.ts).
     for (const name of [
       "integration_merchant_baseline",
@@ -355,6 +353,46 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       ...extra,
     });
   const createOrder = (extra: Row = {}) => insertId("sales_order", guestOrderRow(extra));
+
+  /**
+   * Stores an order in `status` with the columns its status invariants need (ADR 0063 §2, migration 0029). A
+   * `fulfilled_unpaid` order pins a shipment of its own, which references the order, so it is placed first and then
+   * dispatched.
+   */
+  async function storeOrderIn(status: string): Promise<void> {
+    const at = "2026-10-01T00:00:00Z";
+    if (status !== "fulfilled_unpaid") {
+      await insert(
+        "sales_order",
+        guestOrderRow({
+          status,
+          paid_at: status === "paid" || status === "fulfilled" ? at : null,
+          fulfilled_at: status === "fulfilled" ? at : null,
+        }),
+      );
+      return;
+    }
+    const orderId = await createOrder({ payment_method: "cod" });
+    const shipmentId = await insertId("shipment", {
+      order_id: orderId,
+      provider_code: "fake",
+      status: "created",
+      client_reference: "0000-0001",
+      declared_value_amount: 2000,
+      currency: "UAH",
+      payer: "sender",
+      weight_grams: 1,
+      length_mm: 1,
+      width_mm: 1,
+      height_mm: 1,
+      cod_amount: 2000,
+      cod_currency: "UAH",
+    });
+    await client.query(
+      "update sales_order set status = 'fulfilled_unpaid', fulfilled_at = $2, cod_shipment_id = $3 where id = $1",
+      [orderId, at, shipmentId],
+    );
+  }
 
   const itemRow = (orderId: string, extra: Row = {}): Row => {
     sequence += 1;
@@ -890,11 +928,11 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       }
     });
 
-    it("accepts every status of core and rejects others; the list equals ORDER_STATUSES", async () => {
-      for (const status of DATABASE_ORDER_STATUSES) {
-        await expectAccepted(() => insert("sales_order", guestOrderRow({ status })));
+    it("accepts every status of core and rejects others; the CHECK list equals ORDER_STATUSES", async () => {
+      for (const status of ORDER_STATUSES) {
+        await expectAccepted(() => storeOrderIn(status));
       }
-      for (const status of ["Paid", "pending", "refunded", "", ...STATUSES_AWAITING_MIGRATION]) {
+      for (const status of ["Paid", "pending", "refunded", ""]) {
         await expectViolation(
           () => insert("sales_order", guestOrderRow({ status })),
           CHECK_VIOLATION,
@@ -902,7 +940,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
         );
       }
       expect(await constraintLiterals("sales_order", "sales_order_status_check")).toEqual(
-        [...DATABASE_ORDER_STATUSES].sort(),
+        [...ORDER_STATUSES].sort(),
       );
     });
 
@@ -1738,7 +1776,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
 
     it("accepts every status and actor of core and rejects others; the lists equal core", async () => {
       const orderId = await createOrder();
-      for (const status of DATABASE_ORDER_STATUSES) {
+      for (const status of ORDER_STATUSES) {
         await expectAccepted(() =>
           insert(
             "order_status_change",
@@ -1755,13 +1793,13 @@ describe("cart, customers and orders schema (real Postgres)", () => {
         (value) => insert("order_status_change", changeRow(orderId, { from_status: value })),
         "order_status_change_from_status_check",
         [null],
-        ["Paid", "pending", "", ...STATUSES_AWAITING_MIGRATION],
+        ["Paid", "pending", ""],
       );
       await expectBoundaries(
         (value) => insert("order_status_change", changeRow(orderId, { to_status: value })),
         "order_status_change_to_status_check",
         [],
-        ["Paid", "pending", "", ...STATUSES_AWAITING_MIGRATION],
+        ["Paid", "pending", ""],
       );
       await expectBoundaries(
         (value) => insert("order_status_change", changeRow(orderId, { actor_type: value })),
@@ -1771,10 +1809,10 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       );
       expect(
         await constraintLiterals("order_status_change", "order_status_change_to_status_check"),
-      ).toEqual([...DATABASE_ORDER_STATUSES].sort());
+      ).toEqual([...ORDER_STATUSES].sort());
       expect(
         await constraintLiterals("order_status_change", "order_status_change_from_status_check"),
-      ).toEqual([...DATABASE_ORDER_STATUSES].sort());
+      ).toEqual([...ORDER_STATUSES].sort());
       expect(
         await constraintLiterals("order_status_change", "order_status_change_actor_type_check"),
       ).toEqual([...ORDER_ACTORS].sort());

@@ -48,8 +48,8 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
   async function unresolvedRefund(client: pg.PoolClient): Promise<{ refundId: string }> {
     const orderId = randomUUID();
     await client.query(
-      `insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at)
-      values($1,'7K3M-9QX3','paid','uk','UAH',2500,0,0,0,2500,now(),$2,repeat('a',64),now()+interval '1 hour')`,
+      `insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at,paid_at)
+      values($1,'7K3M-9QX3','paid','uk','UAH',2500,0,0,0,2500,now(),$2,repeat('a',64),now()+interval '1 hour',now())`,
       [orderId, randomUUID()],
     );
     const paymentId = randomUUID();
@@ -73,11 +73,15 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
     };
     const when = journal.entries.find((entry) => entry.tag === tag)?.when;
     expect(when).toBeTypeOf("number");
-    // 0028_order_discounts is the only newer migration; its down script goes first so the migrator re-applies both.
+    // The newer migrations' down scripts go first, newest first, so the migrator re-applies all of them.
     const newer = journal.entries.slice(
       journal.entries.findIndex((entry) => entry.tag === tag) + 1,
     );
-    expect(newer.map((entry) => entry.tag)).toEqual(["0028_order_discounts"]);
+    expect(newer.map((entry) => entry.tag)).toEqual([
+      "0028_order_discounts",
+      "0029_cash_on_delivery",
+    ]);
+    const cashOnDeliveryDown = await readFile(`${folder}/0029_cash_on_delivery.down.sql`, "utf8");
     const orderDiscountsDown = await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8");
     const down = await readFile(`${folder}/${tag}.down.sql`, "utf8");
     expect(down).toContain(`created_at = ${String(when)}`);
@@ -88,6 +92,7 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
     expect(await addedColumns()).toEqual(ADDED_COLUMNS);
     expect(await automaticCheck()).toBe(AUTOMATIC_CHECK);
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(cashOnDeliveryDown);
       await pool.query(orderDiscountsDown);
       await pool.query(down);
       expect(await addedColumns()).toEqual([]);

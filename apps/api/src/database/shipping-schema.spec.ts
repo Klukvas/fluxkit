@@ -227,6 +227,7 @@ describe("shipping schema (migration 0006, real Postgres)", () => {
       idempotency_key: randomUUID(),
       request_fingerprint: "a".repeat(64),
       expires_at: "2099-01-01T00:00:00Z",
+      paid_at: "2026-10-01T00:00:00Z",
     });
     return { id, number };
   }

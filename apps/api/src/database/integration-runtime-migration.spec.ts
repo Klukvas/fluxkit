@@ -108,6 +108,7 @@ describe("integration runtime migration 0020 (real disposable Postgres)", () => 
     // 0021 is newer and is not part of this down script. Its journal row would block the re-apply below.
     const routeDown = await readFile(`${folder}/0021_email_route_mode.down.sql`, "utf8");
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(await readFile(`${folder}/0029_cash_on_delivery.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0027_payment_refund_resolution.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0026_checkout_payment_method.down.sql`, "utf8"));

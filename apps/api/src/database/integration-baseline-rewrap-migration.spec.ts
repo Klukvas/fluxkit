@@ -81,6 +81,7 @@ describe("baseline rewrap migration 0025 (real Postgres)", () => {
       (e) => e.tag === "0027_payment_refund_resolution",
     )?.when;
     const orderDiscountsWhen = journal.entries.find((e) => e.tag === "0028_order_discounts")?.when;
+    const cashOnDeliveryWhen = journal.entries.find((e) => e.tag === "0029_cash_on_delivery")?.when;
     for (let pass = 0; pass < 2; pass++) {
       const before = (
         await pool.query<{ created_at: string }>(
@@ -88,6 +89,7 @@ describe("baseline rewrap migration 0025 (real Postgres)", () => {
         )
       ).rows;
       // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+      await pool.query(await readFile(`${folder}/0029_cash_on_delivery.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0027_payment_refund_resolution.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0026_checkout_payment_method.down.sql`, "utf8"));
@@ -103,7 +105,8 @@ describe("baseline rewrap migration 0025 (real Postgres)", () => {
             Number(r.created_at) !== when &&
             Number(r.created_at) !== paymentMethodWhen &&
             Number(r.created_at) !== refundResolutionWhen &&
-            Number(r.created_at) !== orderDiscountsWhen,
+            Number(r.created_at) !== orderDiscountsWhen &&
+            Number(r.created_at) !== cashOnDeliveryWhen,
         ),
       );
       await assertGuard(false);
