@@ -1,16 +1,19 @@
 -- Hand-written pre-check (ADR 0063 §10): the status/timestamp CHECKs added below must not fail halfway with a bare
 -- constraint error. Count the legacy rows that break them and refuse with that count, never repairing anything; the
--- remedy is docs/migrations/0029-cash-on-delivery.md. Only the paid_at and fulfilled_at invariants can fail here: every
--- COD column is new and NULL. The CHECKs themselves stay the final guard against a row written after this count.
+-- remedy is docs/migrations/0029-cash-on-delivery.md. Only the CHECKs over existing columns can fail here: the paid_at
+-- and fulfilled_at invariants, and "a COD order is never paid" (payment_method exists since 0026, so a fork may have
+-- written `cod` already). The other new CHECKs read only new columns (NULL) or the new status `fulfilled_unpaid`, which
+-- no legacy row can have. The CHECKs themselves stay the final guard against a row written after this count.
 DO $$
 DECLARE
   violating bigint;
 BEGIN
   SELECT count(*) INTO violating FROM sales_order
   WHERE (status IN ('paid', 'fulfilled') AND paid_at IS NULL)
-    OR (status = 'fulfilled' AND fulfilled_at IS NULL);
+    OR (status = 'fulfilled' AND fulfilled_at IS NULL)
+    OR (payment_method = 'cod' AND status = 'paid');
   IF violating > 0 THEN
-    RAISE EXCEPTION 'Migration 0029 refused: % sales_order row(s) break the status/timestamp invariants (paid or fulfilled without paid_at, fulfilled without fulfilled_at); repair them by hand from order_status_change, see docs/migrations/0029-cash-on-delivery.md', violating
+    RAISE EXCEPTION 'Migration 0029 refused: % sales_order row(s) break the status/timestamp invariants (paid or fulfilled without paid_at, fulfilled without fulfilled_at, a cod order in status paid); repair them by hand from order_status_change, see docs/migrations/0029-cash-on-delivery.md', violating
       USING ERRCODE = 'check_violation';
   END IF;
 END $$;--> statement-breakpoint
@@ -80,7 +83,7 @@ ALTER TABLE "cod_attention" ADD CONSTRAINT "cod_attention_resolved_by_fkey" FORE
 ALTER TABLE "cod_payout" ADD CONSTRAINT "cod_payout_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "public"."sales_order"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "cod_payout" ADD CONSTRAINT "cod_payout_order_id_shipment_id_fkey" FOREIGN KEY ("order_id","shipment_id") REFERENCES "public"."shipment"("order_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "cod_payout" ADD CONSTRAINT "cod_payout_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."admin_user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "cod_attention_open_key" ON "cod_attention" USING btree ("order_id","code",coalesce("payout_reference", ''),coalesce("shipment_id"::text, '')) WHERE "cod_attention"."resolved_at" IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "cod_attention_open_key" ON "cod_attention" USING btree ("order_id","code",coalesce("payout_reference", ''),coalesce("shipment_id"::text, ''),coalesce("amount", -1)) WHERE "cod_attention"."resolved_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "cod_attention_order_id_created_at_idx" ON "cod_attention" USING btree ("order_id","created_at");--> statement-breakpoint
 CREATE INDEX "cod_attention_open_created_at_idx" ON "cod_attention" USING btree ("created_at") WHERE "cod_attention"."resolved_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "cod_attention_resolved_by_idx" ON "cod_attention" USING btree ("resolved_by");--> statement-breakpoint
@@ -92,6 +95,8 @@ ALTER TABLE "order_status_change" ADD CONSTRAINT "order_status_change_to_status_
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_paid_at_check" CHECK ("sales_order"."status" NOT IN ('paid', 'fulfilled') OR "sales_order"."paid_at" IS NOT NULL);--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_fulfilled_at_check" CHECK ("sales_order"."status" NOT IN ('fulfilled', 'fulfilled_unpaid') OR "sales_order"."fulfilled_at" IS NOT NULL);--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_cod_shipment_check" CHECK ("sales_order"."status" <> 'fulfilled_unpaid' OR "sales_order"."cod_shipment_id" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_fulfilled_unpaid_paid_at_check" CHECK ("sales_order"."status" <> 'fulfilled_unpaid' OR "sales_order"."paid_at" IS NULL);--> statement-breakpoint
+ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_cod_paid_status_check" CHECK ("sales_order"."payment_method" IS DISTINCT FROM 'cod' OR "sales_order"."status" <> 'paid');--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_cod_shipment_method_check" CHECK ("sales_order"."cod_shipment_id" IS NULL OR "sales_order"."payment_method" = 'cod');--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_cod_closure_disposition_check" CHECK ("sales_order"."cod_closure_disposition" IS NULL OR "sales_order"."cod_closure_disposition" IN ('returned', 'lost'));--> statement-breakpoint
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_cod_closure_state_check" CHECK ("sales_order"."cod_closure_disposition" IS NULL OR ("sales_order"."status" = 'cancelled' AND "sales_order"."payment_method" = 'cod' AND "sales_order"."fulfilled_at" IS NOT NULL));--> statement-breakpoint
@@ -107,20 +112,65 @@ ALTER TABLE "shipment_status_change" ADD CONSTRAINT "shipment_status_change_reas
 ALTER TABLE "shipping_method" ADD CONSTRAINT "shipping_method_cod_enabled_check" CHECK (NOT "shipping_method"."cod_enabled" OR ("shipping_method"."provider_code" IS NOT NULL AND "shipping_method"."kind" <> 'store_pickup'));--> statement-breakpoint
 -- Hand-written part (drizzle-kit models neither this foreign key nor triggers). The order's pinned COD shipment is one
 -- of its own: (id, cod_shipment_id) -> shipment (order_id, id). Not in the Drizzle schema because orders.ts cannot
--- import shipping.ts (shipping.ts imports orders.ts); migrations.spec.ts asserts it in the migrated database.
+-- import shipping.ts (shipping.ts imports orders.ts); cash-on-delivery-migration.spec.ts asserts it in the migrated
+-- database.
 ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_cod_shipment_id_fkey" FOREIGN KEY ("id","cod_shipment_id") REFERENCES "public"."shipment"("order_id","id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
--- A payout line settles a cash-on-delivery order only (ADR 0063 §10): a cross-table rule a CHECK cannot state. FOR SHARE
--- keeps the order's payment method stable until the inserting transaction ends. A missing order is left to the foreign
--- key, so its error stays the usual 23503.
+-- A payout line settles one cash-on-delivery order exactly (ADR 0063 §4 and §10, step 2 review): the order pays by COD,
+-- the gross is the order total in the order currency and the shipment is the order's pinned COD shipment. Cross-table
+-- rules a CHECK cannot state. FOR SHARE keeps those order columns stable until the inserting transaction ends (the
+-- order-side trigger below refuses changing them once the line exists). A missing order is left to the foreign key, so
+-- its error stays the usual 23503. INSERT only: cod_payout_immutable refuses every UPDATE.
 CREATE FUNCTION "cod_payout_requires_cod_order"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   method text;
+  total bigint;
+  order_currency text;
+  pinned_shipment uuid;
 BEGIN
-  SELECT payment_method INTO method FROM sales_order WHERE id = NEW.order_id FOR SHARE;
-  IF FOUND AND method IS DISTINCT FROM 'cod' THEN
+  SELECT payment_method, total_amount, currency, cod_shipment_id
+    INTO method, total, order_currency, pinned_shipment
+    FROM sales_order WHERE id = NEW.order_id FOR SHARE;
+  IF NOT FOUND THEN
+    RETURN NEW;
+  END IF;
+  IF method IS DISTINCT FROM 'cod' THEN
     RAISE EXCEPTION 'cod_payout is only for a cash-on-delivery order' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.gross_amount <> total THEN
+    RAISE EXCEPTION 'cod_payout gross_amount must equal the order total_amount' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.currency <> order_currency THEN
+    RAISE EXCEPTION 'cod_payout currency must equal the order currency' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.shipment_id IS DISTINCT FROM pinned_shipment THEN
+    RAISE EXCEPTION 'cod_payout shipment_id must be the order''s pinned cod_shipment_id' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END;
 $$;--> statement-breakpoint
-CREATE TRIGGER "cod_payout_requires_cod_order" BEFORE INSERT OR UPDATE OF "order_id" ON "cod_payout" FOR EACH ROW EXECUTE FUNCTION "cod_payout_requires_cod_order"();
+CREATE TRIGGER "cod_payout_requires_cod_order" BEFORE INSERT ON "cod_payout" FOR EACH ROW EXECUTE FUNCTION "cod_payout_requires_cod_order"();--> statement-breakpoint
+-- The payout line is the settlement record: a correction is an attention item and a manual accounting step, never an
+-- UPDATE (like order_discount_immutable in 0028, SQLSTATE 23001). DELETE stays possible on purpose: application code
+-- never deletes a payout line (no route, job or cascade does; its order and shipment are RESTRICT and nothing references
+-- the line), and the test fixtures' COD cleanup (releaseCodRowsOfOrders) deletes lines before it unpins their orders.
+CREATE FUNCTION "cod_payout_immutable"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'cod_payout is immutable: UPDATE is not allowed' USING ERRCODE = 'restrict_violation';
+END;
+$$;--> statement-breakpoint
+CREATE TRIGGER "cod_payout_immutable" BEFORE UPDATE ON "cod_payout" FOR EACH ROW EXECUTE FUNCTION "cod_payout_immutable"();--> statement-breakpoint
+-- Row triggers do not fire on TRUNCATE: the statement-level guard of 0011 refuses it (also through TRUNCATE ... CASCADE),
+-- like every table with an immutable or append-only row trigger. A bulk wipe of settlement records is never a cleanup.
+CREATE TRIGGER "cod_payout_no_truncate" BEFORE TRUNCATE ON "cod_payout" FOR EACH STATEMENT EXECUTE FUNCTION "append_only_refuse_truncate"();--> statement-breakpoint
+-- An order with a payout line keeps the payment method and the pinned shipment the line was checked against (defence in
+-- depth, step 2 review). The payout insert reads the order FOR SHARE, so the two triggers cannot pass each other.
+CREATE FUNCTION "sales_order_cod_payout_pinned"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM cod_payout WHERE order_id = NEW.id) THEN
+    RAISE EXCEPTION 'sales_order payment_method and cod_shipment_id cannot change while a cod_payout line exists'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;--> statement-breakpoint
+CREATE TRIGGER "sales_order_cod_payout_pinned" BEFORE UPDATE OF "payment_method", "cod_shipment_id" ON "sales_order" FOR EACH ROW WHEN (OLD."payment_method" IS DISTINCT FROM NEW."payment_method" OR OLD."cod_shipment_id" IS DISTINCT FROM NEW."cod_shipment_id") EXECUTE FUNCTION "sales_order_cod_payout_pinned"();

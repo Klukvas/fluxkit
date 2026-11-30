@@ -55,7 +55,11 @@ BEGIN
     RAISE EXCEPTION 'Cannot remove cash on delivery while a shipping method has COD enabled';
   END IF;
 END $$;
+-- Dropping the table drops its three triggers; the order-side trigger goes by name. None of them holds data.
+DROP TRIGGER sales_order_cod_payout_pinned ON sales_order;
+DROP FUNCTION sales_order_cod_payout_pinned();
 DROP TABLE cod_payout;
+DROP FUNCTION cod_payout_immutable();
 DROP FUNCTION cod_payout_requires_cod_order();
 DROP TABLE cod_attention;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_cod_shipment_id_fkey;
@@ -65,6 +69,8 @@ ALTER TABLE sales_order DROP CONSTRAINT sales_order_cod_closure_unpaid_check;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_cod_closure_state_check;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_cod_closure_disposition_check;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_cod_shipment_method_check;
+ALTER TABLE sales_order DROP CONSTRAINT sales_order_cod_paid_status_check;
+ALTER TABLE sales_order DROP CONSTRAINT sales_order_fulfilled_unpaid_paid_at_check;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_cod_shipment_check;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_fulfilled_at_check;
 ALTER TABLE sales_order DROP CONSTRAINT sales_order_paid_at_check;

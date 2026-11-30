@@ -226,6 +226,16 @@ export const salesOrder = pgTable(
       "sales_order_cod_shipment_check",
       sql`${t.status} <> 'fulfilled_unpaid' OR ${t.codShipmentId} IS NOT NULL`,
     ),
+    // A dispatched, unsettled COD order has no payment time: settlement sets it together with `fulfilled`.
+    check(
+      "sales_order_fulfilled_unpaid_paid_at_check",
+      sql`${t.status} <> 'fulfilled_unpaid' OR ${t.paidAt} IS NULL`,
+    ),
+    // A COD order is never `paid`: it goes from `fulfilled_unpaid` straight to `fulfilled` (ADR 0063 §2).
+    check(
+      "sales_order_cod_paid_status_check",
+      sql`${t.paymentMethod} IS DISTINCT FROM 'cod' OR ${t.status} <> 'paid'`,
+    ),
     // Only a cash-on-delivery order pins a shipment.
     check(
       "sales_order_cod_shipment_method_check",

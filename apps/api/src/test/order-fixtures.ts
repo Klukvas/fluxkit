@@ -67,9 +67,9 @@ export async function deletePaymentsOfOrders(
  * shipment. A dispatched or closed COD order can not lose its pin while it is in that state (CHECKs), so it is moved to
  * `expired` first: a status only this cleanup gives it, right before the order is deleted.
  *
- * TODO(fluxkit): ADR 0063: the order of this cleanup is load-bearing (payout lines and attention items, then the pin,
- * then the shipments, then the orders). If migration 0029 makes `cod_payout` rows immutable against DELETE too, or
- * refuses to unpin an order with a payout, this cleanup needs a test-only path (or the specs keep their COD orders).
+ * The order of this cleanup is load-bearing (payout lines and attention items, then the pin, then the shipments, then
+ * the orders): migration 0029 refuses UPDATE of a `cod_payout` row but allows DELETE, and refuses unpinning an order
+ * only while it still has a payout line.
  */
 export async function releaseCodRowsOfOrders(
   pool: pg.Pool,

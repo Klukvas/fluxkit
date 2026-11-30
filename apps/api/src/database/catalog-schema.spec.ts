@@ -58,6 +58,7 @@ describe("catalog schema (real Postgres)", () => {
     await pool.query('drop table if exists "cod_attention"');
     await pool.query('drop table if exists "cod_payout"');
     await pool.query('drop function if exists "cod_payout_requires_cod_order"()');
+    await pool.query('drop function if exists "cod_payout_immutable"()');
     // Reverse dependency order, no CASCADE (same reasoning as migrations.spec.ts).
     for (const name of [
       "integration_merchant_baseline",
@@ -135,6 +136,8 @@ describe("catalog schema (real Postgres)", () => {
     await pool.query('drop function if exists "order_adjustment_append_only"()');
     await pool.query('drop function if exists "order_item_immutable"()');
     await pool.query('drop function if exists "order_discount_immutable"()');
+    // Migration 0029's order-side trigger function: free only once sales_order (and its trigger) is gone.
+    await pool.query('drop function if exists "sales_order_cod_payout_pinned"()');
     await pool.query('drop function if exists "stock_movement_append_only"()');
   }
 

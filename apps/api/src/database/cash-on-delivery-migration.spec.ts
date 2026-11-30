@@ -47,10 +47,12 @@ const ADDED_CONSTRAINTS = [
   "sales_order_cod_closure_evidence_check",
   "sales_order_cod_closure_state_check",
   "sales_order_cod_closure_unpaid_check",
+  "sales_order_cod_paid_status_check",
   "sales_order_cod_shipment_check",
   "sales_order_cod_shipment_id_fkey",
   "sales_order_cod_shipment_method_check",
   "sales_order_fulfilled_at_check",
+  "sales_order_fulfilled_unpaid_paid_at_check",
   "sales_order_paid_at_check",
   "shipment_cod_amount_check",
   "shipment_cod_confirmed_amount_check",
@@ -62,11 +64,26 @@ const ADDED_CONSTRAINTS = [
   "shipping_method_cod_enabled_check",
 ];
 
+// The hand-written trigger functions; each trigger has its function's name. cod_payout's triggers go with the table,
+// sales_order's by name. cod_payout_no_truncate uses 0011's shared append_only_refuse_truncate().
+const ADDED_FUNCTIONS = [
+  "cod_payout_immutable",
+  "cod_payout_requires_cod_order",
+  "sales_order_cod_payout_pinned",
+];
+const ADDED_TRIGGERS = [
+  "cod_payout_immutable",
+  "cod_payout_no_truncate",
+  "cod_payout_requires_cod_order",
+  "sales_order_cod_payout_pinned",
+];
+
 interface SchemaState {
   tables: string[];
   columns: string[];
   constraints: string[];
   functions: string[];
+  triggers: string[];
   indexes: string[];
   statusChecks: Record<string, string>;
 }
@@ -99,7 +116,12 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       [ADDED_CONSTRAINTS],
     );
     const functions = await pool.query<{ name: string }>(
-      "select proname as name from pg_proc where proname = 'cod_payout_requires_cod_order'",
+      "select proname as name from pg_proc where proname = any($1) order by 1",
+      [ADDED_FUNCTIONS],
+    );
+    const triggers = await pool.query<{ name: string }>(
+      "select tgname as name from pg_trigger where tgname = any($1) order by 1",
+      [ADDED_TRIGGERS],
     );
     const indexes = await pool.query<{ name: string }>(
       "select indexname as name from pg_indexes where schemaname='public' and indexname = 'shipment_operation_claimed_at_idx'",
@@ -113,6 +135,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       columns: columns.rows.map((row) => row.name),
       constraints: constraints.rows.map((row) => row.name),
       functions: functions.rows.map((row) => row.name),
+      triggers: triggers.rows.map((row) => row.name),
       indexes: indexes.rows.map((row) => row.name),
       statusChecks: Object.fromEntries(checks.rows.map((row) => [row.name, row.definition])),
     };
@@ -207,8 +230,9 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
   /** A COD order dispatched on its own COD shipment (`fulfilled_unpaid`). */
   async function dispatchedCodOrder(
     db: Executor,
+    order: Record<string, unknown> = {},
   ): Promise<{ orderId: string; shipmentId: string }> {
-    const orderId = await insertOrder(db, { payment_method: "cod" });
+    const orderId = await insertOrder(db, { payment_method: "cod", ...order });
     const shipmentId = await insertShipment(db, orderId, COD_SHIPMENT);
     await db.query(
       "update sales_order set status='fulfilled_unpaid', fulfilled_at=now(), cod_shipment_id=$2 where id=$1",
@@ -351,7 +375,8 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     tables: ["cod_attention", "cod_payout"],
     columns: ADDED_COLUMNS,
     constraints: ADDED_CONSTRAINTS,
-    functions: ["cod_payout_requires_cod_order"],
+    functions: ADDED_FUNCTIONS,
+    triggers: ADDED_TRIGGERS,
     indexes: ["shipment_operation_claimed_at_idx"],
     statusChecks: APPLIED_STATUS_CHECKS,
   };
@@ -360,6 +385,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     columns: [],
     constraints: [],
     functions: [],
+    triggers: [],
     indexes: [],
     statusChecks: LEGACY_STATUS_CHECKS,
   };
@@ -391,10 +417,16 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       status: "fulfilled",
       paid_at: new Date(),
     });
+    // payment_method exists since 0026: a fork may have stored a `cod` order as `paid`.
+    const codPaid = await insertOrder(pool, {
+      status: "paid",
+      paid_at: new Date(),
+      payment_method: "cod",
+    });
     const before = await journal();
     await expect(migrate(drizzle(pool), { migrationsFolder: folder })).rejects.toMatchObject({
       cause: expect.objectContaining({
-        message: expect.stringMatching(/^Migration 0029 refused: 2 sales_order row\(s\) break/),
+        message: expect.stringMatching(/^Migration 0029 refused: 3 sales_order row\(s\) break/),
       }),
     });
     // Nothing of 0029 was applied and no row was repaired.
@@ -414,10 +446,15 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     await pool.query("update sales_order set fulfilled_at = now() where id = $1", [
       fulfilledWithoutFulfilledAt,
     ]);
+    // Here the goods went out and the money arrived: the order is `fulfilled`.
+    await pool.query(
+      "update sales_order set status = 'fulfilled', fulfilled_at = now() where id = $1",
+      [codPaid],
+    );
     await migrate(drizzle(pool), { migrationsFolder: folder });
     expect(await state()).toEqual(APPLIED);
     await pool.query("delete from sales_order where id = any($1)", [
-      [paidWithoutPaidAt, fulfilledWithoutFulfilledAt],
+      [paidWithoutPaidAt, fulfilledWithoutFulfilledAt, codPaid],
     ]);
   });
 
@@ -449,9 +486,13 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
         name: "a payout line",
         message: /COD payout lines exist/,
         prepare: async (client) => {
-          const orderId = await insertOrder(client, { payment_method: "cod" });
-          const shipmentId = await insertShipment(client, orderId);
+          // Settled, so the fulfilled_unpaid guard (checked first) does not answer instead.
+          const { orderId, shipmentId } = await dispatchedCodOrder(client);
           await insertPayout(client, orderId, shipmentId);
+          await client.query(
+            "update sales_order set status='fulfilled', paid_at=now(), payment_reference='BATCH-1' where id=$1",
+            [orderId],
+          );
         },
       },
       {
@@ -635,6 +676,36 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
           [orderId, shipmentId],
         ),
       );
+      // A dispatched, unsettled COD order has no payment time.
+      await expectRefused(
+        client,
+        () =>
+          client.query(
+            "update sales_order set status='fulfilled_unpaid', fulfilled_at=now(), paid_at=now(), cod_shipment_id=$2 where id=$1",
+            [orderId, shipmentId],
+          ),
+        CHECK_VIOLATION,
+        "sales_order_fulfilled_unpaid_paid_at_check",
+      );
+      // A COD order is never `paid`; any other method (or none) still is.
+      await expectRefused(
+        client,
+        () =>
+          client.query("update sales_order set status='paid', paid_at=now() where id=$1", [
+            orderId,
+          ]),
+        CHECK_VIOLATION,
+        "sales_order_cod_paid_status_check",
+      );
+      for (const paymentMethod of ["fake", null]) {
+        await expectAccepted(client, () =>
+          insertOrder(client, {
+            status: "paid",
+            paid_at: new Date(),
+            payment_method: paymentMethod,
+          }),
+        );
+      }
 
       // Only a COD order pins a shipment, and only one of its own.
       const onlineOrderId = await insertOrder(client, { payment_method: "fake" });
@@ -913,25 +984,77 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
         () => insertPayout(client, randomUUID(), shipmentId),
         FOREIGN_KEY_VIOLATION,
       );
-      // The shipment must belong to the same order.
+
+      // The line matches its order (step 2 review): gross = total, same currency, the pinned shipment. The trigger runs
+      // before the CHECKs and the foreign keys, so these are its refusals.
+      const exact = await dispatchedCodOrder(client, { subtotal_amount: 1000, total_amount: 1000 });
       const otherCod = await dispatchedCodOrder(client);
+      // One active shipment per order: the other one is a cancelled earlier attempt.
+      const unpinnedShipmentId = await insertShipment(client, exact.orderId, {
+        ...COD_SHIPMENT,
+        status: "cancelled",
+      });
+      for (const [name, payout, message] of [
+        [
+          "gross 999 on total 1000",
+          { ...exact, extra: { gross_amount: 999 } },
+          "cod_payout gross_amount must equal the order total_amount",
+        ],
+        [
+          "gross 1001 on total 1000",
+          { ...exact, extra: { gross_amount: 1001 } },
+          "cod_payout gross_amount must equal the order total_amount",
+        ],
+        [
+          "gross above the maximum",
+          { ...exact, extra: { gross_amount: 1_000_000_000_001 } },
+          "cod_payout gross_amount must equal the order total_amount",
+        ],
+        [
+          "another currency",
+          { ...exact, extra: { gross_amount: 1000, currency: "EUR" } },
+          "cod_payout currency must equal the order currency",
+        ],
+        [
+          "the order's other, unpinned shipment",
+          { ...exact, shipmentId: unpinnedShipmentId, extra: { gross_amount: 1000 } },
+          "cod_payout shipment_id must be the order's pinned cod_shipment_id",
+        ],
+        [
+          "another order's shipment",
+          { ...exact, shipmentId: otherCod.shipmentId, extra: { gross_amount: 1000 } },
+          "cod_payout shipment_id must be the order's pinned cod_shipment_id",
+        ],
+      ] as const) {
+        const error = await expectRefused(
+          client,
+          () => insertPayout(client, payout.orderId, payout.shipmentId, payout.extra),
+          CHECK_VIOLATION,
+        );
+        expect(error.message, name).toBe(message);
+      }
+      await expectAccepted(client, () =>
+        insertPayout(client, exact.orderId, exact.shipmentId, { gross_amount: 1000 }),
+      );
+      // The gross CHECK still guards a zero-total COD order, where the trigger's equality holds.
+      const free = await dispatchedCodOrder(client, {
+        subtotal_amount: 0,
+        total_amount: 0,
+      });
       await expectRefused(
         client,
-        () => insertPayout(client, orderId, otherCod.shipmentId),
-        FOREIGN_KEY_VIOLATION,
-        "cod_payout_order_id_shipment_id_fkey",
+        () => insertPayout(client, free.orderId, free.shipmentId, { gross_amount: 0 }),
+        CHECK_VIOLATION,
+        "cod_payout_gross_amount_check",
       );
 
       for (const [extra, constraint] of [
-        [{ gross_amount: 0 }, "cod_payout_gross_amount_check"],
-        [{ gross_amount: 1_000_000_000_001 }, "cod_payout_gross_amount_check"],
         [{ net_amount: -1 }, "cod_payout_net_amount_check"],
         [{ net_amount: 2501 }, "cod_payout_net_amount_check"],
         [{ payout_reference: "" }, "cod_payout_payout_reference_check"],
         [{ payout_reference: " BATCH" }, "cod_payout_payout_reference_check"],
         [{ payout_reference: "BATCH " }, "cod_payout_payout_reference_check"],
         [{ payout_reference: "x".repeat(129) }, "cod_payout_payout_reference_check"],
-        [{ currency: "uah" }, "cod_payout_currency_check"],
         [{ carrier: "Fake!" }, "cod_payout_carrier_check"],
         [{ waybill: "WB 1" }, "cod_payout_waybill_check"],
       ] as const) {
@@ -975,6 +1098,61 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     });
   });
 
+  it("keeps a payout line immutable, and its order's payment method and pinned shipment (step 2 review)", async () => {
+    await inRolledBackTransaction(async (client) => {
+      const RESTRICT_VIOLATION = "23001";
+      const { orderId, shipmentId } = await dispatchedCodOrder(client);
+      const spareShipmentId = await insertShipment(client, orderId, {
+        ...COD_SHIPMENT,
+        status: "cancelled",
+      });
+      // Without a payout line the order may still be re-pinned to another of its own shipments.
+      await expectAccepted(client, () =>
+        client.query("update sales_order set cod_shipment_id=$2 where id=$1", [
+          orderId,
+          spareShipmentId,
+        ]),
+      );
+
+      await insertPayout(client, orderId, shipmentId);
+      for (const update of [
+        "update cod_payout set net_amount = 100 where order_id = $1",
+        "update cod_payout set payout_reference = payout_reference where order_id = $1",
+      ]) {
+        const error = await expectRefused(
+          client,
+          () => client.query(update, [orderId]),
+          RESTRICT_VIOLATION,
+        );
+        expect(error.message).toBe("cod_payout is immutable: UPDATE is not allowed");
+      }
+      for (const update of [
+        ["update sales_order set cod_shipment_id=$2 where id=$1", [orderId, spareShipmentId]],
+        ["update sales_order set payment_method='fake' where id=$1", [orderId]],
+      ] as const) {
+        const error = await expectRefused(
+          client,
+          () => client.query(update[0], [...update[1]]),
+          RESTRICT_VIOLATION,
+        );
+        expect(error.message).toBe(
+          "sales_order payment_method and cod_shipment_id cannot change while a cod_payout line exists",
+        );
+      }
+      // Writing the same values, or other columns, is not a change of either.
+      await expectAccepted(client, () =>
+        client.query(
+          "update sales_order set payment_method='cod', cod_shipment_id=$2, status='fulfilled', paid_at=now() where id=$1",
+          [orderId, shipmentId],
+        ),
+      );
+      // DELETE stays possible (the line is never deleted by application code; the test cleanup relies on it).
+      await expectAccepted(client, () =>
+        client.query("delete from cod_payout where order_id = $1", [orderId]),
+      );
+    });
+  });
+
   it("keeps at most one open attention item per order, code, payout reference and shipment", async () => {
     await inRolledBackTransaction(async (client) => {
       const { orderId, shipmentId } = await dispatchedCodOrder(client);
@@ -1005,6 +1183,21 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
         UNIQUE_VIOLATION,
         "cod_attention_open_key",
       );
+
+      // The amount is part of the key: the same reference with another amount is a new open item; an identical one is
+      // deduplicated, also through the target-less ON CONFLICT DO NOTHING the repositories use.
+      await expectAccepted(client, () =>
+        insertAttention(client, orderId, { ...partial, amount: 1500 }),
+      );
+      const insertOpen = (amount: number) =>
+        client.query(
+          `insert into cod_attention (order_id, code, payout_reference, amount, currency)
+           values ($1, 'partial_payout', 'BATCH-1', $2, 'UAH') on conflict do nothing`,
+          [orderId, amount],
+        );
+      expect((await insertOpen(1000)).rowCount, "identical item").toBe(0);
+      expect((await insertOpen(1500)).rowCount, "same reference, another amount").toBe(1);
+      expect((await insertOpen(1500)).rowCount, "that one again").toBe(0);
 
       // Resolved items are history: a new open item of the same kind is allowed again.
       await client.query(

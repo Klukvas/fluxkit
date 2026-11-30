@@ -19,9 +19,10 @@ import { shipment } from "./shipping.js";
 /**
  * Cash on delivery (ADR 0063 §4 and §10, migration 0029). Same naming conventions as `orders.ts` and `shipping.ts`.
  *
- * The BEFORE INSERT trigger that admits a `cod_payout` row only for an order whose `payment_method` is `cod` lives in the
- * hand-written part of `0029_cash_on_delivery.sql` (drizzle-kit does not model triggers; a CHECK cannot read another
- * table).
+ * The triggers live in the hand-written part of `0029_cash_on_delivery.sql` (drizzle-kit does not model triggers; a
+ * CHECK cannot read another table): a `cod_payout` row is admitted only for a COD order and only with that order's
+ * total, currency and pinned shipment; a written row is never updated; and an order with a payout line keeps its
+ * `payment_method` and `cod_shipment_id`.
  *
  * The shipment of a payout or an attention item belongs to the same order: the composite foreign keys point at
  * `shipment (order_id, id)`. RESTRICT everywhere: a COD order, its pinned shipment and their settlement record are
@@ -176,13 +177,16 @@ export const codAttention = pgTable(
       "cod_attention_resolution_check",
       sql`(${t.resolvedAt} IS NULL AND ${t.resolvedBy} IS NULL AND ${t.resolutionNote} IS NULL) OR (${t.resolvedAt} IS NOT NULL AND ${t.resolutionNote} IS NOT NULL AND ${t.resolvedAt} >= ${t.createdAt})`,
     ),
-    // coalesce(): a NULL would make every open item distinct, so retries would duplicate it.
+    // coalesce(): a NULL would make every open item distinct, so retries would duplicate it. The amount is part of the
+    // key: a second payout of a different amount under the same reference is a new fact, not a replay (amounts are
+    // positive, so -1 never collides).
     uniqueIndex("cod_attention_open_key")
       .on(
         t.orderId,
         t.code,
         sql`coalesce(${t.payoutReference}, '')`,
         sql`coalesce(${t.shipmentId}::text, '')`,
+        sql`coalesce(${t.amount}, -1)`,
       )
       .where(sql`${t.resolvedAt} IS NULL`),
     index("cod_attention_order_id_created_at_idx").on(t.orderId, t.createdAt),

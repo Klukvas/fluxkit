@@ -4117,6 +4117,14 @@
           "name": "sales_order_cod_shipment_check",
           "value": "\"sales_order\".\"status\" <> 'fulfilled_unpaid' OR \"sales_order\".\"cod_shipment_id\" IS NOT NULL"
         },
+        "sales_order_fulfilled_unpaid_paid_at_check": {
+          "name": "sales_order_fulfilled_unpaid_paid_at_check",
+          "value": "\"sales_order\".\"status\" <> 'fulfilled_unpaid' OR \"sales_order\".\"paid_at\" IS NULL"
+        },
+        "sales_order_cod_paid_status_check": {
+          "name": "sales_order_cod_paid_status_check",
+          "value": "\"sales_order\".\"payment_method\" IS DISTINCT FROM 'cod' OR \"sales_order\".\"status\" <> 'paid'"
+        },
         "sales_order_cod_shipment_method_check": {
           "name": "sales_order_cod_shipment_method_check",
           "value": "\"sales_order\".\"cod_shipment_id\" IS NULL OR \"sales_order\".\"payment_method\" = 'cod'"
@@ -5705,6 +5713,12 @@
             },
             {
               "expression": "coalesce(\"shipment_id\"::text, '')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "coalesce(\"amount\", -1)",
               "asc": true,
               "isExpression": true,
               "nulls": "last"

@@ -125,6 +125,8 @@ export async function ensureMigrated(
       "integration_managed_shipping_identity_guard",
       "order_discount_immutable",
       "cod_payout_requires_cod_order",
+      "cod_payout_immutable",
+      "sales_order_cod_payout_pinned",
     ]) {
       await client.query(`drop function if exists "public".${client.escapeIdentifier(name)}()`);
     }

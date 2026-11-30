@@ -481,6 +481,7 @@ describe("migrations", () => {
     await pool.query('drop table if exists "cod_attention"');
     await pool.query('drop table if exists "cod_payout"');
     await pool.query('drop function if exists "cod_payout_requires_cod_order"()');
+    await pool.query('drop function if exists "cod_payout_immutable"()');
     // Migration 0028 (discounts plan section 7) references order_adjustment and sales_order: it goes first.
     await pool.query('drop table if exists "order_discount"');
     await pool.query('drop function if exists "order_discount_immutable"()');
@@ -530,6 +531,8 @@ describe("migrations", () => {
     for (const name of cartCustomersOrdersFunctions) {
       await pool.query(`drop function if exists "${name}"()`);
     }
+    // Migration 0029's order-side trigger function (free once sales_order is gone).
+    await pool.query('drop function if exists "sales_order_cod_payout_pinned"()');
     for (const name of [...pricingInventoryTables].reverse()) {
       await pool.query(`drop table if exists "${name}"`);
     }
@@ -836,7 +839,7 @@ describe("migrations", () => {
     const optionGuideWhen = whenOf("0013_product_type_option_guide_page");
     // Every migration applied: 0011's guards plus the one 0028 adds to its own order_discount table.
     const TRUNCATE_GUARDS = {
-      triggers: [...TRUNCATE_GUARDED_TABLES, "order_discount"]
+      triggers: [...TRUNCATE_GUARDED_TABLES, "order_discount", "cod_payout"]
         .map((table) => `${table}_no_truncate`)
         .sort(),
       functions: ["append_only_refuse_truncate"],
