@@ -75,6 +75,19 @@ export const body = {
   markOrderPaid: {
     object: { reference: "string", amount: moneyInput },
   } satisfies Shape<Admin.MarkAdminOrderPaidBody>,
+  settleCodOrder: {
+    object: { payoutReference: "string", gross: moneyInput, net: { optional: moneyInput } },
+  } satisfies Shape<Admin.SettleAdminCodOrderBody>,
+  closeCodOrder: {
+    object: {
+      disposition: { enum: ["returned", "lost"] },
+      reason: "string",
+      evidenceReference: { optional: "string" },
+    },
+  } satisfies Shape<Admin.CloseAdminCodOrderBody>,
+  resolveCodAttention: {
+    object: { note: "string" },
+  } satisfies Shape<Admin.ResolveAdminCodAttentionBody>,
   refundPayment: {
     object: { amount: moneyInput, note: "string" },
   } satisfies Shape<Admin.RefundAdminPaymentBody>,

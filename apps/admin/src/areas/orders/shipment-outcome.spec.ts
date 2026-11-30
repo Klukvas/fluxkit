@@ -168,7 +168,8 @@ describe("createFieldErrors", () => {
     );
     expect(mapped.fields).toEqual({
       weightGrams: { key: "errors.reason.too_big" },
-      declaredValue: { key: "errors.generic", code: "currency_mismatch" },
+      // A known reason since the COD settlement rules (ADR 0063) gave `currency_mismatch` its own message.
+      declaredValue: { key: "errors.reason.currency_mismatch" },
     });
     expect(mapped.other).toEqual([
       { key: "errors.reason.invalid_value" },

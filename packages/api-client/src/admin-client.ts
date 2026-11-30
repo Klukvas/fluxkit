@@ -101,7 +101,9 @@ import type {
   AdminVariant,
   AdminVariantInventory,
   AdminVariantList,
+  AdminCodAttentionList,
   CancelAdminOrderBody,
+  CloseAdminCodOrderBody,
   CreateAdminAttributeBody,
   CreateAdminAttributeOptionBody,
   CreateAdminBrandBody,
@@ -115,6 +117,8 @@ import type {
   CreateAdminVariantBody,
   GenerateVariantsResult,
   MarkAdminOrderPaidBody,
+  ResolveAdminCodAttentionBody,
+  SettleAdminCodOrderBody,
   MoveAdminCategoryBody,
   ProductStatus,
   PutProductCategoriesBody,
@@ -330,6 +334,26 @@ export interface AdminClient {
     options?: CallOptions,
   ): Result<AdminOrder>;
   markOrderFulfilled(id: string, options?: CallOptions): Result<AdminOrder>;
+
+  // cash on delivery (ADR 0063; every refusal is `409 rule_violation`, rules in docs/api/orders.md)
+  /** Confirms the carrier's payout of a dispatched COD order; the same payout again answers the settled order. */
+  settleCodOrder(
+    id: string,
+    body: SettleAdminCodOrderBody,
+    options?: CallOptions,
+  ): Result<AdminOrder>;
+  closeCodOrder(
+    id: string,
+    body: CloseAdminCodOrderBody,
+    options?: CallOptions,
+  ): Result<AdminOrder>;
+  resolveCodAttention(
+    id: string,
+    attentionId: string,
+    body: ResolveAdminCodAttentionBody,
+    options?: CallOptions,
+  ): Result<AdminOrder>;
+  listCodAttention(options?: AdminPageOptions): Result<AdminCodAttentionList>;
 
   // shipments (ADR 0029 decision 10; `orders.read` to see, `orders.write` to act). Carrier writes are never retried.
   listShipments(id: string, options?: CallOptions): Result<AdminShipmentList>;
@@ -796,6 +820,13 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
       call("markOrderPaid", { pathParams: { id }, body, options: opts }),
     markOrderFulfilled: (id, opts) =>
       call("markOrderFulfilled", { pathParams: { id }, options: opts }),
+    settleCodOrder: (id, body, opts) =>
+      call("settleCodOrder", { pathParams: { id }, body, options: opts }),
+    closeCodOrder: (id, body, opts) =>
+      call("closeCodOrder", { pathParams: { id }, body, options: opts }),
+    resolveCodAttention: (id, attentionId, body, opts) =>
+      call("resolveCodAttention", { pathParams: { id, attentionId }, body, options: opts }),
+    listCodAttention: (opts) => call("listCodAttention", { options: opts }),
 
     listShipments: (id, opts) => call("listShipments", { pathParams: { id }, options: opts }),
     createShipment: (id, body, opts) =>

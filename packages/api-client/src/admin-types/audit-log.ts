@@ -24,7 +24,8 @@ export type AdminAuditAction =
   | "integration.revoked"
   | "integration.route_changed"
   | "integration.check_requested"
-  | "integration.check_completed";
+  | "integration.check_completed"
+  | "cod_attention.resolved";
 
 export type AdminAuditTargetKind =
   "customer" | "order" | "admin_user" | "privacy_request" | "email_suppression" | "integration";

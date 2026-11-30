@@ -85,6 +85,11 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     expiredAt: null,
     cancellationReason: null,
     paymentReference: null,
+    codShipmentId: null,
+    codClosureDisposition: null,
+    codClosureEvidence: null,
+    codPayout: null,
+    codAttention: [],
     paymentMethod: null,
     ...overrides,
   };

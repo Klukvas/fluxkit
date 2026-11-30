@@ -25,8 +25,8 @@ export const ORDER_ACTION_TARGETS: Record<OrderAction, OrderStatus> = {
 };
 
 /** The statuses an admin may start each action from (core: `awaiting_payment -> paid`, `paid -> fulfilled`, cancel both). */
-// TODO(fluxkit): ADR 0063 step 3: the hints ignore the payment method, so a COD order in `awaiting_payment` is offered
-// mark-paid (the API refuses it) and its dispatch and settlement are not offered as COD actions yet.
+// TODO(fluxkit): ADR 0063 step 6: the hints ignore the payment method, so a COD order in `awaiting_payment` is offered
+// mark-paid (the API refuses it, `cod_not_payable`) and not its dispatch; settlement and closure are not offered yet.
 const FROM: Record<OrderAction, readonly OrderStatus[]> = {
   markPaid: ["awaiting_payment"],
   markFulfilled: ["paid"],

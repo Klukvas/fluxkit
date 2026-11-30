@@ -160,6 +160,18 @@ export const KNOWN_REASON_CODES = [
   "shipping_address_required",
   "line_total_out_of_range",
   "subtotal_out_of_range",
+  // cash on delivery (ADR 0063, `docs/api/orders.md`)
+  "reservation_not_active",
+  "cod_waybill_required",
+  "cod_waybill_pending",
+  "cod_amount_mismatch",
+  "cod_dispatched",
+  "cod_not_payable",
+  "cod_payout_conflict",
+  "cod_order_closed",
+  "cod_evidence_required",
+  "currency_mismatch",
+  "already_resolved",
   // home banners (`docs/api/banners.md`): the i18n text codes not listed above, the link, layout, window, picture locales,
   // reorder and the 50 cap
   "locale_not_allowed",

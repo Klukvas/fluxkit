@@ -29,7 +29,7 @@ import {
   stockMovementList,
   variantInventory,
 } from "./testing/admin-shapes/inventory.js";
-import { order, orderList } from "./testing/admin-shapes/orders.js";
+import { codAttentionList, order, orderList } from "./testing/admin-shapes/orders.js";
 import { shipment, shipmentCreateResult, shipmentList } from "./testing/admin-shapes/shipments.js";
 import {
   payment,
@@ -188,6 +188,10 @@ const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   cancelOrder: order,
   markOrderPaid: order,
   markOrderFulfilled: order,
+  settleCodOrder: order,
+  closeCodOrder: order,
+  resolveCodAttention: order,
+  listCodAttention: codAttentionList,
   listShipments: shipmentList,
   createShipment: shipmentCreateResult,
   reconcileShipment: shipment,
@@ -345,6 +349,10 @@ const REQUEST_SHAPES: { [N in AdminOperationName]: RequestShapeOf<N> } = {
   cancelOrder: body.cancelOrder,
   markOrderPaid: body.markOrderPaid,
   markOrderFulfilled: null,
+  settleCodOrder: body.settleCodOrder,
+  closeCodOrder: body.closeCodOrder,
+  resolveCodAttention: body.resolveCodAttention,
+  listCodAttention: null,
   listShipments: null,
   createShipment: body.createShipment,
   reconcileShipment: null,

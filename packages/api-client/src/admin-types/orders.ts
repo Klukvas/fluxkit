@@ -130,6 +130,79 @@ export interface AdminOrder extends OrderDiscountTotals {
   expiredAt: string | null;
   cancellationReason: string | null;
   paymentReference: string | null;
+  /** Cash on delivery (ADR 0063): the shipment the order was dispatched on; null before dispatch and for other orders. */
+  codShipmentId: string | null;
+  /** A closed COD order: `returned` or `lost`; null otherwise. */
+  codClosureDisposition: AdminCodClosureDisposition | null;
+  /** A closed COD order: the carrier's return or loss confirmation; null otherwise and after anonymisation. */
+  codClosureEvidence: string | null;
+  /** The payout line of a settled COD order; null otherwise. */
+  codPayout: AdminCodPayout | null;
+  /** COD attention items of the order, open and resolved, oldest first. */
+  codAttention: AdminCodAttention[];
+}
+
+export type AdminCodClosureDisposition = "returned" | "lost";
+
+export type AdminCodAttentionCode =
+  | "partial_payout"
+  | "payout_after_closure"
+  | "cod_amount_unconfirmed"
+  | "waybill_cancelled_after_dispatch"
+  | "stale_carrier_answer";
+
+/** The payout line that settled a COD order (ADR 0063 §4). */
+export interface AdminCodPayout {
+  payoutReference: string;
+  /** What the carrier collected: the order total. */
+  gross: Money;
+  /** What reached the shop after the carrier's fee, when entered. */
+  net: Money | null;
+  createdAt: string;
+}
+
+/** A COD attention item (ADR 0063 §10): work for a person, resolved with a note and kept. */
+export interface AdminCodAttention {
+  id: string;
+  code: AdminCodAttentionCode;
+  shipmentId: string | null;
+  payoutReference: string | null;
+  amount: Money | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  /** Null while open and once that admin user was deleted. */
+  resolvedBy: string | null;
+  resolutionNote: string | null;
+}
+
+/** `GET /admin/cod-attention`: open items, oldest first, plus the derived orders past their dispatch deadline. */
+export interface AdminCodAttentionList extends Paginated<
+  AdminCodAttention & { orderId: string; orderNumber: string }
+> {
+  pastDispatchDeadline: { orderId: string; orderNumber: string; expiresAt: string }[];
+}
+
+/** `POST /admin/orders/{id}/cod-settlement`. */
+export interface SettleAdminCodOrderBody {
+  /** 1 to 128 letters, digits, punctuation, symbols and spaces (trimmed, NFC); one reference may cover several waybills. */
+  payoutReference: string;
+  /** Must equal the order total in the order currency. */
+  gross: Money;
+  /** 0 to the gross, in the gross currency. */
+  net?: Money;
+}
+
+/** `POST /admin/orders/{id}/cod-closure`. */
+export interface CloseAdminCodOrderBody {
+  disposition: AdminCodClosureDisposition;
+  reason: string;
+  /** Required for `lost`, and for `returned` unless the dispatch shipment is `returning` or `returned`. */
+  evidenceReference?: string;
+}
+
+/** `POST /admin/orders/{id}/cod-attention/{attentionId}/resolve`. */
+export interface ResolveAdminCodAttentionBody {
+  note: string;
 }
 
 /** The shipping snapshot of an order as the admin sees it: every locale of the title, the method link. */
