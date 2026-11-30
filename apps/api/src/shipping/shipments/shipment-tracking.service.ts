@@ -11,18 +11,24 @@ import {
 import { withJobTransaction, type JobLimits } from "../../common/job-limits.js";
 import { withTransaction, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
-import type { ShipmentRow } from "../../orders/orders.repository.js";
+import {
+  OrdersRepository,
+  type OrderRow,
+  type ShipmentRow,
+} from "../../orders/orders.repository.js";
 import { ShippingProviders } from "../registry/shipping-providers.js";
 import {
   SHIPMENT_CALL_TIMEOUTS,
   type ShipmentCallTimeouts,
 } from "../registry/provider-timeouts.js";
+import { CodShipmentsService } from "./cod-shipments.service.js";
 import { callProvider, type ProviderCallOutcome } from "./provider-call.js";
 import { ShipmentChanges, type ShipmentActorRef } from "./shipment-changes.js";
 import { shipmentStatusOf } from "./shipment-view.js";
 import {
   ShipmentsRepository,
   type DueShipment,
+  type ShipmentUpdate,
   type TrackingCursor,
 } from "./shipments.repository.js";
 import {
@@ -53,6 +59,16 @@ export interface TrackingApplyResult {
   readonly gaveUp: boolean;
 }
 
+/** The carrier code and time of an answer, stored whatever the status does; nothing when the carrier had no entry. */
+function carrierColumnsOf(update: TrackingUpdate | undefined): {
+  carrierStatusCode?: string;
+  carrierStatusAt?: Date | null;
+} {
+  return update === undefined
+    ? {}
+    : { carrierStatusCode: update.carrierStatusCode, carrierStatusAt: update.carrierStatusAt };
+}
+
 function isUpdate(value: unknown, requested: ReadonlySet<string>): value is TrackingUpdate {
   const update = value as Partial<TrackingUpdate> | null;
   return (
@@ -74,8 +90,9 @@ function isUpdate(value: unknown, requested: ReadonlySet<string>): value is Trac
 /**
  * Polling a carrier for shipment statuses (ADR 0029 decision 10), shared by the tracking job (actor `system`) and the
  * admin refresh (actor `admin`). The carrier is asked OUTSIDE any transaction (`poll`); each answer is then applied to one
- * shipment in its own short transaction (`applyAnswer`, `applyFailure`) that locks only that shipment row. Tracking never
- * touches the order: fulfilment stays an admin action (the owner's decision; no fulfilment port exists).
+ * shipment in its own short transaction (`applyAnswer`, `applyFailure`) that locks only that shipment row, except for a
+ * COD shipment (ADR 0063 §6): its order is locked first, then the shipment, both re-read (`CodShipmentsService`
+ * decides what a carrier cancellation means for it). Tracking never fulfils an order: dispatch stays an admin action.
  */
 @Injectable()
 export class ShipmentTrackingService {
@@ -84,7 +101,9 @@ export class ShipmentTrackingService {
   constructor(
     @Inject(DRIZZLE) private readonly database: Database,
     @Inject(ShipmentsRepository) private readonly shipments: ShipmentsRepository,
+    @Inject(OrdersRepository) private readonly orders: OrdersRepository,
     @Inject(ShipmentChanges) private readonly changes: ShipmentChanges,
+    @Inject(CodShipmentsService) private readonly cod: CodShipmentsService,
     @Inject(ShippingProviders) private readonly registry: ShippingProviders,
     @Inject(SHIPMENT_CALL_TIMEOUTS) private readonly timeouts: ShipmentCallTimeouts,
   ) {}
@@ -158,55 +177,72 @@ export class ShipmentTrackingService {
     limits?: JobLimits,
   ): Promise<TrackingApplyResult> {
     return this.inTransaction(limits, async (tx) => {
-      const row = await this.shipments.lock(tx, shipmentId);
+      const { order, row } = await this.lockForTracking(tx, shipmentId);
       if (row === undefined || !isTrackedShipmentStatus(shipmentStatusOf(row.status))) {
         return { applied: "gone", row, gaveUp: false };
       }
-      const carrierColumns =
-        update === undefined
-          ? {}
-          : {
-              carrierStatusCode: update.carrierStatusCode,
-              carrierStatusAt: update.carrierStatusAt,
-            };
       const status = shipmentStatusOf(row.status);
-      if (update?.status !== undefined && update.status !== null && update.status !== status) {
-        const poll = nextPollAfterAnswer(update.status, row.createdAt, now);
-        const changed = await this.changes.transition(tx, row, update.status, actor, {
-          now,
-          carrierStatusCode: update.carrierStatusCode,
-          columns: { ...carrierColumns, trackingAttempts: 0, nextTrackAt: nextTrackAtOf(poll) },
-        });
-        if (changed.ok) {
-          return { applied: "changed", row: changed.row, gaveUp: poll.kind === "given_up" };
-        }
-        this.logger.warn(
-          `Shipment ${row.id}: the carrier reported ${update.status} (code ${update.carrierStatusCode}) from ${status}, which is not allowed (${changed.reason}); ignored`,
-        );
-        return this.reschedule(
-          tx,
-          row,
-          {},
-          nextPollAfterAnswer(status, row.createdAt, now),
-          now,
-          "ignored",
-        );
+      const keep = nextPollAfterAnswer(status, row.createdAt, now);
+      if (update?.status === undefined || update.status === null || update.status === status) {
+        return this.reschedule(tx, row, carrierColumnsOf(update), keep, now, "unchanged");
       }
-      return this.reschedule(
-        tx,
-        row,
-        carrierColumns,
-        nextPollAfterAnswer(status, row.createdAt, now),
-        now,
-        "unchanged",
-      );
+      const reported = { ...update, status: update.status };
+      const poll = nextPollAfterAnswer(reported.status, row.createdAt, now);
+      const changed = await this.applyStatus(tx, { order, row, reported, actor, now, poll });
+      if (changed !== undefined) {
+        return { applied: "changed", row: changed, gaveUp: poll.kind === "given_up" };
+      }
+      return this.reschedule(tx, row, {}, keep, now, "ignored");
     });
+  }
+
+  /**
+   * A new carrier status through `ShipmentChanges` (journal row with the carrier code, event); `undefined` when it is not
+   * applied (the machine refuses it, or the COD rules of `CodShipmentsService.applyCarrierStatus` say so).
+   */
+  private async applyStatus(
+    tx: Transaction,
+    input: {
+      readonly order: OrderRow | undefined;
+      readonly row: ShipmentRow;
+      readonly reported: TrackingUpdate & { readonly status: CarrierReportedShipmentStatus };
+      readonly actor: ShipmentActorRef;
+      readonly now: Date;
+      readonly poll: NextPoll;
+    },
+  ): Promise<ShipmentRow | undefined> {
+    const { order, row, reported, actor, now, poll } = input;
+    const transition = async (extra: ShipmentUpdate): Promise<ShipmentRow | undefined> => {
+      const changed = await this.changes.transition(tx, row, reported.status, actor, {
+        now,
+        carrierStatusCode: reported.carrierStatusCode,
+        columns: {
+          ...carrierColumnsOf(reported),
+          ...extra,
+          trackingAttempts: 0,
+          nextTrackAt: nextTrackAtOf(poll),
+        },
+      });
+      if (changed.ok) return changed.row;
+      this.logger.warn(
+        `Shipment ${row.id}: the carrier reported ${reported.status} (code ${reported.carrierStatusCode}) from ${row.status}, which is not allowed (${changed.reason}); ignored`,
+      );
+      return undefined;
+    };
+    if (order === undefined) {
+      return transition({});
+    }
+    const cod = await this.cod.applyCarrierStatus(tx, order, row, reported.status, transition);
+    if (cod.kind === "default") {
+      return transition({});
+    }
+    return cod.kind === "changed" ? cod.row : undefined;
   }
 
   /** A failed poll of one shipment: one more try counted, the next poll by the growing delay. Never a status change. */
   applyFailure(shipmentId: string, now: Date, limits?: JobLimits): Promise<TrackingApplyResult> {
     return this.inTransaction(limits, async (tx) => {
-      const row = await this.shipments.lock(tx, shipmentId);
+      const { row } = await this.lockForTracking(tx, shipmentId);
       if (row === undefined || !isTrackedShipmentStatus(shipmentStatusOf(row.status))) {
         return { applied: "gone", row, gaveUp: false };
       }
@@ -219,6 +255,25 @@ export class ShipmentTrackingService {
       });
       return { applied: "retry", row: updated, gaveUp: poll.kind === "given_up" };
     });
+  }
+
+  /**
+   * The shipment locked for one tracking write. A COD shipment (ADR 0063 §6) has its order locked FIRST
+   * (`sales_order -> shipment`): its order id is read without a lock, which is safe because it never changes.
+   */
+  private async lockForTracking(
+    tx: Transaction,
+    shipmentId: string,
+  ): Promise<{ order: OrderRow | undefined; row: ShipmentRow | undefined }> {
+    const probe = await this.shipments.findById(tx, shipmentId);
+    if (probe === undefined) {
+      return { order: undefined, row: undefined };
+    }
+    if (probe.codAmount === null) {
+      return { order: undefined, row: await this.shipments.lock(tx, shipmentId) };
+    }
+    const order = await this.orders.lockById(tx, probe.orderId);
+    return { order, row: await this.shipments.lock(tx, shipmentId) };
   }
 
   private async reschedule(

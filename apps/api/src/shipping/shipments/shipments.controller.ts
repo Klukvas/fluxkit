@@ -8,8 +8,10 @@ import { ApiProblemResponses, ApiZodBody, ApiZodResponse } from "../../common/op
 import { uuidParam, ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { adminShipmentSchema } from "../../orders/orders.schemas.js";
 import {
+  confirmAbsentSchema,
   createShipmentResultSchema,
   createShipmentSchema,
+  type ConfirmAbsentBody,
   shipmentListSchema,
   type CreateShipmentBody,
   type CreateShipmentResult,
@@ -110,6 +112,27 @@ export class ShipmentsController {
     @CurrentAdmin() admin: AdminPrincipal,
   ): Promise<AdminShipmentView> {
     return this.shipments.cancel(id, shipmentId, admin.userId);
+  }
+
+  @Post(":id/shipments/:shipmentId/confirm-absent")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Confirm that the waybill of an open COD carrier operation does not exist",
+    description:
+      "Cash on delivery only (ADR 0063 §6): for a COD shipment of an order awaiting dispatch whose create or cancel claim is open (a lost or uncertain carrier answer). No carrier call: the operator confirms the absence with a mandatory reason, kept in the shipment journal with the acting admin. An open create claim settles the shipment `failed` (a new label may be prepared), an open cancel claim `cancelled`; the claim and the order's stock holds clear, and the order expires in the same transaction when its dispatch deadline has passed. A later carrier answer for that claim is stale and raises the COD attention item `stale_carrier_answer`.",
+  })
+  @ApiParam(ID_PARAM)
+  @ApiParam(SHIPMENT_PARAM)
+  @ApiZodBody(confirmAbsentSchema)
+  @ApiZodResponse(200, adminShipmentSchema, "The settled shipment.")
+  @ApiProblemResponses(400, 404, 409)
+  confirmAbsent(
+    @Param("id", uuidParam("id")) id: string,
+    @Param("shipmentId", uuidParam("shipmentId")) shipmentId: string,
+    @Body(new ZodValidationPipe(confirmAbsentSchema)) body: ConfirmAbsentBody,
+    @CurrentAdmin() admin: AdminPrincipal,
+  ): Promise<AdminShipmentView> {
+    return this.shipments.confirmAbsent(id, shipmentId, admin.userId, body.reason);
   }
 
   @Post(":id/shipments/:shipmentId/refresh")

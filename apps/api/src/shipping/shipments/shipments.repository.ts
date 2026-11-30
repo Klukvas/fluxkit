@@ -26,6 +26,11 @@ export type ShipmentUpdate = Partial<
     | "nextTrackAt"
     | "trackingAttempts"
     | "updatedAt"
+    | "operation"
+    | "operationToken"
+    | "operationClaimedAt"
+    | "codConfirmedAmount"
+    | "codConfirmedCurrency"
   >
 >;
 
@@ -90,7 +95,16 @@ export class ShipmentsRepository {
     return row;
   }
 
-  /** The shipment row locked until the transaction ends (the order row is never locked by a shipment change). */
+  /** A plain read by id (no lock): what a COD transaction reads to learn which order to lock first (ADR 0063 §6). */
+  async findById(db: DbExecutor, shipmentId: string): Promise<ShipmentRow | undefined> {
+    const [row] = await db.select().from(shipment).where(eq(shipment.id, shipmentId));
+    return row;
+  }
+
+  /**
+   * The shipment row locked until the transaction ends. A non-COD shipment change locks only this row; a COD one locks its
+   * order first (`sales_order -> shipment -> inventory`, ADR 0063 §6).
+   */
   async lock(tx: Transaction, shipmentId: string): Promise<ShipmentRow | undefined> {
     const [row] = await tx.select().from(shipment).where(eq(shipment.id, shipmentId)).for("update");
     return row;

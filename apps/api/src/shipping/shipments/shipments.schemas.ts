@@ -101,3 +101,15 @@ export const shipmentListSchema = z.object({
 });
 
 export type ShipmentList = z.output<typeof shipmentListSchema>;
+
+/** Longest reason of a confirmed absence (the `shipment_status_change.reason` CHECK). */
+export const CONFIRM_ABSENT_REASON_MAX_LENGTH = 500;
+
+/** `POST /admin/orders/{id}/shipments/{shipmentId}/confirm-absent` (ADR 0063 §6, owner decision 1). */
+export const confirmAbsentSchema = z.strictObject({
+  reason: trimmedText(CONFIRM_ABSENT_REASON_MAX_LENGTH).meta({
+    description: `Why the operator is sure the waybill does not exist at the carrier (for example: the carrier confirmed it by phone); trimmed, 1 to ${String(CONFIRM_ABSENT_REASON_MAX_LENGTH)} characters. Kept in the shipment journal, never in events or logs.`,
+  }),
+});
+
+export type ConfirmAbsentBody = z.output<typeof confirmAbsentSchema>;

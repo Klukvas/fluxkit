@@ -6,6 +6,7 @@ import {
   SHIPPING_PROVIDER_METADATA,
   shippingProviderMetadata,
   type CarrierReportedShipmentStatus,
+  type CashOnDeliveryCapability,
   type CityResult,
   type EstimateRequest,
   type Money,
@@ -138,6 +139,17 @@ const ALL_CAPABILITIES: ShippingCapabilities = Object.freeze({
   labels: true,
 });
 
+/** The test carrier collects cash on delivery in UAH (ADR 0063 §8) unless a spec takes the capability away. */
+export const TEST_CASH_ON_DELIVERY: CashOnDeliveryCapability = Object.freeze({
+  currencies: Object.freeze(["UAH"]),
+});
+
+/**
+ * How the test carrier echoes a COD waybill's amount: `echo` (what was asked), `omit` (no echo) or `mismatch` (one minor
+ * unit less: a carrier that accepted another amount).
+ */
+export type TestCodEcho = "echo" | "omit" | "mismatch";
+
 /**
  * One sequence for every test carrier of the process, behind a prefix of this process: several apps of one spec (one
  * per role) and earlier spec files share the database, where a waybill number is unique per provider.
@@ -182,6 +194,10 @@ export class TestShippingProvider implements ShippingProviderPort {
   readonly code: string = TEST_PROVIDER_CODE;
   /** Every capability by default; a spec may replace it (the registry checks it only at startup). */
   capabilities: ShippingCapabilities = ALL_CAPABILITIES;
+  /** COD in UAH by default; a spec may remove it (`undefined`) to prove a carrier without COD never gets `cod`. */
+  cashOnDelivery: CashOnDeliveryCapability | undefined = TEST_CASH_ON_DELIVERY;
+  /** How `createWaybill` (and so `findWaybill`) echoes a COD amount. */
+  codEcho: TestCodEcho = "echo";
   /** The directory the lookups answer from; a spec may replace it. */
   cities: readonly CityResult[] = TEST_CITIES;
   points: readonly PickupPoint[] = TEST_POINTS;
@@ -277,6 +293,8 @@ export class TestShippingProvider implements ShippingProviderPort {
     this.points = TEST_POINTS;
     this.estimateAmount = TEST_ESTIMATE_MINOR_UNITS;
     this.capabilities = ALL_CAPABILITIES;
+    this.cashOnDelivery = TEST_CASH_ON_DELIVERY;
+    this.codEcho = "echo";
     this.labelBytes = null;
     this.labelContentType = "application/pdf";
     this.settingsIssues = () => [];
@@ -357,6 +375,7 @@ export class TestShippingProvider implements ShippingProviderPort {
           currency: input.declaredValue.currency,
         },
         estimatedDeliveryDate: null,
+        cod: this.codEchoOf(input.cod),
       });
       this.waybills.set(created.providerRef, {
         created,
@@ -477,6 +496,13 @@ export class TestShippingProvider implements ShippingProviderPort {
     return Promise.resolve(
       providerFailure(failure.reason ?? "unavailable", failure.providerCodes ?? []),
     );
+  }
+
+  private codEchoOf(cod: Money | undefined): Money | null {
+    if (cod === undefined || this.codEcho === "omit") {
+      return null;
+    }
+    return this.codEcho === "mismatch" ? { ...cod, amount: cod.amount - 1 } : { ...cod };
   }
 
   private byTrackingNumber(trackingNumber: string): TestWaybill | undefined {

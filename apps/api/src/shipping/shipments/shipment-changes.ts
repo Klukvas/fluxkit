@@ -60,7 +60,7 @@ export class ShipmentChanges {
       throw new RangeError(`A shipment can not be created by ${actor.type}: ${decision.reason}`);
     }
     const row = await this.shipments.insert(tx, { ...values, status: "pending" });
-    await this.journal(tx, row, null, "pending", actor, null);
+    await this.journal(tx, row, null, "pending", actor, { carrierStatusCode: null, reason: null });
     return row;
   }
 
@@ -77,6 +77,8 @@ export class ShipmentChanges {
       readonly now: Date;
       readonly columns?: ShipmentUpdate;
       readonly carrierStatusCode?: string | null;
+      /** The operator's reason, kept in the journal (confirm absence, ADR 0063 §6); never in the event. */
+      readonly reason?: string;
     },
   ): Promise<ShipmentChangeResult> {
     const from = shipmentStatusOf(current.status);
@@ -93,7 +95,10 @@ export class ShipmentChanges {
       ...(to === "cancelled" ? { cancelledAt: options.now } : {}),
       ...(to === "delivered" ? { deliveredAt: options.now } : {}),
     });
-    await this.journal(tx, row, from, to, actor, options.carrierStatusCode ?? null);
+    await this.journal(tx, row, from, to, actor, {
+      carrierStatusCode: options.carrierStatusCode ?? null,
+      reason: options.reason ?? null,
+    });
     const type = shipmentEventTypeFor(to);
     if (type === null) {
       throw new RangeError(`Entering ${to} is not a change of an existing shipment`);
@@ -118,13 +123,14 @@ export class ShipmentChanges {
     from: ShipmentStatus | null,
     to: ShipmentStatus,
     actor: ShipmentActorRef,
-    carrierStatusCode: string | null,
+    entry: { readonly carrierStatusCode: string | null; readonly reason: string | null },
   ): Promise<void> {
     await this.shipments.insertStatusChange(tx, {
       shipmentId: row.id,
       fromStatus: from,
       toStatus: to,
-      carrierStatusCode,
+      carrierStatusCode: entry.carrierStatusCode,
+      reason: entry.reason,
       actorType: actor.type,
       actorAdminId: actor.type === "admin" ? actor.adminId : null,
     });
