@@ -8,6 +8,8 @@ const accountingKept = classified("pseudonymous", "D8", "included", "keep", ACCO
 const internalIdKept = classified("pseudonymous", "D8", "excluded", "keep", INTERNAL_ID);
 const lineKept = classified("pseudonymous", "D11", "included", "keep", ACCOUNTING);
 const lineIdKept = classified("pseudonymous", "D11", "excluded", "keep", INTERNAL_ID);
+const COD_DISPOSITION =
+  "Internal operational data of a COD closure (`returned` or `lost`, ADR 0063 §3); admin only, the export shows the status.";
 const DISCOUNT_SOURCE_ID =
   "Id of the discount definition in the feature that owned it; meaningless without the feature, the code is exported.";
 
@@ -47,7 +49,10 @@ export const orderTables: Inventory = {
       "created_at",
       "updated_at",
     ),
-    ...many(internalIdKept, "id"),
+    ...many(internalIdKept, "id", "cod_shipment_id"),
+    cod_closure_disposition: classified("pseudonymous", "D8", "excluded", "keep", COD_DISPOSITION),
+    // Operator free text of a COD closure (ADR 0063 §3), the same class as the cancellation reason.
+    cod_closure_evidence: classified("free_text", "D10", "included", "anonymise"),
     customer_id: classified(
       "pseudonymous",
       "D8",
