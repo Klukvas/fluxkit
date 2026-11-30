@@ -2760,7 +2760,9 @@
                 "integration.activated",
                 "integration.disabled",
                 "integration.revoked",
-                "integration.route_changed"
+                "integration.route_changed",
+                "integration.check_requested",
+                "integration.check_completed"
               ]
             }
           },
@@ -2837,7 +2839,9 @@
                               "integration.activated",
                               "integration.disabled",
                               "integration.revoked",
-                              "integration.route_changed"
+                              "integration.route_changed",
+                              "integration.check_requested",
+                              "integration.check_completed"
                             ]
                           },
                           "targetKind": {
@@ -10883,6 +10887,11 @@
                         "payment": {
                           "type": "object",
                           "properties": {
+                            "unavailableReason": {
+                              "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                              "type": "string",
+                              "enum": ["payment_not_available"]
+                            },
                             "canPay": {
                               "type": "boolean",
                               "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
@@ -11505,6 +11514,11 @@
                         "payment": {
                           "type": "object",
                           "properties": {
+                            "unavailableReason": {
+                              "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                              "type": "string",
+                              "enum": ["payment_not_available"]
+                            },
                             "canPay": {
                               "type": "boolean",
                               "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
@@ -12236,6 +12250,11 @@
                     "payment": {
                       "type": "object",
                       "properties": {
+                        "unavailableReason": {
+                          "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                          "type": "string",
+                          "enum": ["payment_not_available"]
+                        },
                         "canPay": {
                           "type": "boolean",
                           "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
@@ -12949,6 +12968,11 @@
                     "payment": {
                       "type": "object",
                       "properties": {
+                        "unavailableReason": {
+                          "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                          "type": "string",
+                          "enum": ["payment_not_available"]
+                        },
                         "canPay": {
                           "type": "boolean",
                           "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
@@ -13810,6 +13834,11 @@
                     "payment": {
                       "type": "object",
                       "properties": {
+                        "unavailableReason": {
+                          "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                          "type": "string",
+                          "enum": ["payment_not_available"]
+                        },
                         "canPay": {
                           "type": "boolean",
                           "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
@@ -14500,6 +14529,11 @@
                     "payment": {
                       "type": "object",
                       "properties": {
+                        "unavailableReason": {
+                          "description": "New payment admissions are unavailable; persisted payment details remain readable.",
+                          "type": "string",
+                          "enum": ["payment_not_available"]
+                        },
                         "canPay": {
                           "type": "boolean",
                           "description": "Whether `POST .../payments` would start a new attempt now (the order awaits payment, an online provider takes its currency, no payment is in progress, enough time is left)."
@@ -22051,7 +22085,7 @@
         "x-fluxkit-permission": "shipping.manage"
       },
       "put": {
-        "description": "Records who saved them. Credentials never belong here: they are read from the environment, and a key named like a credential is refused. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
+        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
         "operationId": "ShippingProvidersController_putSettings",
         "parameters": [
           {
@@ -22159,6 +22193,16 @@
           },
           "404": {
             "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24642,6 +24686,11 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "unavailableReason": {
+                      "description": "New payment admissions are unavailable; the stored status remains readable.",
+                      "type": "string",
+                      "enum": ["payment_not_available"]
+                    },
                     "paymentId": {
                       "type": "string",
                       "format": "uuid"
@@ -25129,6 +25178,11 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "unavailableReason": {
+                      "description": "New payment admissions are unavailable; the stored status remains readable.",
+                      "type": "string",
+                      "enum": ["payment_not_available"]
+                    },
                     "paymentId": {
                       "type": "string",
                       "format": "uuid"
@@ -30439,7 +30493,7 @@
                           },
                           "enabled": {
                             "type": "boolean",
-                            "description": "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist."
+                            "description": "True when new email, payment or shipping work uses the stored outbound credential."
                           },
                           "secrets": {
                             "type": "array",
@@ -30493,7 +30547,7 @@
                                 },
                                 "versionState": {
                                   "nullable": true,
-                                  "description": "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+                                  "description": "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
                                   "type": "string",
                                   "enum": ["candidate", "active", "draining", "revoked"]
                                 }
@@ -30513,6 +30567,175 @@
                               "additionalProperties": false
                             }
                           },
+                          "versions": {
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "purpose": {
+                                  "type": "string",
+                                  "enum": ["outbound", "webhook"]
+                                },
+                                "generation": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": ["candidate", "active", "draining", "revoked"]
+                                },
+                                "environment": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                                },
+                                "createdAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "description": "ISO 8601, UTC."
+                                },
+                                "fields": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "dependents": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "payments": {
+                                          "type": "object",
+                                          "properties": {
+                                            "open": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "total": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "oldestOpenAt": {
+                                              "nullable": true,
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "description": "ISO 8601, UTC."
+                                            }
+                                          },
+                                          "required": ["open", "total", "oldestOpenAt"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": ["payments"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "shipments": {
+                                          "type": "object",
+                                          "properties": {
+                                            "open": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "total": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "oldestOpenAt": {
+                                              "nullable": true,
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "description": "ISO 8601, UTC."
+                                            }
+                                          },
+                                          "required": ["open", "total", "oldestOpenAt"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": ["shipments"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "emails": {
+                                          "type": "object",
+                                          "properties": {
+                                            "pending": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "total": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": ["pending", "total"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": ["emails"],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "purpose",
+                                "generation",
+                                "state",
+                                "environment",
+                                "createdAt",
+                                "fields",
+                                "dependents"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "environmentSource": {
+                            "type": "string",
+                            "enum": ["env", "store"]
+                          },
+                          "environment": {
+                            "type": "string",
+                            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                          },
+                          "environments": {
+                            "type": "object",
+                            "properties": {
+                              "values": {
+                                "minItems": 1,
+                                "maxItems": 8,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "default": {
+                                "type": "string"
+                              },
+                              "envVariable": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["values", "default", "envVariable"],
+                            "additionalProperties": false
+                          },
                           "updatedAt": {
                             "type": "string",
                             "format": "date-time",
@@ -30525,6 +30748,9 @@
                           "providerCode",
                           "enabled",
                           "secrets",
+                          "versions",
+                          "environmentSource",
+                          "environment",
                           "updatedAt"
                         ],
                         "additionalProperties": false
@@ -30774,7 +31000,7 @@
                         },
                         "enabled": {
                           "type": "boolean",
-                          "description": "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist."
+                          "description": "True when new email, payment or shipping work uses the stored outbound credential."
                         },
                         "secrets": {
                           "type": "array",
@@ -30828,7 +31054,7 @@
                               },
                               "versionState": {
                                 "nullable": true,
-                                "description": "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+                                "description": "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
                                 "type": "string",
                                 "enum": ["candidate", "active", "draining", "revoked"]
                               }
@@ -30848,13 +31074,192 @@
                             "additionalProperties": false
                           }
                         },
+                        "versions": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "enum": ["outbound", "webhook"]
+                              },
+                              "generation": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": ["candidate", "active", "draining", "revoked"]
+                              },
+                              "environment": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependents": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "payments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["payments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "shipments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["shipments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "emails": {
+                                        "type": "object",
+                                        "properties": {
+                                          "pending": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": ["pending", "total"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["emails"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "purpose",
+                              "generation",
+                              "state",
+                              "environment",
+                              "createdAt",
+                              "fields",
+                              "dependents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "environmentSource": {
+                          "type": "string",
+                          "enum": ["env", "store"]
+                        },
+                        "environment": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                        },
+                        "environments": {
+                          "type": "object",
+                          "properties": {
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "default": {
+                              "type": "string"
+                            },
+                            "envVariable": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["values", "default", "envVariable"],
+                          "additionalProperties": false
+                        },
                         "updatedAt": {
                           "type": "string",
                           "format": "date-time",
                           "description": "ISO 8601, UTC."
                         }
                       },
-                      "required": ["id", "kind", "providerCode", "enabled", "secrets", "updatedAt"],
+                      "required": [
+                        "id",
+                        "kind",
+                        "providerCode",
+                        "enabled",
+                        "secrets",
+                        "versions",
+                        "environmentSource",
+                        "environment",
+                        "updatedAt"
+                      ],
                       "additionalProperties": false
                     }
                   },
@@ -30969,6 +31374,10 @@
                     "maximum": 9007199254740991,
                     "description": "The `revision` of the last read. Another change since then answers 409 (`rule: integration_revision_stale`)."
                   },
+                  "environment": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                  },
                   "value": {
                     "type": "string",
                     "minLength": 1,
@@ -31027,7 +31436,7 @@
                         },
                         "enabled": {
                           "type": "boolean",
-                          "description": "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist."
+                          "description": "True when new email, payment or shipping work uses the stored outbound credential."
                         },
                         "secrets": {
                           "type": "array",
@@ -31081,7 +31490,7 @@
                               },
                               "versionState": {
                                 "nullable": true,
-                                "description": "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+                                "description": "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
                                 "type": "string",
                                 "enum": ["candidate", "active", "draining", "revoked"]
                               }
@@ -31101,13 +31510,192 @@
                             "additionalProperties": false
                           }
                         },
+                        "versions": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "enum": ["outbound", "webhook"]
+                              },
+                              "generation": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": ["candidate", "active", "draining", "revoked"]
+                              },
+                              "environment": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependents": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "payments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["payments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "shipments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["shipments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "emails": {
+                                        "type": "object",
+                                        "properties": {
+                                          "pending": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": ["pending", "total"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["emails"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "purpose",
+                              "generation",
+                              "state",
+                              "environment",
+                              "createdAt",
+                              "fields",
+                              "dependents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "environmentSource": {
+                          "type": "string",
+                          "enum": ["env", "store"]
+                        },
+                        "environment": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                        },
+                        "environments": {
+                          "type": "object",
+                          "properties": {
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "default": {
+                              "type": "string"
+                            },
+                            "envVariable": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["values", "default", "envVariable"],
+                          "additionalProperties": false
+                        },
                         "updatedAt": {
                           "type": "string",
                           "format": "date-time",
                           "description": "ISO 8601, UTC."
                         }
                       },
-                      "required": ["id", "kind", "providerCode", "enabled", "secrets", "updatedAt"],
+                      "required": [
+                        "id",
+                        "kind",
+                        "providerCode",
+                        "enabled",
+                        "secrets",
+                        "versions",
+                        "environmentSource",
+                        "environment",
+                        "updatedAt"
+                      ],
                       "additionalProperties": false
                     }
                   },
@@ -31297,7 +31885,7 @@
                         },
                         "enabled": {
                           "type": "boolean",
-                          "description": "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist."
+                          "description": "True when new email, payment or shipping work uses the stored outbound credential."
                         },
                         "secrets": {
                           "type": "array",
@@ -31351,7 +31939,7 @@
                               },
                               "versionState": {
                                 "nullable": true,
-                                "description": "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+                                "description": "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
                                 "type": "string",
                                 "enum": ["candidate", "active", "draining", "revoked"]
                               }
@@ -31371,13 +31959,192 @@
                             "additionalProperties": false
                           }
                         },
+                        "versions": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "enum": ["outbound", "webhook"]
+                              },
+                              "generation": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": ["candidate", "active", "draining", "revoked"]
+                              },
+                              "environment": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependents": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "payments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["payments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "shipments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["shipments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "emails": {
+                                        "type": "object",
+                                        "properties": {
+                                          "pending": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": ["pending", "total"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["emails"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "purpose",
+                              "generation",
+                              "state",
+                              "environment",
+                              "createdAt",
+                              "fields",
+                              "dependents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "environmentSource": {
+                          "type": "string",
+                          "enum": ["env", "store"]
+                        },
+                        "environment": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                        },
+                        "environments": {
+                          "type": "object",
+                          "properties": {
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "default": {
+                              "type": "string"
+                            },
+                            "envVariable": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["values", "default", "envVariable"],
+                          "additionalProperties": false
+                        },
                         "updatedAt": {
                           "type": "string",
                           "format": "date-time",
                           "description": "ISO 8601, UTC."
                         }
                       },
-                      "required": ["id", "kind", "providerCode", "enabled", "secrets", "updatedAt"],
+                      "required": [
+                        "id",
+                        "kind",
+                        "providerCode",
+                        "enabled",
+                        "secrets",
+                        "versions",
+                        "environmentSource",
+                        "environment",
+                        "updatedAt"
+                      ],
                       "additionalProperties": false
                     }
                   },
@@ -31473,9 +32240,184 @@
         "x-fluxkit-permission": "integrations.manage"
       }
     },
+    "/admin/integrations/{id}/check": {
+      "post": {
+        "description": "Owner-only explicit read, without a current password. Strict limits: 10/min/admin, 30/min/IP, 30/min/provider together; 503 check_unavailable if Redis is unavailable. Candidate, active or draining only; env override 409. No hook returns not_supported; provider failures return unavailable. Ten-second timeout; code-only audit after the call.",
+        "operationId": "IntegrationsController_check",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Integration id from `GET /admin/integrations`.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing admin request, the sign-in included, also for anonymous callers (CSRF defence, ADR 0009). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The `revision` of the last read. Another change since then answers 409 (`rule: integration_revision_stale`)."
+                  },
+                  "versionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": ["expectedRevision", "versionId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The code-only check outcome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "versionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "invalid_credentials",
+                        "unavailable",
+                        "rate_limited",
+                        "not_supported"
+                      ]
+                    },
+                    "checkedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "retryAfterSeconds": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 86400
+                    }
+                  },
+                  "required": ["versionId", "code", "checkedAt"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the role lacks the route's permission, or the X-Fluxkit-CSRF header or JSON content type is missing on a state-changing request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Check a complete saved credential version",
+        "tags": ["admin-integrations"],
+        "x-fluxkit-permission": "integrations.manage"
+      }
+    },
     "/admin/integrations/{id}/activate": {
       "post": {
-        "description": "Makes the stored outbound credential the one new mail uses, when `EMAIL_PROVIDER` is absent and `EMAIL_FROM` is set. Payment and shipping answer 409 `integration_runtime_not_ready`. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
+        "description": "Selects a complete stored email/payment/shipping credential for new work when enablement is delegated. Email requires EMAIL_FROM; payment requires supported shop currency, a public storefront URL, merchant enrollment when declared, and no open legacy work. Shipping requires a complete client and no open null-bound legacy shipments. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
         "operationId": "IntegrationsController_activate",
         "parameters": [
           {
@@ -31562,7 +32504,7 @@
                         },
                         "enabled": {
                           "type": "boolean",
-                          "description": "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist."
+                          "description": "True when new email, payment or shipping work uses the stored outbound credential."
                         },
                         "secrets": {
                           "type": "array",
@@ -31616,7 +32558,7 @@
                               },
                               "versionState": {
                                 "nullable": true,
-                                "description": "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+                                "description": "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
                                 "type": "string",
                                 "enum": ["candidate", "active", "draining", "revoked"]
                               }
@@ -31636,13 +32578,192 @@
                             "additionalProperties": false
                           }
                         },
+                        "versions": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "enum": ["outbound", "webhook"]
+                              },
+                              "generation": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": ["candidate", "active", "draining", "revoked"]
+                              },
+                              "environment": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependents": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "payments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["payments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "shipments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["shipments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "emails": {
+                                        "type": "object",
+                                        "properties": {
+                                          "pending": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": ["pending", "total"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["emails"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "purpose",
+                              "generation",
+                              "state",
+                              "environment",
+                              "createdAt",
+                              "fields",
+                              "dependents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "environmentSource": {
+                          "type": "string",
+                          "enum": ["env", "store"]
+                        },
+                        "environment": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                        },
+                        "environments": {
+                          "type": "object",
+                          "properties": {
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "default": {
+                              "type": "string"
+                            },
+                            "envVariable": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["values", "default", "envVariable"],
+                          "additionalProperties": false
+                        },
                         "updatedAt": {
                           "type": "string",
                           "format": "date-time",
                           "description": "ISO 8601, UTC."
                         }
                       },
-                      "required": ["id", "kind", "providerCode", "enabled", "secrets", "updatedAt"],
+                      "required": [
+                        "id",
+                        "kind",
+                        "providerCode",
+                        "enabled",
+                        "secrets",
+                        "versions",
+                        "environmentSource",
+                        "environment",
+                        "updatedAt"
+                      ],
                       "additionalProperties": false
                     }
                   },
@@ -31733,7 +32854,7 @@
             }
           }
         },
-        "summary": "Activate a stored email credential",
+        "summary": "Activate a stored email, payment or shipping credential",
         "tags": ["admin-integrations"],
         "x-fluxkit-permission": "integrations.manage"
       }
@@ -31827,7 +32948,7 @@
                         },
                         "enabled": {
                           "type": "boolean",
-                          "description": "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist."
+                          "description": "True when new email, payment or shipping work uses the stored outbound credential."
                         },
                         "secrets": {
                           "type": "array",
@@ -31881,7 +33002,7 @@
                               },
                               "versionState": {
                                 "nullable": true,
-                                "description": "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+                                "description": "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
                                 "type": "string",
                                 "enum": ["candidate", "active", "draining", "revoked"]
                               }
@@ -31901,13 +33022,192 @@
                             "additionalProperties": false
                           }
                         },
+                        "versions": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "enum": ["outbound", "webhook"]
+                              },
+                              "generation": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": ["candidate", "active", "draining", "revoked"]
+                              },
+                              "environment": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependents": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "payments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["payments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "shipments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["shipments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "emails": {
+                                        "type": "object",
+                                        "properties": {
+                                          "pending": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": ["pending", "total"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["emails"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "purpose",
+                              "generation",
+                              "state",
+                              "environment",
+                              "createdAt",
+                              "fields",
+                              "dependents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "environmentSource": {
+                          "type": "string",
+                          "enum": ["env", "store"]
+                        },
+                        "environment": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                        },
+                        "environments": {
+                          "type": "object",
+                          "properties": {
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "default": {
+                              "type": "string"
+                            },
+                            "envVariable": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["values", "default", "envVariable"],
+                          "additionalProperties": false
+                        },
                         "updatedAt": {
                           "type": "string",
                           "format": "date-time",
                           "description": "ISO 8601, UTC."
                         }
                       },
-                      "required": ["id", "kind", "providerCode", "enabled", "secrets", "updatedAt"],
+                      "required": [
+                        "id",
+                        "kind",
+                        "providerCode",
+                        "enabled",
+                        "secrets",
+                        "versions",
+                        "environmentSource",
+                        "environment",
+                        "updatedAt"
+                      ],
                       "additionalProperties": false
                     }
                   },
@@ -32097,7 +33397,7 @@
                         },
                         "enabled": {
                           "type": "boolean",
-                          "description": "True when new mail uses the stored outbound credential. Payment and shipping stay false until their safety checks exist."
+                          "description": "True when new email, payment or shipping work uses the stored outbound credential."
                         },
                         "secrets": {
                           "type": "array",
@@ -32151,7 +33451,7 @@
                               },
                               "versionState": {
                                 "nullable": true,
-                                "description": "`candidate`: saved, not used. `active`: new mail uses it. `draining`: turned off, mail already bound to it can finish. `revoked`: unusable. Null when nothing is stored.",
+                                "description": "`candidate`: saved, not used. `active`: new work uses it. `draining`: bound work can finish. `revoked`: unusable. Null when nothing is stored.",
                                 "type": "string",
                                 "enum": ["candidate", "active", "draining", "revoked"]
                               }
@@ -32171,13 +33471,192 @@
                             "additionalProperties": false
                           }
                         },
+                        "versions": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "purpose": {
+                                "type": "string",
+                                "enum": ["outbound", "webhook"]
+                              },
+                              "generation": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": ["candidate", "active", "draining", "revoked"]
+                              },
+                              "environment": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependents": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "payments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["payments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "shipments": {
+                                        "type": "object",
+                                        "properties": {
+                                          "open": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "oldestOpenAt": {
+                                            "nullable": true,
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "description": "ISO 8601, UTC."
+                                          }
+                                        },
+                                        "required": ["open", "total", "oldestOpenAt"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["shipments"],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "emails": {
+                                        "type": "object",
+                                        "properties": {
+                                          "pending": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": ["pending", "total"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["emails"],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "purpose",
+                              "generation",
+                              "state",
+                              "environment",
+                              "createdAt",
+                              "fields",
+                              "dependents"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "environmentSource": {
+                          "type": "string",
+                          "enum": ["env", "store"]
+                        },
+                        "environment": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                        },
+                        "environments": {
+                          "type": "object",
+                          "properties": {
+                            "values": {
+                              "minItems": 1,
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "default": {
+                              "type": "string"
+                            },
+                            "envVariable": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["values", "default", "envVariable"],
+                          "additionalProperties": false
+                        },
                         "updatedAt": {
                           "type": "string",
                           "format": "date-time",
                           "description": "ISO 8601, UTC."
                         }
                       },
-                      "required": ["id", "kind", "providerCode", "enabled", "secrets", "updatedAt"],
+                      "required": [
+                        "id",
+                        "kind",
+                        "providerCode",
+                        "enabled",
+                        "secrets",
+                        "versions",
+                        "environmentSource",
+                        "environment",
+                        "updatedAt"
+                      ],
                       "additionalProperties": false
                     }
                   },
