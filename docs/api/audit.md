@@ -26,6 +26,7 @@ There is no write route: events are written by the services they audit, in the s
 | `integration.check_requested` | `POST /admin/integrations/{id}/check`, committed before decryption or hook | `integration` | `{kind, provider, version}`; failure refuses the call |
 | `integration.check_completed` | After the check, in its own transaction | `integration` | `{kind, provider, version, code}`; code-only outcome |
 | `integration.route_changed` | `PUT /admin/integrations/email-route` | `integration` | `{mode}` (`equal` or `resend`) |
+| `cod_attention.resolved` | `POST /admin/orders/{id}/cod-attention/{attentionId}/resolve` (ADR 0063 §10), in the transaction of the resolution | `order` | `{code}` (the attention code); never the note, the reference or the amount |
 | `privacy.lookup`, `privacy.exported`, `privacy.erased`, `privacy.request_changed` | the privacy routes (`docs/api/privacy.md`, later steps) | `privacy_request` or `customer` | codes and counts |
 
 - `detail` holds codes, counts, flags and lists of codes only (core `buildAdminAuditEvent`, at most 2 KiB); never an email, name, phone, address or free text. An audit row therefore survives the erasure of the person it is about.
