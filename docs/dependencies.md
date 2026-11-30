@@ -197,6 +197,10 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 - **Docker Hub** (`docker.io`): an external registry that stores the production images pushed by `.github/workflows/deploy.yml`. Nothing of it ships in our code; the images hold no personal data and no secret (the Dockerfile reads none at build time). Repositories are public unless made private (`docs/deployment.md`, "Automatic deployment").
 - **GitHub Actions** used only by that workflow, nothing installed into our packages: `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7` (all Apache-2.0, from Docker's own GitHub organisation), versions kept current by Dependabot like the others.
 
+## External backup host tool
+
+- **restic** (BSD-2-Clause) is an optional host package for client-side encrypted backups with SFTP or S3, retention and repository verification. The host script uses `jq` to read snapshot metadata. Setup is in [the backup guide](../infra/backup/README.md).
+
 ## Added in the playful default (Rubik font, SIL OFL 1.1)
 
 - Source: Google Fonts `ofl/rubik/Rubik[wght].ttf`, commit `8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5` ([source](https://github.com/google/fonts/tree/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/rubik)).

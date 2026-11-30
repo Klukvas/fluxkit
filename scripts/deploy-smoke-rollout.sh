@@ -330,6 +330,19 @@ assert_replicas storefront "$NEXT_SHA"
 [[ "$(readlink "$HOST_ROOT/current")" == "$HOST_ROOT/releases/$NEXT_RELEASE" ]] || fail "current did not switch"
 pass "rolling deploy leaves exactly two healthy api and storefront containers on the new tag, no old containers"
 
+# The real backup and restore drill against the released stack (infra/backup): local set only, no off-host backend.
+# The host tree is root-owned here, so run them as root like the timer does.
+as_root /usr/bin/env FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$PWD/$WORK/production.env" \
+  FLUXKIT_MEILI_ENV_FILE="$PWD/$WORK/meilisearch.env" FLUXKIT_BACKUP_DIR="$HOST_ROOT/backups" \
+  FLUXKIT_BACKUP_ENV_FILE="$HOST_ROOT/no-backup.env" \
+  bash -c 'bash infra/backup/fluxkit-backup && bash infra/backup/fluxkit-restore-drill' ||
+  fail "backup or restore drill against the released smoke stack failed"
+# shellcheck disable=SC2016 # Expanded by the root shell, which can read the private backup directory.
+as_root sh -c 'tar -tzf "$1"/media-*.tar.gz' sh "$HOST_ROOT/backups" >"$WORK/backup-media-files" ||
+  fail "could not list the media archive"
+grep -Fxq "./$MEDIA_PATH" "$WORK/backup-media-files" || fail "uploaded media missing from the backup"
+pass "backup and restore drill against the released smoke stack, including uploaded media"
+
 PREVIOUS_API_IDS=$(compose ps -q api | sort)
 mv "$WORK/roll-requests.log" "$WORK/successful-roll-requests.log"
 rm "$WORK/stop-requests"

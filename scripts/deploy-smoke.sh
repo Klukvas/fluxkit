@@ -146,6 +146,8 @@ trap cleanup EXIT
 # --- the deploy script's rolling helpers, without Docker (fast; the real script runs against the stack at the end) ---
 bash infra/deploy/fluxkit-deploy.spec.sh
 pass "fluxkit-deploy rolling helpers (infra/deploy/fluxkit-deploy.spec.sh)"
+bash infra/backup/fluxkit-backup.spec.sh
+pass "fluxkit backup and restore control flow (infra/backup/fluxkit-backup.spec.sh)"
 bash infra/docker/stop-linger.spec.sh
 pass "stop linger keeps a retiring replica in DNS (infra/docker/stop-linger.spec.sh)"
 
