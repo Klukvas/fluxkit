@@ -62,6 +62,10 @@ Invalid values fail startup with a readable `Invalid environment: ...` error. Th
 
 `pnpm admin:create` reads the same file and `DATABASE_URL` (and the locale variables) through `loadEnv`, plus one variable that only that command reads: `ADMIN_PASSWORD`, the password of the user to create (12 to 128 characters). It is not a setting of the API and is deliberately absent from `.env.example`: pass it for one command (`ADMIN_PASSWORD=... pnpm admin:create --email ...`) or type the password at the prompt instead; do not store it in `.env`. Details: `README.md` (Admin sign-in).
 
+## Production Compose database login
+
+`POSTGRES_APP_USER` and `POSTGRES_APP_PASSWORD` are an optional pair in `infra/production.env.example`. With both set, production Compose uses them to build the API service's `DATABASE_URL`. With both blank, it uses the owner credentials. Compose rejects a partial pair before creating any services. The `migrate` service always uses `POSTGRES_USER` and `POSTGRES_PASSWORD`. Application code reads `DATABASE_URL`. See [Database roles](../deployment.md#database-roles) for provisioning and accepted values.
+
 ## Environment variables read by `apps/storefront` (validated by `@fluxkit/config` `loadStorefrontEnv`)
 The storefront reads only these (and `NODE_ENV`); it never needs the API's variables or secrets. `next dev` and `next start` also read the repository's root `.env` (the same file as the API; variables set in the shell win), `next build` reads only `STOREFRONT_IMAGE_HOSTS` (for the `Content-Security-Policy` headers) and never calls the API. Invalid values fail startup with a readable `Invalid storefront environment: ...` error that names the variable and never shows its value. Added by storefront plan step 3 (additive: new optional contract surface).
 

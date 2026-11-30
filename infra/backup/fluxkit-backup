@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -euo pipefail
+set +x
+# shellcheck source=infra/backup/fluxkit-backup-common.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/fluxkit-backup-common.sh"
+
+[[ $# == 0 ]] || fail "usage: fluxkit-backup"
+keep_days=${FLUXKIT_BACKUP_KEEP_DAYS:-14}
+keep_min_sets=${FLUXKIT_BACKUP_KEEP_MIN_SETS:-3}
+offhost_required=${FLUXKIT_BACKUP_OFFHOST_REQUIRED:-0}
+offhost_enabled=${FLUXKIT_BACKUP_OFFHOST:-0}
+[[ "$keep_days" =~ ^[1-9][0-9]{0,8}$ ]] || fail "FLUXKIT_BACKUP_KEEP_DAYS must be a positive integer"
+[[ "$keep_min_sets" =~ ^[1-9][0-9]{0,8}$ ]] || fail "FLUXKIT_BACKUP_KEEP_MIN_SETS must be a positive integer"
+lock_backups
+
+stamp=$(date -u +%Y%m%dT%H%M%S%NZ 2>/dev/null) ||
+  command_failed "generate a backup timestamp" "local host" "$?" "the GNU date installation"
+[[ "$stamp" =~ $STAMP_PATTERN ]] || fail "could not generate a backup timestamp"
+set_names "$stamp"
+for name in "$dump" "$media" "$sums"; do
+  [[ ! -e "$BACKUP_DIR/$name" && ! -L "$BACKUP_DIR/$name" ]] || fail "backup timestamp already exists"
+done
+staging=$(mktemp -d "$BACKUP_DIR/.backup-XXXXXX" 2>/dev/null) ||
+  command_failed "create staging directory" "local storage" "$?" "FLUXKIT_BACKUP_DIR permissions and free space"
+
+cleanup() {
+  if [[ ! -f "$BACKUP_DIR/$sums" ]]; then
+    rm -f -- "$BACKUP_DIR/$dump" "$BACKUP_DIR/$media" 2>/dev/null ||
+      command_error "remove incomplete backup files" "local storage" "$?" "backup directory permissions"
+  fi
+  rm -rf -- "$staging" 2>/dev/null ||
+    command_error "remove backup staging directory" "local storage" "$?" "backup directory permissions"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+postgres pg_dump -Fc </dev/null 2>/dev/null >"$staging/$dump" ||
+  command_failed "pg_dump" "postgres" "$?" "docker compose ps postgres and backup disk space"
+postgres pg_restore --file=/dev/null 2>/dev/null <"$staging/$dump" >/dev/null ||
+  command_failed "pg_restore archive validation" "postgres" "$?" "docker compose ps postgres and backup disk space"
+# All replicas mount the media volume. A rolling deploy may have removed index 1.
+api_ids=$(compose ps --status running -q api) ||
+  command_failed "select a running container" "api" "$?" "docker compose ps api"
+api_id=${api_ids%%$'\n'*}
+[[ -n "$api_id" ]] || fail "select a running container for api failed (exit 1, no running container). Check docker compose ps api."
+[[ "$api_id" =~ ^[0-9a-f]{12,64}$ ]] || fail "invalid container ID for api; check docker compose ps api"
+# Only the API's published media key paths belong in the archive (see LocalMediaStorage and keyToRelativePath).
+# shellcheck disable=SC2016
+docker exec -i "$api_id" bash -euo pipefail -c '
+  export LC_ALL=C
+  cd -- "${MEDIA_DIR:?}"
+  key_path="^\./([0-9a-f]{2})/([0-9a-f]{2})/([0-9a-f]{32})\.(jpg|png|webp)$"
+  find . -maxdepth 3 -path ./.tmp -prune -o -type f -print0 |
+    while IFS= read -r -d "" path; do
+      if [[ "$path" =~ $key_path && "${BASH_REMATCH[3]}" == "${BASH_REMATCH[1]}${BASH_REMATCH[2]}"* ]]; then
+        printf "%s\0" "$path"
+      fi
+    done | tar --no-recursion --null -T - -czf -
+' </dev/null 2>/dev/null >"$staging/$media" ||
+  command_failed "capture media archive" "api container $api_id" "$?" "docker compose ps api and backup disk space"
+tar -tzf "$staging/$media" >/dev/null 2>&1 ||
+  command_failed "validate media archive" "local storage" "$?" "backup disk space"
+set_checksums "$staging" 2>/dev/null >"$staging/$sums" ||
+  command_failed "generate checksums" "local storage" "$?" "backup directory permissions and free space"
+mv -- "$staging/$dump" "$staging/$media" "$BACKUP_DIR/" 2>/dev/null ||
+  command_failed "publish backup files" "local storage" "$?" "backup directory permissions and free space"
+# Publish the manifest last. The drill and retention only use sets with a manifest.
+mv -- "$staging/$sums" "$BACKUP_DIR/" 2>/dev/null ||
+  command_failed "publish backup manifest" "local storage" "$?" "backup directory permissions and free space"
+log "saved $dump, $media and $sums"
+
+retain_local_sets() {
+  local manifests=("$BACKUP_DIR"/SHA256SUMS-*)
+  local index manifest expired_stamp expired sets=0
+  for ((index=${#manifests[@]} - 1; index >= 0; index--)); do
+    manifest=${manifests[index]}
+    [[ -f "$manifest" && ! -L "$manifest" ]] || continue
+    expired_stamp=${manifest##*/SHA256SUMS-}
+    [[ "$expired_stamp" =~ $STAMP_PATTERN ]] || continue
+    sets=$((sets + 1))
+    [[ "$sets" -gt "$keep_min_sets" && "$manifest" != "$BACKUP_DIR/$sums" ]] || continue
+    expired=$(find "$manifest" -mtime "+$((keep_days - 1))" -print 2>/dev/null) ||
+      command_failed "check backup age" "local storage" "$?" "backup directory permissions"
+    if [[ -n "$expired" ]]; then
+      rm -f -- "$manifest" "$BACKUP_DIR/db-$expired_stamp.dump" "$BACKUP_DIR/media-$expired_stamp.tar.gz" 2>/dev/null ||
+        command_failed "remove expired backup" "local storage" "$?" "backup directory permissions"
+    fi
+  done
+}
+retain_local_sets
+
+# Close the local lock before starting any repository work.
+cleanup
+trap - EXIT
+exec 9<&-
+
+if [[ "$offhost_enabled" == 1 ]]; then
+  (
+    load_restic_config
+    if [[ -z "${RESTIC_REPOSITORY:-}" ]]; then
+      log "warning: off-host backup is disabled (configure backup.env)" >&2
+      exit 0
+    fi
+    seconds=${FLUXKIT_RESTIC_TIMEOUT:-3600}
+    [[ "$seconds" =~ ^[1-9][0-9]{0,8}$ ]] || fail "FLUXKIT_RESTIC_TIMEOUT must be a positive integer"
+    worker="$(dirname -- "${BASH_SOURCE[0]}")/fluxkit-backup-offhost.sh"
+    timeout --kill-after=10s "${seconds}s" bash "$worker" "$BACKUP_DIR" "$restic_host" "$stamp" ||
+      command_failed "complete off-host backup (timeout ${seconds}s)" "restic" "$?" "the backup service log"
+  ) || {
+    status=$?
+    log "error: off-host backup failed; the local set is available" >&2
+    if [[ "$offhost_required" == 1 ]]; then exit "$status"; fi
+  }
+fi
