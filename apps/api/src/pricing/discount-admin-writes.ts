@@ -10,16 +10,22 @@ import type { Database } from "../database/database.module.js";
 import { lockCategoryTreeShared } from "./discount-catalog.js";
 import { checkedTargetIds, existingTargets } from "./discount-targets.port.js";
 import { checkDefinition, limitFactsOf, serializeDiscountUses } from "./discount-usage.port.js";
+import { expiringHandle } from "./expiring-handle.js";
 
-/** The scope of one `run`, usable until that run's work settles. */
+const expired = () => new Error("This discount admin write scope expired with its transaction");
+
+/**
+ * The scope of one `run`, usable until that run's work settles. `database` is the transaction behind an expiring proxy
+ * (same handle type): a feature that kept it cannot run a statement on the connection once it is back in the pool.
+ */
 function scopeOf(transaction: Transaction, isOpen: () => boolean): DiscountAdminWriteScope {
   const assertOpen = () => {
     if (!isOpen()) {
-      throw new Error("This discount admin write scope expired with its transaction");
+      throw expired();
     }
   };
   return Object.freeze({
-    database: transaction,
+    database: expiringHandle(transaction, isOpen, expired),
     async lockTargets(
       kind: DiscountTargetKind,
       ids: readonly string[],

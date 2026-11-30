@@ -113,9 +113,16 @@ jq -e '.discount.code == "SMOKE10" and .discountTotal.amount == -100 and .total.
 store_json POST /store/checkout -H "Idempotency-Key: $(python3 -c 'import uuid; print(uuid.uuid4())')" \
   --data '{"email":"smoke-coupon@example.test","firstName":"Smoke","lastName":"Test","phone":"+380501234567","discountCode":"SMOKE10","expectedDiscountTotal":{"amount":-100,"currency":"UAH"},"expectedTotal":{"amount":900,"currency":"UAH"}}'
 expect_status 201 "a discounted checkout"
+# Gross lines and subtotal, ONE discount: a double subtraction (a net line or subtotal minus the discount again) fails here.
+DISCOUNTED_ORDER='.subtotal.amount == 1000 and .items[0].lineTotal.amount == 1000 and .items[0].discountAmount.amount == 100
+  and .items[0].paidLineTotal.amount == 900 and .discountTotal.amount == -100 and .total.amount == 900'
+jq -e ".order | ${DISCOUNTED_ORDER}" "$BODY" >/dev/null ||
+  fail "the discounted order: $(jq -c '.order | {subtotal, discountTotal, total, items: [.items[] | {lineTotal, discountAmount, paidLineTotal}]}' "$BODY")"
 COUPON_ORDER=$(jq -r .order.number "$BODY")
 COUPON_TOKEN=$(jq -r .accessToken "$BODY")
-pass "a guest order with the coupon through the edge: 1000 - 100 = 900"
+[[ "$(db_owner_sql <<<"SELECT d.merchandise_amount FROM order_discount d JOIN sales_order o ON o.id = d.order_id WHERE o.number = '${COUPON_ORDER}';")" == 100 ]] ||
+  fail "the order's discount snapshot does not hold merchandise_amount 100"
+pass "a guest order with the coupon through the edge: subtotal 1000, item discount 100 (snapshot 100), total 900"
 
 # Coupons off on the same database: the order's history stays readable; the coupon rows stay in their tables.
 set_features blog
@@ -127,8 +134,8 @@ expect_status 404 "PUT /store/cart/coupon after coupons off"
 request POST /store/orders/lookup -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
   --data "{\"number\":\"${COUPON_ORDER}\",\"accessToken\":\"${COUPON_TOKEN}\"}"
 expect_status 200 "guest order lookup after coupons off"
-jq -e '.discounts[0].code == "SMOKE10" and .discountTotal.amount == -100 and .total.amount == 900' "$BODY" >/dev/null ||
-  fail "the guest view after coupons off: $(jq -c '{discounts, discountTotal, total}' "$BODY")"
+jq -e ".discounts[0].code == \"SMOKE10\" and ${DISCOUNTED_ORDER}" "$BODY" >/dev/null ||
+  fail "the guest view after coupons off: $(jq -c '{discounts, subtotal, discountTotal, total, items: [.items[] | {lineTotal, discountAmount, paidLineTotal}]}' "$BODY")"
 request GET "/admin/orders?q=${COUPON_ORDER}" -b "$JAR"
 expect_status 200 "admin order list after coupons off"
 COUPON_ORDER_ID=$(jq -r '.items[0].id' "$BODY")

@@ -111,7 +111,7 @@ feature-free.
 
 | Feature | Command | What it writes |
 |---|---|---|
-| `coupons` | `pnpm build`, then `pnpm --filter @fluxkit/feature-coupons seed` | One INACTIVE code `DEMO10` (10 % off the whole order, no minimum, no use limit, sale items excluded), through the admin create path. Refuses (before connecting) `FEATURES_ENABLED` without `coupons`, `NODE_ENV=production` and a database name outside `_test`, `_dev`, `_demo`, `_local` (no override), and (before writing) a database whose coupons migrations are not applied. An existing `DEMO10` (edited, activated or deleted) is never touched; a second run prints `exists already`. Not part of the demo stack: the feature stays off until discounts PR 4 (`packages/features/coupons/README.md`, "Demo seed") |
+| `coupons` | `pnpm build`, then `pnpm --filter @fluxkit/feature-coupons seed` (the root `.env` when it exists, `--env-file-if-exists`; otherwise the shell's variables) | One INACTIVE code `DEMO10` (10 % off the whole order, no minimum, no use limit, sale items excluded), through the admin create path. Refuses (before connecting) `FEATURES_ENABLED` without `coupons`, `NODE_ENV=production` and a database name outside `_test`, `_dev`, `_demo`, `_local` (no override), and (before writing) a database whose coupons migrations are not applied. An existing `DEMO10` (edited, activated or deleted) is never touched; a second run prints `exists already`. Not part of the demo stack: the feature stays off until discounts PR 4 (`packages/features/coupons/README.md`, "Demo seed") |
 
 ## Activate split listing cards (ADR 0052)
 

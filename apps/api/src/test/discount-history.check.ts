@@ -21,8 +21,8 @@ function readManifest(): DiscountHistoryManifest {
     );
   }
   const manifest = JSON.parse(readFileSync(path, "utf8")) as DiscountHistoryManifest;
-  if (manifest.version !== 1 || manifest.orders.length === 0) {
-    throw new Error("The discounted history manifest is not version 1 or holds no order");
+  if (manifest.version !== 2 || manifest.orders.length === 0) {
+    throw new Error("The discounted history manifest is not version 2 or holds no order");
   }
   if (!new URL(manifest.databaseUrl).pathname.endsWith("_test")) {
     throw new Error("The discounted history database must be a disposable _test database");
@@ -30,12 +30,38 @@ function readManifest(): DiscountHistoryManifest {
   return manifest;
 }
 
+/** The feature's tables that still exist, and the rows its migrations table still holds (0 when the table is gone). */
+async function leftOfFeature(pool: pg.Pool, removed: DiscountHistoryManifest["removedFeature"]) {
+  const tables = await pool.query<{ name: string }>(
+    "select name from unnest($1::text[]) as t(name) where to_regclass('public.' || quote_ident(name)) is not null",
+    [removed.tables],
+  );
+  const [schema, table] = removed.migrationsTable.split(".");
+  if (schema === undefined || table === undefined) {
+    throw new Error("The manifest's migrationsTable must be schema.table");
+  }
+  const journal = await pool.query<{ exists: boolean }>(
+    "select to_regclass(quote_ident($1) || '.' || quote_ident($2)) is not null as exists",
+    [schema, table],
+  );
+  let journalRows = 0;
+  if (journal.rows[0]?.exists === true) {
+    const counted = await pool.query<{ count: number }>(
+      `select count(*)::int as count from ${pg.escapeIdentifier(schema)}.${pg.escapeIdentifier(table)}`,
+    );
+    journalRows = counted.rows[0]?.count ?? -1;
+  }
+  return { tables: tables.rows.map((row) => row.name), journalRows };
+}
+
 /*
  * TEST ONLY, CORE (never imports a feature): discounted order history read by a build WITHOUT the discount feature (its
- * package and folders deleted by the `deleted` matrix mode), on the database the feature's historical fixture kept:
- * identity of the rows, guest, account and admin history, the order mail, the data export, the exact replay and an
- * amount-only refund. The feature's tables are still there (nothing dropped them); no route of the feature answers.
- * Drops the kept database at the end.
+ * package and folders deleted by the `deleted` matrix mode), on the database the feature's historical fixture kept,
+ * AFTER the feature's down script ran on it (its README's removal step 2): the feature's tables are gone and its
+ * migrations table records nothing; identity of the rows, guest, account and admin history, the order mail, the data
+ * export and the exact replay survive; refunds are capped by the DISCOUNTED paid amount (what is left plus one is
+ * refused, exactly the remainder is accepted and `payment.refunded_amount` reaches the discounted total); no route of the
+ * feature answers. Drops the kept database at the end.
  */
 describe("discounted order history with the discount feature deleted from the build", () => {
   const manifest = readManifest();
@@ -59,13 +85,20 @@ describe("discounted order history with the discount feature deleted from the bu
     }
   });
 
-  it("reads, mails, exports, replays and refunds every historical order; no discount route answers", async () => {
+  it("the feature's down script ran: its tables are gone and its migrations table records nothing", async () => {
+    expect(await leftOfFeature(pool, manifest.removedFeature)).toEqual({
+      tables: [],
+      journalRows: 0,
+    });
+  });
+
+  it("reads, mails, exports, replays and refunds every historical order up to its discounted total; no discount route answers", async () => {
     if (running === undefined) throw new Error("Test setup bug: no app");
     expect((await http(running.baseUrl, "GET", "/admin/coupons")).status).toBe(404);
     const store = await new Shopper(running.baseUrl).request("PUT", "/store/cart/coupon", {
       body: { code: "HISTCAT10" },
     });
     expect(store.status).toBe(404);
-    await expectDiscountHistory(running, pool, manifest.orders, 50);
+    await expectDiscountHistory(running, pool, manifest.orders, "remainder");
   });
 });

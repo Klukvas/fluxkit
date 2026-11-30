@@ -12,7 +12,7 @@ export const DISCOUNT_ADMIN_WRITES = Symbol("DISCOUNT_ADMIN_WRITES");
 
 /**
  * What one admin write may do inside the host's transaction. Valid only until the `run` callback settles; a later call
- * rejects. Lock order (the placement's, plan 6.1 step 3): `lockTargets` for categories, then products, then variants,
+ * rejects (a later use of `database` throws). Lock order (the placement's, plan 6.1 step 3): `lockTargets` for categories, then products, then variants,
  * then the feature's own definition key and row locks on `database`, then `limitFacts`. Never take a target lock after
  * a definition lock.
  */
@@ -21,7 +21,8 @@ export interface DiscountAdminWriteScope {
    * The host's open transaction, the same kind of handle as `FEATURE_DATABASE` (ADR 0049; typed loosely on purpose: a
    * feature declares it as `NodePgDatabase`). Only for the feature's OWN tables and its own definition locks
    * (`pg_advisory_xact_lock`, `SELECT ... FOR UPDATE`); core data comes through the two methods below. No begin, commit,
-   * rollback or nested transaction: return from the callback to commit, throw to roll back.
+   * rollback or nested transaction: return from the callback to commit, throw to roll back. It expires with the scope:
+   * once `run`'s callback has settled, any use of it (or of a query builder or promise it returned) throws.
    */
   readonly database: unknown;
 

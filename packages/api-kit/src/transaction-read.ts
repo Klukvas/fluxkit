@@ -31,7 +31,7 @@ export type TransactionReadRow = Readonly<Record<string, unknown>>;
  * - parameters other than strings, finite numbers, booleans, `null` or arrays of strings.
  * Forbidden by the contract but not detectable by the host: `FOR UPDATE` / `FOR SHARE` on core tables, and functions with
  * side effects such as `nextval`, `setval` and `set_config`. Address the feature's own tables only; core data comes
- * through dedicated ports (`DISCOUNT_USAGE` for use facts).
+ * through dedicated ports (`limitFacts` of the `DISCOUNT_ADMIN_WRITES` scope for use facts).
  * There is no begin, commit, rollback, savepoint or handle: a lock taken here lasts until the host's transaction ends.
  * The port expires when the call it was given to returns; a later `query` rejects.
  */

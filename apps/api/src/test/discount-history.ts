@@ -53,8 +53,16 @@ export interface HistoricalOrder {
 }
 
 export interface DiscountHistoryManifest {
-  readonly version: 1;
+  readonly version: 2;
   readonly databaseUrl: string;
+  /**
+   * What the feature's down script (its README's removal step) drops before the deleted build reads the history: its
+   * tables (`public` schema) and its migrations table (`schema.table`), which keeps no row of the feature's migrations.
+   */
+  readonly removedFeature: {
+    readonly tables: readonly string[];
+    readonly migrationsTable: string;
+  };
   /** A real `admin_user` (owner) of that database: refunds name their admin. */
   readonly adminUserId: string;
   readonly orders: readonly HistoricalOrder[];
@@ -287,9 +295,21 @@ async function expectExactReplay(running: RunningApp, pool: pg.Pool, order: Hist
   expect(placed.rows[0]?.count, `${order.label}: one order for the key`).toBe(1);
 }
 
-/** An amount-only refund of `amount` on the order's succeeded payment, through the admin route (sent to the provider). */
-async function expectRefund(running: RunningApp, order: HistoricalOrder, amount: number) {
-  const refunded = await http<{ refund: Json }>(
+/** What a history check refunds of each order: a partial amount, or exactly what is left of the discounted paid amount. */
+export type HistoryRefund = number | "remainder";
+
+async function paymentAmounts(pool: pg.Pool, paymentId: string) {
+  const result = await pool.query<{ amount: string; refunded: string }>(
+    "select amount::text as amount, refunded_amount::text as refunded from payment where id = $1",
+    [paymentId],
+  );
+  const row = result.rows[0];
+  if (row === undefined) throw new Error("Test setup bug: no payment");
+  return { amount: Number(row.amount), refunded: Number(row.refunded) };
+}
+
+function postRefund(running: RunningApp, order: HistoricalOrder, amount: number) {
+  return http<{ refund: Json; rule?: string; code?: string }>(
     running.baseUrl,
     "POST",
     `/admin/orders/${order.orderId}/payments/${order.paymentId}/refunds`,
@@ -298,21 +318,48 @@ async function expectRefund(running: RunningApp, order: HistoricalOrder, amount:
       headers: { "idempotency-key": randomUUID() },
     },
   );
+}
+
+/**
+ * Amount-only refunds on the order's succeeded payment through the admin route (sent to the provider), checking the cap
+ * is the DISCOUNTED paid amount (the placement's `total`, e.g. 900 of a gross 1000), not the gross one: what is left plus
+ * one minor unit is refused (`409 refund_exceeds_remaining`), then `refund` (a partial amount, or exactly the remainder)
+ * is accepted and `payment.refunded_amount` grows by it (to the discounted total for the remainder).
+ */
+async function expectRefund(
+  running: RunningApp,
+  pool: pg.Pool,
+  order: HistoricalOrder,
+  refund: HistoryRefund,
+) {
+  const paid = ((order.checkoutAnswer["order"] as Json)["total"] as { amount: number }).amount;
+  const before = await paymentAmounts(pool, order.paymentId);
+  const remaining = paid - before.refunded;
+  const over = await postRefund(running, order, remaining + 1);
+  expect(over.status, `${order.label}: refund of ${String(remaining + 1)}`).toBe(409);
+  expect(over.body).toMatchObject({ code: "rule_violation", rule: "refund_exceeds_remaining" });
+  expect(before.amount, `${order.label}: the payment is the discounted total`).toBe(paid);
+
+  const amount = refund === "remainder" ? remaining : refund;
+  const refunded = await postRefund(running, order, amount);
   expect(refunded.status, `${order.label}: refund ${JSON.stringify(refunded.body)}`).toBe(202);
   expect(refunded.body.refund).toMatchObject({ status: "succeeded" });
+  const after = await paymentAmounts(pool, order.paymentId);
+  expect(after.refunded, `${order.label}: refunded amount`).toBe(before.refunded + amount);
+  if (refund === "remainder") expect(after.refunded).toBe(paid);
 }
 
 /**
  * Every reader of the history on `running`: identity of the rows, the guest lookup, the account detail, list and data
  * export, the admin detail and list, the `order.placed` mail (queued again and rendered), the exact replay of the
- * original request with the original cart or account, and an amount-only refund of `refundAmount`; the identity again
- * after all of it.
+ * original request with the original cart or account, and amount-only refunds capped by the discounted paid amount
+ * (`expectRefund`: `refund` is a partial amount or the exact remainder); the identity again after all of it.
  */
 export async function expectDiscountHistory(
   running: RunningApp,
   pool: pg.Pool,
   orders: readonly HistoricalOrder[],
-  refundAmount: number,
+  refund: HistoryRefund,
 ): Promise<void> {
   for (const order of orders) {
     expect(await orderIdentity(pool, order.orderId), `${order.label}: identity`).toEqual(
@@ -322,7 +369,7 @@ export async function expectDiscountHistory(
     await expectAdminViews(running, order);
     await expectMail(running, pool, order);
     await expectExactReplay(running, pool, order);
-    await expectRefund(running, order, refundAmount);
+    await expectRefund(running, pool, order, refund);
     expect(
       await orderIdentity(pool, order.orderId),
       `${order.label}: identity after the reads`,

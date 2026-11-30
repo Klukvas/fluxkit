@@ -114,7 +114,8 @@ No customer, creator, contact or free-text label column. Never put personal data
 
 ## Demo seed (`src/seed.ts`)
 
-`pnpm build`, then `pnpm --filter @fluxkit/feature-coupons seed` (reads the root `.env`; variables set in the shell win). It creates ONE
+`pnpm build`, then `pnpm --filter @fluxkit/feature-coupons seed` (reads the root `.env` when there is one, through Node's
+`--env-file-if-exists`, Node 22.9 or later as in `.nvmrc`; without it, the shell's variables only; variables set in the shell win). It creates ONE
 code, `DEMO10`: 10 % off the whole order, INACTIVE (activate it in the admin when PR 4 is out), no minimum, no use limit, sale items
 excluded. Feature-owned: the root seed runners (`pnpm seed`, `pnpm seed:test`) stay feature-free; the command disappears with the package.
 
@@ -144,11 +145,13 @@ excluded. Feature-owned: the root seed runners (`pnpm seed`, `pnpm seed:test`) s
   removed targets, revision, limits below uses, soft delete, the edit-vs-placement wait, the fair coupon key (a stream of placements cannot
   starve an edit), a use committed while a limit edit waits, the use list and the report (`coupons-admin*.spec.ts`); clock and TTL after
   the coupon-lock wait, rollback, paid cancellation, a category move holding the tree lock (`coupons-lifecycle.spec.ts`); same-customer
-  contention on a per-customer limit (`coupons-limits.spec.ts`); a deferred expiry with a late success and a late refund keep the use
-  (`coupons-payments.spec.ts`); the discounted-history fixture (`coupons-history.spec.ts`: one database, coupons on, off, on again; every
-  order reader, the mail, the export, the exact replay and refunds while off; targeted catalog rows deleted while off and read as removed
+  contention on a per-customer limit (`coupons-limits.spec.ts`); a deferred expiry with a late success and a late refund keep the use, a
+  LiqPay-shaped single partial refund capped by the discounted total and a 100 % code's zero total (`coupons-payments.spec.ts`); removing
+  an invalid code while Redis is down, then a code-free checkout (`coupons-redis-outage.spec.ts`); the discounted-history fixture (`coupons-history.spec.ts`: one database, coupons on, off, on again; every
+  order reader, the mail, the export, the exact replay and refunds capped by the discounted total while off; targeted catalog rows deleted while off and read as removed
   when back on). The same history read by a build without this feature: the core `apps/api/src/test/discount-history.check.ts`, run by
-  the `deleted` mode of `scripts/feature-matrix.sh` against the database the fixture keeps there.
+  the `deleted` mode of `scripts/feature-matrix.sh` against the database the fixture keeps there, after this feature's down script ran on
+  it (the check asserts the coupon tables are gone and the journal records nothing; it refunds exactly what is left of each order).
 
 ## Removing the feature
 
@@ -158,5 +161,6 @@ excluded. Feature-owned: the root seed runners (`pnpm seed`, `pnpm seed:test`) s
 3. Delete `packages/features/coupons/` and `apps/api/src/test/feature-coupons/`, run `pnpm install` (lockfile).
    The admin permission `discounts.manage` stays: it grants nothing without a discount feature and stays a contract name
    (`docs/contracts/api.md`).
-4. `scripts/feature-matrix.sh` (mode `deleted`) removes both folders and checks the rest of the template still builds, tests and reads the
-   discounted history. Later parts add their own folders to this list (admin and storefront slices, their e2e files).
+4. `scripts/feature-matrix.sh` (mode `deleted`) removes both folders and checks the rest of the template still builds and tests; then it
+   runs step 2 on the database its history fixture kept (a copy of the down script taken before the folders went) and reads the
+   discounted history there. Later parts add their own folders to this list (admin and storefront slices, their e2e files).

@@ -144,6 +144,36 @@ describe("discount admin write scope (real Postgres)", () => {
     await expect(kept.limitFacts(SOURCE, randomUUID())).rejects.toThrow(/expired/);
   });
 
+  it("the database handle expires with its transaction: a retained one throws after run resolves or rejects", async () => {
+    let resolved: NodePgDatabase | undefined;
+    let built: PromiseLike<unknown> | undefined;
+    await writes.run(async (scope) => {
+      resolved = handle(scope);
+      // Usable while the work runs, and a query built here...
+      expect((await resolved.execute(sql`select 1 as one`)).rows).toEqual([{ one: 1 }]);
+      built = resolved.select({ one: sql<number>`1` }).from(schema.category);
+    });
+    if (resolved === undefined || built === undefined) throw new Error("Test setup bug: no handle");
+    const after = resolved;
+    expect(() => after.execute(sql`select 1`)).toThrow(/expired/);
+    expect(() => after.select().from(schema.category)).toThrow(/expired/);
+    // ...cannot run on the released connection after the transaction ended.
+    await expect(Promise.resolve(built)).rejects.toThrow(/expired/);
+
+    let rejected: NodePgDatabase | undefined;
+    const failure = new Error("the feature refused the write");
+    await expect(
+      writes.run((scope) => {
+        rejected = handle(scope);
+        return Promise.reject(failure);
+      }),
+    ).rejects.toBe(failure);
+    if (rejected === undefined) throw new Error("Test setup bug: no handle");
+    const afterFailure = rejected;
+    expect(() => afterFailure.execute(sql`select 1`)).toThrow(/expired/);
+    expect(() => afterFailure.transaction(() => Promise.resolve())).toThrow(/expired/);
+  });
+
   it("refuses malformed ids, an unknown kind and too many ids before any statement", async () => {
     await writes.run(async (scope) => {
       await expect(scope.lockTargets("product", ["not-a-uuid"])).rejects.toThrow(RangeError);

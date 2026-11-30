@@ -16,8 +16,11 @@
 #           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files
 #           and the coupons' host specs (apps/api/src/test/feature-coupons) (each feature README's removal steps), reinstall,
 #           generate the storefront registry again (it must name no feature), then lint, typecheck, boundaries and tests (which
-#           build every app) must pass; last, the core history check (apps/api/vitest.history.config.ts) reads the kept
-#           database with the coupons code gone and drops it (destructive: CI only)
+#           build every app) must pass; then the coupons' down script (README removal step 2; copied to the temporary
+#           directory before the package is deleted) runs on the kept database; last, the core history check
+#           (apps/api/vitest.history.config.ts) asserts the coupon tables are gone and their migrations table records nothing,
+#           reads the kept history with the coupons code gone (refunds capped by the discounted total) and drops the database
+#           (destructive: CI only)
 # No mode deletes the features AND the providers: the table guard of apps/api/src/privacy/inventory/source-guards.spec.ts
 # needs files in at least one of the two roots to be a real scan.
 # The provider modes (providers-*) live in scripts/feature-matrix-providers.sh, sourced for those modes only; its header
@@ -87,6 +90,26 @@ coupon_tables() {
             where to_regclass('public.' || name) is not null)
       when 5 then 'present' when 0 then 'absent' else 'partial' end,
     case when to_regclass('drizzle.__drizzle_migrations_feature_coupons') is null then 'absent' else 'present' end)"
+}
+
+# run_history_down <absolute .sql path>: a feature's hand-written down script on the database the discounted-history fixture
+# kept (DISCOUNT_HISTORY_MANIFEST names it; a _test database only), in one implicit transaction (one simple query).
+run_history_down() {
+  pnpm --silent --filter @fluxkit/api exec node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import pg from "pg";
+const manifest = JSON.parse(readFileSync(process.env.DISCOUNT_HISTORY_MANIFEST, "utf8"));
+if (!new URL(manifest.databaseUrl).pathname.endsWith("_test")) {
+  throw new Error("the kept history database is not a disposable _test database");
+}
+const client = new pg.Client({ connectionString: manifest.databaseUrl });
+await client.connect();
+try {
+  await client.query(readFileSync(process.argv[1], "utf8"));
+} finally {
+  await client.end();
+}
+' "$1"
 }
 
 # expect_status <code> <method> <path> [curl args...]: the API must answer with that status.
@@ -317,6 +340,9 @@ case "$mode" in
     export DISCOUNT_HISTORY_MANIFEST="${history_dir}/discount-history.json"
     pnpm --filter @fluxkit/api exec vitest run src/test/feature-coupons/coupons-history.spec.ts
     [ -s "$DISCOUNT_HISTORY_MANIFEST" ] || { echo "the historical fixture wrote no manifest" >&2; exit 1; }
+    # The coupons' down script goes with the package: keep a copy for README removal step 2 on the kept database below.
+    coupons_down="${history_dir}/0000_coupons.down.sql"
+    cp packages/features/coupons/drizzle/0000_coupons.down.sql "$coupons_down"
     # Each feature README's removal steps: the blog's package, its storefront and admin slices and their e2e files; the
     # coupons' package and its host specs (no storefront or admin slice yet). Nothing else of the template may need them.
     rm -rf packages/features/_example packages/features/blog packages/features/coupons \
@@ -337,7 +363,10 @@ case "$mode" in
     pnpm typecheck
     pnpm check:boundaries
     pnpm test
-    # The discounted history, read by this build without the coupons code (core only; drops the kept database).
+    # Coupons README removal step 2 on the kept database: the definitions go, the order history (core tables) stays.
+    run_history_down "$coupons_down"
+    # The discounted history, read by this build without the coupons code and their tables (core only; asserts the down
+    # script's effect, drops the kept database).
     pnpm --filter @fluxkit/api exec vitest run -c vitest.history.config.ts
     rm -rf "$history_dir"
     ;;

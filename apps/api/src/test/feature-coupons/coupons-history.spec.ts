@@ -209,8 +209,19 @@ describe("discounted history on one database: coupons on, off, on again", () => 
       return;
     }
     const manifest: DiscountHistoryManifest = {
-      version: 1,
+      version: 2,
       databaseUrl: database.url,
+      // What drizzle/0000_coupons.down.sql drops before the deleted build reads the history.
+      removedFeature: {
+        tables: [
+          "coupon",
+          "coupon_currency",
+          "coupon_category",
+          "coupon_product",
+          "coupon_variant",
+        ],
+        migrationsTable: "drizzle.__drizzle_migrations_feature_coupons",
+      },
       adminUserId,
       orders,
       invoices,

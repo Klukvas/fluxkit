@@ -13,7 +13,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "seed": "node --env-file=../../../.env dist/seed-command.js",
+    "seed": "node --env-file-if-exists=../../../.env dist/seed-command.js",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

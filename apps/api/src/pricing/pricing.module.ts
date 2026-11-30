@@ -22,7 +22,7 @@ import { PriceAdjusterRegistry } from "./price-adjuster.registry.js";
  * The host side of pricing (discounts plan 4 and 4.1): the price adjuster registry of the loaded features, the one
  * evaluation of a discount selection (`DiscountEvaluator`), the one discount snapshot writer, the discount outbox events
  * (`DiscountEvents`) and the public
- * `DISCOUNT_USAGE` reader (use facts on a connection of its own), `DISCOUNT_ADMIN_WRITES` port (the host-owned
+ * deprecated `DISCOUNT_USAGE` reader (use facts on a connection of its own; kept until a major release), `DISCOUNT_ADMIN_WRITES` port (the host-owned
  * transaction of a feature's admin write: target locks and use facts on that one connection), `DISCOUNT_TARGETS` port
  * (removed-target marks on read) and `DISCOUNT_HISTORY` reader (a feature's admin use list and report) of the API kit. Global so the cart, the checkout and the
  * features use them without importing this module. Imports no feature; the transaction-bound ports

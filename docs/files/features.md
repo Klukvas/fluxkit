@@ -85,7 +85,7 @@ points"). Depends on `@nestjs/common` (with its peers `reflect-metadata` and `rx
   validator the API's registry reads. Must not compute money (core `evaluateDiscount` does) or discover adjusters (the API does).
 - `src/transaction-read.ts` - `TransactionReadPort` (tagged-template reads in the host's transaction), `TransactionReadParameter`,
   `TransactionReadRow`. Types only: the implementation is host-private (`apps/api/src/pricing/transaction-read.port.ts`).
-- `src/discount-usage.ts` - `DISCOUNT_USAGE` (token), `DiscountUsageReader` (`limitFacts` for admin limit edits), `DiscountLimitFacts`. Must not
+- `src/discount-usage.ts` - `DISCOUNT_USAGE` (token), `DiscountUsageReader` (deprecated since discounts PR 3: admin limit edits use `limitFacts` of the `DISCOUNT_ADMIN_WRITES` scope), `DiscountLimitFacts` (still the type of those facts). Must not
   provide a value (the API's pricing module does) or count uses for a feature during evaluation (the host does).
 - `src/discount-admin-writes.ts` - `DISCOUNT_ADMIN_WRITES`, `DiscountAdminWritesPort` (`run(work)`: the host-owned READ COMMITTED transaction
   of one admin write), `DiscountAdminWriteScope` (`database`, `lockTargets` with the placement's lock order, `limitFacts` under the use lock,
