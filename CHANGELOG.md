@@ -1,7 +1,7 @@
 # Changelog
 
+- Manual deployments require a successful `CI` run from a push to `main` for the selected commit.
 - Automatic deployments finish or roll back after an SSH disconnect. The client streams status lines and a host log path while Compose and migration output stays in private host logs.
-
 - Automatic deployment refuses to proceed without an executable backup command. On throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.
 - Production example: the Postgres, Redis and Meilisearch images are pinned by tag and digest (dev and production Compose files), so a deploy no longer swaps them when an upstream tag moves; Dependabot now watches the Compose files (deploy review D13).
 
