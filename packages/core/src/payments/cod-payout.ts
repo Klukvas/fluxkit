@@ -69,12 +69,16 @@ export interface CodSettlementInput {
   readonly existing?: CodPayoutLine | null;
 }
 
-/** The refusals, in the order they are checked. */
+/**
+ * The refusals. The reference is always checked first. With a stored line only `cod_payout_conflict` follows; without one
+ * the amount refusals follow in this order. `amount_below_total` is a partial payout (the API records it as attention).
+ */
 export const COD_SETTLEMENT_REFUSALS = Object.freeze([
   "invalid_payout_reference",
   "invalid_amount",
   "currency_mismatch",
-  "amount_mismatch",
+  "amount_below_total",
+  "amount_above_total",
   "invalid_net_amount",
   "cod_payout_conflict",
 ] as const);
@@ -128,17 +132,13 @@ function assertStoredLine(line: CodPayoutLine): void {
   }
 }
 
-function sameMoney(left: Money | null, right: Money | null): boolean {
-  if (left === null || right === null) return left === right;
-  return left.amount === right.amount && left.currency === right.currency;
-}
-
-function sameLine(left: CodPayoutLine, right: CodPayoutLine): boolean {
-  return (
-    left.payoutReference === right.payoutReference &&
-    sameMoney(left.gross, right.gross) &&
-    sameMoney(left.net, right.net)
-  );
+/** Whether a request value equals a valid stored amount; anything malformed simply differs. */
+function equalsStoredMoney(requested: unknown, stored: Money | null): boolean {
+  if (requested === undefined || requested === null || stored === null) {
+    return (requested === undefined || requested === null) && stored === null;
+  }
+  const money = asMoneyLike(requested);
+  return money.amount === stored.amount && money.currency === stored.currency;
 }
 
 /** The net the request carries (`null` when omitted), or the reason it is not acceptable. */
@@ -153,26 +153,51 @@ function requestedNet(net: unknown, gross: Money): Money | null | CodSettlementR
   return freezeMoney({ amount: candidate.amount, currency: gross.currency });
 }
 
-/** The line the request describes, or the first reason it is not acceptable on its own. */
-function requestedLine(input: CodSettlementInput): CodPayoutLine | CodSettlementRefusal {
-  const reference = canonicalPayoutReference(input.payoutReference);
-  if (!reference.ok) return "invalid_payout_reference";
+/** The new line a request describes (canonical reference given), or the first reason it is not acceptable. */
+function newLine(
+  input: CodSettlementInput,
+  reference: string,
+): CodPayoutLine | CodSettlementRefusal {
   const gross = asMoneyLike(input.gross);
   if (!isMinorUnits(gross.amount, 1)) return "invalid_amount";
   if (gross.currency !== input.orderTotal.currency) return "currency_mismatch";
-  if (gross.amount !== input.orderTotal.amount) return "amount_mismatch";
+  if (gross.amount < input.orderTotal.amount) return "amount_below_total";
+  if (gross.amount > input.orderTotal.amount) return "amount_above_total";
   const grossMoney = freezeMoney(input.orderTotal);
   const net = requestedNet(input.net, grossMoney);
   if (typeof net === "string") return net;
-  return Object.freeze({ payoutReference: reference.reference, gross: grossMoney, net });
+  return Object.freeze({ payoutReference: reference, gross: grossMoney, net });
+}
+
+/** A request against a stored line: identical is a replay, anything else (also a malformed amount) a conflict. */
+function replayOf(
+  input: CodSettlementInput,
+  reference: string,
+  existing: CodPayoutLine,
+): CodSettlementDecision {
+  const isIdentical =
+    reference === existing.payoutReference &&
+    equalsStoredMoney(input.gross, existing.gross) &&
+    equalsStoredMoney(input.net, existing.net);
+  if (!isIdentical) {
+    return refuse("cod_payout_conflict");
+  }
+  const line = Object.freeze({
+    payoutReference: existing.payoutReference,
+    gross: freezeMoney(existing.gross),
+    net: existing.net === null ? null : freezeMoney(existing.net),
+  });
+  return Object.freeze({ ok: true as const, replay: true, line });
 }
 
 /**
- * Whether a payout settles a dispatched COD order (ADR 0063 §3, §4). The gross must equal the order total exactly in the
- * order currency (partial collection is not settlement); the optional net is from 0 to the gross in the same currency, so
- * a carrier fee never makes a fully collected order look underpaid. The request is checked on its own first; then a
- * stored line with the same canonical reference, gross and net is a replay (an omitted net equals a stored `null`), and
- * any difference is `cod_payout_conflict`.
+ * Whether a payout settles a dispatched COD order (ADR 0063 §3, §4). The reference is canonicalised first, so a malformed
+ * one is always `invalid_payout_reference`. When the order already has a stored line, the request is only compared with
+ * it: the same canonical reference, gross and net is a replay (an omitted net equals a stored `null`), and any difference
+ * is `cod_payout_conflict`, because a second, different payout for a settled order is a conflict to investigate, not a
+ * malformed request. Only a first payout is validated against the order: the gross must equal the order total exactly in
+ * the order currency (`amount_below_total` is a partial payout, `amount_above_total` a surplus); the optional net is from
+ * 0 to the gross in the same currency, so a carrier fee never makes a fully collected order look underpaid.
  */
 export function decideCodSettlement(input: CodSettlementInput): CodSettlementDecision {
   if (!isMoney(input.orderTotal, 1)) {
@@ -182,14 +207,15 @@ export function decideCodSettlement(input: CodSettlementInput): CodSettlementDec
   if (existing !== null) {
     assertStoredLine(existing);
   }
-  const line = requestedLine(input);
-  if (typeof line === "string") {
-    return refuse(line);
+  const reference = canonicalPayoutReference(input.payoutReference);
+  if (!reference.ok) {
+    return refuse("invalid_payout_reference");
   }
-  if (existing === null) {
-    return Object.freeze({ ok: true as const, replay: false, line });
+  if (existing !== null) {
+    return replayOf(input, reference.reference, existing);
   }
-  return sameLine(existing, line)
-    ? Object.freeze({ ok: true as const, replay: true, line })
-    : refuse("cod_payout_conflict");
+  const line = newLine(input, reference.reference);
+  return typeof line === "string"
+    ? refuse(line)
+    : Object.freeze({ ok: true as const, replay: false, line });
 }

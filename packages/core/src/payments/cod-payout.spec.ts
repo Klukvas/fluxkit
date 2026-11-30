@@ -102,7 +102,8 @@ describe("decideCodSettlement (ADR 0063 §3, §4 and its review)", () => {
       "invalid_payout_reference",
       "invalid_amount",
       "currency_mismatch",
-      "amount_mismatch",
+      "amount_below_total",
+      "amount_above_total",
       "invalid_net_amount",
       "cod_payout_conflict",
     ]);
@@ -131,11 +132,20 @@ describe("decideCodSettlement (ADR 0063 §3, §4 and its review)", () => {
     });
   });
 
-  it("refuses a gross that is not the order total: partial or surplus collection is not settlement", () => {
-    for (const gross of [1, 125_049, 125_051, 250_100]) {
+  it("refuses a partial payout (0 < gross < total) as amount_below_total: not settlement", () => {
+    for (const gross of [1, 125_049]) {
       expect(decideCodSettlement(input({ gross: uah(gross) })), String(gross)).toEqual({
         ok: false,
-        reason: "amount_mismatch",
+        reason: "amount_below_total",
+      });
+    }
+  });
+
+  it("refuses a surplus payout (gross > total) as amount_above_total", () => {
+    for (const gross of [125_051, 250_100]) {
+      expect(decideCodSettlement(input({ gross: uah(gross) })), String(gross)).toEqual({
+        ok: false,
+        reason: "amount_above_total",
       });
     }
   });
@@ -255,16 +265,43 @@ describe("decideCodSettlement (ADR 0063 §3, §4 and its review)", () => {
     });
   });
 
-  it("checks the request itself before comparing it with a stored line", () => {
-    expect(decideCodSettlement(input({ gross: uah(1), existing: line() }))).toEqual({
-      ok: false,
-      reason: "amount_mismatch",
+  it("with a stored line, any other gross, currency or net is a conflict, not a request refusal", () => {
+    const requests: Partial<CodSettlementInput>[] = [
+      { gross: uah(1) },
+      { gross: uah(125_049) },
+      { gross: uah(125_051) },
+      { gross: uah(0) },
+      { gross: loose({ amount: 125_050, currency: "EUR" }) },
+      { gross: loose({ amount: "125050", currency: "UAH" }) },
+      { gross: loose(null) },
+      { net: uah(125_051) },
+      { net: loose({ amount: 100, currency: "EUR" }) },
+      { net: loose(100) },
+    ];
+    for (const overrides of requests) {
+      expect(
+        decideCodSettlement(input({ ...overrides, existing: line() })),
+        JSON.stringify(overrides),
+      ).toEqual({ ok: false, reason: "cod_payout_conflict" });
+    }
+  });
+
+  it("with a stored line, a malformed reference is still invalid_payout_reference first", () => {
+    for (const payoutReference of ["", "  ", "x".repeat(129), "REF\u200b1"]) {
+      expect(
+        decideCodSettlement(input({ payoutReference, gross: uah(1), existing: line() })),
+        payoutReference,
+      ).toEqual({ ok: false, reason: "invalid_payout_reference" });
+    }
+  });
+
+  it("a replay is compared with the stored line, not with the order total", () => {
+    // The stored line is what settled the order; the replay answers it even if the total read now differs.
+    expect(decideCodSettlement(input({ orderTotal: uah(99_999), existing: line() }))).toEqual({
+      ok: true,
+      replay: true,
+      line: line(),
     });
-    expect(
-      decideCodSettlement(
-        input({ gross: loose({ amount: 125_050, currency: "EUR" }), existing: line() }),
-      ),
-    ).toEqual({ ok: false, reason: "currency_mismatch" });
   });
 
   it("treats a corrupt order total or stored line as a bug (RangeError)", () => {
