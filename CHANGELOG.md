@@ -1,5 +1,7 @@
 # Changelog
 
+- Orders (pre-first-release, ADR 0063, cash on delivery step 1): the order status union gains `fulfilled_unpaid` (a dispatched cash-on-delivery order whose collection is not confirmed) in core, the API's OpenAPI enums and `@fluxkit/api-client`; exhaustive clients must handle it. No route, schema or checkout creates such an order yet. Core adds `orderEventTypeForTransition` and the events `order.cod_dispatched`/`order.cod_settled`; `orderEventTypeFor` keeps its signature.
+
 - Payments: WayForPay provider plugin `@fluxkit/provider-wayforpay` (ADR 0062; `PAYMENT_PROVIDERS_ENABLED=wayforpay` with `WAYFORPAY_MERCHANT_ACCOUNT` and `WAYFORPAY_SECRET_KEY`, or saved keys in Integrations). Stub-tested only; live activation blocked pending S1: refused with `NODE_ENV=production`, never offered at checkout, and its saved keys cannot be activated (`409 integration_unavailable`).
 
 - Payments (pre-first-release, ADR 0062 §3, owner-approved 2026-11-30 as a minor, additive change): `PaymentProviderPort.createPayment` takes an optional third argument `fence?: PaymentCreateFence` (`{dispatch, marginMs}`), passed only to `referenceLookup` providers; core exports `REFERENCE_ABSENT_AUTHENTICATED`. A WayForPay CREATE refused at its fence before sending now closes `failed` (`create_gate_refused`) instead of `create_unknown`, and once its transport has started, a CREATE's answer is read for up to `max(60 s, the recovery margin)` from that start (`begin()`), even after the API's call timeout.
