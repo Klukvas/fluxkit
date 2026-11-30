@@ -427,7 +427,14 @@ Host setup and cutover ([ADR 0061](adr/0061-deploy-host-trust-model.md)):
    ss -Htnp state established "( sport = :$deploy_port )"
    ```
 
-   Confirm the last listing is empty. Terminate any remaining forced-command relays, leaving detached `--worker`
+   If your own root session uses that listener, disconnect only the other clients instead of the second command:
+
+   ```sh
+   read -r my_addr my_port _ <<<"$SSH_CLIENT"
+   ss -Ktn state established "( sport = :$deploy_port ) and not ( dst $my_addr and dport = :$my_port )"
+   ```
+
+   Confirm the last listing is empty (or shows only your own connection). Terminate any remaining forced-command relays, leaving detached `--worker`
    processes to finish. `pkill` and `pgrep` exit 1 when no relay matches. Wait until `pgrep` shows no relays, then drain
    detached deploys with `flock`. Continue only after the lock check succeeds, before installing any file.
 
