@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
 import type { DbExecutor } from "../common/transaction.js";
 import {
+  domainEvent,
   orderAdjustment,
   orderDiscount,
   orderItem,
@@ -12,6 +13,7 @@ import type { DiscountSnapshotValues } from "./discount-snapshot.input.js";
 
 export interface OrderDiscountFacts {
   readonly currency: string;
+  readonly placedAt: Date;
   readonly subtotalAmount: number;
   readonly shippingTotal: number;
   readonly discountTotal: number;
@@ -42,6 +44,7 @@ export class OrderDiscountsRepository {
     const [order] = await db
       .select({
         currency: salesOrder.currency,
+        placedAt: salesOrder.placedAt,
         subtotalAmount: salesOrder.subtotalAmount,
         shippingTotal: salesOrder.shippingTotal,
         discountTotal: salesOrder.discountTotal,
@@ -128,5 +131,29 @@ export class OrderDiscountsRepository {
       throw new Error("The database returned no row for an insert that must return one.");
     }
     return row.id;
+  }
+
+  /** The snapshot of an order (at most one: UNIQUE order_id), ids only; `undefined` for an order without one. */
+  async snapshotOfOrder(
+    db: DbExecutor,
+    orderId: string,
+  ): Promise<{ readonly id: string; readonly sourceId: string } | undefined> {
+    const [row] = await db
+      .select({ id: orderDiscount.id, sourceId: orderDiscount.sourceId })
+      .from(orderDiscount)
+      .where(eq(orderDiscount.orderId, orderId));
+    return row;
+  }
+
+  /** One outbox row (`domain_event`) in the caller's transaction; the payload is built by core. */
+  async insertEvent(
+    db: DbExecutor,
+    values: { type: string; aggregateId: string; payload: Readonly<Record<string, unknown>> },
+  ): Promise<void> {
+    await db.insert(domainEvent).values({
+      type: values.type,
+      aggregateId: values.aggregateId,
+      payload: { ...values.payload },
+    });
   }
 }

@@ -238,8 +238,11 @@ export class CartPricingService {
     }
   }
 
-  /** The cart's priced lines as core's discount input: product, categories with their ancestors, gross unit price. */
-  private async discountLines(
+  /**
+   * The cart's priced lines as core's discount input: product, categories with their ancestors, gross unit price. Public
+   * for the placement, which evaluates the same lines after its catalog locks (`purpose: "placement"`).
+   */
+  async discountLines(
     context: PricedCart,
     result: Extract<PricedCart["result"], { ok: true }>,
     executor: DbExecutor,

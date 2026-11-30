@@ -91,6 +91,17 @@ export const checkoutBodySchema = z.strictObject({
     description:
       "The total the shopper saw: the subtotal, plus the option's price when a shipping method is chosen (send the option's `total`). A consent check only: the server prices everything itself; a different total answers 409 `cart_changed` or `shipping_changed`.",
   }),
+  discountCode: z.string().optional().meta({
+    description:
+      "The code of the cart's discount selection as the shopper saw it (`cart.discount.code`); normalized (ASCII trim, upper case). Send it exactly when the cart shows a `discount`; a missing or different code answers 409 `cart_changed`. Requires `expectedDiscountTotal`.",
+  }),
+  expectedDiscountTotal: z
+    .strictObject({ amount: z.number(), currency: z.string() })
+    .optional()
+    .meta({
+      description:
+        "With `discountCode` only (required then): the signed discount total the shopper saw, zero or negative: the chosen option's `discountTotal`, or the cart's `discountTotal` when there are no options. A consent check only; a different value answers 409 `cart_changed`.",
+    }),
 });
 
 /** Proposed shipping context only: never client-supplied money, currency or credentials. */

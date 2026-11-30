@@ -19,6 +19,8 @@ import { AdminOrdersService } from "./admin/admin-orders.service.js";
 import { AccountOrdersController } from "./account-orders.controller.js";
 import { CheckoutController } from "./checkout.controller.js";
 import { PaymentMethodService } from "./payment-method.service.js";
+import { CheckoutDiscounts } from "./checkout-discount.js";
+import { CheckoutPricing } from "./checkout-pricing.js";
 import { CheckoutService } from "./checkout.service.js";
 import { OrderViewService } from "./order-view.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
@@ -65,6 +67,8 @@ export class OrdersModule implements NestModule {
         OrdersService,
         OrderViewService,
         CheckoutService,
+        CheckoutDiscounts,
+        CheckoutPricing,
         PaymentMethodService,
         StoreOrdersService,
         AdminOrderViewService,

@@ -72,6 +72,7 @@ describe("public entry point", () => {
       "evaluateDiscount",
       "normalizeDiscountCode",
       "isDiscountCode",
+      "buildDiscountEventPayload",
       "availabilityOf",
       "decideReserve",
       "decideRelease",

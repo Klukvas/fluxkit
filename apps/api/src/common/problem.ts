@@ -79,12 +79,14 @@ export function cartChanged(cart: unknown): ProblemException {
 
 /**
  * The discount selection cannot be used (discounts plan 10): unknown, inactive, expired, exhausted, wrong currency,
- * scope or customer all share this one answer, which never names the code or the reason.
+ * scope or customer all share this one answer, which never names the code or the reason. The checkout adds `cart`, the
+ * fresh cart as `GET /store/cart` shows it (the selection stays until the shopper removes it); the cart apply does not.
  */
-export function discountUnavailable(): ProblemException {
+export function discountUnavailable(cart?: unknown): ProblemException {
   return new ProblemException({
     code: "discount_unavailable",
     detail: "This code cannot be used for this cart.",
+    ...(cart === undefined ? {} : { members: { cart } }),
   });
 }
 

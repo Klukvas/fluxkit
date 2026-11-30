@@ -58,7 +58,7 @@ export interface ProblemDetails {
   field?: string;
   constraint?: string;
   rule?: string;
-  /** The fresh cart of a `cart_changed` answer. */
+  /** The fresh cart of a `cart_changed` answer, and of the checkout's `discount_unavailable`. */
   cart?: Cart;
   /** The chosen method's fresh option of a `shipping_changed` answer. */
   shipping?: ShippingChanged;

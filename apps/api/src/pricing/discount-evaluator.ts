@@ -96,7 +96,7 @@ function isLimits(value: unknown): value is DiscountUsageLimits {
 
 /**
  * The host's ONE evaluation of a discount selection (discounts plan 4.1, 5.2, 6.1 steps 3 to 5), for the cart and
- * shipping-option previews, the cart apply and (stage A3) the placement: find the source's adjuster (none: `inactive`),
+ * shipping-option previews, the cart apply and the placement (`CheckoutDiscounts`): find the source's adjuster (none: `inactive`),
  * ask it inside a context bound to `db`, re-validate the candidate (`validateDiscountCandidate`, the request's source and
  * code), apply owner answer 4A (`customerEligible`, whatever the benefit), compute the money with core `evaluateDiscount`
  * and, for a positive benefit only, check the use limits (`preview`: plain counts, no lock; `placement`: the use lock

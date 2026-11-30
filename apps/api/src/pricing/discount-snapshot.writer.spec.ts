@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -10,6 +11,8 @@ import {
   type DiscountShippingFacts,
   type Money,
 } from "@fluxkit/core";
+import type { Transaction } from "../common/transaction.js";
+import * as schema from "../database/schema/index.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 import {
@@ -68,6 +71,8 @@ interface PlaceOptions {
   shippingAllocation?: number;
   discountTotal?: number;
   orderCurrency?: string;
+  /** The order's `placed_at` (default `PLACED_AT`, the time the writer is handed). */
+  placedAt?: Date;
   /** Header fields to write instead of the consistent ones. */
   subtotal?: number;
   shippingTotal?: number;
@@ -104,6 +109,8 @@ async function place(client: pg.PoolClient, options: PlaceOptions): Promise<Plac
   const taxTotal = options.taxTotal ?? 0;
   const orderId = await insertOrderRow(client, {
     currency: options.orderCurrency ?? "UAH",
+    placed_at: options.placedAt ?? PLACED_AT,
+    expires_at: new Date((options.placedAt ?? PLACED_AT).getTime() + 3_600_000),
     subtotal_amount: subtotal,
     shipping_total: shippingTotal,
     discount_total: discountTotal,
@@ -225,15 +232,38 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
     });
   });
 
-  it("stores the placement time it is given, not the database clock", async () => {
+  it("stores the order's placement time, not the database clock", async () => {
     await inRolledBackConnection(pool, async (client, db) => {
-      const placed = await place(client, { units: [3000, 1000] });
-      const transactionStart = await client.query<{ now: Date }>("select now() as now");
-      expect(transactionStart.rows[0]?.now).not.toEqual(PLACED_AT);
       const placedAt = new Date("2030-01-02T03:04:05.678Z");
+      const placed = await place(client, { units: [3000, 1000], placedAt });
+      const transactionStart = await client.query<{ now: Date }>("select now() as now");
+      expect(transactionStart.rows[0]?.now).not.toEqual(placedAt);
       await writer.write(db, input(placed), placedAt);
       const rows = await written(client, placed.orderId);
       expect(rows.snapshots).toMatchObject([{ created_at: placedAt }]);
+    });
+  });
+
+  it("refuses a placement time that differs from the order's placed_at (never trusts the caller's time)", async () => {
+    await inRolledBackConnection(pool, async (client, db) => {
+      const placed = await place(client, { units: [3000], placedAt: PLACED_AT });
+      const error = await writer.write(db, input(placed), new Date(PLACED_AT.getTime() + 1)).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(DiscountSnapshotRefused);
+      expect((error as DiscountSnapshotRefused).reason).toBe("placed_at_mismatch");
+      expect(await written(client, placed.orderId)).toEqual({ adjustments: [], snapshots: [] });
+    });
+  });
+
+  it("refuses the pool: the writer runs only inside the placement transaction", async () => {
+    await inRolledBackConnection(pool, async (client) => {
+      const placed = await place(client, { units: [3000] });
+      const onPool = drizzle(pool, { schema }) as unknown as Transaction;
+      await expect(writer.write(onPool, input(placed), PLACED_AT)).rejects.toThrow(
+        /placement transaction/,
+      );
     });
   });
 
@@ -320,6 +350,8 @@ describe("discount snapshot writer: one transactional writer that reconciles (re
         candidate: candidateOf({ benefit: { type: "free_shipping" } }),
       });
       const orderId = await insertOrderRow(client, {
+        placed_at: PLACED_AT,
+        expires_at: new Date(PLACED_AT.getTime() + 3_600_000),
         subtotal_amount: 500,
         shipping_total: 80,
         discount_total: -80,

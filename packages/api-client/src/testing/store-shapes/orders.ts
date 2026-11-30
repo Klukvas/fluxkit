@@ -145,6 +145,8 @@ export const checkoutBody: Shape<CheckoutBody> = {
       },
     },
     expectedTotal: { object: { amount: "number", currency: "string" } },
+    discountCode: { optional: "string" },
+    expectedDiscountTotal: { optional: { object: { amount: "number", currency: "string" } } },
   },
 };
 export const orderAccessBody: Shape<OrderAccessBody> = {

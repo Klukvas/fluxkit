@@ -3,7 +3,6 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   buildOrderLine,
   computeOrderTotals,
-  decideCheckoutConsent,
   decideShippingRequirement,
   formatOrderNumber,
   ORDER_NUMBER_BYTES,
@@ -11,14 +10,16 @@ import {
   orderExpiresAt,
   reservationExpiresAt,
   shippingAddressRequired,
-  type Address,
+  type CartLine,
+  type Money,
   type OrderLineSnapshot,
   type StoreLocale,
   type TotalsAdjustment,
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import { hashSessionToken } from "../auth/session-token.js";
-import { CartPricingService } from "../cart/cart-pricing.service.js";
+import type { CartDiscountRequest } from "../cart/cart-discount.js";
+import { CartPricingService, type PricedCart } from "../cart/cart-pricing.service.js";
 import { CART_CONFIG, cartExpiry, type CartConfig } from "../cart/cart-config.js";
 import { CartRepository, type CartRow } from "../cart/cart.repository.js";
 import type { CartOwner } from "../cart/cart.service.js";
@@ -45,12 +46,13 @@ import {
   NOTHING_PREPARED,
   ShippingCheckoutService,
   type PreparedShipping,
-  type ShippingDecision,
 } from "../shipping/store/shipping-checkout.service.js";
 import { PaymentMethodsService } from "../payments/payment-methods.service.js";
 import { deriveAccessToken, type IssuedAccessToken } from "./access-token.js";
+import { CheckoutDiscounts } from "./checkout-discount.js";
 import { fingerprintsEqual, requestFingerprint } from "./checkout-fingerprint.js";
 import { parseCheckoutInput, parseCheckoutShipping, type CheckoutInput } from "./checkout-input.js";
+import { CheckoutPricing, type OrderPricing, type PlacementFacts } from "./checkout-pricing.js";
 import { OrderViewService } from "./order-view.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
 import { OrdersRepository, type NewOrder, type OrderRow } from "./orders.repository.js";
@@ -77,6 +79,25 @@ export interface CheckoutRequest {
   readonly body: CheckoutBody;
 }
 
+/** What `persist` writes: the request, the priced order and the time of the placement. */
+interface Placement {
+  readonly owner: CartOwner;
+  readonly cartId: string;
+  /** Whether the cart row holds a selection to clear (a code-free cart writes nothing extra). */
+  readonly clearSelection: boolean;
+  readonly idempotencyKey: string;
+  readonly fingerprint: string;
+  readonly input: CheckoutInput;
+  readonly locale: StoreLocale;
+  readonly stored: readonly CartLine[];
+  readonly lines: readonly OrderLineSnapshot[];
+  readonly priced: OrderPricing;
+  readonly paymentMethod: string | null;
+  readonly placedAt: Date;
+  /** The clock at the start of the attempt (cart expiry); the placement time is `placedAt`. */
+  readonly now: Date;
+}
+
 export interface CheckoutOutcome {
   /** 201 for a new order, 200 for the replay of a checkout that already happened. */
   readonly status: 200 | 201;
@@ -84,9 +105,11 @@ export interface CheckoutOutcome {
 }
 
 /**
- * Places the order of a cart (ADR 0015, plan step 5b): ONE transaction, all or nothing, with the documented lock order
- * customer (customers only) -> cart `FOR UPDATE` -> guest email advisory lock (guests only, ADR 0024) -> product rows -> variant rows (`FOR SHARE`, sorted) -> level rows
- * (`FOR UPDATE`, sorted, inside `reserveMany`) -> inserts. The catalog facts are read AFTER the product and variant
+ * Places the order of a cart (ADR 0015, plan step 5b): ONE READ COMMITTED transaction, all or nothing, with the documented
+ * lock order customer (customers only) -> cart `FOR UPDATE` -> guest email advisory lock (guests only, ADR 0024) -> shared
+ * category-tree lock (a cart with a discount selection only, discounts plan 6.1) -> product rows -> variant rows
+ * (`FOR SHARE`, sorted) -> the discount adjuster's definition lock -> the discount use lock (positive benefit only) ->
+ * level rows (`FOR UPDATE`, sorted, inside `reserveMany`) -> inserts. The catalog facts are read AFTER the product and variant
  * locks, so a price write, an unpublish, a switch-off or a delete either finished before they are read or waits until
  * the order is committed. Totals come from core only (`buildOrderLine`, `computeOrderTotals`); the client's
  * `expectedTotal` is a consent check and never a price. The cart is emptied (its lines are deleted, the cart row is
@@ -111,6 +134,8 @@ export class CheckoutService {
     @Inject(ORDERS_CONFIG) private readonly config: OrdersConfig,
     @Inject(ShippingCheckoutService) private readonly shipping: ShippingCheckoutService,
     @Inject(PaymentMethodsService) private readonly paymentMethods: PaymentMethodsService,
+    @Inject(CheckoutDiscounts) private readonly discounts: CheckoutDiscounts,
+    @Inject(CheckoutPricing) private readonly checkoutPricing: CheckoutPricing,
   ) {}
 
   async place(request: CheckoutRequest): Promise<CheckoutOutcome> {
@@ -157,41 +182,62 @@ export class CheckoutService {
           context.present.length !== stored.length
         )
           throw cartChanged(this.pricing.toResponse(context, locale));
-        const lines = this.snapshotLines(context);
-        const requiresShipping = shippingAddressRequired(lines);
-        const requirement = decideShippingRequirement({
-          cartRequiresShipping: requiresShipping,
-          activeMethodExists:
-            requiresShipping && input.shipping === undefined
-              ? await this.shipping.offeredMethodExists(tx)
-              : false,
-          selection: input.shipping,
+        const discount = await this.discounts.previewAdjustments(
+          context,
+          this.discounts.requestOf(cart, owner),
+          tx,
+        );
+        const total = await this.discoveryTotal(tx, {
+          lines: this.snapshotLines(context),
+          discount,
+          shipping: input,
+          locale,
         });
-        if (!requirement.ok)
-          throw requirement.reason === "shipping_not_applicable"
-            ? shippingNotApplicable()
-            : shippingMethodRequired();
-        const base = computeOrderTotals(lines, []);
-        if (!base.ok) throw new Error(`Payment discovery totals refused: ${base.reason}`);
-        let totals = base.totals;
-        if (requirement.mode !== "none") {
-          const decided = await this.shipping.decide(tx, {
-            selection: requirement.selection,
-            subtotal: totals.subtotal,
-            shippingAddress: input.shippingAddress,
-            locale,
-            prepared: NOTHING_PREPARED,
-          });
-          if (decided.kind !== "priced") throw shippingChanged(decided.changed);
-          const computed = computeOrderTotals(lines, [decided.adjustment]);
-          if (!computed.ok)
-            throw ruleViolation("The order total with shipping is too large.", computed.reason);
-          totals = computed.totals;
-        }
-        return this.paymentMethods.discover(totals.total, tx);
+        return this.paymentMethods.discover(total, tx);
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
+  }
+
+  /** The payable total of the discovery: the shipping decision on the gross subtotal, then the cart's discount. */
+  private async discoveryTotal(
+    tx: Transaction,
+    facts: {
+      readonly lines: readonly OrderLineSnapshot[];
+      readonly discount: readonly TotalsAdjustment[];
+      readonly shipping: ReturnType<typeof parseCheckoutShipping>;
+      readonly locale: StoreLocale;
+    },
+  ): Promise<Money> {
+    const { lines, discount, shipping } = facts;
+    const requiresShipping = shippingAddressRequired(lines);
+    const requirement = decideShippingRequirement({
+      cartRequiresShipping: requiresShipping,
+      activeMethodExists:
+        requiresShipping && shipping.shipping === undefined
+          ? await this.shipping.offeredMethodExists(tx)
+          : false,
+      selection: shipping.shipping,
+    });
+    if (!requirement.ok)
+      throw requirement.reason === "shipping_not_applicable"
+        ? shippingNotApplicable()
+        : shippingMethodRequired();
+    const base = computeOrderTotals(lines, [...discount]);
+    if (!base.ok) throw new Error(`Payment discovery totals refused: ${base.reason}`);
+    if (requirement.mode === "none") return base.totals.total;
+    const decided = await this.shipping.decide(tx, {
+      selection: requirement.selection,
+      subtotal: base.totals.subtotal,
+      shippingAddress: shipping.shippingAddress,
+      locale: facts.locale,
+      prepared: NOTHING_PREPARED,
+    });
+    if (decided.kind !== "priced") throw shippingChanged(decided.changed);
+    const computed = computeOrderTotals(lines, [decided.adjustment, ...discount]);
+    if (!computed.ok)
+      throw ruleViolation("The order total with shipping is too large.", computed.reason);
+    return computed.totals.total;
   }
 
   /**
@@ -226,8 +272,12 @@ export class CheckoutService {
   ): Promise<CheckoutOutcome> {
     for (let round = 0; ; round += 1) {
       try {
-        return await withTransaction(this.database, (tx) =>
-          this.inTransaction(tx, owner, idempotencyKey, input, locale, prepared),
+        // READ COMMITTED explicitly, not the database default (discounts plan 6.1 step 1): the use count after the
+        // definition lock must see every placement committed before it.
+        return await withTransaction(
+          this.database,
+          (tx) => this.inTransaction(tx, owner, idempotencyKey, input, locale, prepared),
+          { isolationLevel: "read committed" },
         );
       } catch (error) {
         if (round === 0 && isUniqueViolation(error, IDEMPOTENCY_KEY_KEY)) {
@@ -248,20 +298,9 @@ export class CheckoutService {
   ): Promise<CheckoutOutcome> {
     const now = this.clock.now();
     const cart = await this.lockCart(tx, owner);
-    const fingerprint = requestFingerprint({
-      cartId: cart?.id ?? "",
-      ...(input.paymentMethod === undefined ? {} : { paymentMethod: input.paymentMethod }),
-      email: input.email,
-      phone: input.phone,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      shippingAddress: input.shippingAddress === null ? null : { ...input.shippingAddress },
-      billingAddress: input.billingAddress === null ? null : { ...input.billingAddress },
-      locale: locale.locale,
-      expectedTotal: { amount: input.expectedTotal.amount, currency: input.expectedTotal.currency },
-      shipping: input.shipping === undefined ? null : { ...input.shipping },
-    });
+    const fingerprint = this.fingerprintOf(cart, input, locale);
 
+    // Before any live definition lookup, clock check or use count (discounts plan 6.1 step 1).
     const existing = await this.orders.findByIdempotencyKey(tx, idempotencyKey);
     if (existing !== undefined) {
       return this.replay(tx, existing, owner, cart, fingerprint, locale, now);
@@ -278,14 +317,89 @@ export class CheckoutService {
     await this.requireRoomForAnotherOrder(tx, owner, input.email);
 
     // Catalog locks first, THEN the facts: what is read below is what no one can change until this transaction ends.
+    // A cart with a discount selection takes the shared category-tree lock before them (plan 6.1 step 3).
+    const discount = this.discounts.requestOf(cart, owner);
+    await this.discounts.lockCatalogTree(tx, discount);
     await this.reservations.lockVariantsForSale(
       tx,
       stored.map((line) => line.variantId),
     );
     const context = await this.pricing.price(stored, tx);
-    if (context.present.length !== stored.length) {
+    const facts = await this.placementFacts(tx, { context, discount, input, locale, prepared });
+    const priced = await this.checkoutPricing.price(tx, facts);
+
+    const paymentMethod = await this.paymentMethods.placement(
+      input.paymentMethod,
+      priced.totals.total,
+      tx,
+    );
+    return this.persist(tx, {
+      owner,
+      cartId: cart.id,
+      clearSelection: cart.discountSelection !== null,
+      idempotencyKey,
+      fingerprint,
+      input,
+      locale,
+      stored,
+      lines: facts.lines,
+      priced,
+      paymentMethod,
+      // With a code, the adjuster's clock after its lock: no TTL is consumed while waiting (plan 6.1 step 4).
+      placedAt: priced.discount?.placedAt ?? now,
+      now,
+    });
+  }
+
+  /** The request fingerprint: the v2 layout, or v3 with exactly the optional members sent (`checkout-fingerprint.ts`). */
+  private fingerprintOf(
+    cart: CartRow | undefined,
+    input: CheckoutInput,
+    locale: StoreLocale,
+  ): string {
+    return requestFingerprint({
+      cartId: cart?.id ?? "",
+      ...(input.paymentMethod === undefined ? {} : { paymentMethod: input.paymentMethod }),
+      email: input.email,
+      phone: input.phone,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      shippingAddress: input.shippingAddress === null ? null : { ...input.shippingAddress },
+      billingAddress: input.billingAddress === null ? null : { ...input.billingAddress },
+      locale: locale.locale,
+      expectedTotal: { amount: input.expectedTotal.amount, currency: input.expectedTotal.currency },
+      shipping: input.shipping === undefined ? null : { ...input.shipping },
+      ...(input.discountCode === undefined || input.expectedDiscountTotal === undefined
+        ? {}
+        : {
+            discountCode: input.discountCode,
+            expectedDiscountTotal: {
+              amount: input.expectedDiscountTotal.amount,
+              currency: input.expectedDiscountTotal.currency,
+            },
+          }),
+    });
+  }
+
+  /**
+   * The checks of the priced cart (a line gone, an amount out of range, an unavailable line, a code the shopper did not
+   * see) and the order lines. Every `cart_changed` carries the fresh cart with its selection priced.
+   */
+  private async placementFacts(
+    tx: Transaction,
+    read: {
+      readonly context: PricedCart;
+      readonly discount: CartDiscountRequest;
+      readonly input: CheckoutInput;
+      readonly locale: StoreLocale;
+      readonly prepared: PreparedShipping;
+    },
+  ): Promise<PlacementFacts> {
+    const { context, discount, input, locale } = read;
+    const fresh = () => this.discounts.freshCart(context, discount, locale, tx);
+    if (context.present.length !== context.stored.length) {
       // A line's variant was deleted while the checkout waited for the locks: the cart the shopper saw is gone.
-      throw cartChanged(this.pricing.toResponse(context, locale));
+      throw cartChanged(await fresh());
     }
     const priced = context.result;
     if (!priced.ok) {
@@ -302,102 +416,31 @@ export class CheckoutService {
         "subtotal_out_of_range",
       );
     }
-    if (!priced.purchasable) {
-      throw cartChanged(this.pricing.toResponse(context, locale));
+    // A missing, extra or other code than the cart's selection (plan 6.1 step 2), and lines that cannot be ordered.
+    if (
+      !priced.purchasable ||
+      !this.discounts.codeMatches(input.discountCode, discount.selection)
+    ) {
+      throw cartChanged(await fresh());
     }
+    return {
+      ...read,
+      lines: this.snapshotLines(context),
+      linePricesChanged: priced.lines.some((line) =>
+        line.notices.some((notice) => notice.code === "price_changed"),
+      ),
+    };
+  }
 
-    const lines = this.snapshotLines(context);
-    const linePricesChanged = priced.lines.some((line) =>
-      line.notices.some((notice) => notice.code === "price_changed"),
-    );
-    const requiresShipping = shippingAddressRequired(lines);
-    const requirement = decideShippingRequirement({
-      cartRequiresShipping: requiresShipping,
-      // Only asked when it decides something: a cart that ships, without a method in the request.
-      activeMethodExists:
-        requiresShipping && input.shipping === undefined
-          ? await this.shipping.offeredMethodExists(tx)
-          : false,
-      selection: input.shipping,
-    });
-    if (!requirement.ok) {
-      throw requirement.reason === "shipping_not_applicable"
-        ? shippingNotApplicable()
-        : shippingMethodRequired();
-    }
-
-    const withoutShipping = computeOrderTotals(lines, []);
-    if (!withoutShipping.ok) {
-      // `priceCart` already refused every overflow, so core refusing the same lines is a bug, not a shopper's problem.
-      throw new Error(
-        `Order totals were refused after the cart was priced: ${withoutShipping.reason}`,
-      );
-    }
-    let totals = withoutShipping.totals;
-    let shippingAddress: Address | null = input.shippingAddress;
-    let decision: Extract<ShippingDecision, { kind: "priced" }> | undefined;
-    if (requirement.mode === "none") {
-      // Today's checkout, unchanged: no method chosen (a cart that ships nothing, or a shop without an active method).
-      const consent = decideCheckoutConsent({
-        expectedTotal: input.expectedTotal,
-        total: totals.total,
-        shippingSelected: false,
-        linePricesChanged,
-      });
-      if (!consent.ok) {
-        throw cartChanged(this.pricing.toResponse(context, locale));
-      }
-      if (requiresShipping && input.shippingAddress === null) {
-        throw validationFailed([{ path: "shippingAddress", code: "shipping_address_required" }]);
-      }
-    } else {
-      const decided = await this.shipping.decide(tx, {
-        selection: requirement.selection,
-        subtotal: totals.subtotal,
-        shippingAddress: input.shippingAddress,
-        locale,
-        prepared,
-      });
-      if (decided.kind === "priced") {
-        const adjustment: TotalsAdjustment = decided.adjustment;
-        const withShipping = computeOrderTotals(lines, [adjustment]);
-        if (!withShipping.ok) {
-          if (
-            withShipping.reason === "adjustments_out_of_range" ||
-            withShipping.reason === "total_out_of_range"
-          ) {
-            throw ruleViolation(
-              "The order total with shipping is too large to be ordered. Remove a line.",
-              withShipping.reason,
-            );
-          }
-          throw new Error(`Order totals with shipping were refused: ${withShipping.reason}`);
-        }
-        totals = withShipping.totals;
-        shippingAddress = decided.shippingAddress;
-        decision = decided;
-      }
-      // The cart's own change first, then the shipping (ADR 0029 decision 4); nothing is reserved either way.
-      const consent = decideCheckoutConsent({
-        expectedTotal: input.expectedTotal,
-        total: decision === undefined ? null : totals.total,
-        shippingSelected: true,
-        linePricesChanged,
-      });
-      if (!consent.ok) {
-        if (consent.answer === "cart_changed") {
-          throw cartChanged(this.pricing.toResponse(context, locale));
-        }
-        throw shippingChanged(decided.kind === "priced" ? decided.option : decided.changed);
-      }
-    }
-
-    const paymentMethod = await this.paymentMethods.placement(
-      input.paymentMethod,
-      totals.total,
-      tx,
-    );
-    const placedAt = now;
+  /**
+   * Plan 6.1 steps 6 and 7: the order with the totals of core, the stock reservation (all or nothing), the items with their
+   * discount allocations, the shipping snapshot with its waiver, the journal and `order.placed`, then the discount
+   * snapshot and `discount.redeemed` (positive benefit only), and the emptied cart without its selection. A refusal or a
+   * failure anywhere rolls all of it back.
+   */
+  private async persist(tx: Transaction, placement: Placement): Promise<CheckoutOutcome> {
+    const { owner, input, priced, placedAt, idempotencyKey } = placement;
+    const { totals } = priced;
     const expiresAt = orderExpiresAt(placedAt, this.config.paymentTtlMinutes);
     // The id is drawn here, not by the database, because the guest token is derived from it (ADR 0023).
     const orderId = randomUUID();
@@ -406,15 +449,15 @@ export class CheckoutService {
     const order = await this.insertOrder(tx, {
       id: orderId,
       status: "awaiting_payment",
-      paymentMethod,
+      paymentMethod: placement.paymentMethod,
       customerId: owner.kind === "customer" ? owner.customerId : null,
       email: input.email,
       phone: input.phone,
       firstName: input.firstName,
       lastName: input.lastName,
-      shippingAddress,
+      shippingAddress: priced.shippingAddress,
       billingAddress: input.billingAddress,
-      locale: locale.locale,
+      locale: placement.locale.locale,
       currency: totals.total.currency,
       subtotalAmount: totals.subtotal.amount,
       shippingTotal: totals.shippingTotal.amount,
@@ -423,14 +466,47 @@ export class CheckoutService {
       totalAmount: totals.total.amount,
       accessTokenHash: guestToken?.hash ?? null,
       accessExpiresAt:
-        guestToken === undefined ? null : guestAccessExpiresAt(now, this.config.guestAccessDays),
+        guestToken === undefined
+          ? null
+          : guestAccessExpiresAt(placedAt, this.config.guestAccessDays),
       idempotencyKey,
-      requestFingerprint: fingerprint,
+      requestFingerprint: placement.fingerprint,
       placedAt,
       expiresAt,
     });
+    await this.writeLines(tx, order, placement, expiresAt);
+    if (priced.shipping !== undefined) {
+      // After the inventory locks: the snapshot's foreign key takes its share lock on the method row last.
+      await this.shipping.write(
+        tx,
+        order.id,
+        priced.shipping,
+        this.discounts.shippingAllocation(priced.discount),
+      );
+    }
+    await this.orderService.recordPlacement(tx, order, {
+      type: owner.kind === "customer" ? "customer" : "guest",
+    });
+    if (priced.discount !== undefined) {
+      await this.discounts.record(tx, order.id, priced.discount);
+    }
+    await this.emptyCart(tx, placement);
+    const view = await this.views.view(tx, order, placement.locale);
+    return {
+      status: 201,
+      response:
+        guestToken === undefined ? { order: view } : { order: view, accessToken: guestToken.token },
+    };
+  }
 
-    // Reserve at the default location, all or nothing; the number is the reference of every hold.
+  /** Reserves at the default location (all or nothing; the number is the reference of every hold), then the items. */
+  private async writeLines(
+    tx: Transaction,
+    order: OrderRow,
+    placement: Placement,
+    expiresAt: Date,
+  ): Promise<void> {
+    const { stored, lines, priced } = placement;
     const reserved = await this.reservations.reserveMany(
       tx,
       stored.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
@@ -444,7 +520,6 @@ export class CheckoutService {
         })),
       );
     }
-
     const itemRows = await this.orders.insertItems(
       tx,
       lines.map((line, position) => ({
@@ -464,6 +539,7 @@ export class CheckoutService {
         compareAtAmount: line.compareAtAmount,
         quantity: line.quantity,
         lineTotal: line.lineTotal.amount,
+        discountAmount: this.discounts.lineAllocation(priced.discount, line.variantId),
         currency: line.unitPrice.currency,
         requiresShipping: line.requiresShipping,
       })),
@@ -481,24 +557,20 @@ export class CheckoutService {
           : [];
       }),
     );
-    if (decision !== undefined) {
-      // After the inventory locks: the snapshot's foreign key takes its share lock on the method row last.
-      await this.shipping.write(tx, order.id, decision);
+  }
+
+  /** The cart is empty from now on: its lines and its selection go, the row stays (the cookie and the replay use it). */
+  private async emptyCart(tx: Transaction, placement: Placement): Promise<void> {
+    await this.carts.deleteLines(placement.cartId, tx);
+    if (placement.clearSelection) {
+      await this.carts.setDiscountSelection(placement.cartId, null, tx);
     }
-    await this.orderService.recordPlacement(tx, order, {
-      type: owner.kind === "customer" ? "customer" : "guest",
-    });
-
-    // The cart is empty from now on: its lines go, the row stays (the cookie and the replay of this key still use it).
-    await this.carts.deleteLines(cart.id, tx);
-    await this.carts.touch(cart.id, now, cartExpiry(now, this.cartConfig), tx);
-
-    const view = await this.views.view(tx, order, locale);
-    return {
-      status: 201,
-      response:
-        guestToken === undefined ? { order: view } : { order: view, accessToken: guestToken.token },
-    };
+    await this.carts.touch(
+      placement.cartId,
+      placement.now,
+      cartExpiry(placement.now, this.cartConfig),
+      tx,
+    );
   }
 
   /**

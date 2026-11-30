@@ -24,6 +24,10 @@ export function isTransaction(db: DbExecutor): db is Transaction {
 export async function withTransaction<T>(
   database: Database,
   work: (transaction: Transaction) => Promise<T>,
+  config?: TransactionConfig,
 ): Promise<T> {
-  return database.transaction(work);
+  return database.transaction(work, config);
 }
+
+/** The options of `withTransaction`: an explicit isolation level instead of the database default. */
+export type TransactionConfig = Parameters<Database["transaction"]>[1];

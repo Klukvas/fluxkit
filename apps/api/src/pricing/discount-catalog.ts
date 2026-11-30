@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import type { DbExecutor } from "../common/transaction.js";
+import { CATEGORY_TREE_LOCK_KEY } from "../catalog/admin/categories/categories.repository.js";
+import type { DbExecutor, Transaction } from "../common/transaction.js";
+
+/**
+ * The shared category-tree lock of a placement with a discount selection (discounts plan 6.1 step 3): taken before the
+ * product and variant locks, so a tree write (create, move, delete: exclusive lock on the same key) cannot change the
+ * category closure a category-scoped code is evaluated on until the placement ends. Shared, so placements do not wait
+ * for each other.
+ */
+export async function lockCategoryTreeShared(tx: Transaction): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(${CATEGORY_TREE_LOCK_KEY})`);
+}
 
 /**
  * The category facts of discount lines (core `DiscountPricedLine.categoryIds`, discounts plan 5.1): every category a

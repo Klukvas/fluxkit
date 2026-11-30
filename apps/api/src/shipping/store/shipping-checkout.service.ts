@@ -243,11 +243,15 @@ export class ShippingCheckoutService {
     };
   }
 
-  /** After the order, its lines and reservations: the snapshot and the adjustment, all or nothing with the order. */
+  /**
+   * After the order, its lines and reservations: the snapshot and the adjustment, all or nothing with the order.
+   * `discountAmount`: the waived part of the (gross) charge, from the order's discount decision (0 without one).
+   */
   async write(
     tx: Transaction,
     orderId: string,
     decision: Extract<ShippingDecision, { kind: "priced" }>,
+    discountAmount = 0,
   ): Promise<void> {
     const { method, point, adjustment } = decision;
     try {
@@ -260,6 +264,7 @@ export class ShippingCheckoutService {
         providerService: method.providerService,
         title: { ...adjustment.label },
         amount: decision.price.amount,
+        discountAmount,
         currency: decision.price.currency,
         payer: decision.payer,
         estimatedCarrierAmount: decision.estimate?.amount ?? null,

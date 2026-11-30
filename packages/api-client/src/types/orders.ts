@@ -128,6 +128,16 @@ export interface CheckoutBody {
    * `cart_changed` or `shipping_changed` when it differs.
    */
   expectedTotal: Money;
+  /**
+   * The cart's `discount.code` the shopper saw: send it exactly when the cart shows a `discount` (with
+   * `expectedDiscountTotal`); a missing or other code answers `cart_changed`, an unusable one `discount_unavailable`.
+   */
+  discountCode?: string;
+  /**
+   * With `discountCode` only: the signed (zero or negative) discount total the shopper saw, the chosen option's
+   * `discountTotal`, or the cart's `discountTotal` when there are no options.
+   */
+  expectedDiscountTotal?: Money;
 }
 
 export interface CheckoutShipping {

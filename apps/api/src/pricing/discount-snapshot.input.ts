@@ -15,6 +15,7 @@ export type DiscountSnapshotRefusal =
   | "invalid_label"
   | "benefit_mismatch"
   | "invalid_placed_at"
+  | "placed_at_mismatch"
   | "order_not_found"
   | "currency_mismatch"
   | "discount_adjustment_exists"

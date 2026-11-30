@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { DiscountDecision } from "@fluxkit/core";
-import type { DbExecutor } from "../common/transaction.js";
+import { isTransaction, type Transaction } from "../common/transaction.js";
 import {
   DiscountSnapshotRefused,
   snapshotValuesOf,
@@ -87,7 +87,9 @@ function headerAddsUp(facts: OrderDiscountFacts, values: DiscountSnapshotValues)
  *   `amount` (0 without one), and `total_amount` = `subtotal_amount + shipping_total + discount_total + tax_total`;
  * then inserts that adjustment and the immutable `order_discount` row pointing at it (same order: composite foreign key),
  * with `created_at` = `placedAt`, the order's placement time (not the database's `now()`, which is the transaction start,
- * before the definition lock was waited for).
+ * before the definition lock was waited for). `placedAt` must equal the order's stored `placed_at` (`placed_at_mismatch`
+ * otherwise): the writer never trusts a time the caller could get wrong. It runs only inside the placement transaction
+ * (`Transaction`, checked at run time too): on the pool each statement would commit on its own.
  * Any mismatch throws `DiscountSnapshotRefused` and the caller's transaction rolls back. No deferred trigger does this:
  * a direct SQL writer is responsible for the same reconciliation.
  */
@@ -98,10 +100,13 @@ export class DiscountSnapshotWriter {
   ) {}
 
   async write(
-    db: DbExecutor,
+    db: Transaction,
     input: DiscountSnapshotInput,
     placedAt: Date,
   ): Promise<WrittenDiscountSnapshot> {
+    if (!isTransaction(db)) {
+      throw new Error("The discount snapshot must be written inside the placement transaction");
+    }
     const values = snapshotValuesOf(input);
     if (!(placedAt instanceof Date) || Number.isNaN(placedAt.getTime())) {
       throw new DiscountSnapshotRefused("invalid_placed_at");
@@ -109,6 +114,9 @@ export class DiscountSnapshotWriter {
     const facts = await this.repository.facts(db, input.orderId);
     if (facts === undefined) {
       throw new DiscountSnapshotRefused("order_not_found");
+    }
+    if (facts.placedAt.getTime() !== placedAt.getTime()) {
+      throw new DiscountSnapshotRefused("placed_at_mismatch");
     }
     reconcile(facts, input.decision, values);
     const adjustmentId = await this.repository.insertDiscountAdjustment(db, {
