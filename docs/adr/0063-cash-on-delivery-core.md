@@ -210,8 +210,9 @@ Facts in the code at `33bdbbe7`:
   (`docs/migrations/`) is to fix such legacy rows by hand from the status journal before rerunning.
 - The down migration refuses while any `fulfilled_unpaid` order/journal row, `cod_payout` row, held reservation, open operation claim, shipment with a COD amount,
   stored disposition or closure evidence, `cod_shipment_id`, confirmed COD amount, `cod_attention` row, journal reason or `cod_enabled` method exists.
-- Privacy inventory: every new column classified; tokens and holds are internal IDs/flags, never personal; disposition is internal operational data; closure
-  evidence, the journal reason and attention references are free text (like `payment_reference`); amounts are accounting data.
+- Privacy inventory: every new column classified; tokens and holds are internal IDs/flags, never personal; disposition and `cod_shipment_id` are internal and kept on
+  anonymisation; closure evidence is operator free text like `cancellation_reason` and is set to NULL on anonymisation (it may name the customer); the journal
+  reason and attention references are free text; the payout reference stays like `payment_reference` (accounting); amounts are accounting data.
 
 ### 11. Contracts and versioning
 
