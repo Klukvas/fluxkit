@@ -1,0 +1,63 @@
+import {
+  normalizeProviderFact,
+  type PaymentAttentionCode,
+  type ProviderPaymentFact,
+} from "@fluxkit/core";
+
+/** Trusted registered provider code; never selected from a provider fact (ADR 0062 §4). */
+export const STATUS_PRECEDENCE_PROVIDER = "wayforpay";
+
+export function assertObservationClock(code: string | undefined, fact: ProviderPaymentFact): void {
+  if (code === STATUS_PRECEDENCE_PROVIDER && fact.modifiedAt.getTime() !== 0) {
+    throw new RangeError("WayForPay facts require the unknown-clock sentinel");
+  }
+}
+
+/** The epoch is stored for paired-column CHECKs, but conveys no provider chronology. */
+export function projectedProviderModifiedAt(code: string, value: Date | null): string | null {
+  return value === null || (code === STATUS_PRECEDENCE_PROVIDER && value.getTime() === 0)
+    ? null
+    : value.toISOString();
+}
+
+/** API observation policy, keeping core's normalization and all legacy-provider decisions unchanged. */
+export function decidePaymentObservation(
+  registeredProviderCode: string | undefined,
+  fact: ProviderPaymentFact,
+  target: Parameters<typeof normalizeProviderFact>[1],
+  settledFinalAmount: number | null = null,
+):
+  | ReturnType<typeof normalizeProviderFact>
+  | { readonly kind: "refused"; readonly attentionCode: PaymentAttentionCode | null } {
+  assertObservationClock(registeredProviderCode, fact);
+  if (registeredProviderCode === STATUS_PRECEDENCE_PROVIDER) {
+    if (
+      target.status === "succeeded" &&
+      settledFinalAmount !== null &&
+      fact.finalAmount !== null &&
+      fact.finalAmount.amount > settledFinalAmount
+    ) {
+      return { kind: "refused", attentionCode: "amount_mismatch" };
+    }
+    if (fact.status === null || fact.status === "authorized" || fact.status === "reversed") {
+      return {
+        kind: "refused",
+        attentionCode:
+          fact.status === null
+            ? "unknown_provider_status"
+            : fact.status === "authorized"
+              ? "unexpected_provider_status"
+              : "external_reversal",
+      };
+    }
+  }
+  const decision = normalizeProviderFact(fact, target);
+  if (
+    registeredProviderCode === STATUS_PRECEDENCE_PROVIDER &&
+    decision.kind === "refused" &&
+    fact.status === "processing"
+  ) {
+    return { kind: "refused", attentionCode: "unexpected_provider_status" };
+  }
+  return decision;
+}

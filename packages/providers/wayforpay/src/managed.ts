@@ -26,7 +26,7 @@ export const createOutboundClient = ((
   return {
     code: provider.code,
     capabilities: provider.capabilities,
-    createPayment: (input, signal) => provider.createPayment(input, signal),
+    createPayment: (input, signal, fence) => provider.createPayment(input, signal, fence),
     getPayment: (id, signal) => provider.getPayment(id, signal),
     refund: (input, signal, dispatch) => provider.refund(input, signal, dispatch),
     invalidatePayment: (id, signal) =>

@@ -10,7 +10,6 @@ import {
   decideRefundFromFact,
   isLivePaymentStatus,
   isProviderPaymentFact,
-  normalizeProviderFact,
   type Money,
   type PaymentOrderOutcome,
   type PaymentStatus,
@@ -22,7 +21,11 @@ import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository } from "../orders/orders.repository.js";
 import { OrdersService } from "../orders/orders.service.js";
-import { confirmedHistory, nonCollectionEvidenceKey } from "./attempts/payment-attempt-safety.js";
+import {
+  confirmedHistory,
+  isReferenceAttempt,
+  nonCollectionEvidenceKey,
+} from "./attempts/payment-attempt-safety.js";
 import {
   DuplicatePaymentFact,
   PaymentChanges,
@@ -39,6 +42,11 @@ import {
 } from "./attempts/payments.repository.js";
 import { scheduleAfterChange, scheduleAfterPoll } from "./payment-schedule.js";
 import { PaymentProviders } from "./registry/payment-providers.js";
+import {
+  assertObservationClock,
+  decidePaymentObservation,
+  STATUS_PRECEDENCE_PROVIDER,
+} from "./payment-observation-policy.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -66,6 +74,8 @@ export interface ApplyFactInput {
   readonly readPaymentId?: string;
   /** Statement and lock timeouts of the transaction (job 11 passes the job limits). */
   readonly limits?: JobLimits;
+  /** Trusted per-lookup generation: fresh reference observations cannot disappear behind unknown-clock poll dedupe. */
+  readonly referenceLookupGeneration?: string;
 }
 
 export type ApplyFactResult =
@@ -86,8 +96,14 @@ export type ApplyFactResult =
     };
 
 /** The poll dedupe key's refund-list digest, keyed by the attempt so two attempts never share a key. */
-function pollDigest(paymentId: string): (text: string) => string {
-  return (text) => createHash("sha256").update(`${paymentId}\n${text}`, "utf8").digest("hex");
+function pollDigest(paymentId: string, generation?: string): (text: string) => string {
+  return (text) =>
+    createHash("sha256")
+      .update(
+        generation === undefined ? `${paymentId}\n${text}` : `${paymentId}\n${generation}\n${text}`,
+        "utf8",
+      )
+      .digest("hex");
 }
 
 /**
@@ -192,10 +208,15 @@ export class PaymentFactsService {
     if (input.source === "webhook") {
       await this.registry.assertFactAuthority(tx, row, input.verifiedVersionId ?? null);
     }
+    // This immutable binding was admitted from the registered provider at creation. Availability may disappear
+    // while a poll is in flight; that must never disable the bound provider's observation safeguards.
+    const policyCode =
+      row.providerCode === STATUS_PRECEDENCE_PROVIDER ? STATUS_PRECEDENCE_PROVIDER : undefined;
+    assertObservationClock(policyCode, fact);
     const dedupeKey =
       input.source === "webhook"
         ? requireKey(input.webhookDedupeKey)
-        : buildPollDedupeKey(fact, pollDigest(row.id));
+        : buildPollDedupeKey(fact, pollDigest(row.id, input.referenceLookupGeneration));
     const entry: JournalEntry = { source: input.source, dedupeKey, fact };
     const polled = input.polledPaymentId !== undefined;
     // Authoritative under the attempt lock (every journal row of an attempt is written under it); the unique key is
@@ -234,12 +255,17 @@ export class PaymentFactsService {
     // The provider's view before this fact (review F1): an external refund is new only when it shows more than this did.
     const previousFinalAmount =
       row.finalAmount === null ? null : moneyOf(row.finalAmount, row.currency);
-    const decision = normalizeProviderFact(fact, {
-      status: from,
-      providerModifiedAt: row.providerModifiedAt,
-      amount,
-      refunds: refunds.map(refundRecordOf),
-    });
+    const decision = decidePaymentObservation(
+      policyCode,
+      fact,
+      {
+        status: from,
+        providerModifiedAt: row.providerModifiedAt,
+        amount,
+        refunds: refunds.map(refundRecordOf),
+      },
+      row.finalAmount,
+    );
     if (decision.kind !== "apply") {
       row = await this.changes.record(tx, row, { now, applied: false, entry });
       if (decision.kind !== "stale") await this.confirmNonCollection(tx, row, input, dedupeKey);
@@ -370,6 +396,9 @@ export class PaymentFactsService {
     dedupeKey: string,
   ): Promise<void> {
     const fact = input.fact;
+    // Reference closure is established by the shared fenced current-status lookup, never a callback clock.
+    const history = await this.payments.listEvents(tx, row.id);
+    if (isReferenceAttempt(row, history) || input.referenceLookupGeneration !== undefined) return;
     if (
       !["failed", "expired", "invalidated"].includes(row.status) ||
       (fact.status !== "failed" && fact.status !== "expired") ||
@@ -383,7 +412,6 @@ export class PaymentFactsService {
         fact.modifiedAt.getTime() < row.providerModifiedAt.getTime())
     )
       return;
-    const history = await this.payments.listEvents(tx, row.id);
     if (
       history.some(
         (event) =>
@@ -602,6 +630,7 @@ export class PaymentFactsService {
   ): Promise<void> {
     const status = paymentStatusOf(row.status);
     if (
+      isReferenceAttempt(row, await this.payments.listEvents(tx, row.id)) ||
       fact.status !== "created" ||
       now.getTime() < row.expiresAt.getTime() ||
       (status !== "awaiting_customer" && status !== "create_unknown")

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
 
 describe("payment credential admission diagnostics", () => {
@@ -18,4 +18,29 @@ describe("payment credential admission diagnostics", () => {
       expect(JSON.stringify(result)).not.toContain("SENSITIVE_PROVIDER_TEXT");
     },
   );
+});
+
+describe("opt-in create late-result observation", () => {
+  it("observes the original successful promise once after timeout without a second call", async () => {
+    let finish: (value: { ok: true; value: string }) => void = () => {
+      throw new Error("not started");
+    };
+    const late = vi.fn();
+    const work = vi.fn(
+      () =>
+        new Promise<{ ok: true; value: string }>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    expect((await callPaymentProvider(work, 1, late)).kind).toBe("timed_out");
+    finish({ ok: true, value: "original-url" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(late).toHaveBeenCalledExactlyOnceWith({ ok: true, value: "original-url" });
+  });
+  it("does not observe an on-time result", async () => {
+    const late = vi.fn();
+    await callPaymentProvider(async () => ({ ok: true, value: "on-time" }), 100, late);
+    expect(late).not.toHaveBeenCalled();
+  });
 });

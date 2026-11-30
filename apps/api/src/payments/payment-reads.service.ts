@@ -10,6 +10,7 @@ import { CLOCK, type Clock } from "../auth/clock.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { paymentStatusOf } from "./attempts/payment-changes.js";
 import { PaymentsRepository, type PaymentRow } from "./attempts/payments.repository.js";
+import { PaymentReferenceRecovery } from "./payment-reference-recovery.service.js";
 import { PaymentFactsService } from "./payment-facts.service.js";
 import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
 import { PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
@@ -48,6 +49,7 @@ export class PaymentReadsService {
     @Inject(PaymentProviders) private readonly registry: PaymentProviders,
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(PaymentReferenceRecovery) private readonly reference: PaymentReferenceRecovery,
   ) {}
 
   /**
@@ -96,6 +98,15 @@ export class PaymentReadsService {
       return { kind: "nothing_to_read" };
     }
     this.remember(row.id);
+    if (provider.capabilities.referenceLookup === true) {
+      const call = await this.reference.read(row, provider, false);
+      return call.result.ok || call.closureRecorded === true
+        ? { kind: "read" }
+        : {
+            kind: "provider_unavailable",
+            retryAfterSeconds: call.result.retryAfterSeconds ?? null,
+          };
+    }
     const call = await callPaymentProvider<ProviderPaymentFact>(
       (signal) => provider.getPayment(providerPaymentId, signal),
       this.config.providerTimeoutMs,

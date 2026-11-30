@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WayForPayHttp } from "./http.js";
 import { WayForPayPaymentProvider } from "./wayforpay-provider.js";
 import { startStubWayForPay, STUB_MERCHANT, STUB_SECRET } from "./test-support/stub-wayforpay.js";
-import { createInput, live, NOW, PAYMENT_ID } from "./test-support/fixtures.js";
+import { createInput, createFence, live, NOW, PAYMENT_ID } from "./test-support/fixtures.js";
 
 describe("real loopback transport (synthetic; requires local bind permission)", () => {
   let stub: Awaited<ReturnType<typeof startStubWayForPay>>;
@@ -22,7 +22,7 @@ describe("real loopback transport (synthetic; requires local bind permission)", 
     if (stub !== undefined) await stub.close();
   });
   it("creates and reads a signed fact using only loopback", async () => {
-    expect((await port.createPayment(createInput(), live())).ok).toBe(true);
+    expect((await port.createPayment(createInput(), live(), createFence)).ok).toBe(true);
     expect(await port.getPayment(PAYMENT_ID, live())).toMatchObject({
       ok: true,
       value: { reference: PAYMENT_ID, status: "succeeded" },

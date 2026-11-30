@@ -98,7 +98,7 @@ export class WayForPayHttp {
           }),
         };
       };
-      // The per-claim dispatch gate includes managed authority and REPLACES the default gate (ADR 0062 §5).
+      // A complete create/refund dispatch gate includes managed authority and replaces the default gate (ADR 0062).
       const gate = dispatch ?? this.transport;
       const response = await (gate === undefined
         ? begin().completion

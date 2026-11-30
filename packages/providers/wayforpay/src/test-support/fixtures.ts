@@ -7,6 +7,7 @@ export const PAYMENT_ID = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
 export const REFUND_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 export const NOW = new Date("2026-11-30T10:00:00Z");
 export const gate: IntegrationTransportGate = { start: (_signal, begin) => begin().completion };
+export const createFence = { dispatch: gate, marginMs: 10000 };
 export const live = (): ProviderAbortSignal => new AbortController().signal;
 export const aborted = (): ProviderAbortSignal => {
   const controller = new AbortController();

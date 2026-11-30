@@ -35,6 +35,7 @@ function unavailable<T>(kind: "timed_out" | "threw", errorName?: string): Paymen
 export async function callPaymentProvider<T>(
   work: (signal: AbortSignal) => Promise<PaymentProviderResult<T>>,
   timeoutMs: number = PAYMENT_PROVIDER_TIMEOUT_MS,
+  lateCreateResult?: (result: PaymentProviderResult<T>) => void,
 ): Promise<PaymentCallOutcome<T>> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,6 +57,13 @@ export async function callPaymentProvider<T>(
   try {
     const answer = await Promise.race([started, timedOut]);
     if (answer === "timed_out") {
+      // Explicit create-only callers retain the original promise; legacy calls keep dropping late results.
+      if (lateCreateResult !== undefined) {
+        void started.then(
+          (value) => lateCreateResult(value),
+          () => undefined,
+        );
+      }
       return unavailable("timed_out");
     }
     if (typeof answer !== "object" || answer === null || typeof answer.ok !== "boolean") {

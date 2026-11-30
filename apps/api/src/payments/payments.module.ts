@@ -11,6 +11,7 @@ import { PaymentAttemptSafety } from "./attempts/payment-attempt-safety.js";
 import { PaymentCreateService } from "./payment-create.service.js";
 import { PaymentFactsService } from "./payment-facts.service.js";
 import { PaymentHandoffService } from "./payment-handoff.service.js";
+import { PaymentReferenceRecovery } from "./payment-reference-recovery.service.js";
 import { PaymentReadsService } from "./payment-reads.service.js";
 import { PaymentReconcileService } from "./payment-reconcile.service.js";
 import { PaymentRefundsService } from "./payment-refunds.service.js";
@@ -57,6 +58,7 @@ export class PaymentsModule {
         PaymentRefundsService,
         PaymentReconcileService,
         PaymentReadsService,
+        PaymentReferenceRecovery,
         StorePaymentViews,
         StorePaymentsService,
         AdminPaymentsService,
@@ -71,6 +73,7 @@ export class PaymentsModule {
         PaymentRefundsService,
         PaymentReconcileService,
         PaymentReadsService,
+        PaymentReferenceRecovery,
         StorePaymentViews,
       ],
     };

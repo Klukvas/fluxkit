@@ -21,7 +21,15 @@ import {
 import { createOutboundClient, locateWebhook } from "./managed.js";
 import { factOf } from "./payload.js";
 import { parseRawObject } from "./signature.js";
-import { aborted, createInput, live, NOW, PAYMENT_ID, REFUND_ID } from "./test-support/fixtures.js";
+import {
+  aborted,
+  createInput,
+  createFence,
+  live,
+  NOW,
+  PAYMENT_ID,
+  REFUND_ID,
+} from "./test-support/fixtures.js";
 import {
   STUB_MERCHANT,
   STUB_SECRET,
@@ -276,8 +284,13 @@ describe("managed bound authority and secret safety", () => {
   it("does not expose merchant, key, PAN or raw body in results/errors/logs", async () => {
     const port = createOutboundClient(secrets, context());
     const outputs = [];
+    expect(await port.createPayment(createInput(), live(), createFence)).toMatchObject({
+      ok: false,
+      reason: "not_sent",
+      providerCodes: ["wayforpay_stub_only"],
+    });
     outputs.push(
-      await port.createPayment(createInput(), live()),
+      await port.createPayment(createInput(), live(), createFence),
       await port.getPayment(PAYMENT_ID, live()),
       await port.verifyWebhook(
         webhook({ cardPan: "123456******7890", authCode: "synthetic_auth" }),

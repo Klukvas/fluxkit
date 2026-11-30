@@ -25,6 +25,7 @@ import {
   refundStatusOf,
 } from "../attempts/payment-changes.js";
 import type { PaymentEventRow, PaymentRow, RefundRow } from "../attempts/payments.repository.js";
+import { projectedProviderModifiedAt } from "../payment-observation-policy.js";
 
 /*
  * The ONE admin view of a payment attempt (ADR 0032 decision 18): the `payments` of `GET /admin/orders/{id}` (and of
@@ -77,13 +78,13 @@ function isShownEntry(row: PaymentEventRow): boolean {
   return row.toStatus !== null || row.providerStatus !== null || row.source === "admin";
 }
 
-function toHistoryEntry(row: PaymentEventRow): AdminPaymentHistoryEntry {
+function toHistoryEntry(row: PaymentEventRow, providerCode: string): AdminPaymentHistoryEntry {
   return {
     source: member<PaymentEventSource>(PAYMENT_EVENT_SOURCES, row.source, "journal source"),
     fromStatus: row.fromStatus === null ? null : paymentStatusOf(row.fromStatus),
     toStatus: row.toStatus === null ? null : paymentStatusOf(row.toStatus),
     providerStatus: row.providerStatus,
-    providerModifiedAt: instant(row.providerModifiedAt),
+    providerModifiedAt: projectedProviderModifiedAt(providerCode, row.providerModifiedAt),
     applied: row.applied,
     failureCode: row.failureCode,
     actorAdminId: row.actorAdminId,
@@ -119,7 +120,7 @@ export function toAdminPayment(
     refundedAmount: { amount: row.refundedAmount, currency: row.currency },
     refundableAmount: { amount: refundable, currency: row.currency },
     providerStatus: row.providerStatus,
-    providerModifiedAt: instant(row.providerModifiedAt),
+    providerModifiedAt: projectedProviderModifiedAt(row.providerCode, row.providerModifiedAt),
     failureCode: row.failureCode,
     orderOutcome:
       row.orderOutcome === null
@@ -144,7 +145,7 @@ export function toAdminPayment(
     updatedAt: row.updatedAt.toISOString(),
     nextCheckAt: instant(row.nextCheckAt),
     refunds: refunds.map(toAdminRefund),
-    history: events.filter(isShownEntry).map(toHistoryEntry),
+    history: events.filter(isShownEntry).map((event) => toHistoryEntry(event, row.providerCode)),
   };
 }
 

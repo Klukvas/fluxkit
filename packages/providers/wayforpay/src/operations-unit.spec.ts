@@ -5,6 +5,7 @@ import { WayForPayHttp } from "./http.js";
 import { WayForPayPaymentProvider } from "./wayforpay-provider.js";
 import {
   createInput,
+  createFence,
   live,
   aborted,
   NOW,
@@ -67,12 +68,43 @@ describe("operations through the fetch boundary (synthetic)", () => {
     vi.stubGlobal("fetch", send);
     return send;
   };
+  it("requires a create dispatch fence before any transport", async () => {
+    const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
+    expect(await provider().createPayment(createInput(), live())).toEqual({
+      ok: false,
+      reason: "not_sent",
+      providerCodes: ["create_dispatch_required"],
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+  it.each([9999, -1, 10000.1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+    "refuses invalid create margin %s without transport",
+    async (marginMs) => {
+      const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
+      expect(
+        await provider().createPayment(createInput(), live(), { dispatch: gate, marginMs }),
+      ).toMatchObject({ ok: false, reason: "not_sent", providerCodes: ["invalid_create_margin"] });
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+  it("uses the supplied create margin and replaces the default credential gate", async () => {
+    const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
+    const defaultStart = vi.fn();
+    expect(
+      await provider({
+        transport: { start: defaultStart },
+        providerTimeoutMs: 40000,
+      }).createPayment(createInput(), live(), { dispatch: gate, marginMs: 25000 }),
+    ).toMatchObject({ ok: true });
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body)).orderTimeout).toBe(575);
+    expect(defaultStart).not.toHaveBeenCalled();
+  });
   it("constructs without network and refuses production transport with complete credentials", async () => {
     const send = vi.fn();
     vi.stubGlobal("fetch", send);
     const port = provider({ production: true });
     expect(send).not.toHaveBeenCalled();
-    expect(await port.createPayment(createInput(), live())).toMatchObject({
+    expect(await port.createPayment(createInput(), live(), createFence)).toMatchObject({
       ok: false,
       reason: "not_sent",
       providerCodes: ["wayforpay_stub_only"],
@@ -125,6 +157,7 @@ describe("operations through the fetch boundary (synthetic)", () => {
           ],
         }),
         live(),
+        createFence,
       ),
     ).toEqual({
       ok: true,
@@ -238,6 +271,7 @@ describe("operations through the fetch boundary (synthetic)", () => {
             webhookUrl: "http://127.0.0.1:3001/webhook",
           }),
           live(),
+          createFence,
         )
       ).ok,
     ).toBe(true);
@@ -245,15 +279,13 @@ describe("operations through the fetch boundary (synthetic)", () => {
       merchantDomainName: "localhost",
     });
   });
-  it("recomputes the create window inside the managed gate after suspension, flooring seconds", async () => {
+  it("recomputes the create window inside the supplied dispatch gate after suspension, flooring seconds", async () => {
     const send = answer({ invoiceUrl: "https://secure.wayforpay.com/synthetic" });
     let now = NOW.getTime();
     const admission = pausedGate();
     const pending = provider({
-      transport: admission.transport,
       clock: () => new Date(now),
-      providerTimeoutMs: 20000,
-    }).createPayment(createInput(), live());
+    }).createPayment(createInput(), live(), { dispatch: admission.transport, marginMs: 20000 });
     expect(send).not.toHaveBeenCalled();
     now += 201999;
     admission.resume();
@@ -269,9 +301,8 @@ describe("operations through the fetch boundary (synthetic)", () => {
     let now = NOW.getTime();
     const admission = pausedGate();
     const pending = provider({
-      transport: admission.transport,
       clock: () => new Date(now),
-    }).createPayment(createInput(), live());
+    }).createPayment(createInput(), live(), { ...createFence, dispatch: admission.transport });
     expect(send).not.toHaveBeenCalled();
     now += 290001;
     admission.resume();
@@ -289,6 +320,7 @@ describe("operations through the fetch boundary (synthetic)", () => {
         await provider().createPayment(
           createInput({ expiresAt: new Date(NOW.getTime() + 310000) }),
           live(),
+          createFence,
         )
       ).ok,
     ).toBe(true);
@@ -299,10 +331,10 @@ describe("operations through the fetch boundary (synthetic)", () => {
     vi.stubGlobal("fetch", send);
     const controller = new AbortController();
     const admission = pausedGate();
-    const pending = provider({ transport: admission.transport }).createPayment(
-      createInput(),
-      controller.signal,
-    );
+    const pending = provider().createPayment(createInput(), controller.signal, {
+      ...createFence,
+      dispatch: admission.transport,
+    });
     expect(send).not.toHaveBeenCalled();
     controller.abort();
     admission.resume();
@@ -380,7 +412,7 @@ describe("operations through the fetch boundary (synthetic)", () => {
     "refuses untrusted invoice URL",
     async (invoiceUrl) => {
       answer({ invoiceUrl });
-      expect(await provider().createPayment(createInput(), live())).toMatchObject({
+      expect(await provider().createPayment(createInput(), live(), createFence)).toMatchObject({
         ok: false,
         reason: "unavailable",
       });
@@ -433,7 +465,7 @@ describe("operations through the fetch boundary (synthetic)", () => {
       reason: "not_sent",
       providerCodes: ["handoff_unsupported"],
     });
-    expect(await port.createPayment(createInput(), aborted())).toMatchObject({
+    expect(await port.createPayment(createInput(), aborted(), createFence)).toMatchObject({
       ok: false,
       reason: "not_sent",
     });

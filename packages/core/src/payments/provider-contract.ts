@@ -32,6 +32,8 @@ import {
 export interface PaymentProviderContractScenario {
   /** A create the stub accepts (its currency one the provider takes). */
   readonly create: CreatePaymentInput;
+  /** Complete create authority and shared recovery margin for providers that require a fenced send. */
+  readonly createFence?: { readonly dispatch: IntegrationTransportGate; readonly marginMs: number };
   /** A payment the stub reports as succeeded, to refund; `null` when the stub has none (refunds are then not checked). */
   readonly succeededPayment: {
     readonly providerPaymentId: string;
@@ -248,7 +250,11 @@ export async function checkPaymentProviderContract(
   const created = checkedResult(
     "createPayment",
     await attempt(violations, "createPayment", () =>
-      provider.createPayment(scenario.create, live()),
+      provider.createPayment(
+        scenario.create,
+        live(),
+        ...(scenario.createFence === undefined ? [] : ([scenario.createFence] as const)),
+      ),
     ),
   );
   let providerPaymentId: string | undefined;
@@ -471,7 +477,15 @@ export async function checkPaymentProviderContract(
   // An already aborted signal: every operation rejects or answers a failure, never a success.
   const id = providerPaymentId ?? scenario.unknownProviderPaymentId;
   const calls: [string, (signal: ProviderAbortSignal) => Promise<unknown>][] = [
-    ["createPayment", (s) => provider.createPayment(scenario.create, s)],
+    [
+      "createPayment",
+      (s) =>
+        provider.createPayment(
+          scenario.create,
+          s,
+          ...(scenario.createFence === undefined ? [] : ([scenario.createFence] as const)),
+        ),
+    ],
     ["getPayment", (s) => provider.getPayment(id, s)],
     ["invalidatePayment", (s) => provider.invalidatePayment(id, s)],
     [

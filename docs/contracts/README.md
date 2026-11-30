@@ -3,7 +3,7 @@
 Everything listed here is covered by SemVer. Anything not listed is internal.
 
 Existing:
-- `api.md` - public HTTP API (source of truth: `docs/api/openapi.json`) and additive payment-provider port contracts (acknowledgement, reference lookup, refund dispatch; ADR 0062).
+- `api.md` - public HTTP API (source of truth: `docs/api/openapi.json`) and additive payment-provider port contracts (acknowledgement, reference lookup, optional per-call create fence `{dispatch: IntegrationTransportGate, marginMs}` and refund dispatch; ADR 0062).
 - `branding.md` - the storefront brand config `apps/storefront/src/config/brand.ts` (fork-owned): logo, icons, theme colour, default social picture.
 - `card-registry.md` - storefront product card registry (fork-owned `cards/custom.ts`, `ProductCardModel`) and the `view` URL parameter (draft).
 - `config.md` - environment variables and the feature package contract.
@@ -131,3 +131,5 @@ With the marker in the base, the config files
 (`config/*.ts(x)` above and `components/cards/custom.ts`) are left out of the rule; the files that define the contract
 (`components/cards/types.ts`, `lib/custom-sections.ts`, `lib/slots.ts`) keep it. The template never contains the marker:
 `apps/storefront/src/fork-marker.upstream.spec.ts` (upstream-only, deleted by the fork in the same step) fails if it does.
+
+The additive `PaymentProviderPort.createPayment` third argument is optional; omitted callers preserve the two-argument behavior. A reference-create caller supplies its complete synchronous authority gate and API-owned timeout margin. `PaymentProviderContractScenario.createFence` exercises both successful and aborted creates. Reference lookup alone does not promise conclusive absence: only trusted authenticated evidence may use the bounded `reference_absent_authenticated` result code, never generic not-found/404/1127. WayForPay does not emit that code before S1.

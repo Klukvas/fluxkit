@@ -265,6 +265,8 @@ export interface PaymentProviderPort {
   createPayment(
     input: CreatePaymentInput,
     signal: ProviderAbortSignal,
+    /** Optional complete create authority gate and shared recovery margin (ADR 0062); legacy callers keep two arguments. */
+    fence?: { readonly dispatch: IntegrationTransportGate; readonly marginMs: number },
   ): Promise<PaymentProviderResult<PaymentCreated>>;
   getPayment(
     providerPaymentId: string,

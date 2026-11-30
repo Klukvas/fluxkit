@@ -11,6 +11,7 @@ import {
   type PaymentAttentionCode,
   type PaymentEventSource,
   type PaymentStatus,
+  type PaymentTransitionContext,
   type ProviderPaymentFact,
   type RefundReason,
   type RefundRecord,
@@ -134,10 +135,11 @@ export class PaymentChanges {
       readonly now: Date;
       readonly columns?: PaymentColumns;
       readonly entry: JournalEntry;
+      readonly context?: PaymentTransitionContext;
     },
   ): Promise<PaymentChangeResult> {
     const from = paymentStatusOf(current.status);
-    const decision = decidePaymentTransition(from, to, actor);
+    const decision = decidePaymentTransition(from, to, actor, options.context);
     if (!decision.ok) {
       return { ok: false, reason: decision.reason };
     }

@@ -2,7 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkPaymentProviderContract, type PaymentWebhookInput } from "@fluxkit/core";
 import { WayForPayHttp } from "./http.js";
 import { WayForPayPaymentProvider } from "./wayforpay-provider.js";
-import { aborted, createInput, gate, live, NOW, PAYMENT_ID } from "./test-support/fixtures.js";
+import {
+  aborted,
+  createInput,
+  createFence,
+  gate,
+  live,
+  NOW,
+  PAYMENT_ID,
+} from "./test-support/fixtures.js";
 import {
   STUB_MERCHANT,
   STUB_SECRET,
@@ -49,6 +57,7 @@ describe("WayForPay shared provider contract", () => {
     expect(
       await checkPaymentProviderContract(provider, {
         create: createInput(),
+        createFence,
         succeededPayment: {
           providerPaymentId: PAYMENT_ID,
           reference: PAYMENT_ID,

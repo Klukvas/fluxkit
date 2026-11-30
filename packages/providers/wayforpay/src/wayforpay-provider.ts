@@ -59,8 +59,12 @@ export class WayForPayPaymentProvider implements PaymentProviderPort {
   async createPayment(
     input: CreatePaymentInput,
     signal: ProviderAbortSignal,
+    fence?: { readonly dispatch: IntegrationTransportGate; readonly marginMs: number },
   ): Promise<PaymentProviderResult<PaymentCreated>> {
     if (signal.aborted) return local("aborted");
+    if (fence === undefined) return local("create_dispatch_required");
+    if (!Number.isSafeInteger(fence.marginMs) || fence.marginMs < PAYMENT_PROVIDER_TIMEOUT_MS)
+      return local("invalid_create_margin");
     if (!UUID.test(input.paymentId)) return local("invalid_reference");
     if (input.amount.currency !== "UAH") return local("currency_not_supported");
     if (!Number.isSafeInteger(input.amount.amount) || input.amount.amount < 1)
@@ -83,45 +87,46 @@ export class WayForPayPaymentProvider implements PaymentProviderPort {
     const merchantAccount = this.http.merchantAccount;
     const serviceUrl = input.webhookUrl;
     const merchantDomainName = storefront.hostname;
-    const exchange = await this.http.call(() => {
-      const sendNow = this.clock().getTime();
-      if (!Number.isSafeInteger(sendNow) || sendNow < 0) return local("invalid_clock");
-      const orderDate = Math.floor(sendNow / 1000);
-      const orderTimeout = Math.floor(
-        (expiry - sendNow - Math.max(PAYMENT_PROVIDER_TIMEOUT_MS, this.http.providerTimeoutMs)) /
-          1000,
-      );
-      if (orderTimeout < 300) return local("payment_window_too_short");
-      const merchantSignature = signFields(
-        [
+    const exchange = await this.http.call(
+      () => {
+        const sendNow = this.clock().getTime();
+        if (!Number.isSafeInteger(sendNow) || sendNow < 0) return local("invalid_clock");
+        const orderDate = Math.floor(sendNow / 1000);
+        const orderTimeout = Math.floor((expiry - sendNow - fence.marginMs) / 1000);
+        if (orderTimeout < 300) return local("payment_window_too_short");
+        const merchantSignature = signFields(
+          [
+            merchantAccount,
+            merchantDomainName,
+            reference,
+            String(orderDate),
+            amount,
+            "UAH",
+            ...basket.productName,
+            ...basket.productCount.map(String),
+            ...basket.productPrice,
+          ],
+          this.http.secretKey,
+        );
+        return {
+          transactionType: "CREATE_INVOICE",
+          apiVersion: WAYFORPAY_VERSION,
           merchantAccount,
           merchantDomainName,
-          reference,
-          String(orderDate),
+          orderReference: reference,
+          orderDate,
+          orderTimeout,
           amount,
-          "UAH",
-          ...basket.productName,
-          ...basket.productCount.map(String),
-          ...basket.productPrice,
-        ],
-        this.http.secretKey,
-      );
-      return {
-        transactionType: "CREATE_INVOICE",
-        apiVersion: WAYFORPAY_VERSION,
-        merchantAccount,
-        merchantDomainName,
-        orderReference: reference,
-        orderDate,
-        orderTimeout,
-        amount,
-        currency: "UAH",
-        ...basket,
-        serviceUrl,
-        paymentSystems: "card;applePay;googlePay",
-        merchantSignature,
-      };
-    }, signal);
+          currency: "UAH",
+          ...basket,
+          serviceUrl,
+          paymentSystems: "card;applePay;googlePay",
+          merchantSignature,
+        };
+      },
+      signal,
+      fence.dispatch,
+    );
     if (!exchange.ok) return exchange;
     const { invoiceUrl, orderReference } = exchange.raw.values;
     return invoiceUrlValid(invoiceUrl) &&

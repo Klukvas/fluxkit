@@ -284,6 +284,23 @@ describe("additive payment provider contracts", () => {
       "webhookAcknowledgement answered an invalid acknowledgement",
     );
   });
+  it("passes the same create fence to successful and aborted creates", async () => {
+    const base = stubProvider();
+    const createFence = {
+      dispatch: { start: (_abort, begin) => begin().completion },
+      marginMs: 20000,
+    } satisfies NonNullable<PaymentProviderContractScenario["createFence"]>;
+    const calls: unknown[] = [];
+    const provider: PaymentProviderPort = {
+      ...base,
+      createPayment: (input, abort, fence) => {
+        calls.push(fence);
+        return base.createPayment(input, abort);
+      },
+    };
+    expect(await checkPaymentProviderContract(provider, { ...scenario, createFence })).toEqual([]);
+    expect(calls).toEqual([createFence, createFence]);
+  });
   it("exercises abort refusal with the same complete dispatch gate used by the successful refund", async () => {
     const base = stubProvider();
     const calls: { aborted: boolean; dispatchPresent: boolean }[] = [];
