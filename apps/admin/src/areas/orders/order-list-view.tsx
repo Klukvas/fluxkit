@@ -27,7 +27,7 @@ import {
   type OrderListQuery,
 } from "./order-list-query";
 import { DescriptorText, OrderPager } from "./order-parts";
-import { ORDER_STATUS_TONES, orderStatusLabelKey } from "./order-view";
+import { ORDER_STATUS_TONES, orderPaymentMethodLabelKey, orderStatusLabelKey } from "./order-view";
 import { standaloneLinkClass } from "../../views/links";
 
 export type OrderListState =
@@ -253,6 +253,11 @@ export function OrderResultsView({
           label={t(orderStatusLabelKey(row.status))}
         />
       ),
+    },
+    {
+      id: "paymentMethod",
+      header: t("order.list.columnPaymentMethod"),
+      cell: (row) => t(orderPaymentMethodLabelKey(row.paymentMethod)),
     },
     {
       id: "customer",

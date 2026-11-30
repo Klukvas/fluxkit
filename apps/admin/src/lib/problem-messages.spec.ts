@@ -79,6 +79,13 @@ const NOT_ERROR_CODES = new Set([
   "text_pattern_ops",
   "unknown_account",
   "wrong_password",
+  // Checkout method discovery states, not problem-answer or field-error codes.
+  "zero_total",
+  "no_methods_configured",
+  "provider_unavailable",
+  "currency_not_supported",
+  "public_url_unavailable",
+  "label_unavailable",
 ]);
 
 function documentedWords(): Set<string> {
@@ -134,6 +141,16 @@ describe("problem code map", () => {
 });
 
 describe("describeProblem", () => {
+  it("uses existing friendly eager messages for checkout payment reasons", () => {
+    for (const [rule, key] of [
+      ["payment_method_required", "errors.reason.required"],
+      ["payment_method_unavailable", "errors.code.payment_provider_unavailable"],
+    ] as const) {
+      expect(describeProblem(409, { code: "rule_violation", rule })).toEqual({ key });
+      expect(describeFieldError(rule)).toEqual({ key });
+    }
+  });
+
   it("maps a known code to its message and a known rule of a rule_violation to the rule's message", () => {
     expect(describeProblem(404, { code: "not_found" })).toEqual({ key: "errors.code.not_found" });
     expect(describeProblem(409, { code: "rule_violation", rule: "has_stock_history" })).toEqual({

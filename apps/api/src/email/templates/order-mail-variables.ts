@@ -1,4 +1,10 @@
-import { CURRENCY_CODES, MAX_AMOUNT, MAX_LINE_QUANTITY, ORDER_NUMBER_PATTERN } from "@fluxkit/core";
+import {
+  PAYMENT_METHOD_CODE_PATTERN,
+  CURRENCY_CODES,
+  MAX_AMOUNT,
+  MAX_LINE_QUANTITY,
+  ORDER_NUMBER_PATTERN,
+} from "@fluxkit/core";
 import { z } from "zod";
 
 /*
@@ -50,6 +56,7 @@ export const deliverySchema = z
 
 export const orderPlacedVariablesSchema = z
   .object({
+    paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
     orderNumber: orderNumberSchema,
     currency: currencySchema,
     lines: z.array(orderLineSchema).min(1).max(ORDER_MAIL_MAX_LINES),
@@ -65,10 +72,20 @@ export const orderPlacedVariablesSchema = z
   .strict();
 
 export const orderPaidVariablesSchema = z
-  .object({ orderNumber: orderNumberSchema, currency: currencySchema, total: minorUnitsSchema })
+  .object({
+    orderNumber: orderNumberSchema,
+    currency: currencySchema,
+    total: minorUnitsSchema,
+    paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
+  })
   .strict();
 
-export const orderClosedVariablesSchema = z.object({ orderNumber: orderNumberSchema }).strict();
+export const orderClosedVariablesSchema = z
+  .object({
+    orderNumber: orderNumberSchema,
+    paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
+  })
+  .strict();
 
 export const shipmentCreatedVariablesSchema = z
   .object({

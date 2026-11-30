@@ -1,3 +1,4 @@
+import { paymentMethodParts } from "./order-mail-parts.js";
 import { Injectable, SetMetadata } from "@nestjs/common";
 import {
   EMAIL_TEMPLATE_METADATA,
@@ -16,6 +17,7 @@ import { orderClosedVariablesSchema, type OrderClosedVariables } from "./order-m
 const KEY = "order.expired";
 
 function render(variables: OrderClosedVariables, context: EmailRenderContext): EmailRenderOutput {
+  const method = paymentMethodParts(context, KEY, variables.paymentMethod);
   const { messages } = context;
   const shop = shopNameOf(context);
   const number = variables.orderNumber;
@@ -24,8 +26,8 @@ function render(variables: OrderClosedVariables, context: EmailRenderContext): E
   const note = formatMessage(messages, `${KEY}.note`, { shop });
   return {
     subject: formatMessage(messages, `${KEY}.subject`, { number }),
-    html: html`${headingHtml(context, heading)}${paragraphHtml(context, body)}${noteHtml(context, note)}`,
-    text: [heading, "", body, "", note].join("\n"),
+    html: html`${method.html}${headingHtml(context, heading)}${paragraphHtml(context, body)}${noteHtml(context, note)}`,
+    text: [...method.text, heading, "", body, "", note].join("\n"),
   };
 }
 

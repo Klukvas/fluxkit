@@ -50,7 +50,15 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   // The cart ships, so the address is asked for.
   await expect(page.getByRole("heading", { name: "Shipping address" })).toBeVisible();
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "guest") });
+  await expect(page.getByRole("region", { name: "Payment", exact: true })).toContainText(
+    "Test payment provider (test only)",
+  );
+  const placement = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && new URL(request.url()).pathname === "/store/checkout",
+  );
   await page.getByRole("button", { name: "Place the order" }).click();
+  expect((await placement).postDataJSON()).toMatchObject({ paymentMethod: "fake" });
 
   // Client-side navigation from the checkout: the fragment must survive it and hydration.
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=[A-Za-z0-9_-]{16,}$/);
@@ -62,6 +70,31 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await expect(page.getByRole("list", { name: "Items of the order" })).toContainText(
     "Demo T-shirt",
   );
+  await expect(
+    page.getByText("Payment method: Test payment provider (test only)", { exact: true }),
+  ).toBeVisible();
+  // One configured method still uses the real compare-and-set endpoint: same-target selection is a safe no-op.
+  await page.getByRole("button", { name: "Change payment method", exact: true }).click();
+  const methodChanged = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/store/orders/payment-method",
+  );
+  await page.getByRole("button", { name: "Use this payment method", exact: true }).click();
+  const changed = await methodChanged;
+  expect(changed.status()).toBe(200);
+  expect(changed.request().postDataJSON()).toEqual({
+    number,
+    accessToken: token,
+    paymentMethod: "fake",
+    expectedPaymentMethod: "fake",
+  });
+  await expect(
+    page.getByRole("button", { name: "Change payment method", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByText("Payment method: Test payment provider (test only)", { exact: true }),
+  ).toBeVisible();
   // The attempt (idempotency key and hash) is removed once the order exists.
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutAttempt")),

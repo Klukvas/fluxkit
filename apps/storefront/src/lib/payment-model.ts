@@ -126,6 +126,9 @@ export function createPaymentOutcome(answer: PayAnswer): PayOutcome {
           return { kind: "paymentInProgress", attempt: "clear" };
         case "order_not_payable":
           return { kind: "notPayable", attempt: "clear" };
+        case "payment_method_required":
+        case "payment_method_unavailable":
+        case "payment_method_stale":
         case "payment_not_available":
         case "payment_window_too_short":
           return { kind: "unavailable", attempt: "clear" };
@@ -155,6 +158,8 @@ export type PaymentAction =
 
 export interface PaymentSectionModel {
   action: PaymentAction;
+  paymentMethod?: string | null;
+  canChangeMethod?: boolean;
   status: ShopperPaymentStatus | null;
   failureCategory: ShopperPaymentFailureCategory | null;
   /** The end of the latest invoice. */
@@ -175,12 +180,12 @@ export interface PaymentSectionModel {
  * shop has no online payment (`onlinePayment` false), or this order cannot be paid online and has no attempt to show.
  */
 export function paymentSection(
-  order: Pick<Order, "status" | "payment">,
+  order: Pick<Order, "status" | "payment" | "paymentMethod"> & Partial<Pick<Order, "total">>,
   onlinePayment: boolean,
 ): PaymentSectionModel | null {
   const payment: OrderPayment = order.payment;
   const { latest } = payment;
-  if (!onlinePayment) return null;
+  if ((!onlinePayment || order.total?.amount === 0) && latest === null) return null;
   if (payment.providers.length === 0 && latest === null && !payment.canPay) return null;
   const open = order.status === "awaiting_payment";
   const continueUrl =
@@ -190,11 +195,14 @@ export function paymentSection(
   let action: PaymentAction = "none";
   if (open) {
     if (continueUrl !== null) action = "continue";
-    else if (payment.canPay) action = "pay";
+    else if (onlinePayment && payment.canPay) action = "pay";
     else if (latest !== null && latest.status === "processing") action = "checkStatus";
   }
   return {
     action,
+    paymentMethod: order.paymentMethod ?? null,
+    canChangeMethod:
+      open && (latest === null || latest.status === "failed" || latest.status === "expired"),
     status: latest?.status ?? null,
     failureCategory: latest?.failureCategory ?? null,
     expiresAt: latest?.expiresAt ?? null,

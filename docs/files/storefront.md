@@ -161,3 +161,12 @@ Run: `pnpm --filter @fluxkit/storefront dev -p 3001` (needs `pnpm build` once so
 
 - `src/lib/server-api-fetch.ts` - default server API fetch for `store-data.ts` (including feature reads) and `search-data.ts`: retries GET/HEAD exactly once for a pre-response connection failure through the cause chain, retaining options/signal; never retries writes, aborts/timeouts or HTTP statuses. `server-api-fetch.spec.ts` covers allowed errors, exclusions and unchanged second failure. Browser transport stays unchanged.
 - `src/lib/personal-data.spec.ts` — export download fixture includes additive `emailSuppressions` metadata; storefront behavior is unchanged.
+
+- `src/lib/checkout-payment.ts` — derives discovery delivery context and local cart/authoritative-total identity; sends no totals, prices or contact data.
+- `src/lib/payment-methods-store.ts` — debounced no-store checkout discovery with immediate context invalidation, last-request-wins eligibility, explicit selection/reselection and distinct loading/error/manual states; never calculates totals or changes price consent.
+- `src/lib/payment-method-name.ts` — bounded historical uk/en method keys, including test-only fake and a generic unknown label; never exposes raw provider codes as copy.
+- `src/components/payment-method-choice.tsx` — checkout eligibility states and native labeled radio fieldset; one method uses selected text and explanation.
+- `src/lib/payment-method-change.ts` — guest/account current-method CAS sources and guarded write state; refreshes conflicts and lost answers, never creates invoices.
+- `src/components/order-method-change.tsx` — explicit order-method change disclosure, fresh selection, busy guard and focused friendly errors; actual provider evidence stays in the payment section.
+- `src/lib/{checkout-payment,payment-methods-store,payment-method-change}.spec.ts`, `src/components/payment-method-choice.spec.tsx` — eligibility races, manual/free/one/many methods, retry/reselection, CAS conflicts and localized accessible controls.
+- `e2e/tests/payment-choice.e2e.ts` — local API-response fixtures for discovery loading/error/retry, keyboard payment radios and conflict/focus handling; real fake-provider placement/CAS coverage stays in guest/customer purchase specs.

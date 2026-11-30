@@ -71,6 +71,17 @@ export const OPERATIONS = {
     requiresIdempotencyKey: true,
   }),
   lookupOrder: operation("POST", "/store/orders/lookup", [200], { hasBody: true, query: LOCALE }),
+  getPaymentMethods: operation("POST", "/store/checkout/payment-methods", [200], { hasBody: true }),
+  setOrderPaymentMethod: operation("POST", "/store/orders/payment-method", [200], {
+    hasBody: true,
+    query: LOCALE,
+  }),
+  setAccountOrderPaymentMethod: operation(
+    "POST",
+    "/store/account/orders/{number}/payment-method",
+    [200],
+    { hasBody: true, query: LOCALE },
+  ),
   cancelOrder: operation("POST", "/store/orders/cancel", [200], { hasBody: true, query: LOCALE }),
   listAccountOrders: operation("GET", "/store/account/orders", [200], {
     query: ["locale", "limit", "offset"],

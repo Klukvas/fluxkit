@@ -50,6 +50,9 @@ export const KNOWN_RULES = [
   "payment_in_progress",
   "payment_window_too_short",
   "payment_not_available",
+  "payment_method_required",
+  "payment_method_unavailable",
+  "payment_method_stale",
   // the privacy routes (docs/api/privacy.md)
   "erasure_blocked",
   "export_too_large",

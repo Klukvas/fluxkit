@@ -12,6 +12,7 @@ import { BUILT_IN_EMAIL_CATALOGS, catalogsWithPrefix, formatMessage } from "./em
 import { shopNameOf } from "./email-layout.js";
 import type { EmailTemplateProvider } from "./email-template-provider.js";
 import {
+  paymentMethodParts,
   orderLinesHtml,
   orderLinesText,
   orderLinkParts,
@@ -51,6 +52,7 @@ function deliveryLines(context: EmailRenderContext, variables: OrderPlacedVariab
 }
 
 function render(variables: OrderPlacedVariables, context: EmailRenderContext): EmailRenderOutput {
+  const method = paymentMethodParts(context, KEY, variables.paymentMethod);
   const { messages } = context;
   const shop = shopNameOf(context);
   const number = variables.orderNumber;
@@ -76,7 +78,7 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
   const link = orderLinkParts(context, KEY);
   return {
     subject: formatMessage(messages, `${KEY}.subject`, { shop, number }),
-    html: html`${headingHtml(context, heading)}${paragraphHtml(context, intro)}${paragraphHtml(
+    html: html`${method.html}${headingHtml(context, heading)}${paragraphHtml(context, intro)}${paragraphHtml(
       context,
       itemsHeading,
     )}${orderLinesHtml(context, variables.lines, variables.currency, variables.moreLines)}${totalsHtml(
@@ -94,6 +96,7 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
       formatMessage(messages, `${KEY}.note`, { shop }),
     )}`,
     text: [
+      ...method.text,
       heading,
       "",
       intro,

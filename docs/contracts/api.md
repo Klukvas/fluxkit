@@ -211,3 +211,10 @@ Sender error `suppressed` is terminal `failed` without a pin, `unknown` with a p
 
 - Existing email response members and `email.manage` permissions remain. `GET /admin/email/status` adds `usageAsOf` and ordered `providers` (primary/fallback, cooldown and recovery state, qualified UTC retained accepted-send usage). Off mode returns `providers: []`. The legacy counts remain rolling 24-hour status changes.
 - Email list/detail adds nullable `routeProviderCode`; `providerCode` identifies acceptance only for `sent`, while `pinnedProviderCode` records possible earlier acceptance and forbids automatic provider changes. No attempt ledger is exposed. Exact additive schema: [email API](../api/email.md), generated OpenAPI and typed client. No existing field is removed; this is additive under the template's pre-release SemVer contract.
+
+### Checkout payment intent (PR1; unreleased/pre-first-release)
+
+- Additive optional `paymentMethod` on `POST /store/checkout`; additive nullable `paymentMethod` in store/admin order details and list summaries. Client types allow absence for pre-upgrade servers. No backfill; zero totals canonicalize to NULL.
+- Additive CSRF-protected cart-context `POST /store/checkout/payment-methods` (`{shipping?,shippingAddress?}` -> `{methods:[{code,kind,labelKey}],manualFallback,reasons:[{code,reason}]}`) and ownership-protected CAS setters `POST /store/orders/payment-method` / `POST /store/account/orders/{number}/payment-method`; exact shapes/errors in [orders API](../api/orders.md).
+- Intent codes follow `^[a-z][a-z0-9_]{0,63}$`; `cod` is core-reserved, never a payment plugin and unavailable in PR1. No merchant ordering configuration.
+- Behaviour tightening: omitted intent on new positive checkout requires an effective online path or genuine manual fallback. Collectible/ambiguous attempts block every new invoice and method change; existing invoice continue/key replay survives. These are pre-first-release validation changes, not a claim that all old-client behaviour is unchanged. Exact v2 omitted-member hashes survive; v3 includes optional members only when sent.

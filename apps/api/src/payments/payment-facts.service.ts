@@ -22,6 +22,7 @@ import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository } from "../orders/orders.repository.js";
 import { OrdersService } from "../orders/orders.service.js";
+import { confirmedHistory, nonCollectionEvidenceKey } from "./attempts/payment-attempt-safety.js";
 import {
   DuplicatePaymentFact,
   PaymentChanges,
@@ -199,9 +200,13 @@ export class PaymentFactsService {
     const polled = input.polledPaymentId !== undefined;
     // Authoritative under the attempt lock (every journal row of an attempt is written under it); the unique key is
     // the second guard.
-    if (await this.payments.hasEvent(tx, dedupeKey)) {
+    const duplicate = await this.payments.hasEvent(tx, dedupeKey);
+    if (duplicate) {
+      await this.confirmNonCollection(tx, row, input, dedupeKey);
       if (polled) {
         await this.afterPoll(tx, row, fact, now);
+      } else {
+        await this.scheduleClosed(tx, row, now);
       }
       return { kind: "duplicate", paymentId };
     }
@@ -220,6 +225,8 @@ export class PaymentFactsService {
       row = await this.changes.raiseAttention(tx, row, bound.attentionCode, now);
       if (polled) {
         await this.afterPoll(tx, row, fact, now);
+      } else {
+        await this.scheduleClosed(tx, row, now);
       }
       return { kind: "not_bound", paymentId };
     }
@@ -235,11 +242,14 @@ export class PaymentFactsService {
     });
     if (decision.kind !== "apply") {
       row = await this.changes.record(tx, row, { now, applied: false, entry });
+      if (decision.kind !== "stale") await this.confirmNonCollection(tx, row, input, dedupeKey);
       if (decision.kind === "refused" && decision.attentionCode !== null) {
         row = await this.changes.raiseAttention(tx, row, decision.attentionCode, now);
       }
       if (polled) {
         await this.afterPoll(tx, row, fact, now);
+      } else {
+        await this.scheduleClosed(tx, row, now);
       }
       return { kind: "ignored", paymentId };
     }
@@ -273,6 +283,8 @@ export class PaymentFactsService {
     if (decision.attentionCode !== null) {
       row = await this.changes.raiseAttention(tx, row, decision.attentionCode, now);
     }
+
+    await this.confirmNonCollection(tx, row, input, dedupeKey);
 
     let orderOutcome: PaymentOrderOutcome | null = null;
     if (decision.markPaid) {
@@ -336,6 +348,9 @@ export class PaymentFactsService {
           nextCheckAt: row.nextCheckAt,
           checkAttempts: row.checkAttempts,
           refundStatuses: latestRefunds.map((refund) => refundStatusOf(refund.status)),
+          unresolvedClosed: ["failed", "expired", "invalidated"].includes(row.status)
+            ? !confirmedHistory(row, await this.payments.listEvents(tx, row.id))
+            : undefined,
         },
         now,
       );
@@ -345,6 +360,56 @@ export class PaymentFactsService {
       }
     }
     return { kind: "applied", paymentId, from, to, orderOutcome };
+  }
+
+  /** A verified terminal fact can prove non-collection even when the local transition table refuses it. */
+  private async confirmNonCollection(
+    tx: Transaction,
+    row: PaymentRow,
+    input: ApplyFactInput,
+    dedupeKey: string,
+  ): Promise<void> {
+    const fact = input.fact;
+    if (
+      !["failed", "expired", "invalidated"].includes(row.status) ||
+      (fact.status !== "failed" && fact.status !== "expired") ||
+      input.providerCode !== row.providerCode ||
+      !bindFact(fact, {
+        id: row.id,
+        providerPaymentId: row.providerPaymentId,
+        amount: moneyOf(row.amount, row.currency),
+      }).ok ||
+      (row.providerModifiedAt !== null &&
+        fact.modifiedAt.getTime() < row.providerModifiedAt.getTime())
+    )
+      return;
+    const history = await this.payments.listEvents(tx, row.id);
+    if (
+      history.some(
+        (event) =>
+          (event.source === "poll" || event.source === "webhook") &&
+          event.providerModifiedAt !== null &&
+          (event.providerModifiedAt.getTime() > fact.modifiedAt.getTime() ||
+            (event.providerModifiedAt.getTime() === fact.modifiedAt.getTime() &&
+              event.providerStatus !== fact.providerStatus)),
+      )
+    )
+      return;
+    await this.changes.note(tx, row.id, {
+      source: "system",
+      dedupeKey: nonCollectionEvidenceKey(row.id, dedupeKey),
+      fact,
+    });
+  }
+
+  /** Contradictory observations reopen work even after an earlier conclusive closure cleared it. */
+  private async scheduleClosed(tx: Transaction, row: PaymentRow, now: Date): Promise<void> {
+    if (!["failed", "expired", "invalidated"].includes(row.status)) return;
+    if (confirmedHistory(row, await this.payments.listEvents(tx, row.id))) {
+      await this.changes.update(tx, row, { nextCheckAt: null, checkAttempts: 0 }, now);
+    } else if (row.providerPaymentId !== null && row.nextCheckAt === null) {
+      await this.changes.update(tx, row, { nextCheckAt: now, checkAttempts: 0 }, now);
+    }
   }
 
   /**
@@ -474,6 +539,10 @@ export class PaymentFactsService {
     const list = refunds ?? (await this.payments.lockRefundsOfPayment(tx, row.id));
     const status = paymentStatusOf(row.status);
     const statuses = list.map((refund) => refundStatusOf(refund.status));
+    const unresolvedClosed =
+      ["failed", "expired", "invalidated"].includes(status) &&
+      row.providerPaymentId !== null &&
+      !confirmedHistory(row, await this.payments.listEvents(tx, row.id));
     let current = row;
     const polled = scheduleAfterPoll(
       {
@@ -483,11 +552,13 @@ export class PaymentFactsService {
         nextCheckAt: row.nextCheckAt,
         checkAttempts: row.checkAttempts,
         refundStatuses: statuses,
+        unresolvedClosed,
       },
       now,
     );
     const work =
       isLivePaymentStatus(status) ||
+      unresolvedClosed ||
       statuses.some((entry) => entry === "unknown" || entry === "processing");
     if (work) {
       current = await this.changes.update(tx, current, polled.schedule, now);
@@ -507,6 +578,7 @@ export class PaymentFactsService {
             nextCheckAt: row.nextCheckAt,
             checkAttempts: row.checkAttempts,
             refundStatuses: statuses,
+            unresolvedClosed,
           },
           now,
         ),

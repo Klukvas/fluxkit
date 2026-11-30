@@ -46,6 +46,28 @@ function placedWith(overrides: Partial<OrderPlacedVariables>): OrderPlacedVariab
 }
 
 describe("order.placed rendering (plan 6.3)", () => {
+  it("renders optional intent in uk/en without breaking older queued variables", () => {
+    for (const [locale, label] of [
+      ["uk", "Карткою через LiqPay"],
+      ["en", "Card via LiqPay"],
+    ]) {
+      if (locale === undefined || label === undefined) throw new Error("missing test case");
+      for (const entry of [placed, paid, cancelled, expired]) {
+        const legacy = entry.template.sampleVariables;
+        if (legacy === null || typeof legacy !== "object" || Array.isArray(legacy))
+          throw new Error("expected object variables");
+        expect(() => renderEmail(entry, legacy, options(locale))).not.toThrow();
+        const rendered = renderEmail(
+          entry,
+          { ...legacy, paymentMethod: "liqpay" },
+          options(locale),
+        );
+        expect(rendered.html).toContain(label);
+        expect(rendered.text).toContain(label);
+      }
+    }
+  });
+
   it("prints the number, the lines, the totals from minor units, the delivery, the deadline and the link, in uk and en", () => {
     for (const locale of ["uk", "en"]) {
       const mail = renderEmail(placed, ORDER_PLACED_SAMPLE, options(locale));

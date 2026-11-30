@@ -165,6 +165,7 @@ const textsSchema = z.record(z.string(), z.string());
 export const adminOrderSummarySchema = z.object({
   id: uuidSchema,
   number: z.string(),
+  paymentMethod: z.string().nullable(),
   status: statusSchema,
   placedAt: timestampSchema,
   expiresAt: timestampSchema,
@@ -202,6 +203,7 @@ export const adminOrderItemSchema = z.object({
 export const adminOrderSchema = z.object({
   id: uuidSchema,
   number: z.string(),
+  paymentMethod: z.string().nullable(),
   status: statusSchema,
   locale: z.string(),
   currency: z.string(),

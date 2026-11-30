@@ -302,10 +302,15 @@ const locationList: Shape<AdminLocationList> = {
 };
 
 // orders
-const orderList: Shape<AdminOrderList> = paginated({
+const orderList: Shape<
+  Omit<AdminOrderList, "items"> & {
+    items: (AdminOrderList["items"][number] & { paymentMethod: string | null })[];
+  }
+> = paginated({
   object: {
     id: "string",
     number: "string",
+    paymentMethod: { nullable: "string" },
     status: orderStatus,
     placedAt: "string",
     expiresAt: "string",
@@ -489,8 +494,9 @@ const refundResult: Shape<Admin.AdminRefundResult> = {
   object: { refund: paymentRefund, payment },
 };
 
-const order: Shape<AdminOrder> = {
+const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
   object: {
+    paymentMethod: { nullable: "string" },
     id: "string",
     number: "string",
     status: orderStatus,
@@ -1773,7 +1779,15 @@ type RequestShapeOf<N extends AdminOperationName> =
 /** `"pdf"` for the one file answer (the label `Blob`, checked against the `string`/`binary` schema), a `Shape` for JSON. */
 type ResponseShapeOf<N extends AdminOperationName> = N extends "getShipmentLabel"
   ? "pdf"
-  : Shape<DataOf<N>>;
+  : Shape<
+      DataOf<N> extends AdminOrder
+        ? DataOf<N> & { paymentMethod: string | null }
+        : DataOf<N> extends AdminOrderList
+          ? Omit<DataOf<N>, "items"> & {
+              items: (AdminOrderList["items"][number] & { paymentMethod: string | null })[];
+            }
+          : DataOf<N>
+    >;
 
 const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   login: loginResult,

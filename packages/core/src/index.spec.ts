@@ -67,6 +67,9 @@ describe("public entry point", () => {
       "parseDecimalString",
       "validatePrice",
       "pickSellablePrice",
+      "validateDiscountCandidate",
+      "allocateDiscount",
+      "evaluateDiscount",
       "availabilityOf",
       "decideReserve",
       "decideRelease",
@@ -135,6 +138,8 @@ describe("public entry point", () => {
     for (const name of [
       "validateShippingPricing",
       "decideShippingPrice",
+      "quoteShippingCharge",
+      "quoteShippingMethod",
       "buildShippingAdjustment",
       "decideMethodAvailability",
       "validateCountryCodes",

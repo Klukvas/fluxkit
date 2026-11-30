@@ -152,6 +152,8 @@ export const KNOWN_REASON_CODES = [
   "order_not_payable",
   "payment_reference_conflict",
   "payment_in_progress",
+  "payment_method_required",
+  "payment_method_unavailable",
   "idempotency_key_required",
   "invalid_idempotency_key",
   "shipping_address_required",
@@ -183,6 +185,13 @@ function includes(list: readonly string[], value: string): boolean {
   return list.includes(value);
 }
 
+/** Checkout-only reasons reuse eager generic copy; order-specific method labels stay in the lazy area. */
+function reasonKey(code: string): string {
+  if (code === "payment_method_required") return "errors.reason.required";
+  if (code === "payment_method_unavailable") return "errors.code.payment_provider_unavailable";
+  return `errors.reason.${code}`;
+}
+
 /** The shape of a problem this module reads; `detail` is deliberately absent. */
 export interface ProblemLike {
   code: string;
@@ -195,16 +204,14 @@ export function describeProblem(status: number, problem: ProblemLike): MessageDe
   const known = includes(KNOWN_PROBLEM_CODES, problem.code);
   if (problem.code === "rule_violation" && problem.rule !== undefined) {
     return includes(KNOWN_REASON_CODES, problem.rule)
-      ? { key: `errors.reason.${problem.rule}` }
+      ? { key: reasonKey(problem.rule) }
       : { key: "errors.code.rule_violation", code: problem.rule };
   }
   return known ? { key: `errors.code.${problem.code}` } : { key: GENERIC, code: problem.code };
 }
 
 export function describeFieldError(code: string): MessageDescriptor {
-  return includes(KNOWN_REASON_CODES, code)
-    ? { key: `errors.reason.${code}` }
-    : { key: GENERIC, code };
+  return includes(KNOWN_REASON_CODES, code) ? { key: reasonKey(code) } : { key: GENERIC, code };
 }
 
 export function describeFailure(failure: Failure): MessageDescriptor {
