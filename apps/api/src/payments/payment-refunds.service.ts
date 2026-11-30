@@ -24,7 +24,18 @@ import {
   type RefundRow,
 } from "./attempts/payments.repository.js";
 import { moneyOf } from "./payment-facts.service.js";
-import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
+import {
+  callPaymentProvider,
+  describePaymentCall,
+  type PaymentCallOutcome,
+} from "./payment-provider-call.js";
+import {
+  PaymentRefundDispatch,
+  REFUND_RETRY_ANSWER,
+  REFUND_SEND_CLAIM,
+  type RefundDispatch,
+} from "./payment-refund-dispatch.js";
+import { loadRefundHold } from "./payment-refund-hold.js";
 import { scheduleAfterChange } from "./payment-schedule.js";
 import { PAYMENT_TIMINGS, PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
 import { PaymentProviders } from "./registry/payment-providers.js";
@@ -46,8 +57,11 @@ export type SendRefundResult =
   /** Another sender holds the claim, or the refund is no longer `requested`: nothing was sent. */
   | { readonly kind: "skipped" };
 
-const SEND_CLAIM = "system:refund-send:";
-const RETRY_ANSWER = "system:refund-retry:";
+const SEND_CLAIM = REFUND_SEND_CLAIM;
+const RETRY_ANSWER = REFUND_RETRY_ANSWER;
+
+/** A held refund (ADR 0062 §4) is not sent; job 11 looks at it again after this long. */
+const REFUND_HOLD_RECHECK_MS = 15 * 60_000;
 
 /**
  * Refunds of a succeeded attempt (ADR 0032 decisions 11 and 13; owner answer 3). A refund never changes the order status.
@@ -58,6 +72,12 @@ const RETRY_ANSWER = "system:refund-retry:";
  * `system:refund-retry:<refundId>:<n>`, which frees claim `n + 1`. A claim without an answer is a send that died
  * mid-call: once it is older than `PAYMENT_TIMINGS.refundClaimStaleMs` the refund becomes `unknown` and is settled from
  * the provider's refund list by our refund id (`extRef`), never by a second call (a double refund would lose money).
+ *
+ * ADR 0062 (WayForPay): a provider whose refund requires a dispatch gate gets the per-claim `PaymentRefundDispatch` gate
+ * (selected from the trusted registered provider's capability, never from input); a gate closed before transport proves
+ * nothing was sent, so the claim is answered like a throttled call and the refund stays `requested`. The journal-derived
+ * refund hold blocks manual admission and every send; a late answer after an operator's evidence resolution can only
+ * raise `refund_mismatch` attention, never overwrite the evidence or send again. Legacy providers keep two arguments.
  */
 @Injectable()
 export class PaymentRefundsService {
@@ -69,6 +89,7 @@ export class PaymentRefundsService {
     @Inject(PaymentChanges) private readonly changes: PaymentChanges,
     @Inject(PaymentProviders) private readonly registry: PaymentProviders,
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
+    @Inject(PaymentRefundDispatch) private readonly dispatch: PaymentRefundDispatch,
   ) {}
 
   /**
@@ -105,6 +126,11 @@ export class PaymentRefundsService {
               : { kind: "idempotency_key_reused" as const };
           }
           const refunds = await this.payments.lockRefundsOfPayment(tx, row.id);
+          if (await loadRefundHold(tx, this.payments, row, refunds)) {
+            // An unexplained provider refund indication (ADR 0062 §4): no second refund, whatever the attention flag.
+            this.logger.warn(`Payment ${row.id}: refund held by a provider refund indication`);
+            return { kind: "refused" as const, reason: "refund_not_allowed" as const };
+          }
           const provider = await this.registry.forPayment(row, tx);
           const decision = decideRefund({
             payment: {
@@ -153,22 +179,37 @@ export class PaymentRefundsService {
     const { row, refund, attempt } = claimed;
     const provider = await this.registry.forPayment(row);
     const providerPaymentId = row.providerPaymentId;
+    const dispatch =
+      provider?.capabilities.referenceLookup === true
+        ? this.dispatch.for({
+            orderId: row.orderId,
+            paymentId: row.id,
+            refundId: refund.id,
+            claimKey: claimed.claimKey,
+            claimedAt: claimed.claimedAt,
+            binding: row,
+            refundAmount: refund.amount,
+          })
+        : undefined;
     const call =
       provider === undefined || providerPaymentId === null
         ? undefined
-        : await callPaymentProvider<{ status: ProviderRefundStatus }>(
-            (signal) =>
-              provider.refund(
-                {
-                  providerPaymentId,
-                  refundId: refund.id,
-                  amount: moneyOf(refund.amount, refund.currency),
-                  full: refund.amount === row.amount,
-                },
-                signal,
-              ),
-            this.config.providerTimeoutMs,
-          );
+        : await callPaymentProvider<{ status: ProviderRefundStatus }>((signal) => {
+            const input = {
+              providerPaymentId,
+              refundId: refund.id,
+              amount: moneyOf(refund.amount, refund.currency),
+              full: refund.amount === row.amount,
+            };
+            return dispatch === undefined
+              ? provider.refund(input, signal)
+              : provider.refund(input, signal, dispatch.gate);
+          }, this.config.providerTimeoutMs);
+    if (dispatch !== undefined && call !== undefined && provedUnsent(dispatch, call)) {
+      return this.inTransaction(limits, (tx) =>
+        this.recordUnsent(tx, refund.id, claimed.claimKey, attempt, now),
+      );
+    }
     const answered: PaymentProviderResult<{ status: ProviderRefundStatus }> = call?.result ?? {
       ok: false,
       reason: "not_sent",
@@ -194,7 +235,14 @@ export class PaymentRefundsService {
     refundId: string,
     now: Date,
   ): Promise<
-    | { kind: "claimed"; row: PaymentRow; refund: RefundRow; attempt: number }
+    | {
+        kind: "claimed";
+        row: PaymentRow;
+        refund: RefundRow;
+        attempt: number;
+        claimKey: string;
+        claimedAt: Date;
+      }
     | { kind: "done"; result: SendRefundResult }
   > {
     const found = await this.payments.findRefund(tx, refundId);
@@ -231,16 +279,79 @@ export class PaymentRefundsService {
       }
       return { kind: "done", result: { kind: "unknown" } };
     }
+    if (await loadRefundHold(tx, this.payments, row, refunds)) {
+      return { kind: "done", result: await this.holdRequested(tx, row, refund.id, now) };
+    }
     const attempt = claims.length + 1;
-    const inserted = await this.changes.note(tx, row.id, {
-      source: "system",
-      dedupeKey: `${SEND_CLAIM}${refund.id}:${String(attempt)}`,
-    });
+    const claimKey = `${SEND_CLAIM}${refund.id}:${String(attempt)}`;
+    const inserted = await this.changes.note(tx, row.id, { source: "system", dedupeKey: claimKey });
     if (!inserted) {
       return { kind: "done", result: { kind: "skipped" } };
     }
     await this.payments.touchRefund(tx, refund.id, now);
-    return { kind: "claimed", row, refund, attempt };
+    // The database time of the claim row: the dispatch gate's absolute deadline counts from it (ADR 0062 §5).
+    const [claimRow] = (await this.payments.eventsWithKeyPrefix(tx, row.id, claimKey)).filter(
+      (entry) => entry.dedupeKey === claimKey,
+    );
+    if (claimRow === undefined) {
+      throw new Error("A refund send claim disappeared inside its own transaction");
+    }
+    return { kind: "claimed", row, refund, attempt, claimKey, claimedAt: claimRow.createdAt };
+  }
+
+  /** A held `requested` refund is not sent: attention (the first open code stays) and a later look by job 11. */
+  private async holdRequested(
+    tx: Transaction,
+    row: PaymentRow,
+    refundId: string,
+    now: Date,
+  ): Promise<SendRefundResult> {
+    this.logger.warn(`Refund ${refundId}: not sent, held by a provider refund indication`);
+    const flagged = await this.changes.raiseAttention(tx, row, "external_reversal", now);
+    await this.changes.update(
+      tx,
+      flagged,
+      { nextCheckAt: new Date(now.getTime() + REFUND_HOLD_RECHECK_MS) },
+      now,
+    );
+    return { kind: "skipped" };
+  }
+
+  /**
+   * The dispatch gate proved that this claim sent nothing: answered like a throttled call, so the refund stays
+   * `requested` and a later claim may send it, unless it is no longer requested (a stale claim made it `unknown`, an
+   * operator resolved it), in which case nothing is written.
+   */
+  private async recordUnsent(
+    tx: Transaction,
+    refundId: string,
+    claimKey: string,
+    attempt: number,
+    now: Date,
+  ): Promise<SendRefundResult> {
+    const found = await this.payments.findRefund(tx, refundId);
+    if (found === undefined) {
+      throw new Error("A refund disappeared while it was sent");
+    }
+    const row = await this.payments.lockById(tx, found.paymentId);
+    const refunds = await this.payments.lockRefundsOfPayment(tx, found.paymentId);
+    const refund = refunds.find((entry) => entry.id === refundId);
+    if (row === undefined || refund === undefined) {
+      throw new Error("A refund disappeared while it was sent");
+    }
+    const claims = await this.payments.eventsWithKeyPrefix(tx, row.id, claimKey);
+    if (refund.status !== "requested" || !claims.some((entry) => entry.dedupeKey === claimKey)) {
+      return { kind: "skipped" };
+    }
+    await this.changes.note(tx, row.id, {
+      source: "system",
+      dedupeKey: `${RETRY_ANSWER}${refund.id}:${String(attempt)}`,
+    });
+    if (await loadRefundHold(tx, this.payments, row, refunds)) {
+      return this.holdRequested(tx, row, refund.id, now);
+    }
+    await this.schedule(tx, row, now);
+    return { kind: "skipped" };
   }
 
   private async recordAnswer(
@@ -276,6 +387,19 @@ export class PaymentRefundsService {
         await this.changes.update(tx, row, { nextCheckAt: new Date(now.getTime() + waitMs) }, now);
       }
       return { kind: "rate_limited", retryAfterSeconds: outcome.retryAfterSeconds };
+    }
+    if (refund.resolutionOutcome !== null) {
+      // An operator already resolved it from evidence: a late answer never overwrites it or sends again (ADR 0062 §5).
+      if (contradictsResolution(refund.resolutionOutcome, outcome.status)) {
+        this.logger.warn(
+          `Refund ${refund.id}: a late answer contradicts the operator's resolution`,
+        );
+        row = await this.changes.raiseAttention(tx, row, "refund_mismatch", now);
+      }
+      await this.schedule(tx, row, now);
+      return outcome.status === "unknown"
+        ? { kind: "unknown" }
+        : { kind: "answered", status: outcome.status };
     }
     if (current === "requested" || (current === "unknown" && outcome.status !== "unknown")) {
       // Our own call's answer (system); a refund a stale claim already made `unknown` is settled by it as a provider report.
@@ -334,4 +458,26 @@ export class PaymentRefundsService {
       (message) => this.logger.warn(message),
     );
   }
+}
+
+/**
+ * A gated call sent nothing when its gate never started a transport: refused before it, or closed by us after a timeout
+ * or a throw while still unused. A provider answer without the gate (a local refusal) is still that provider's answer.
+ */
+function provedUnsent(
+  dispatch: RefundDispatch,
+  call: PaymentCallOutcome<{ status: ProviderRefundStatus }>,
+): boolean {
+  const state = dispatch.close();
+  return (
+    state === "refused" ||
+    (state === "unused" && (call.kind === "timed_out" || call.kind === "threw"))
+  );
+}
+
+/** Evidence of the opposite outcome: a provider acceptance after `not_accepted`, a refusal after `succeeded`. */
+function contradictsResolution(resolution: string, answered: string): boolean {
+  return resolution === "not_accepted"
+    ? answered === "succeeded" || answered === "processing"
+    : answered === "failed";
 }

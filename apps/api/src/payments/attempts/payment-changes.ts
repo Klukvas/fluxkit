@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
+import { eq } from "drizzle-orm";
 import {
   buildPaymentEventPayload,
   buildRefundEventPayload,
@@ -18,6 +19,7 @@ import {
   type RefundStatus,
 } from "@fluxkit/core";
 import type { Transaction } from "../../common/transaction.js";
+import { paymentRefund } from "../../database/schema/index.js";
 import {
   PaymentsRepository,
   type NewPaymentRow,
@@ -29,6 +31,24 @@ import {
 
 /** The dedupe key prefix of an admin's attention clear (`admin:attention-cleared:<code>:<uuid>`). */
 export const ATTENTION_CLEARED_KEY = "admin:attention-cleared:";
+
+/** The journal note of an operator's refund evidence resolution (`admin:refund-resolved:<refund id>:<outcome>`, ADR 0062 §5). */
+export const REFUND_RESOLVED_KEY = "admin:refund-resolved:";
+
+/** The bounded failure code of a refund an operator's evidence shows the provider never accepted. */
+export const OPERATOR_NOT_ACCEPTED = "operator_not_accepted";
+
+export const REFUND_RESOLUTION_OUTCOMES = ["succeeded", "not_accepted"] as const;
+export type RefundResolutionOutcome = (typeof REFUND_RESOLUTION_OUTCOMES)[number];
+
+/** What the locked resolution service verified; never read from a provider fact. */
+export interface RefundResolution {
+  readonly outcome: RefundResolutionOutcome;
+  readonly evidenceReference: string;
+  /** From the session only. */
+  readonly actorAdminId: string;
+  readonly now: Date;
+}
 
 /** One journal row's own facts: where it comes from, its dedupe key and, for a provider fact, the normalized fields. */
 export interface JournalEntry {
@@ -314,6 +334,75 @@ export class PaymentChanges {
         updatedAt: options.now,
       });
     }
+    await this.payments.insertDomainEvent(tx, {
+      type: "payment.refund_status_changed",
+      aggregateId: refund.id,
+      payload: {
+        ...buildRefundEventPayload({
+          refundId: refund.id,
+          paymentId: current.id,
+          orderId: current.orderId,
+          orderNumber: await this.payments.orderNumberOf(tx, current.orderId),
+          status: to,
+        }),
+      },
+    });
+    return { ok: true, payment, refund: updated };
+  }
+
+  /**
+   * The guarded admin evidence resolution (ADR 0062 §5) of a LOCKED `unknown` or `processing` full refund of a LOCKED
+   * attempt: the only caller of core's opt-in `evidenceResolution` context, used by `PaymentRefundResolutionService`
+   * after it verified the binding, the evidence and that no sender can still run. Stores the evidence with the status in
+   * one statement, adds a `succeeded` amount to `refunded_amount` once, journals an `admin` note without the actor (the
+   * actor is restricted to `payments.refund` readers, on the refund row) and writes the unchanged
+   * `payment.refund_status_changed` payload. No provider time is written.
+   */
+  async resolveRefund(
+    tx: Transaction,
+    current: PaymentRow,
+    refund: RefundRow,
+    resolution: RefundResolution,
+  ): Promise<
+    | { readonly ok: true; readonly payment: PaymentRow; readonly refund: RefundRow }
+    | { readonly ok: false; readonly reason: "invalid_transition" | "not_allowed_for_actor" }
+  > {
+    const to: RefundStatus = resolution.outcome === "succeeded" ? "succeeded" : "failed";
+    const decision = decideRefundTransition(refundStatusOf(refund.status), to, "admin", {
+      evidenceResolution: true,
+    });
+    if (!decision.ok) {
+      return { ok: false, reason: decision.reason };
+    }
+    const [updated] = await tx
+      .update(paymentRefund)
+      .set({
+        status: to,
+        failureCode: to === "failed" ? OPERATOR_NOT_ACCEPTED : null,
+        resolutionOutcome: resolution.outcome,
+        resolutionEvidenceReference: resolution.evidenceReference,
+        resolutionActorAdminId: resolution.actorAdminId,
+        resolvedAt: resolution.now,
+        updatedAt: resolution.now,
+      })
+      .where(eq(paymentRefund.id, refund.id))
+      .returning();
+    if (updated === undefined) {
+      throw new Error("Resolving a refund matched no row");
+    }
+    await this.journal(
+      tx,
+      current.id,
+      { source: "admin", dedupeKey: `${REFUND_RESOLVED_KEY}${refund.id}:${resolution.outcome}` },
+      { applied: true, from: null, to: null },
+    );
+    const payment =
+      to === "succeeded"
+        ? await this.payments.update(tx, current.id, {
+            refundedAmount: current.refundedAmount + refund.amount,
+            updatedAt: resolution.now,
+          })
+        : current;
     await this.payments.insertDomainEvent(tx, {
       type: "payment.refund_status_changed",
       aggregateId: refund.id,

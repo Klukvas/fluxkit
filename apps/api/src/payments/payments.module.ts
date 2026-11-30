@@ -5,6 +5,8 @@ import {
   AdminPaymentsController,
 } from "./admin/admin-payments.controller.js";
 import { AdminPaymentsService } from "./admin/admin-payments.service.js";
+import { AdminRefundResolutionController } from "./admin/admin-refund-resolution.controller.js";
+import { AdminRefundResolutionService } from "./admin/admin-refund-resolution.service.js";
 import { PaymentAttemptsModule } from "./attempts/payment-attempts.module.js";
 import { PaymentMethodsService } from "./payment-methods.service.js";
 import { PaymentAttemptSafety } from "./attempts/payment-attempt-safety.js";
@@ -14,6 +16,8 @@ import { PaymentHandoffService } from "./payment-handoff.service.js";
 import { PaymentReferenceRecovery } from "./payment-reference-recovery.service.js";
 import { PaymentReadsService } from "./payment-reads.service.js";
 import { PaymentReconcileService } from "./payment-reconcile.service.js";
+import { PaymentRefundDispatch } from "./payment-refund-dispatch.js";
+import { PaymentRefundResolutionService } from "./payment-refund-resolution.service.js";
 import { PaymentRefundsService } from "./payment-refunds.service.js";
 import { PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
 import { StorePaymentViews } from "./store/store-payment-views.js";
@@ -47,6 +51,7 @@ export class PaymentsModule {
         AccountPaymentsController,
         AdminOrderPaymentsController,
         AdminPaymentsController,
+        AdminRefundResolutionController,
       ],
       providers: [
         { provide: PAYMENTS_CONFIG, useValue: config },
@@ -55,13 +60,16 @@ export class PaymentsModule {
         PaymentMethodsService,
         PaymentAttemptSafety,
         PaymentHandoffService,
+        PaymentRefundDispatch,
         PaymentRefundsService,
+        PaymentRefundResolutionService,
         PaymentReconcileService,
         PaymentReadsService,
         PaymentReferenceRecovery,
         StorePaymentViews,
         StorePaymentsService,
         AdminPaymentsService,
+        AdminRefundResolutionService,
       ],
       exports: [
         PAYMENTS_CONFIG,

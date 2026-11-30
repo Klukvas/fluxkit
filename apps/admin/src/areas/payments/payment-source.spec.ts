@@ -28,7 +28,12 @@ describe("payment section source guards", () => {
     expect(section).toContain("const running = flight.run(() => runWrite(write));");
     expect(section).toContain("if (running === null) return null;");
     const calls = [...section.matchAll(/adminClient\.(\w+)\(/g)].map((match) => match[1]);
-    expect(calls.sort()).toEqual(["clearPaymentAttention", "refundPayment", "resyncPayment"]);
+    expect(calls.sort()).toEqual([
+      "clearPaymentAttention",
+      "refundPayment",
+      "resolveRefund",
+      "resyncPayment",
+    ]);
     for (const match of section.matchAll(/adminClient\.\w+\(/g)) {
       const before = section.slice(Math.max(0, match.index - 60), match.index);
       expect(before, match[0]).toMatch(/send\(\(\) =>\s*$|send\(\(\) =>$/);
@@ -38,6 +43,9 @@ describe("payment section source guards", () => {
   it("never retries or repeats a write: no timer, loop or second refund", () => {
     expect(section).not.toMatch(/setTimeout|setInterval|while \(|for \(|retry\(/);
     expect(section.match(/adminClient\.refundPayment\(/g)).toHaveLength(1);
+    expect(section.match(/adminClient\.resolveRefund\(/g)).toHaveLength(1);
+    expect(body("confirmResolution")).toContain("adminClient.resolveRefund(");
+    expect(body("openResolution")).not.toContain("adminClient");
   });
 
   it("asks for confirmation before a refund is sent: only the confirm step reaches the client", () => {

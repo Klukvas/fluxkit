@@ -1,5 +1,9 @@
 # Changelog
 
+- Payments (pre-first-release, ADR 0062 §3, owner-approved 2026-11-30 as a minor, additive change): `PaymentProviderPort.createPayment` takes an optional third argument `fence?: PaymentCreateFence` (`{dispatch, marginMs}`), passed only to `referenceLookup` providers; core exports `REFERENCE_ABSENT_AUTHENTICATED`. A WayForPay CREATE refused at its fence before sending now closes `failed` (`create_gate_refused`) instead of `create_unknown`, and a started CREATE is read up to 60 s past the API timeout.
+
+- Payments (pre-first-release, ADR 0062 §5): new route `POST /admin/payments/{paymentId}/refunds/{refundId}/resolve` (`payments.refund`) lets an operator resolve an `unknown` or `processing` full WayForPay refund from evidence (`succeeded`, or `not_accepted` -> `failed` with `operator_not_accepted`); migration `0027_payment_refund_resolution` adds nullable `payment_refund.resolution_outcome`, `resolution_evidence_reference`, `resolution_actor_admin_id` (`ON DELETE SET NULL`) and `resolved_at`, and its down script refuses while any is set. WayForPay refunds are sent only through a per-claim dispatch gate and are held while a signed refund indication is unexplained.
+
 - Automatic deployments finish or roll back after an SSH disconnect. The client streams status lines and a host log path while Compose and migration output stays in private host logs.
 
 - Automatic deployment refuses to proceed without an executable backup command. On throwaway hosts, `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` allows it to proceed with a warning.

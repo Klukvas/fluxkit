@@ -30307,6 +30307,650 @@
         "x-fluxkit-permission": "payments.refund"
       }
     },
+    "/admin/payments/{paymentId}/refunds/{refundId}/resolve": {
+      "post": {
+        "description": "Only the one `unknown` or `processing` full refund of a `succeeded` WayForPay payment with no other active refund. Local accounting only: the provider is never called, so a disabled provider's retained payment can be resolved too. `succeeded` adds the amount to `refundedAmount` once; `not_accepted` fails the refund with `failureCode` `operator_not_accepted`, frees the amount and sends nothing. Refused while a send of the refund may still start or record its answer (about three minutes after its last send claim). The same outcome and evidence again answers the stored resolution without a second write; anything else is 409 `rule_violation` `refund_resolution_conflict`. 409 `refund_resolution_stale` when the status is not `expectedStatus`, `refund_resolution_not_allowed` for any other refund or an active sender. A missing refund and a refund of another payment are the same 404. Limited per admin user (`paymentRefund`).",
+        "operationId": "AdminRefundResolutionController_resolve",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "description": "Payment attempt id.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "refundId",
+            "required": true,
+            "in": "path",
+            "description": "Refund id.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing admin request, the sign-in included, also for anonymous callers (CSRF defence, ADR 0009). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedStatus": {
+                    "type": "string",
+                    "enum": ["unknown", "processing"],
+                    "description": "The refund status the operator saw; a refund that changed since is `409 rule_violation` `refund_resolution_stale`."
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": ["succeeded", "not_accepted"],
+                    "description": "`succeeded`: the evidence shows the provider returned the full amount. `not_accepted`: it conclusively shows the provider never accepted the refund (silence or a pending entry is not such evidence); the refund fails with `operator_not_accepted` and nothing is sent."
+                  },
+                  "evidenceReference": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+                    "description": "The id of the case or document in the restricted operator system that identifies the bound merchant, the attempt, the full amount and currency and the outcome. 1 to 128 of `A-Z a-z 0-9 _ . : -`, starting with a letter or digit; never a URL, a statement, an account, a card number or free text."
+                  }
+                },
+                "required": ["expectedStatus", "outcome", "evidenceReference"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The refund with its restricted resolution, and the attempt afterwards.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "refund": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Also the idempotency reference sent to the provider."
+                        },
+                        "amount": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": ["requested", "processing", "succeeded", "failed", "unknown"],
+                          "description": "`requested`: not sent yet (or throttled; the reconcile job sends it). `unknown`: the provider's answer was lost; settled from the provider's refund list, never sent again."
+                        },
+                        "reason": {
+                          "type": "string",
+                          "enum": ["admin", "late_payment", "duplicate_payment", "amount_mismatch"]
+                        },
+                        "note": {
+                          "nullable": true,
+                          "description": "The admin's note; null for an automatic refund.",
+                          "type": "string"
+                        },
+                        "actorAdminId": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "failureCode": {
+                          "nullable": true,
+                          "description": "The provider's code of a failed refund, never text.",
+                          "type": "string"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601, UTC."
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601, UTC."
+                        },
+                        "resolution": {
+                          "type": "object",
+                          "properties": {
+                            "outcome": {
+                              "type": "string",
+                              "enum": ["succeeded", "not_accepted"]
+                            },
+                            "evidenceReference": {
+                              "type": "string"
+                            },
+                            "actorAdminId": {
+                              "nullable": true,
+                              "description": "The admin who resolved it; null once that admin user was deleted.",
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "resolvedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "description": "ISO 8601, UTC."
+                            }
+                          },
+                          "required": [
+                            "outcome",
+                            "evidenceReference",
+                            "actorAdminId",
+                            "resolvedAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "amount",
+                        "status",
+                        "reason",
+                        "note",
+                        "actorAdminId",
+                        "failureCode",
+                        "createdAt",
+                        "updatedAt",
+                        "resolution"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The refund afterwards (`succeeded` or `failed`) with its restricted resolution."
+                    },
+                    "payment": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "providerCode": {
+                          "type": "string"
+                        },
+                        "providerPaymentId": {
+                          "nullable": true,
+                          "description": "The provider's invoice id; null until the provider answered the create.",
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "creating",
+                            "awaiting_customer",
+                            "processing",
+                            "succeeded",
+                            "failed",
+                            "expired",
+                            "invalidated",
+                            "create_unknown"
+                          ]
+                        },
+                        "amount": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "finalAmount": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false
+                        },
+                        "refundedAmount": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false,
+                          "description": "The sum of the succeeded refunds."
+                        },
+                        "refundableAmount": {
+                          "type": "object",
+                          "properties": {
+                            "amount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 1000000000000,
+                              "description": "Minor units of the order currency."
+                            },
+                            "currency": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["amount", "currency"],
+                          "additionalProperties": false,
+                          "description": "What a new refund may still take: for a succeeded payment the amount less every refund that is not failed and less money the provider returned outside the shop (from its final amount), at least 0; else 0."
+                        },
+                        "providerStatus": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "providerModifiedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601, UTC."
+                        },
+                        "failureCode": {
+                          "nullable": true,
+                          "description": "A provider or outcome code, never text.",
+                          "type": "string"
+                        },
+                        "orderOutcome": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "applied",
+                            "already_paid",
+                            "order_not_payable",
+                            "amount_mismatch",
+                            "reference_conflict"
+                          ]
+                        },
+                        "needsAttention": {
+                          "type": "boolean"
+                        },
+                        "attentionCode": {
+                          "nullable": true,
+                          "description": "Kept after an admin cleared the item.",
+                          "type": "string",
+                          "enum": [
+                            "late_payment",
+                            "duplicate_payment",
+                            "amount_mismatch",
+                            "fact_not_bound",
+                            "unknown_provider_status",
+                            "unexpected_provider_status",
+                            "external_reversal",
+                            "refund_failed",
+                            "refund_mismatch",
+                            "reconcile_gave_up"
+                          ]
+                        },
+                        "card": {
+                          "nullable": true,
+                          "description": "The card system and the last four digits only.",
+                          "type": "object",
+                          "properties": {
+                            "system": {
+                              "type": "string"
+                            },
+                            "last4": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["system", "last4"],
+                          "additionalProperties": false
+                        },
+                        "createdBy": {
+                          "type": "string",
+                          "enum": ["customer", "guest", "admin"]
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "The end of the provider's invoice."
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601, UTC."
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601, UTC."
+                        },
+                        "nextCheckAt": {
+                          "nullable": true,
+                          "description": "When the reconcile job reads the provider next; null when it does not.",
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "refunds": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "description": "Also the idempotency reference sent to the provider."
+                              },
+                              "amount": {
+                                "type": "object",
+                                "properties": {
+                                  "amount": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000,
+                                    "description": "Minor units of the order currency."
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["amount", "currency"],
+                                "additionalProperties": false
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "processing",
+                                  "succeeded",
+                                  "failed",
+                                  "unknown"
+                                ],
+                                "description": "`requested`: not sent yet (or throttled; the reconcile job sends it). `unknown`: the provider's answer was lost; settled from the provider's refund list, never sent again."
+                              },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "admin",
+                                  "late_payment",
+                                  "duplicate_payment",
+                                  "amount_mismatch"
+                                ]
+                              },
+                              "note": {
+                                "nullable": true,
+                                "description": "The admin's note; null for an automatic refund.",
+                                "type": "string"
+                              },
+                              "actorAdminId": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "failureCode": {
+                                "nullable": true,
+                                "description": "The provider's code of a failed refund, never text.",
+                                "type": "string"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "amount",
+                              "status",
+                              "reason",
+                              "note",
+                              "actorAdminId",
+                              "failureCode",
+                              "createdAt",
+                              "updatedAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": ["webhook", "poll", "create", "admin", "system"]
+                              },
+                              "fromStatus": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "creating",
+                                  "awaiting_customer",
+                                  "processing",
+                                  "succeeded",
+                                  "failed",
+                                  "expired",
+                                  "invalidated",
+                                  "create_unknown"
+                                ]
+                              },
+                              "toStatus": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "creating",
+                                  "awaiting_customer",
+                                  "processing",
+                                  "succeeded",
+                                  "failed",
+                                  "expired",
+                                  "invalidated",
+                                  "create_unknown"
+                                ]
+                              },
+                              "providerStatus": {
+                                "nullable": true,
+                                "description": "The provider's raw status word.",
+                                "type": "string"
+                              },
+                              "providerModifiedAt": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              },
+                              "applied": {
+                                "type": "boolean",
+                                "description": "False for a fact that was older than the current state, did not bind or changed nothing."
+                              },
+                              "failureCode": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "actorAdminId": {
+                                "nullable": true,
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "action": {
+                                "nullable": true,
+                                "description": "An admin action without a status change: `attention_cleared`; null otherwise.",
+                                "type": "string",
+                                "enum": ["attention_cleared"]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601, UTC."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "fromStatus",
+                              "toStatus",
+                              "providerStatus",
+                              "providerModifiedAt",
+                              "applied",
+                              "failureCode",
+                              "actorAdminId",
+                              "action",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Status changes, provider facts and admin actions, oldest first (internal bookkeeping rows are left out)."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "providerCode",
+                        "providerPaymentId",
+                        "status",
+                        "amount",
+                        "finalAmount",
+                        "refundedAmount",
+                        "refundableAmount",
+                        "providerStatus",
+                        "providerModifiedAt",
+                        "failureCode",
+                        "orderOutcome",
+                        "needsAttention",
+                        "attentionCode",
+                        "card",
+                        "createdBy",
+                        "expiresAt",
+                        "createdAt",
+                        "updatedAt",
+                        "nextCheckAt",
+                        "refunds",
+                        "history"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The payment attempt afterwards."
+                    }
+                  },
+                  "required": ["refund", "payment"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the role lacks the route's permission, or the X-Fluxkit-CSRF header or JSON content type is missing on a state-changing request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Resolve an uncertain full refund from operator evidence",
+        "tags": ["admin-payments"],
+        "x-fluxkit-permission": "payments.refund"
+      }
+    },
     "/webhooks/email/{provider}": {
       "post": {
         "description": "Configured primary and fallback providers only, with webhook credentials configured. Maximum 64 KiB. 204 only after commit, also for duplicate/ignored events. Event age must be within seven days old and five minutes future. Controller, guard and raw-body server failures return 429 with Retry-After: 5 so Brevo retries instead of discarding on 5xx. Ingestion uses transaction-local 2-second lock and 5-second statement timeouts.",

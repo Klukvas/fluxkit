@@ -5,7 +5,11 @@ import {
   paymentProviderOk,
   paymentProviderFailure,
   type CreatePaymentInput,
+  type IntegrationTransportGate,
+  type PaymentProviderResult,
   type ProviderAbortSignal,
+  type ProviderRefundStatus,
+  type RefundInput,
   type ProviderPaymentFact,
   type PaymentWebhookInput,
   type PaymentProviderPort,
@@ -140,8 +144,68 @@ export class ReferenceTestPaymentProvider implements PaymentProviderPort {
     return this.source.invalidatePayment(id, signal);
   }
 
-  refund(...args: Parameters<PaymentProviderPort["refund"]>) {
-    return this.source.refund(args[0], args[1]);
+  /** TEST ONLY barriers before the refund dispatch gate and after a refund's remote effect; not vendor evidence. */
+  beforeRefundGate: (() => Promise<void>) | undefined;
+  afterRefundTransport: (() => Promise<void>) | undefined;
+  /** Refund transports the dispatch gate actually started. */
+  refundTransports = 0;
+
+  /** Like WayForPay: no remote refund without the per-claim dispatch gate (ADR 0062 §5). */
+  async refund(
+    input: RefundInput,
+    signal: ProviderAbortSignal,
+    dispatch?: IntegrationTransportGate,
+  ): Promise<PaymentProviderResult<{ status: ProviderRefundStatus }>> {
+    if (dispatch === undefined)
+      return paymentProviderFailure("not_sent", { providerCodes: ["refund_dispatch_required"] });
+    await this.beforeRefundGate?.();
+    try {
+      return await dispatch.start(signal, () => {
+        this.refundTransports += 1;
+        const issue = async () => {
+          const answer = await this.source.refund(input, signal);
+          await this.afterRefundTransport?.();
+          return answer;
+        };
+        return { completion: issue() };
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "CredentialAdmissionDenied") throw error;
+      // As the plugin does: a gate failure is reported uncertain; only the API knows whether its gate started.
+      return paymentProviderFailure("unavailable", { providerCodes: ["uncertain_response"] });
+    }
+  }
+
+  /** TEST ONLY: a paid invoice under the attempt id, as a reference create leaves it (no vendor evidence). */
+  seedSucceeded(paymentId: string, amount: CreatePaymentInput["amount"]): void {
+    this.source.invoices.push({
+      providerPaymentId: paymentId,
+      reference: paymentId,
+      amount,
+      input: {
+        paymentId,
+        orderNumber: "TEST-0000",
+        amount,
+        description: "test",
+        lines: [],
+        returnUrl: "https://shop.test.invalid/return",
+        webhookUrl: "https://shop.test.invalid/webhook",
+        expiresAt: new Date(0),
+      },
+      status: "succeeded",
+      rawStatusOverride: null,
+      failureCode: null,
+      card: null,
+      modifiedAt: new Date(0),
+      refunds: [],
+      override: {},
+    });
+  }
+
+  resetRefunds(): void {
+    this.beforeRefundGate = undefined;
+    this.afterRefundTransport = undefined;
+    this.refundTransports = 0;
   }
 
   buildCheckoutHandoff(input: CreatePaymentInput, signal: ProviderAbortSignal) {

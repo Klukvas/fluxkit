@@ -510,6 +510,33 @@ export interface AdminRefundResult {
   payment: AdminPayment;
 }
 
+export type RefundResolutionOutcome = "succeeded" | "not_accepted";
+
+/**
+ * An operator's evidence resolution of an `unknown` or `processing` full refund (ADR 0062 §5). `evidenceReference` is an
+ * opaque case or document id: 1 to 128 of `A-Z a-z 0-9 _ . : -`, starting with a letter or digit.
+ */
+export interface ResolveAdminRefundBody {
+  /** The status the operator saw; another one is `409 rule_violation` `refund_resolution_stale`. */
+  expectedStatus: "unknown" | "processing";
+  outcome: RefundResolutionOutcome;
+  evidenceReference: string;
+}
+
+/** Restricted to `payments.refund` holders: only the resolution route answers it. */
+export interface AdminRefundResolution {
+  outcome: RefundResolutionOutcome;
+  evidenceReference: string;
+  /** Null once the resolving admin user was deleted. */
+  actorAdminId: string | null;
+  resolvedAt: string;
+}
+
+export interface AdminRefundResolutionResult {
+  refund: AdminPaymentRefund & { resolution: AdminRefundResolution };
+  payment: AdminPayment;
+}
+
 // ----------------------------------------------------------------- shipments
 
 export type ShipmentPayer = "sender" | "recipient";

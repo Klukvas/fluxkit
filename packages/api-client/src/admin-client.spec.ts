@@ -252,6 +252,27 @@ describe("payments", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("resolveRefund posts the evidence body once and hands a 409 rule back without retrying", async () => {
+    const { fetch, calls } = fakeFetch(() =>
+      problemResponse(409, { code: "rule_violation", rule: "refund_resolution_not_allowed" }),
+    );
+    const client = createAdminClient({ baseUrl: BASE, fetch });
+    const body = {
+      expectedStatus: "unknown",
+      outcome: "not_accepted",
+      evidenceReference: "CASE-42",
+    } as const;
+    const result = await client.resolveRefund("p1", "r1", body);
+    expect(result).toMatchObject({
+      ok: false,
+      status: 409,
+      problem: { code: "rule_violation", rule: "refund_resolution_not_allowed" },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`${BASE}/admin/payments/p1/refunds/r1/resolve`);
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual(body);
+  });
+
   it("listPayments sends needsAttention as true or false and the cursor unchanged", async () => {
     const { fetch, calls } = fakeFetch(() => jsonOk({ items: [], limit: 20, nextCursor: null }));
     const client = createAdminClient({ baseUrl: BASE, fetch });

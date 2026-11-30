@@ -106,6 +106,14 @@ export function PaymentNoticeView({
           <p>{t("payment.notice.clearLost")}</p>
         </Alert>
       );
+    case "resolved":
+      return <Alert variant="success">{t(`payment.notice.resolved.${notice.outcome}`)}</Alert>;
+    case "resolveLost":
+      return (
+        <Alert variant="warning" title={t("payment.notice.lostTitle")}>
+          <p>{t("payment.notice.resolveLost")}</p>
+        </Alert>
+      );
   }
 }
 
@@ -170,6 +178,9 @@ export interface PaymentCardProps {
   busy: boolean;
   meId: string;
   emails: ReadonlyMap<string, string> | null;
+  /** Whether to offer "Resolve" on a refund row (`isResolvableRefund`); absent: never. */
+  canResolveRefund?: (payment: AdminPayment, refund: AdminPaymentRefund) => boolean;
+  onResolveRefund?: (payment: AdminPayment, refund: AdminPaymentRefund) => void;
 }
 
 export function PaymentCard({
@@ -182,6 +193,8 @@ export function PaymentCard({
   busy,
   meId,
   emails,
+  canResolveRefund,
+  onResolveRefund,
 }: PaymentCardProps) {
   const headingId = `payment-${payment.id}`;
   const date = (value: string) => formatDateTime(value, uiLocale);
@@ -319,6 +332,25 @@ export function PaymentCard({
         ),
     },
   ];
+  const resolvable = (row: AdminPaymentRefund) => canResolveRefund?.(payment, row) === true;
+  const resolveColumn: DataTableColumn<AdminPaymentRefund> | null =
+    onResolveRefund !== undefined && payment.refunds.some(resolvable)
+      ? {
+          id: "resolve",
+          header: t("payment.refunds.actions"),
+          cell: (row) =>
+            resolvable(row) ? (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                aria-busy={busy || undefined}
+                onClick={() => onResolveRefund(payment, row)}
+              >
+                {t("payment.action.resolveRefund")}
+              </Button>
+            ) : null,
+        }
+      : null;
   const waiting = payment.refunds.some(
     (refund) => refund.status === "requested" || refund.status === "unknown",
   );
@@ -392,7 +424,7 @@ export function PaymentCard({
       ) : null}
       <DataTable
         caption={t("payment.refunds.caption")}
-        columns={refundColumns}
+        columns={resolveColumn === null ? refundColumns : [...refundColumns, resolveColumn]}
         rows={payment.refunds}
         rowKey={(row) => row.id}
         emptyMessage={t("payment.refunds.empty")}
@@ -429,6 +461,8 @@ export interface PaymentPanelProps {
   statusLine: ReactNode;
   /** The order's status: a cancelled or expired order that still holds money says what to do (`closedOrderMoneyNote`). */
   orderStatus?: string;
+  canResolveRefund?: PaymentCardProps["canResolveRefund"];
+  onResolveRefund?: PaymentCardProps["onResolveRefund"];
 }
 
 export function PaymentPanel({
@@ -443,6 +477,8 @@ export function PaymentPanel({
   emails,
   statusLine,
   orderStatus,
+  canResolveRefund,
+  onResolveRefund,
 }: PaymentPanelProps) {
   const closedNote = orderStatus === undefined ? null : closedOrderMoneyNote(orderStatus, payments);
   return (
@@ -472,6 +508,8 @@ export function PaymentPanel({
               busy={busy}
               meId={meId}
               emails={emails}
+              canResolveRefund={canResolveRefund}
+              onResolveRefund={onResolveRefund}
             />
           ))}
         </div>

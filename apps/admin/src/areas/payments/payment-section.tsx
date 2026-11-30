@@ -1,4 +1,10 @@
-import type { AdminConfig, AdminOrder, AdminPayment, AdminResult } from "@fluxkit/api-client";
+import type {
+  AdminConfig,
+  AdminOrder,
+  AdminPayment,
+  AdminPaymentRefund,
+  AdminResult,
+} from "@fluxkit/api-client";
 import { LiveRegion } from "@fluxkit/ui";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/i18n-context";
@@ -22,6 +28,13 @@ import {
 } from "./payment-outcome";
 import { PaymentNoticeView, PaymentPanel } from "./payment-panel";
 import { offeredPaymentActions, type PaymentAction } from "./payment-view";
+import { RefundResolutionDialog } from "./refund-resolution-dialog";
+import {
+  isResolvableRefund,
+  planResolution,
+  type ResolutionIssues,
+  type ResolutionValues,
+} from "./refund-resolution";
 import {
   isRefundDirty,
   openRefundDialog,
@@ -60,6 +73,14 @@ interface RefundDialogState {
   error: MessageDescriptor | null;
 }
 
+interface ResolutionDialogState {
+  paymentId: string;
+  refund: AdminPaymentRefund;
+  values: ResolutionValues;
+  issues: ResolutionIssues;
+  error: MessageDescriptor | null;
+}
+
 export function PaymentSection({
   order,
   config,
@@ -86,6 +107,7 @@ export function PaymentSection({
   const [lost, setLost] = useState<LostRefundAttempt | null>(null);
   const [clearing, setClearing] = useState<AdminPayment | null>(null);
   const [clearError, setClearError] = useState<MessageDescriptor | null>(null);
+  const [resolution, setResolution] = useState<ResolutionDialogState | null>(null);
   const focusAfterCommit = useFocusAfterCommit();
   const statusRef = useRef<HTMLDivElement>(null);
   const dialogErrorRef = useRef<HTMLDivElement>(null);
@@ -104,8 +126,9 @@ export function PaymentSection({
     if (notice !== null || error !== null) statusRef.current?.focus();
   }, [notice, error]);
   useEffect(() => {
-    if (refund?.error != null || clearError !== null) dialogErrorRef.current?.focus();
-  }, [refund?.error, clearError]);
+    if (refund?.error != null || clearError !== null || resolution?.error != null)
+      dialogErrorRef.current?.focus();
+  }, [refund?.error, clearError, resolution?.error]);
 
   function announce(value: PaymentNotice) {
     setError(null);
@@ -263,6 +286,56 @@ export function PaymentSection({
     setClearError(null);
   }
 
+  // ------------------------------------------------------------------------------- refund resolution
+
+  function openResolution(payment: AdminPayment, target: AdminPaymentRefund) {
+    setError(null);
+    setResolution({
+      paymentId: payment.id,
+      refund: target,
+      values: { outcome: "", evidenceReference: "" },
+      issues: {},
+      error: null,
+    });
+  }
+
+  async function confirmResolution() {
+    if (resolution === null) return;
+    const plan = planResolution(resolution.values, resolution.refund);
+    if (!plan.ok) {
+      setResolution({ ...resolution, issues: plan.issues });
+      focusAfterCommit(
+        plan.issues.outcome !== undefined ? "payment-resolve-outcome" : "payment-resolve-evidence",
+      );
+      return;
+    }
+    const { paymentId, refund: target } = resolution;
+    // Never repeated by the screen: a lost answer is said, and the admin reads the payment again before any repeat.
+    const outcome = await send(() => adminClient.resolveRefund(paymentId, target.id, plan.body));
+    if (outcome === null || outcome.kind === "aborted") return;
+    if (outcome.kind === "problem") {
+      setResolution({
+        ...resolution,
+        issues: {},
+        error: describePaymentProblem(outcome.status, outcome.problem, outcome.retryAfter),
+      });
+      onChanged();
+      return;
+    }
+    setResolution(null);
+    announce(
+      outcome.kind === "ok"
+        ? { kind: "resolved", outcome: outcome.data.refund.resolution.outcome }
+        : { kind: "resolveLost" },
+    );
+    onChanged();
+  }
+
+  function closeResolution() {
+    if (busy || flight.pending()) return;
+    setResolution(null);
+  }
+
   function onAction(payment: AdminPayment, action: PaymentAction) {
     setError(null);
     if (action === "refund") openRefund(payment);
@@ -300,6 +373,8 @@ export function PaymentSection({
         orderStatus={order.status}
         payments={order.payments}
         actionsFor={(payment) => offeredPaymentActions(payment, permissions)}
+        canResolveRefund={(payment, target) => isResolvableRefund(payment, target, permissions)}
+        onResolveRefund={openResolution}
         onAction={onAction}
         busy={busy}
         meId={meId}
@@ -345,6 +420,21 @@ export function PaymentSection({
         busy={busy}
         onConfirm={() => void confirmClear()}
         onClose={closeClear}
+      />
+      <RefundResolutionDialog
+        t={t}
+        refund={resolution?.refund ?? null}
+        money={money}
+        values={resolution?.values ?? { outcome: "", evidenceReference: "" }}
+        issues={resolution?.issues ?? {}}
+        error={resolution?.error ?? null}
+        errorRef={dialogErrorRef}
+        busy={busy}
+        onChange={(values) =>
+          resolution === null ? undefined : setResolution({ ...resolution, values, issues: {} })
+        }
+        onConfirm={() => void confirmResolution()}
+        onClose={closeResolution}
       />
       <UnsavedChangesDialog blocker={blocker} />
     </>
