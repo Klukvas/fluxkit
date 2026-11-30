@@ -1,6 +1,6 @@
 # 0063. Cash on delivery: core status, stock, holds and settlement
 
-Status: proposed; owner items pending (Open questions 1-4). Review round 1 (2026-11-30, two reviewers) applied.
+Status: proposed, awaiting re-review (2026-11-30). Review round 1 (two reviewers) applied; owner decisions 1-4 recorded under "Owner decisions".
 
 Design for PR3a of the owner-approved [payment-choice plan](../plans/2026-11-27-payment-choice.md), Part C and quiz answers 1, 4, 5, 7 and 8. Erratum to the plan: it
 calls this ADR "0061"; that number went to the deploy ADR and 0062 to WayForPay, so COD is 0063. Supersedes in part [ADR 0032](0032-online-payments.md) §4 ("cash on
@@ -82,8 +82,9 @@ Facts in the code at `33bdbbe7`:
   `0 <= net <= gross`, same currency. A carrier fee never makes a fully collected order look underpaid.
 - **Close COD refusal/return**: new `POST /admin/orders/{id}/cod-closure` (`orders.write`), only in `fulfilled_unpaid`, the only way out of that status besides
   settlement. Body `{disposition, reason}` (reason 1-500, stored as the cancellation reason); disposition is stored in `sales_order.cod_closure_disposition` (CHECK,
-  internal operational data). `returned` requires the pinned shipment in `returning`/`returned` or recorded operator evidence; `lost` requires carrier evidence
-  recorded on the shipment. The disposition set itself is Open question 2. Moves to `cancelled` with `release_unsold`; nothing is active, so it never restocks.
+  internal operational data). Disposition is `returned` or `lost` only (owner decision 2): `returned` requires the pinned shipment in `returning`/`returned` or
+  recorded operator evidence; `lost` requires carrier evidence recorded on the shipment. A parcel delivered but not yet remitted is neither: it stays
+  `fulfilled_unpaid` until the payout. Moves to `cancelled` with `release_unsold`; nothing is active, so it never restocks.
   Physical stock stays the existing manual inventory `return` adjustment with the checklist in the admin guide (quiz answer 5); the double-adjust risk is documented.
 - No permission changes; server guards mirror the UI hints. Generic mark-paid is never relaxed for COD.
 
@@ -98,7 +99,8 @@ Facts in the code at `33bdbbe7`:
 - Replay: on a `fulfilled` COD order, a request with the identical canonical reference, gross and net answers 200 with the order (an omitted net equals a stored
   NULL; a stored net with an omitted net is a conflict). Any difference refuses `cod_payout_conflict`; any other status refuses `invalid_transition`.
 - Privacy: the payout reference is copied into `payment_reference`, already classified as free text (D10); `cod_payout.payout_reference` gets the same class, amounts
-  are accounting data (D8/D13). References and amounts never appear in event payloads or logs. A payout that arrives after closure is Open question 4.
+  are accounting data (D8/D13). References and amounts never appear in event payloads or logs. A payout that arrives after closure raises an admin attention item "payout after closure"; the order stays `cancelled` and accounting handles the money by hand.
+  There is no reopening transition (owner decision 4).
 
 ### 5. Dispatch deadline and reservation hold
 
@@ -135,8 +137,15 @@ Facts in the code at `33bdbbe7`:
 - **Carrier-reported cancellation** (tracking moves the waybill to `cancelled`): before dispatch it counts as a confirmed cancellation (claim and holds clear as
   above); after dispatch it never changes the order: it raises attention on the order ("dispatched COD waybill cancelled by carrier"), never silently.
 - For COD shipments the 5-minute `not_found` fallback is suppressed: a missing waybill is not conclusive. An ambiguous create/cancel/lookup keeps the claim and holds
-  until the carrier shows the waybill (recovered) or absence is confirmed by the operator mechanism of Open question 1. Overdue claims show in the admin attention
-  list; elapsed time is never evidence.
+  until the carrier shows the waybill (recovered) or an operator confirms absence (below). Overdue claims show in the admin attention list; elapsed time is never
+  evidence.
+- **Operator confirms absence** (owner decision 1; a plan deviation approved by the owner: the plan asked for authoritative carrier evidence, which no carrier API in
+  scope provides): new `POST /admin/orders/{id}/shipments/{shipmentId}/confirm-absent` (`orders.write`, like the existing shipment routes under the order;
+  `shipping.manage` governs carrier settings, not an order's parcel). Body `{reason}` (1-500, mandatory). Admitted only for a COD shipment of an `awaiting_payment`
+  order with an open claim, or in `unknown`/stale `pending`. In one transaction under `sales_order -> shipment -> inventory` locks, fenced by the current token:
+  an open create claim (or `unknown`/stale `pending`) settles the shipment `failed`; an open cancel claim settles it `cancelled`. The claim clears and holds clear
+  exactly as for a definitive create failure or a confirmed cancellation (release and expire when the deadline has passed). The shipment journal records actor,
+  reason and the previous status (audited); events carry ids only. A later carrier answer for the same token is stale and raises attention (fencing above).
 
 ### 7. Checkout eligibility
 
@@ -168,8 +177,8 @@ Facts in the code at `33bdbbe7`:
 - Retention: `RetentionOrderFacts` gains `paidAt` and the method; a settled COD order closes at `paid_at`, a cancelled/expired COD order at its closure, never at
   `fulfilled_at`. Job 12's SQL closing time must not pick the dispatch time for COD.
 - The discount code release predicate `NOT (status IN ('cancelled','expired') AND paid_at IS NULL)` (`apps/api/src/pricing/discount-usage.port.ts`, PR #386) stays
-  correct: a COD order closed before settlement is unpaid and releases the code; `fulfilled_unpaid` does not. Whether a refused parcel should release it is Open
-  question 3.
+  correct and is the owner's decision 3: a COD order cancelled, expired or closed (refused, returned or lost) before settlement is unpaid and releases the code,
+  the same as an expired unpaid online order; `fulfilled_unpaid` and a settled order do not.
 - COD fields in views: store and admin order views and `OrderReadPort` gain `codShipmentId` (admin only) and, for admin, `codClosureDisposition` and the payout line;
   exact shapes live in `docs/api/orders.md`.
 
@@ -204,10 +213,10 @@ must not run against COD orders.
 - COD needs every line on hand; backordered goods cannot be sold with COD in v1.
 - PR3a proves the races with the fake carrier only; production COD needs PR3b (Nova Post fields, bank profile) and the owner's S1 evidence.
 
-## Open questions (owner; asked by the orchestrator 2026-11-30, answers pending)
+## Owner decisions (2026-11-30, relayed by the orchestrator; each the recommended option)
 
-1. Confirm-absent: what evidence, which route and which permission confirm that a COD waybill does not exist (draft: `POST /admin/orders/{id}/shipments/{shipmentId}/confirm-absent`,
-   `shipping.manage`, reason required, journalled)?
-2. Closure dispositions: keep `not_collected` next to `returned` and `lost`?
-3. Discount code use after a refused COD parcel (closure): released (current predicate) or kept?
-4. A payout that arrives after a closure: how it is recorded (no automatic reopening in this draft).
+1. A missing waybill after a lost create answer is confirmed manually by an operator ("Оператор вручную"): mandatory reason, audited, route and effects in §6.
+   Supersedes the plan's "authoritative carrier evidence" wording (approved plan deviation).
+2. `not_collected` is dropped ("Убрать «не собрано»"): closure is `returned` or `lost`, gated on shipment evidence (§3).
+3. A refused or closed COD order releases its discount code ("Вернуть"), like an expired unpaid online order (§9, #386 predicate).
+4. A payout after closure raises an admin attention item; the order stays closed and accounting handles the money by hand ("Сигнал в админке"); no reopening (§4).
