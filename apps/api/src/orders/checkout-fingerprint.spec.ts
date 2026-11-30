@@ -43,6 +43,26 @@ describe("canonicalJson", () => {
 });
 
 describe("requestFingerprint", () => {
+  it("preserves the exact deployed v2 digest for omitted paymentMethod", () => {
+    expect(requestFingerprint({ ...base, paymentMethod: undefined })).toBe(
+      requestFingerprint(base),
+    );
+    expect(requestFingerprint(base)).toBe(
+      "888dac59eb62020a896f1d3202ffb0a4eb6917dd1bf64651fd461323dd39de4e",
+    );
+  });
+
+  it("uses v3 only for explicit intent and distinguishes changed methods", () => {
+    const input = { ...base, paymentMethod: "fake" };
+    const expected = createHash("sha256")
+      .update(canonicalJson({ v: 3, ...input }))
+      .digest("hex");
+    expect(requestFingerprint(input)).toBe(expected);
+    expect(requestFingerprint(input)).not.toBe(
+      requestFingerprint({ ...input, paymentMethod: "liqpay" }),
+    );
+  });
+
   it("is a SHA-256 hex digest, stable for the same request", () => {
     const fingerprint = requestFingerprint(base);
     expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);

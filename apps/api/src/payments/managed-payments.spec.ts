@@ -35,6 +35,7 @@ import { PersonalDataReader } from "../privacy/export/personal-data.reader.js";
 import { createTestCustomer, deleteTestCustomers } from "../test/customer-fixtures.js";
 import { customerLoginCookie } from "../test/customer-http.js";
 import { http } from "../test/http.js";
+import { checkoutAs, checkoutBody } from "../test/order-http.js";
 import { Shopper } from "../test/shopper.js";
 import { CUSTOMER_SESSION_COOKIE_NAME } from "../customers/auth/customer-session-cookie.js";
 
@@ -150,6 +151,45 @@ describe("managed payment bindings (real Postgres, fixture provider transport)",
     const invoice = fixture.payment.invoice(payment.providerPaymentId ?? "");
     return { placed, payment, invoice };
   }
+  it("rejects a stale discovered choice when disable wins transactional checkout admission", async () => {
+    const who = new Shopper(world.app.baseUrl);
+    const { variantId } = await world.orders.catalog.simple({
+      price: 1000,
+      trackInventory: true,
+      onHand: 5,
+    });
+    await who.post("/store/cart/items", { variantId, quantity: 1 });
+    expect((await who.post("/store/checkout/payment-methods", {})).body).toMatchObject({
+      methods: [{ code: "testpay" }],
+      manualFallback: false,
+    });
+    const blocker = await world.pool.connect();
+    let pending: ReturnType<typeof checkoutAs> | undefined;
+    try {
+      await blocker.query("begin");
+      await blocker.query("select id from integration where id=$1 for update", [integrationId]);
+      pending = checkoutAs(who, checkoutBody(1000, { paymentMethod: "testpay" }));
+      await world.waitForLockWaiters(1);
+      await blocker.query("update integration set enabled=false where id=$1", [integrationId]);
+      await blocker.query("update integration_revision set revision=revision+1");
+      await blocker.query("commit");
+      const result = await pending;
+      expect(result.status, JSON.stringify(result.body)).toBe(409);
+      expect(
+        (
+          await world.pool.query("select reserved from inventory_level where variant_id=$1", [
+            variantId,
+          ])
+        ).rows[0]?.reserved,
+      ).toBe(0);
+    } finally {
+      await blocker.query("rollback");
+      blocker.release();
+      await pending;
+      await activate(integrationId, a);
+    }
+  });
+
   it.each(["admin refund", "manual mark paid"])(
     "takes the admin FK lock before integration locks for %s during owner revocation",
     async (operation) => {

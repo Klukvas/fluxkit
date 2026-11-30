@@ -17,6 +17,7 @@ export type { CheckoutBody } from "./orders.schemas.js";
 /** The checkout request after validation and normalization; everything the rules of core accepted, nothing else. */
 export interface CheckoutInput {
   readonly email: string;
+  readonly paymentMethod?: string;
   readonly phone: string;
   readonly firstName: string;
   readonly lastName: string;
@@ -97,15 +98,9 @@ export function parseCheckoutInput(
     errors.push({ path: "lastName", code: lastNameResult.reason });
   }
 
-  let shippingAddress: Address | null = null;
-  if (body.shippingAddress !== undefined && body.shippingAddress !== null) {
-    const checked = addressErrors("shippingAddress", body.shippingAddress);
-    if (isErrors(checked)) {
-      errors.push(...checked);
-    } else {
-      shippingAddress = checked;
-    }
-  }
+  const shippingContext = parseCheckoutShipping(body);
+  errors.push(...shippingContext.errors);
+  const { shippingAddress, shipping } = shippingContext;
   let billingAddress: Address | null = null;
   if (body.billingAddress !== undefined && body.billingAddress !== null) {
     const checked = addressErrors("billingAddress", body.billingAddress);
@@ -130,6 +125,39 @@ export function parseCheckoutInput(
     expectedTotal = money.money;
   }
 
+  if (errors.length > 0) {
+    throw validationFailed(errors);
+  }
+  return {
+    email,
+    ...(body.paymentMethod === undefined ? {} : { paymentMethod: body.paymentMethod }),
+    phone,
+    firstName,
+    lastName,
+    shippingAddress,
+    billingAddress,
+    requestedLocale: body.locale,
+    expectedTotal,
+    shipping,
+  };
+}
+
+/** The shared shipping boundary for discovery and placement, with no synthetic contact or money input. */
+export function parseCheckoutShipping(body: Pick<CheckoutBody, "shipping" | "shippingAddress">): {
+  shippingAddress: Address | null;
+  shipping: ShippingSelection | undefined;
+  errors: FieldError[];
+} {
+  const errors: FieldError[] = [];
+  let shippingAddress: Address | null = null;
+  if (body.shippingAddress !== undefined && body.shippingAddress !== null) {
+    const checked = addressErrors("shippingAddress", body.shippingAddress);
+    if (isErrors(checked)) {
+      errors.push(...checked);
+    } else {
+      shippingAddress = checked;
+    }
+  }
   let shipping: ShippingSelection | undefined;
   if (body.shipping !== undefined && body.shipping !== null) {
     const parsed = parseShippingSelection(body.shipping);
@@ -145,18 +173,5 @@ export function parseCheckoutInput(
     }
   }
 
-  if (errors.length > 0) {
-    throw validationFailed(errors);
-  }
-  return {
-    email,
-    phone,
-    firstName,
-    lastName,
-    shippingAddress,
-    billingAddress,
-    requestedLocale: body.locale,
-    expectedTotal,
-    shipping,
-  };
+  return { shippingAddress, shipping, errors };
 }

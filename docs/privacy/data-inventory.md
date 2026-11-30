@@ -122,7 +122,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `reservation` | `reference` | pseudonymous (Q) | D21 | excluded | keep | May hold an order number; expires with the reservation. |
 | `sales_order` | `email`, `phone`, `first_name`, `last_name` | personal (P) | D6 | included | anonymise |  |
 | `sales_order` | `shipping_address`, `billing_address` | personal (P) | D7 | included | anonymise |  |
-| `sales_order` | `number`, `status`, `locale`, `currency`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `sales_order` | `number`, `status`, `locale`, `currency`, `payment_method`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `sales_order` | `id` | pseudonymous (Q) | D8 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `sales_order` | `customer_id` | pseudonymous (Q) | D8 | excluded | set_null | Detached by the customer delete (ADR 0019 foreign key). |
 | `sales_order` | `access_token_hash`, `access_expires_at` | secret hash (H) | D9 | excluded | clear | A hash is never exported; the guest link stops working after anonymisation. |

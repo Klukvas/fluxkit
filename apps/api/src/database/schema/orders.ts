@@ -97,6 +97,7 @@ export const salesOrder = pgTable(
     expiredAt: timestamp("expired_at", { withTimezone: true }),
     cancellationReason: text("cancellation_reason"),
     paymentReference: text("payment_reference"),
+    paymentMethod: text("payment_method"),
     // When the contact data was anonymised (privacy erasure or retention, ADR 0033 decision 6); NULL for a live contact.
     contactErasedAt: timestamp("contact_erased_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -194,6 +195,10 @@ export const salesOrder = pgTable(
     check(
       "sales_order_payment_reference_check",
       sql`${t.paymentReference} IS NULL OR char_length(${t.paymentReference}) BETWEEN 1 AND ${sql.raw(`${PAYMENT_REFERENCE_MAX_LENGTH}`)}`,
+    ),
+    check(
+      "sales_order_payment_method_check",
+      sql`${t.paymentMethod} IS NULL OR ${t.paymentMethod} ~ '^[a-z][a-z0-9_]{0,63}$'`,
     ),
     index("sales_order_customer_id_placed_at_idx").on(t.customerId, t.placedAt.desc()),
     // The expiry job: awaiting_payment orders whose expires_at has passed.

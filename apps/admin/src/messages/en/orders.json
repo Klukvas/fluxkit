@@ -303,5 +303,13 @@
   "order.detail.erasedValue": "Erased",
   "order.detail.contactErased": "The contact data of this order (names, email, phone and the addresses except the country) was erased on {date}, at the request of the person or when the retention period ended. The order, its lines, totals, payments and shipments are kept.",
   "order.list.contactErased": "Contact data erased",
-  "shipment.refusal.contact_erased": "The contact data of this order was erased, so a waybill can no longer be created or refreshed for it. Nothing was sent to the carrier."
+  "shipment.refusal.contact_erased": "The contact data of this order was erased, so a waybill can no longer be created or refreshed for it. Nothing was sent to the carrier.",
+  "order.list.columnPaymentMethod": "Intended payment method",
+  "order.detail.paymentMethod": "Intended payment method",
+  "order.paymentMethod.monobank": "Card via monobank",
+  "order.paymentMethod.liqpay": "Card via LiqPay",
+  "order.paymentMethod.wayforpay": "Card via WayForPay",
+  "order.paymentMethod.fake": "Test online payment",
+  "order.paymentMethod.unspecified": "Not specified",
+  "order.paymentMethod.unknown": "Other payment method"
 }

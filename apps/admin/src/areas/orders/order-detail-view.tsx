@@ -21,6 +21,7 @@ import {
   customerOrdersHref,
   moneyText,
   orderLineRows,
+  orderPaymentMethodLabelKey,
   orderStatusLabelKey,
   orderTotalRows,
   snapshotText,
@@ -175,6 +176,11 @@ export function OrderDetailView({
           label={t(orderStatusLabelKey(order.status))}
         />
       ),
+    },
+    {
+      id: "paymentMethod",
+      term: t("order.detail.paymentMethod"),
+      description: t(orderPaymentMethodLabelKey(order.paymentMethod)),
     },
     {
       id: "placed",

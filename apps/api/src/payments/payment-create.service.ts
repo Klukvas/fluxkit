@@ -19,6 +19,8 @@ import { isUniqueViolation } from "../common/postgres-errors.js";
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository, type OrderRow } from "../orders/orders.repository.js";
+import { PaymentMethodsService } from "./payment-methods.service.js";
+import { PaymentAttemptSafety } from "./attempts/payment-attempt-safety.js";
 import { PaymentChanges, paymentStatusOf } from "./attempts/payment-changes.js";
 import { PaymentsRepository, type PaymentRow } from "./attempts/payments.repository.js";
 import { moneyOf } from "./payment-facts.service.js";
@@ -101,9 +103,8 @@ function isSafePageUrl(value: unknown): value is string {
  * after their ownership check. Never takes an amount from the client: the attempt's amount is the order total read
  * under the order lock.
  * 1. One short transaction (order row lock, then the order's attempts): replay by `Idempotency-Key`; core
- *    `decideNewPaymentAttempt` (order awaiting payment, no blocking attempt, invoice validity, a provider that takes the
- *    currency); close every `awaiting_customer` attempt `invalidated` (job 11 invalidates its invoice after commit);
- *    insert the new attempt `creating`. Commit.
+ *    `decideNewPaymentAttempt` with durable non-collection evidence for every closed attempt. An existing invoice
+ *    is continued, never replaced. Resolve stored intent (or guarded legacy provider selection) and insert `creating`. Commit.
  * 2. `createPayment` with NO transaction open and the API's timeout; return and webhook URLs from
  *    `STOREFRONT_PUBLIC_URL` only (never a request's `Host`); the basket from core `buildPaymentLines`.
  * 3. One short transaction: core `paymentStatusAfterCreate` -> `awaiting_customer`, `failed` or `create_unknown`.
@@ -122,6 +123,8 @@ export class PaymentCreateService {
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
     @Inject(LOCALE_CONFIG) private readonly locales: LocaleConfig,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(PaymentMethodsService) private readonly methods: PaymentMethodsService,
+    @Inject(PaymentAttemptSafety) private readonly safety: PaymentAttemptSafety,
   ) {}
 
   async createPaymentForOrder(input: CreatePaymentInput): Promise<CreatePaymentResult> {
@@ -181,32 +184,42 @@ export class PaymentCreateService {
             if (replayed !== undefined) {
               return this.replayOf(replayed, input);
             }
-            const selection = await this.chooseProvider(input.providerCode ?? null, tx);
-            const provider = selection?.port;
             const attempts = await this.payments.lockAttemptsOfOrder(tx, order.id);
             const decision = decideNewPaymentAttempt({
               orderStatus: order.status as OrderStatus,
               orderTotal: order.totalAmount,
-              attempts: attempts.map((attempt) => ({
-                id: attempt.id,
-                status: paymentStatusOf(attempt.status),
-              })),
-              providerAvailable:
-                provider !== undefined &&
-                this.config.storefrontPublicUrl !== null &&
-                provider.capabilities.currencies.includes(order.currency),
+              attempts: await this.safety.summaries(tx, attempts),
+              providerAvailable: true,
               now,
               orderExpiresAt: order.expiresAt,
             });
             if (!decision.ok) {
               return { kind: "refused" as const, rule: decision.rule };
             }
-            if (provider === undefined || this.config.storefrontPublicUrl === null) {
-              throw new Error("unreachable: a provider was available");
-            }
+            const selection = await this.chooseProvider(
+              input.providerCode ?? order.paymentMethod,
+              order.currency,
+              tx,
+            );
+            const provider = selection?.port;
+            if (provider === undefined || order.paymentMethod === "cod")
+              return { kind: "refused" as const, rule: "payment_not_available" as const };
             const versionId = await this.registry.admit(tx, provider.code);
             if (versionId !== selection?.versionId) throw new IntegrationUnavailableError();
-            await this.invalidateOpen(tx, attempts, decision.invalidate, now);
+            if (input.providerCode != null && input.providerCode !== order.paymentMethod) {
+              const previous = order.paymentMethod;
+              await this.orders.updatePaymentMethod(tx, order.id, provider.code);
+              await this.orders.insertEvent(tx, {
+                type: "order.payment_method_changed",
+                aggregateId: order.id,
+                payload: {
+                  orderId: order.id,
+                  orderNumber: order.number,
+                  fromMethod: previous,
+                  toMethod: provider.code,
+                },
+              });
+            }
             const row = await this.changes.create(
               tx,
               {
@@ -269,25 +282,6 @@ export class PaymentCreateService {
       return { kind: "idempotency_key_reused" };
     }
     return { kind: "created", replay: true, payment: viewOf(replayed) };
-  }
-
-  /** Closes the order's `awaiting_customer` attempts (a new attempt replaces them; their invoices are invalidated by job 11). */
-  private async invalidateOpen(
-    tx: Transaction,
-    attempts: readonly PaymentRow[],
-    ids: readonly string[],
-    now: Date,
-  ): Promise<void> {
-    for (const attempt of attempts.filter((entry) => ids.includes(entry.id))) {
-      const changed = await this.changes.transition(tx, attempt, "invalidated", "system", {
-        now,
-        columns: { redirectUrl: null, nextCheckAt: now, checkAttempts: 0 },
-        entry: { source: "system" },
-      });
-      if (!changed.ok) {
-        throw new Error(`Invalidating an open attempt was refused: ${changed.reason}`);
-      }
-    }
   }
 
   private async providerRequest(
@@ -445,9 +439,10 @@ export class PaymentCreateService {
 
   private async chooseProvider(
     code: string | null,
+    currency: string,
     tx: Transaction,
   ): Promise<ActivePaymentProvider | undefined> {
-    const providers = await this.registry.active(tx);
+    const { providers } = await this.methods.effective(currency, tx, true);
     if (code !== null) return providers.find((provider) => provider.code === code);
     return providers.length === 1 ? providers[0] : undefined;
   }

@@ -157,6 +157,7 @@ export interface ExportStatusChangeFacts {
 }
 
 export interface ExportOrderFacts {
+  readonly paymentMethod?: string | null;
   readonly number: string;
   readonly status: string;
   readonly locale: string;
@@ -299,6 +300,7 @@ function order(facts: ExportOrderFacts) {
     expiredAt: isoOrNull(facts.expiredAt),
     cancellationReason: facts.cancellationReason,
     paymentReference: facts.paymentReference,
+    paymentMethod: facts.paymentMethod ?? null,
     contact: {
       email: facts.contact.email,
       phone: facts.contact.phone,

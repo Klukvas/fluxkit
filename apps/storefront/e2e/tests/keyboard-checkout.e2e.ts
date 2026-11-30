@@ -61,6 +61,9 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   await page.keyboard.press("Tab");
   const submit = page.getByRole("button", { name: "Place the order" });
   await expect(submit).toBeFocused();
+  // Discovery must not remove this Tab stop; activate only once the current payment context is ready.
+  await expect(submit).toBeEnabled();
+  await expect(submit).toBeFocused();
   await page.keyboard.press("Space");
 
   // The order page, and the cancel with its confirmation, also by keyboard. Focus must follow the shopper: the button that

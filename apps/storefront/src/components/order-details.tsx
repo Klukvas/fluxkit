@@ -16,6 +16,7 @@ import { failureText } from "../lib/failure";
 import { canCancel, orderMoney, orderStatusKey, type ShopMoney } from "../lib/order-model";
 import type { CancelState } from "../lib/order-store";
 import { orderShippingPriceText, pickupKindKey, shipmentStatusKey } from "../lib/shipping-text";
+import { paymentMethodKey } from "../lib/payment-method-name";
 import { CheckoutSteps } from "./checkout-steps";
 
 /**
@@ -144,6 +145,11 @@ export function OrderDetailsView({
   return (
     <div className="flex flex-col gap-6">
       {/* The last funnel step while the order still waits for its payment; a paid or closed order is history, not a step. */}
+      {order.paymentMethod == null ? null : (
+        <p className="text-foreground">
+          {t("payment.method.label")}: {t(paymentMethodKey(order.paymentMethod))}
+        </p>
+      )}
       {order.status === "awaiting_payment" ? (
         <CheckoutSteps t={t} locale={locale} current="order" />
       ) : null}

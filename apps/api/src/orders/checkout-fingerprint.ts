@@ -10,6 +10,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 export interface FingerprintInput {
   readonly cartId: string;
+  readonly paymentMethod?: string;
   /** The values after normalization (trimmed, lower-cased email, `+digits` phone), never the raw request text. */
   readonly email: string;
   readonly phone: string;
@@ -25,8 +26,9 @@ export interface FingerprintInput {
 }
 
 /**
- * Bump when the fields above change, so an old order is never matched against a new layout by accident. Version 2 (ADR 0029
- * decision 4) adds `shipping`; a replay of an order placed under version 1 answers `idempotency_key_reused` (accepted).
+ * Omitted paymentMethod preserves the deployed version-2 layout byte for byte. Explicit intent uses version 3.
+ * Version 3 optional members are included only when sent: a later optional discounts member can use the same
+ * version without changing any existing hash. Never add absent members as null/defaults to this layout.
  */
 export const FINGERPRINT_VERSION = 2;
 
@@ -57,9 +59,12 @@ export function canonicalJson(value: unknown): string {
 }
 
 export function requestFingerprint(input: FingerprintInput): string {
-  return createHash("sha256")
-    .update(canonicalJson({ v: FINGERPRINT_VERSION, ...input }))
-    .digest("hex");
+  const { paymentMethod, ...legacy } = input;
+  const fields =
+    paymentMethod === undefined
+      ? { v: FINGERPRINT_VERSION, ...legacy }
+      : { v: 3, ...legacy, paymentMethod };
+  return createHash("sha256").update(canonicalJson(fields)).digest("hex");
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;

@@ -1,0 +1,2 @@
+ALTER TABLE "sales_order" ADD COLUMN "payment_method" text;--> statement-breakpoint
+ALTER TABLE "sales_order" ADD CONSTRAINT "sales_order_payment_method_check" CHECK ("sales_order"."payment_method" IS NULL OR "sales_order"."payment_method" ~ '^[a-z][a-z0-9_]{0,63}$');
