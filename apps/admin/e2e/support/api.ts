@@ -290,7 +290,12 @@ export class StoreApi {
   }
 
   /** A guest order for one unit of a physical seed product, shipped to a demo address; a fresh Idempotency-Key each time. */
-  async placeGuestOrder(email: string, slug: string, sku: string): Promise<PlacedOrder> {
+  async placeGuestOrder(
+    email: string,
+    slug: string,
+    sku: string,
+    paymentMethod?: "fake",
+  ): Promise<PlacedOrder> {
     await this.addToCart(await this.variantIdBySku(slug, sku), 1);
     const cart = await json<{ total: Money }>(await this.context.get("/store/cart"), 200);
     const result = await json<{
@@ -306,6 +311,7 @@ export class StoreApi {
           lastName: "Shopper",
           shippingAddress: { countryCode: "UA", city: "Kyiv", line1: "1 Example Street" },
           expectedTotal: cart.total,
+          ...(paymentMethod === undefined ? {} : { paymentMethod }),
         },
       }),
       201,

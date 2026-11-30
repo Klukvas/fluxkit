@@ -73,3 +73,7 @@ Rules for all of them:
 ## Not part of the contract
 
 The outbox (`email_message`), the sender, the jobs and the provider port are internal (ADR 0031 decision 3); a feature enqueues mail through the API's `EmailOutbox` only once a public enqueue hook is listed here.
+
+### Optional order payment intent (PR1)
+
+`order.placed`, `order.paid`, `order.cancelled`, `order.expired` v1 variables additionally accept optional nullable `paymentMethod` (bounded method code). Omitted/null values preserve queued legacy rendering. New variables carry stored intent separately from invoice evidence. API email dictionaries keep uk/en names under each template's `payment_method.<code>` keys; known methods render a localized name, never a raw-code fallback. Names remain after provider removal; fake/fixture names say test only. PR1 adds online intent only; COD-specific operational instructions arrive with PR3.

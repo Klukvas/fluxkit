@@ -100,18 +100,21 @@ describe("payments: the create flow (real Postgres)", () => {
     expect(world.provider().calls.createPayment).toBe(1);
   });
 
-  it("a new attempt closes the open one (invalidated, its invoice queued for invalidation): at most one live attempt", async () => {
+  it("continues an active invoice and refuses every new attempt, including legacy provider selection", async () => {
     const placed = await world.place();
     const first = await world.created(placed);
-    const second = await world.created(placed);
-    const rows = await world.paymentsOf(placed.id);
-    expect(Object.fromEntries(rows.map((row) => [row.id, row.status]))).toEqual({
-      [first.paymentId]: "invalidated",
-      [second.paymentId]: "awaiting_customer",
-    });
-    const closed = rows.find((row) => row.id === first.paymentId);
-    expect(closed?.redirect_url).toBeNull();
-    expect(closed?.next_check_at?.getTime()).toBe(world.clock.now().getTime());
+    for (const providerCode of [undefined, "fake", "other"]) {
+      expect(
+        await world.createService.createPaymentForOrder({
+          orderId: placed.id,
+          idempotencyKey: randomUUID(),
+          createdBy: "guest",
+          ...(providerCode === undefined ? {} : { providerCode }),
+        }),
+      ).toEqual({ kind: "refused", rule: "payment_in_progress" });
+    }
+    expect((await world.payment(first.paymentId)).redirect_url).not.toBeNull();
+    expect(world.provider().calls.createPayment).toBe(1);
   });
 
   it("refuses order_not_payable for a paid order and for an order an attempt already paid", async () => {
@@ -140,7 +143,9 @@ describe("payments: the create flow (real Postgres)", () => {
     const order = await world.orderStatus(placed.id);
     // 8 minutes before the deadline: an invoice of exactly 5 minutes is allowed.
     world.clock.set(new Date(order.expires_at.getTime() - 8 * MINUTE));
-    expect((await world.create(placed)).kind).toBe("created");
+    const first = await world.created(placed);
+    world.provider().setStatus(first.invoiceId, "failed");
+    await world.notify(first.invoiceId);
     world.clock.set(new Date(order.expires_at.getTime() - 8 * MINUTE + 1));
     expect(await world.create(placed)).toEqual({
       kind: "refused",

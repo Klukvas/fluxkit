@@ -69,5 +69,8 @@
   "errors.rule.payment_window_too_short": "There is not enough time left to pay this order online.",
   "errors.rule.payment_not_available": "Online payment is not available for this order.",
   "errors.rule.erasure_blocked": "Your account cannot be deleted while an order, payment or parcel is in progress.",
-  "errors.rule.export_too_large": "Your data is too large for one download. Please contact the shop."
+  "errors.rule.export_too_large": "Your data is too large for one download. Please contact the shop.",
+  "errors.rule.payment_method_required": "Choose a payment method.",
+  "errors.rule.payment_method_unavailable": "This payment method is no longer available. Choose again.",
+  "errors.rule.payment_method_stale": "The payment method changed. Check the order and choose again."
 }

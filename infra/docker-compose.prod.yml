@@ -45,6 +45,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     shm_size: 256mb
+    # Memory caps are host settings (docs/deployment.md, "Memory"). Postgres is the last thing the kernel should kill.
+    mem_limit: ${FLUXKIT_POSTGRES_MEM_LIMIT:-1g}
+    oom_score_adj: -500
     security_opt: ["no-new-privileges:true"]
     logging:
       driver: json-file
@@ -67,11 +70,12 @@ services:
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
       # Indexing memory stays below the container limit.
-      MEILI_MAX_INDEXING_MEMORY: 512Mb
+      # Keep FLUXKIT_MEILISEARCH_MEM_LIMIT at least 256m above this budget (docs/deployment.md, "Memory").
+      MEILI_MAX_INDEXING_MEMORY: ${FLUXKIT_MEILISEARCH_INDEXING_MEMORY:-512Mb}
     volumes:
       - meili-data:/meili_data
     tmpfs: ["/tmp"]
-    mem_limit: 1g
+    mem_limit: ${FLUXKIT_MEILISEARCH_MEM_LIMIT:-1g}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:7700/health"]
       interval: 5s
@@ -102,7 +106,7 @@ services:
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
     tmpfs: ["/data:uid=999,gid=999"]
-    mem_limit: 256m
+    mem_limit: ${FLUXKIT_REDIS_MEM_LIMIT:-256m}
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -118,6 +122,7 @@ services:
       context: ..
       target: api
     restart: "no"
+    mem_limit: ${FLUXKIT_MIGRATE_MEM_LIMIT:-512m}
     command: ["node", "dist/database/migrate.js"]
     env_file: ["${FLUXKIT_ENV_FILE:-production.env}"]
     environment:
@@ -153,7 +158,7 @@ services:
       - media:/var/lib/fluxkit/media
     tmpfs: ["/tmp"]
     # Image uploads need about 512 MB above normal use (ADR 0028, README "Uploaded images").
-    mem_limit: 1g
+    mem_limit: ${FLUXKIT_API_MEM_LIMIT:-1g}
     depends_on:
       postgres: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
@@ -191,7 +196,7 @@ services:
       FLUXKIT_STOP_LINGER_SECONDS: "5"
     # Next's fetch and image caches (lost on restart, which is fine).
     tmpfs: ["/tmp", "/app/apps/storefront/.next/cache:uid=1000,gid=1000,mode=0755"]
-    mem_limit: 1g
+    mem_limit: ${FLUXKIT_STOREFRONT_MEM_LIMIT:-1g}
     depends_on:
       api: { condition: service_healthy }
 
@@ -204,6 +209,7 @@ services:
     environment:
       FLUXKIT_DOMAIN: ${FLUXKIT_DOMAIN:?set FLUXKIT_DOMAIN}
       STOREFRONT_IMAGE_HOSTS: ${STOREFRONT_IMAGE_HOSTS:-}
+    mem_limit: ${FLUXKIT_EDGE_MEM_LIMIT:-128m}
     ports:
       - "${FLUXKIT_HTTP_PORT:-80}:8080"
       - "${FLUXKIT_HTTPS_PORT:-443}:8443"

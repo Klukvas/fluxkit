@@ -172,6 +172,16 @@ describe("computeOrderTotals with adjustments", () => {
       ).total,
     ).toBe(MAX_AMOUNT);
   });
+
+  it("accepts MAX_AMOUNT plus shipping 1 minus discount 1, but refuses without the discount", () => {
+    expect(
+      totalsOf([lineOf(MAX_AMOUNT)], [adjustment("shipping", 1), adjustment("discount", -1)]),
+    ).toMatchObject({ subtotal: MAX_AMOUNT, shipping: 1, discount: -1, total: MAX_AMOUNT });
+    expect(compute([lineOf(MAX_AMOUNT)], [adjustment("shipping", 1)])).toEqual({
+      ok: false,
+      reason: "total_out_of_range",
+    });
+  });
 });
 
 describe("computeOrderTotals refusals", () => {

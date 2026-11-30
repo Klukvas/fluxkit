@@ -1,5 +1,6 @@
 import {
   CATALOG_LIMITS,
+  PAYMENT_METHOD_CODE_PATTERN,
   MAX_AMOUNT,
   MAX_LINE_QUANTITY,
   ORDER_STATUSES,
@@ -49,10 +50,18 @@ const addressInput = z.strictObject({
   recipientPhone: z.string().optional(),
 });
 
+export const paymentMethodCodeSchema = z.string().regex(PAYMENT_METHOD_CODE_PATTERN);
+export const paymentMethodBodySchema = z.strictObject({
+  paymentMethod: paymentMethodCodeSchema,
+  expectedPaymentMethod: paymentMethodCodeSchema.nullable(),
+});
+export type PaymentMethodBody = z.output<typeof paymentMethodBodySchema>;
+
 export const checkoutBodySchema = z.strictObject({
   email: z.string().optional().meta({
     description: "Required for a guest; a signed-in customer's account email by default.",
   }),
+  paymentMethod: paymentMethodCodeSchema.optional(),
   phone: z.string(),
   firstName: z.string(),
   lastName: z.string(),
@@ -84,6 +93,37 @@ export const checkoutBodySchema = z.strictObject({
   }),
 });
 
+/** Proposed shipping context only: never client-supplied money, currency or credentials. */
+export const paymentMethodsBodySchema = checkoutBodySchema.pick({
+  shipping: true,
+  shippingAddress: true,
+});
+export type PaymentMethodsBody = z.output<typeof paymentMethodsBodySchema>;
+export const paymentMethodsResponseSchema = z.object({
+  methods: z.array(
+    z.object({
+      code: paymentMethodCodeSchema,
+      kind: z.enum(["online", "cod"]),
+      labelKey: z.string(),
+    }),
+  ),
+  manualFallback: z.boolean(),
+  reasons: z.array(
+    z.object({
+      code: paymentMethodCodeSchema.nullable(),
+      reason: z.enum([
+        "zero_total",
+        "no_methods_configured",
+        "provider_unavailable",
+        "currency_not_supported",
+        "public_url_unavailable",
+        "label_unavailable",
+      ]),
+    }),
+  ),
+});
+export type PaymentMethodsResponse = z.output<typeof paymentMethodsResponseSchema>;
+
 export type CheckoutBody = z.output<typeof checkoutBodySchema>;
 
 /** `POST /store/orders/lookup` and `POST /store/orders/cancel`. Lengths are bounded; the format is judged without leaking. */
@@ -91,6 +131,11 @@ export const guestOrderBodySchema = z.strictObject({
   number: z.string().max(64),
   accessToken: z.string().max(256),
 });
+
+export const guestPaymentMethodBodySchema = guestOrderBodySchema.extend(
+  paymentMethodBodySchema.shape,
+);
+export type GuestPaymentMethodBody = z.output<typeof guestPaymentMethodBodySchema>;
 
 export type GuestOrderBody = z.output<typeof guestOrderBodySchema>;
 
@@ -392,6 +437,7 @@ export const storeOrderItemSchema = z.object({
 });
 
 export const storeOrderSchema = z.object({
+  paymentMethod: paymentMethodCodeSchema.nullable(),
   number: z.string().meta({
     description: "`XXXX-XXXX`. Not a secret: reading an order needs a session or a token.",
   }),
@@ -442,6 +488,7 @@ export const storeOrderSchema = z.object({
 });
 
 export const storeOrderSummarySchema = z.object({
+  paymentMethod: paymentMethodCodeSchema.nullable(),
   number: z.string(),
   status: statusSchema,
   placedAt: timestampSchema,

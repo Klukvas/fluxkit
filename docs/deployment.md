@@ -36,7 +36,7 @@ volumes: postgres-data, meili-data, media (MEDIA_DIR), acme-webroot
 - **Meilisearch is part of the example** (catalog search, ADR 0034; image pinned to the version CI tests, by digest, `MEILI_ENV=production`). It is reachable only by the API on the Compose network; the browser never talks to it. `api` waits for it to be healthy even with search off, so a broken engine stops the boot instead of failing later. The index is rebuilt from Postgres, so `meili-data` is a cache, not a backup target.
 - **Redis is part of the example** (2026-11-14, `docs/plans/2026-11-14-multi-instance.md`, PR 1 of 4): unmodified `redis:8.12.0-alpine` (pinned by digest) under the approved AGPLv3 exception (`docs/dependencies.md`), password `REDIS_PASSWORD`, reachable only on the Compose network, run as the image's `redis` user with the same hardening as the other services. It holds counters only: no RDB snapshots, no append-only file, `maxmemory 128mb` with `volatile-ttl`, nothing to back up. The example API reads it only with `REDIS_URL` and `RATE_LIMIT_STORE=redis` in `production.env` ("Shared rate limits" below, ADR 0055); `api` waits for it to be healthy either way, because with `redis` selected the API refuses to start while Redis does not answer. `deploy-smoke` checks it is healthy, publishes no port, refuses a client without the password and persists nothing.
 - **Infrastructure images are pinned by tag and digest** (Postgres `17.12-alpine`, Redis `8.12.0-alpine`, Meilisearch `v1.55.0`; deploy review D13, `docs/plans/2026-11-27-deploy-review.md`): each deploy pulls the whole project, so a floating tag would recreate the database or Redis inside an application release. Dependabot proposes updates (`docker-compose` ecosystem); a Postgres image update is a planned change with a backup, not part of an application release.
-- **Replicas on one host:** `FLUXKIT_API_REPLICAS` and `FLUXKIT_STOREFRONT_REPLICAS` are positive integers, default 1. More than one API requires `RATE_LIMIT_STORE=redis` and the private `REDIS_URL`; the host deploy script refuses an unsafe count before pulling images. The named `media` volume is mounted by every API replica. The scheduler runs in every API under one Postgres advisory lock (jobs 1 to 14); there is no worker image. With `SCHEDULER_ENABLED=false`, use a host cron (`docker compose ... run --rm api node dist/jobs/run-once.js`). Each API and storefront replica has a **1 GB memory limit**; rolling deploys temporarily run old + new replicas of one service. Check host memory before scaling. Multi-host media needs object storage and is outside this example (ADR 0057).
+- **Replicas on one host:** `FLUXKIT_API_REPLICAS` and `FLUXKIT_STOREFRONT_REPLICAS` are positive integers, default 1. More than one API requires `RATE_LIMIT_STORE=redis` and the private `REDIS_URL`; the host deploy script refuses an unsafe count before pulling images. The named `media` volume is mounted by every API replica. The scheduler runs in every API under one Postgres advisory lock (jobs 1 to 14); there is no worker image. With `SCHEDULER_ENABLED=false`, use a host cron (`docker compose ... run --rm api node dist/jobs/run-once.js`). Each API and storefront replica has its own memory limit (1 GB by default, "Memory" below); rolling deploys temporarily run old + new replicas of one service. Check host memory before scaling. Multi-host media needs object storage and is outside this example (ADR 0057).
 
 ## Prerequisites
 
@@ -142,7 +142,7 @@ $C up -d --no-deps --force-recreate --wait api
 - Use your `MEILI_INDEX_PREFIX` instead of `fluxkit_` in `indexes` when you set one (README "Catalog search" has the same call with `curl`).
 - The scheduler builds the indexes on its first tick (jobs 13 and 14); until then `GET /store/search` answers `503 search_unavailable` and the storefront falls back to SQL. After a bulk import or a restore, `docker compose ... run --rm --no-deps api node dist/search/reindex.js` builds at once (exit 2 means a scheduler tick held the lock at that moment: the rebuild is requested and the scheduler does it, or run the command again).
 - Never publish the engine's port and never route it through the edge: the index holds public data only, but the engine API must stay private (ADR 0034).
-- The engine needs memory for indexing (`mem_limit: 1g` in the example, enough for a small catalog; raise it with the catalog). Losing `meili-data` costs a rebuild, not data.
+- The engine needs memory for indexing (`FLUXKIT_MEILISEARCH_MEM_LIMIT`, 1 GB by default, enough for a small catalog; raise it with the catalog). Losing `meili-data` costs a rebuild, not data.
 
 ## Optional features
 
@@ -203,6 +203,28 @@ The edge offers TLS 1.2 and 1.3, sends `Strict-Transport-Security: max-age=31536
 The replica configuration uses `dynamic a` (IPv4, DNS refresh 1 s) for both services, `lb_policy round_robin` for the storefront (not `uri_hash`: Caddy keeps no failure state for dynamic upstreams between retries, so a hash would retry the same draining or not yet ready replica while it is still in DNS; round robin moves on, at the cost of URL pinning, which only the nginx edge gives) and bounded retries (5 s, interval 250 ms, dial timeout 2 s). After a connection succeeds, only GET/HEAD may retry; a dial failure can retry any method. Caddy 2.10 does not retain passive failure state across dynamic-upstream retry iterations, so `fail_duration` is omitted. The 5 s retry window spans DNS refreshes, allowing a retired address to leave the pool; before refresh, the same address can be selected again. The old `FLUXKIT_API_UPSTREAM` / `FLUXKIT_STOREFRONT_UPSTREAM` host:port variables are replaced by `FLUXKIT_API_HOST` (default `api`), `FLUXKIT_API_PORT` (`3000`), `FLUXKIT_STOREFRONT_HOST` (`storefront`), `FLUXKIT_STOREFRONT_PORT` (`3001`): split any existing override when upgrading. The domain, admin site and image-source variables are unchanged. The revised file passes `caddy validate` (caddy:2.10-alpine), and was not run against the real API and storefront.
 
 `infra/proxy/caddy/Caddyfile`: the same routes and headers, automatic HTTPS. Run the official `caddy:2.10-alpine` image with ports 80 and 443, the file at `/etc/caddy/Caddyfile`, a volume for `/data` (certificates), `apps/admin/dist` at `/srv/fluxkit/site/admin-ui` (build it with `pnpm --filter @fluxkit/admin build`, or copy it out of the edge image from `/srv/fluxkit/site/admin-ui`), and `FLUXKIT_DOMAIN`, `FLUXKIT_ADMIN_IMG_SRC` (written by hand: `" https://<host>"` per image host) in its environment. It is not wired into the Compose example and was not run with the real API or storefront (see the table above). Caddy replaces a client's `X-Forwarded-For` for the API and the storefront alike (`trusted_proxies` is a server option, so a CDN set-up changes both paths at once); do not configure it for the single-edge set-up. A missing hashed asset is a 404 without the immutable header (checked with the `file` matcher).
+
+## Memory
+
+Every container has a memory limit; each is a host setting in `production.env` (`infra/production.env.example`):
+
+| Variable | Default | Note |
+|---|---|---|
+| `FLUXKIT_POSTGRES_MEM_LIMIT` | `1g` | Includes used `/dev/shm` pages (`shm_size: 256mb`). An existing large database can hit this cap while the host still has free RAM: measure and set it before upgrading. `oom_score_adj: -500` makes the kernel prefer other victims when the host runs out of memory; it does not guarantee it |
+| `FLUXKIT_MEILISEARCH_MEM_LIMIT` | `1g` | At least 256m above `FLUXKIT_MEILISEARCH_INDEXING_MEMORY` (default `512Mb`, the engine's indexing budget), or a reindex can be killed |
+| `FLUXKIT_REDIS_MEM_LIMIT` | `256m` | At least 160m: Redis runs with `maxmemory 128mb` |
+| `FLUXKIT_MIGRATE_MEM_LIMIT` | `512m` | One-off migration container. A migrate killed at this cap exits 137 and the deploy reports it as a failed or timed-out migration: check `docker inspect --format '{{.State.OOMKilled}}'` and raise the limit |
+| `FLUXKIT_API_MEM_LIMIT` | `1g` | Per replica; about 512 MB above the API's normal use for two concurrent image uploads ("Media", Memory) |
+| `FLUXKIT_STOREFRONT_MEM_LIMIT` | `1g` | Per replica; Next.js image optimisation needs headroom |
+| `FLUXKIT_EDGE_MEM_LIMIT` | `128m` | nginx |
+
+Size them from measured peaks, not guesses: on the host, `cat /sys/fs/cgroup/system.slice/docker-<container id>.scope/memory.peak`
+per container after a busy period (imports, image uploads, a reindex). Leave headroom over the peak. A rolling deploy starts every new
+replica of a service before draining the old ones, so budget the steady sum plus the larger of `FLUXKIT_API_REPLICAS` × API limit and
+`FLUXKIT_STOREFRONT_REPLICAS` × storefront limit, against RAM plus swap. The defaults are generous caps (their sum exceeds a 4 GB host);
+on a small host lower them. A limit only caps a container; it reserves nothing.
+
+The change takes effect on the next deploy: the env file is part of the release digest, so changed limits recreate the services, including a short Postgres restart when its limit changes.
 
 ## Database roles
 
@@ -308,8 +330,9 @@ and any commit on `main` by hand (Actions -> Deploy -> Run workflow). It is skip
 
 1. **Images** (GitHub runner, `linux/amd64`): the `api`, `storefront` and `edge` targets, pushed as
    `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<first 7 characters of the commit>`. The host builds nothing.
-2. **Host**: `git archive <commit> infra` goes over SSH to `infra/deploy/fluxkit-deploy`, which locks and requires an executable backup
-   command before unpacking files or pulling images. It unpacks the files into `/opt/fluxkit/releases/<tag>`, pulls every image,
+2. **Host**: `git archive <commit> infra` goes over SSH to `infra/deploy/fluxkit-deploy`. The script stages the archive privately,
+   then passes the deploy lock and archive to a detached worker. The worker requires an executable backup command before unpacking
+   files or pulling images. It unpacks the files into `/opt/fluxkit/releases/<tag>`, pulls every image,
    runs the backup command, writes the tag into `FLUXKIT_IMAGE_TAG`, points `/opt/fluxkit/current` at the release, starts
    infrastructure and waits up to 600 s for `migrate` to exit 0. It then
    rolls API and storefront in order: remove non-running service containers, compare release digests/counts, stage N replacements next to the old replicas one at a time,
@@ -319,6 +342,11 @@ and any commit on `main` by hand (Actions -> Deploy -> Run workflow). It is skip
    reconciles the edge and remaining services; Compose restarts the exited migrate container (nothing pending). On failure it restores the env file and `current` and rolls back as above. That return
    cannot undo a migration (the old API refuses a newer database): then restore the backup ("Updates and migrations").
 3. **Check**: `GET /store/config` and `GET /` through `DEPLOY_PUBLIC_URL`.
+
+After the archive upload and worker start, a dropped SSH connection or a cancelled Actions job leaves the worker running through deployment
+or rollback. Another deploy is refused while the worker holds the lock. While connected, the client streams short status lines and the host
+log path, then returns the worker's exit code. The same applies when running `bash infra/deploy/fluxkit-deploy deploy <sha> < infra.tar`
+by hand as root. See "Logs" to follow a disconnected deploy on the host.
 
 The deploy script exports `FLUXKIT_RELEASE_DIGEST` for every Compose call and labels API/storefront with `com.fluxkit.release-digest`. It hashes the ordered SHA-256 content hashes of that release's Compose file, the production env and the Meilisearch env (paths excluded, contents never logged). This avoids `compose config --hash`, which resolves `env_file` differently from `up` in newer Compose versions. Manual Compose leaves the label empty; the next deploy rolls those containers. New containers with a different label fail staging and are removed while old replicas stay.
 
@@ -341,15 +369,14 @@ Set up once:
 | Host | `FLUXKIT_IMAGE_PREFIX` in the env file | `<DOCKERHUB_USERNAME>/fluxkit`; `FLUXKIT_IMAGE_TAG` present (the running tag) |
 
 The script's paths are the test server's layout and can be changed with variables at its top (`FLUXKIT_ROOT`, the env files, the
-backup and image cleanup commands). The deploy user needs Docker (root, or the `docker` group,
-which is root-equivalent), and Linux tools `flock`, GNU `sed`, `sha256sum` and coreutils `timeout`.
+backup and image cleanup commands). Run the production deploy as root on Linux with Docker, util-linux `flock` and `setsid`, GNU `sed`, and GNU coreutils (`tail`, `timeout`, `sha256sum`).
 
 Notes:
 - Docker Hub creates a repository as **public** on the first push unless the account's default is private. This repository is
   public; a client fork should make the three image repositories private (or use another registry and change the login step).
 - Whoever can push to `main` or holds the Docker Hub token can run code on the host. Protect `main` and keep the token's scope to
   these repositories where Docker Hub allows it.
-- **Reinstall the host script once after this change:** `install -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/fluxkit-deploy`. Its installed copy is outside the release archive and is not updated automatically; the old copy still deploys with downtime. Then set the replica counts after checking host memory.
+- **Reinstall the host script once after this change.** Run `install -m 0755 infra/deploy/fluxkit-deploy /usr/local/sbin/fluxkit-deploy` on the host. The installed copy is updated by hand. Then set the replica counts after checking host memory.
 - HTTP drains before Nest lifecycle hooks close the scheduler, database and Redis, for SIGTERM and `createApp` callers using `app.close()`; while draining every answer carries `Connection: close`, so the edge's keep-alive connections end and it moves to another replica. API/storefront get 30 s stop grace; requests exceeding that can be killed. Server-side API GET/HEAD reads retry one connection failure before an answer (refused/reset/unreachable/socket closed), sharing the original abort/timeout budget. The retry is best-effort: a second direct DNS lookup can still select the same unavailable API address. Writes, HTTP statuses, timeouts and aborts are never retried by the storefront wrapper.
 - The edge is still **one container** and its tag changes each release. Recreating it leaves a brief gap (connections refused or TLS handshakes cut off for a few seconds; no HTTP request reaches the shop in that gap); this is not uninterrupted edge availability. A second edge/host load balancer is a later step. Infrastructure recreation can also interrupt service; rolling application replacement does not make database or Redis upgrades highly available.
 - On a throwaway host only, set `FLUXKIT_DEPLOY_ALLOW_NO_BACKUP=1` in the deploy script's environment to proceed with a warning when the backup command is missing or non-executable.
@@ -382,6 +409,11 @@ The owner can enter provider keys in the admin (Settings, Integrations). They ar
 
 ## Logs
 
+- Deploys keep a detailed log under `/var/log/fluxkit-deploy` (`FLUXKIT_DEPLOY_LOG_DIR` to override), named
+  `fluxkit-deploy-<UTC timestamp>-<tag>-<suffix>.log`. As root, follow the path reported by SSH with `tail -f <log-path>`, or list that
+  directory to find the latest run after a disconnect. The directory is root-owned with mode `0700` and its deploy files are `0600`.
+  Compose output, migration details that may contain customer data, and failure diagnostics stay in the detailed host log. The worker keeps
+  a `.summary` file and an exit code in `.status` next to each log. The newest 20 deploy logs and their sidecars are kept.
 - Every container logs to stdout/stderr; the Compose file rotates them (`json-file`, 5 files of 20 MB per container). Read them with `docker compose ... logs -f api`.
 - The API logs errors and job summaries, never passwords, tokens, payment bodies or mail contents (ADR 0031, 0032). nginx access logs contain client IP addresses and URLs (personal data under GDPR): keep the rotation short or ship them to a store with a retention policy. Guest order links keep their token in the URL fragment, which never reaches the server.
 - No metrics or tracing exist. Watch: container health (`docker compose ps`), `migrate` exit codes, `503` from `/media` uploads (disk full), free disk space of the media and Postgres volumes.
@@ -403,7 +435,7 @@ The test server's scripts and timers for these points are described in `docs/pla
 - [ ] `infra/production.env` filled, `chmod 600`, secrets generated as above, `NODE_ENV` not overridden.
 - [ ] TLS certificate valid for the domain; renewal and the `nginx -s reload` hook in place.
 - [ ] `TRUST_PROXY` equals the number of proxies in front of the API ("Proxy hops"); from two different networks a limited route is counted separately ("Checking per-address limits").
-- [ ] Replica counts fit host memory (1 GB per API/storefront replica, plus rollout overlap); more than one API uses `RATE_LIMIT_STORE=redis`; the installed host script is current. Scheduler enabled under the shared Postgres lock (or a cron runs `run-once`).
+- [ ] Memory limits sized from measured peaks ("Memory") and replica counts fit host memory, plus rollout overlap; more than one API uses `RATE_LIMIT_STORE=redis`; the installed host script is current. Scheduler enabled under the shared Postgres lock (or a cron runs `run-once`).
 - [ ] First owner created; `pnpm seed` NOT run; demo methods or products not present.
 - [ ] The API runs as a database role that owns no table and has no `TRUNCATE` (Database roles); the owner role's password is not in the API's environment.
 - [ ] `EMAIL_PROVIDER`, `EMAIL_FALLBACK_PROVIDERS`, `PAYMENT_PROVIDERS_ENABLED` and `SHIPPING_PROVIDERS_ENABLED` decided (the fakes are refused in production); for Monobank the webhook URL `https://<domain>/webhooks/payments/monobank` reachable from the internet.
