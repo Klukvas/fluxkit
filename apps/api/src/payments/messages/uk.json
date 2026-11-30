@@ -1,3 +1,10 @@
 {
-  "payment.description": "Замовлення {number}"
+  "payment.description": "Замовлення {number}",
+  "payment.method.monobank": "Карткою через monobank",
+  "payment.method.liqpay": "Карткою через LiqPay",
+  "payment.method.wayforpay": "Карткою через WayForPay",
+  "payment.method.cod": "Оплата при отриманні",
+  "payment.method.fake": "Тестова оплата (лише для тестів)",
+  "payment.method.testpay": "Тестова керована оплата (лише для тестів)",
+  "payment.method.pairpay": "Тестова парна оплата (лише для тестів)"
 }

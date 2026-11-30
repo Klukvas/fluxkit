@@ -71,5 +71,8 @@
   "errors.rule.payment_window_too_short": "Лишилося замало часу, щоб оплатити це замовлення онлайн.",
   "errors.rule.payment_not_available": "Онлайн-оплата для цього замовлення недоступна.",
   "errors.rule.erasure_blocked": "Акаунт не можна видалити, доки триває замовлення, платіж чи відправлення.",
-  "errors.rule.export_too_large": "Ваших даних забагато для одного завантаження. Зверніться до магазину."
+  "errors.rule.export_too_large": "Ваших даних забагато для одного завантаження. Зверніться до магазину.",
+  "errors.rule.payment_method_required": "Виберіть спосіб оплати.",
+  "errors.rule.payment_method_unavailable": "Цей спосіб оплати більше недоступний. Виберіть знову.",
+  "errors.rule.payment_method_stale": "Спосіб оплати змінено. Перевірте замовлення та виберіть знову."
 }

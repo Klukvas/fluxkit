@@ -34,6 +34,7 @@ export function orderPlacedVariables(
   const pickup = view.shipping?.destination ?? null;
   const city = pickup === null ? (view.shippingAddress?.city ?? null) : null;
   return {
+    ...(view.paymentMethod === undefined ? {} : { paymentMethod: view.paymentMethod }),
     orderNumber: view.number,
     currency: view.currency,
     lines: shown.map((item) => ({
@@ -72,11 +73,19 @@ export function orderPlacedVariables(
 }
 
 export function orderPaidVariables(view: AdminOrderView): OrderPaidVariables {
-  return { orderNumber: view.number, currency: view.currency, total: view.total.amount };
+  return {
+    orderNumber: view.number,
+    currency: view.currency,
+    total: view.total.amount,
+    ...(view.paymentMethod === undefined ? {} : { paymentMethod: view.paymentMethod }),
+  };
 }
 
 export function orderClosedVariables(view: AdminOrderView): OrderClosedVariables {
-  return { orderNumber: view.number };
+  return {
+    orderNumber: view.number,
+    ...(view.paymentMethod === undefined ? {} : { paymentMethod: view.paymentMethod }),
+  };
 }
 
 /** `undefined` when the shipment is not on the order or has no tracking number yet (nothing useful to send). */

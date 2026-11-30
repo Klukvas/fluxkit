@@ -65,6 +65,26 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
   await expect(page.getByText("Awaiting payment", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Cart.*0 items in the cart/ })).toBeVisible();
 
+  await expect(
+    page.getByText("Payment method: Test payment provider (test only)", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Change payment method", exact: true }).click();
+  const methodChanged = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === `/store/account/orders/${number}/payment-method`,
+  );
+  await page.getByRole("button", { name: "Use this payment method", exact: true }).click();
+  const changed = await methodChanged;
+  expect(changed.status()).toBe(200);
+  expect(changed.request().postDataJSON()).toEqual({
+    paymentMethod: "fake",
+    expectedPaymentMethod: "fake",
+  });
+  await expect(
+    page.getByRole("button", { name: "Change payment method", exact: true }),
+  ).toBeFocused();
+
   // The history lists it, newest first, and the link opens the same order.
   await page.getByRole("link", { name: "Back to my orders" }).click();
   await expect(page).toHaveURL(/\/en\/account\/orders$/);

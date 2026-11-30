@@ -220,7 +220,7 @@ function factOfBody(body: TestPaymentWebhookBody): ProviderPaymentFact {
 @Injectable()
 @SetMetadata(PAYMENT_PROVIDER_METADATA, paymentProviderMetadata(TEST_PAYMENT_PROVIDER_CODE))
 export class TestPaymentProvider implements PaymentProviderPort {
-  readonly code = TEST_PAYMENT_PROVIDER_CODE;
+  readonly code: string = TEST_PAYMENT_PROVIDER_CODE;
   /**
    * When true, create returns the API's same-origin handoff URL and `buildCheckoutHandoff` answers a
    * www.liqpay.ua form (the only allow-listed handoff host). Specs that exercise ADR 0059 turn this on.

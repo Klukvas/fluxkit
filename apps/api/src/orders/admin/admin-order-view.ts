@@ -84,6 +84,7 @@ export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
   return {
     id: order.id,
     number: order.number,
+    paymentMethod: order.paymentMethod,
     status: status(order.status),
     locale: order.locale,
     currency: order.currency,
@@ -163,6 +164,7 @@ export function toAdminOrderSummary(order: OrderRow, itemCount: number): AdminOr
   return {
     id: order.id,
     number: order.number,
+    paymentMethod: order.paymentMethod,
     status: status(order.status),
     placedAt: order.placedAt.toISOString(),
     expiresAt: order.expiresAt.toISOString(),

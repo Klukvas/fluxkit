@@ -284,6 +284,8 @@ export interface OrderHistoryEntry {
 }
 
 export interface Order {
+  /** Stored intent; absent on servers before checkout payment choice, null for legacy/manual orders. */
+  paymentMethod?: string | null;
   number: string;
   status: OrderStatus;
   placedAt: string;
@@ -389,6 +391,7 @@ export interface PaymentHandoff {
 }
 
 export interface OrderSummary {
+  paymentMethod?: string | null;
   number: string;
   status: OrderStatus;
   placedAt: string;
@@ -405,6 +408,7 @@ export interface OrderList {
 }
 
 export interface CheckoutBody {
+  paymentMethod?: string;
   /** Required for a guest; a signed-in customer's account email by default. */
   email?: string;
   phone: string;
@@ -834,3 +838,28 @@ export interface DeleteAccountBody {
   password: string;
   confirm: true;
 }
+
+/** Proposed delivery context only; discovery never accepts totals or currency. */
+export interface PaymentMethodsBody {
+  shipping?: CheckoutShipping | null;
+  shippingAddress?: AddressInput | null;
+}
+export interface PaymentMethods {
+  methods: { code: string; kind: "online" | "cod"; labelKey: string }[];
+  manualFallback: boolean;
+  reasons: {
+    code: string | null;
+    reason:
+      | "zero_total"
+      | "no_methods_configured"
+      | "provider_unavailable"
+      | "currency_not_supported"
+      | "public_url_unavailable"
+      | "label_unavailable";
+  }[];
+}
+export interface PaymentMethodBody {
+  paymentMethod: string;
+  expectedPaymentMethod: string | null;
+}
+export interface GuestPaymentMethodBody extends PaymentMethodBody, OrderAccessBody {}
