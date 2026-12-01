@@ -305,6 +305,12 @@ must not run against COD orders.
 - Storefront: the `cod` method name (`payment-method-name.ts`), texts for `cod_amount_limit`, `backorder_lines` and `cod_waybill_pending`, the COD choice
   in checkout with `payment.cod.feeNote`, and the COD order page (delivery-payment instructions, no Pay button, dispatch deadline wording).
 
+## Open items (core shipping, outside COD; raised with the owner 2026-12-01)
+
+- The core shipment machine has no transition from `created`, `in_transit` or `arrived` straight to `returned`. A carrier that skips `returning` between two
+  polls is refused and ignored for every shipment, so a COD return before dispatch with no intermediate `returning` is not recognised. During an open COD cancel
+  claim the API passes `created -> returning -> returned` in one transaction (pending review). Changing `SHIPMENT_TRANSITIONS` is out of this PR.
+
 ## Implementation order (PR3a)
 
 Steps (each reviewed separately; `TODO(fluxkit): ADR 0063 step N` comments refer to these numbers):
