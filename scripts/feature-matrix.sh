@@ -14,11 +14,12 @@
 #   deleted first (before any file is removed) build the discounted history: the coupons' historical fixture runs ON then OFF on
 #           one disposable database it keeps, and writes a manifest (DISCOUNT_HISTORY_MANIFEST); then remove the feature
 #           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files,
-#           the coupons' storefront slice, e2e files and e2e helper (support/extra-stack.ts) and its host specs
-#           (apps/api/src/test/feature-coupons) (each feature
+#           the coupons' storefront and admin slices, e2e files (with the admin's blog-and-coupons file
+#           features-combined.e2e.ts) and e2e helpers (storefront support/extra-stack.ts, admin support/coupons.ts) and its
+#           host specs (apps/api/src/test/feature-coupons) (each feature
 #           README's removal steps), reinstall, generate the storefront registry and controls entry again (they must name no
 #           feature), then lint, typecheck, boundaries and tests (which
-#           build every app) must pass; then the coupons' down script (README removal step 2; copied to the temporary
+#           build every app) must pass and the built admin must name neither feature; then the coupons' down script (README removal step 2; copied to the temporary
 #           directory before the package is deleted) runs on the kept database; last, the core history check
 #           (apps/api/vitest.history.config.ts) asserts the coupon tables are gone and their migrations table records nothing,
 #           reads the kept history with the coupons code gone (refunds capped by the discounted total) and drops the database
@@ -346,15 +347,17 @@ case "$mode" in
     coupons_down="${history_dir}/0000_coupons.down.sql"
     cp packages/features/coupons/drizzle/0000_coupons.down.sql "$coupons_down"
     # Each feature README's removal steps: the blog's package, its storefront and admin slices and their e2e files; the
-    # coupons' package, its storefront slice (control-only), its e2e files and their second-stack helper and its host specs
-    # (no admin slice yet). Nothing else of the template may need them. (Its helper methods in apps/storefront/e2e/support/api.ts
+    # coupons' package, its storefront slice (control-only) and admin slice, their e2e files and helpers (the storefront's
+    # second-stack helper, the admin's SQL and order helper) and its host specs. Nothing else of the template may need them. (Its helper methods in apps/storefront/e2e/support/api.ts
     # are part of a shared file: README removal step 3 deletes them by hand; left in place they call only the API.)
     rm -rf packages/features/_example packages/features/blog packages/features/coupons \
       "apps/storefront/src/app/[locale]/(feature-blog)" apps/admin/src/features/blog \
       apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts \
       "apps/storefront/src/app/[locale]/(feature-coupons)" \
       apps/storefront/e2e/tests/coupons.e2e.ts apps/storefront/e2e/tests/coupons-off.e2e.ts \
-      apps/storefront/e2e/support/extra-stack.ts apps/api/src/test/feature-coupons
+      apps/storefront/e2e/support/extra-stack.ts apps/api/src/test/feature-coupons \
+      apps/admin/src/features/coupons apps/admin/e2e/tests/coupons.e2e.ts apps/admin/e2e/support/coupons.ts \
+      apps/admin/e2e/tests/features-combined.e2e.ts
     # The build above (for the historical fixture) left Next's generated route types in apps/storefront/.next; they still
     # name the deleted slices' pages and would fail the storefront typecheck, so the stale build output goes too.
     rm -rf apps/storefront/.next
@@ -377,6 +380,11 @@ case "$mode" in
     pnpm typecheck
     pnpm check:boundaries
     pnpm test
+    # The admin finds its slices with a glob at build time (no generated registry file): the admin built by `pnpm test`
+    # must name neither feature (no route, entry, message or discount-source link).
+    [ -f apps/admin/dist/index.html ] || { echo "the admin was not built" >&2; exit 1; }
+    ! grep -rqE "features\.(blog|coupons)\.|/features/(blog|coupons)" apps/admin/dist/assets \
+      || { echo "the built admin still names the blog or the coupons" >&2; exit 1; }
     # Coupons README removal step 2 on the kept database: the definitions go, the order history (core tables) stays.
     run_history_down "$coupons_down"
     # The discounted history, read by this build without the coupons code and their tables (core only; asserts the down

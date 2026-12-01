@@ -16,7 +16,8 @@ import { clientFailure, failureFromResult, failureFromThrown, type Failure } fro
  *   applied one, so a slow older answer cannot undo a newer one ("last request wins").
  * - A failed write (429, network, a refused rule) keeps the previous cart and shows a translated message.
  * - An identity refresh (`refreshIdentity`: sign-in with its merge, registration, sign-out) drops every answer of a request
- *   that started before it, even one arriving before its own read: that answer is the previous identity's cart.
+ *   that started before it, even one arriving before its own read: that answer is the previous identity's cart. The
+ *   previous identity's cart is not shown meanwhile: the state is loading again, and an error state when that read fails.
  */
 
 export type CartAnnouncement = "updated" | "removed" | "cleared" | "acknowledged";
@@ -72,7 +73,9 @@ export type CartAction =
     }
   | { type: "failed"; seq: number; key: string | null; failure: Failure }
   | { type: "released"; key: string }
-  | { type: "dismissed" };
+  | { type: "dismissed" }
+  /** The session changed: nothing of the previous identity's cart stays on screen (requests in flight stay busy). */
+  | { type: "identityChanged" };
 
 function withoutOne(keys: readonly string[], key: string | null): readonly string[] {
   if (key === null) return keys;
@@ -86,6 +89,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       return { ...state, busy: [...state.busy, action.key] };
     case "released":
       return { ...state, busy: withoutOne(state.busy, action.key) };
+    case "identityChanged":
+      return { ...initialCartState, busy: state.busy, appliedSeq: state.appliedSeq };
     case "dismissed":
       return state.failure === null && state.announcement === null
         ? state
@@ -119,7 +124,12 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
   }
 }
 
-export type CartOutcome = { status: "ok"; cart: Cart } | { status: "failed"; failure: Failure };
+/**
+ * `previousIdentity`: the answer of a request that started before an identity refresh, dropped (never shown): its cart is
+ * the previous identity's, so a caller must not announce it.
+ */
+export type CartOutcome =
+  { status: "ok"; cart: Cart; previousIdentity?: true } | { status: "failed"; failure: Failure };
 
 type CartClient = Pick<
   StoreClient,
@@ -157,6 +167,7 @@ export interface CartStore {
    * The session changed (sign-in, which merges the guest cart, registration, sign-out): reads the cart of the new identity.
    * Every request that started before it belongs to the previous identity: its answer is dropped (released, never shown or
    * published), whichever answer arrives first. A feature write dropped this way is followed by a read (`writeExtension`).
+   * The previous identity's cart leaves the screen at once (the state is loading; an error state when the read fails).
    */
   refreshIdentity(): Promise<CartOutcome>;
   /** Failure of the call is returned, not kept in the shared state: the product page shows it itself. */
@@ -270,7 +281,7 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         : { status: "failed", failure: failure as Failure };
       if (ofPreviousIdentity(seq)) {
         dispatch({ type: "released", key });
-        return outcome;
+        return outcome.status === "ok" ? { ...outcome, previousIdentity: true } : outcome;
       }
       dispatch({
         type: "applied",
@@ -343,6 +354,7 @@ export function createCartStore(options: CartStoreOptions): CartStore {
     refresh: () => run(LOAD_BUSY_KEY, null, () => client.getCart(call), true),
     refreshIdentity() {
       identitySeq = lastSeq + 1;
+      dispatch({ type: "identityChanged" });
       return store.refresh();
     },
     add(variantId, quantity) {

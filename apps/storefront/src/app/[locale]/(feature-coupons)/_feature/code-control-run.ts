@@ -4,7 +4,13 @@
  * own state gets exactly one ending event for every start, whatever the answer.
  */
 import type { CartOutcome } from "../../../../lib/cart-store";
-import { codeErrorOf, draftProblem, type CodeAction, type CodeEvent } from "./code-control-model";
+import {
+  UNEXPECTED_ERROR,
+  codeErrorOf,
+  draftProblem,
+  type CodeAction,
+  type CodeEvent,
+} from "./code-control-model";
 
 export interface CodeActionDependencies {
   /** Sends the action's request through the shared cart store. */
@@ -30,17 +36,33 @@ export async function runCodeAction(
     }
   }
   dispatch({ type: "started", action });
-  const outcome = await write(action);
-  if (outcome.status === "ok") {
-    dispatch({ type: "succeeded", action, code: outcome.cart.discount?.code ?? null });
-    // The Remove button is gone with the code: the field takes the focus instead of the page body.
-    if (action.kind === "remove") focusField();
-    return;
+  let ended = false;
+  const end = (event: CodeEvent) => {
+    ended = true;
+    dispatch(event);
+  };
+  try {
+    const outcome = await write(action);
+    if (outcome.status === "ok") {
+      if (outcome.previousIdentity === true) {
+        // The session changed meanwhile: the answer was the previous identity's cart, never shown, so nothing is announced.
+        end({ type: "dropped", action });
+        return;
+      }
+      end({ type: "succeeded", action, code: outcome.cart.discount?.code ?? null });
+      // The Remove button is gone with the code: the field takes the focus instead of the page body.
+      if (action.kind === "remove") focusField();
+      return;
+    }
+    // Ends the busy state first, whatever follows: the control may stay mounted until the host has removed it.
+    end({ type: "failed", action, error: codeErrorOf(outcome.failure) });
+    // A 404: no live cart, or the feature was switched off after the page rendered (the host then removes the control, so
+    // the focus is not moved into it).
+    if (outcome.failure.status === 404 && !(await confirmEnabled())) return;
+    focusField();
+  } catch (error) {
+    // A bug (thrown by the write or what follows it) never leaves the control busy; it still reaches the caller, loud.
+    if (!ended) end({ type: "failed", action, error: UNEXPECTED_ERROR });
+    throw error;
   }
-  // Ends the busy state first, whatever follows: the control may stay mounted until the host has removed it.
-  dispatch({ type: "failed", action, error: codeErrorOf(outcome.failure) });
-  // A 404: no live cart, or the feature was switched off after the page rendered (the host then removes the control, so the
-  // focus is not moved into it).
-  if (outcome.failure.status === 404 && !(await confirmEnabled())) return;
-  focusField();
 }

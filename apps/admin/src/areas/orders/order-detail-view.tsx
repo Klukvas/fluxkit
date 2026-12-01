@@ -30,6 +30,7 @@ import {
   type MoneyContext,
 } from "./order-view";
 import { standaloneLinkClass } from "../../views/links";
+import type { DiscountSourceLink } from "../../features/discount-sources";
 import { orderDiscountPanel } from "./order-discount-panel";
 
 /**
@@ -126,6 +127,8 @@ export interface OrderDetailViewProps {
   payments?: ReactNode;
   /** The cash-on-delivery section (a slot): only for a COD order; omitted otherwise. */
   cashOnDelivery?: ReactNode;
+  /** The discount definition's screen of an enabled feature (`features/discount-sources.ts`); `null` keeps the id as text. */
+  discountLink?: DiscountSourceLink | null;
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -164,6 +167,7 @@ export function OrderDetailView({
   delivery,
   payments,
   cashOnDelivery,
+  discountLink = null,
 }: OrderDetailViewProps) {
   const lines: LineRow[] = orderLineRows(order, { ...money, orderLocale: order.locale });
   // An erased contact (privacy plan, ADR 0033) has no names, email or phone: say so instead of showing empty cells.
@@ -394,7 +398,7 @@ export function OrderDetailView({
     term: t(`order.totals.${row.id}`, row.code === undefined ? undefined : { code: row.code }),
     description: row.id === "total" ? <strong>{row.text}</strong> : row.text,
   }));
-  const discount = orderDiscountPanel(order, t, money);
+  const discount = orderDiscountPanel(order, t, money, discountLink);
   const promoted = actions.find((action) => ACTION_BUTTON[action].variant === "primary");
 
   const historyColumns: DataTableColumn<HistoryRow>[] = [

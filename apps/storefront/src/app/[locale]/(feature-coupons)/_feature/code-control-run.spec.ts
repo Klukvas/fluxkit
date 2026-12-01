@@ -87,4 +87,61 @@ describe("promo code control: one action through the shared cart store", () => {
     expect(blank.events.map((event) => event.type)).toEqual(["failed"]);
     expect(blank.focusField).toHaveBeenCalledTimes(1);
   });
+
+  it("(N3) a write that throws ends the busy state with a failure, and the error still reaches the caller", async () => {
+    const bug = new Error("a bug of the write");
+    const events: CodeEvent[] = [];
+    let state: CodeControlState = initialCodeControlState;
+    const running = runCodeAction(
+      { kind: "apply", code: "SAVE10" },
+      {
+        write: () => Promise.reject(bug),
+        confirmEnabled: () => Promise.resolve(true),
+        dispatch: (event) => {
+          events.push(event);
+          state = codeControlReducer(state, event);
+        },
+        focusField: vi.fn(),
+      },
+    );
+    await expect(running).rejects.toBe(bug);
+    expect(events.map((event) => event.type)).toEqual(["started", "failed"]);
+    expect(state).toMatchObject({ busy: null, error: { messageKey: "errors.generic" } });
+  });
+
+  it("(N3) a confirmation that throws after a 404 leaves the control idle with its message", async () => {
+    const bug = new Error("a bug of the confirmation");
+    const events: CodeEvent[] = [];
+    let state: CodeControlState = initialCodeControlState;
+    await expect(
+      runCodeAction(
+        { kind: "remove" },
+        {
+          write: () => Promise.resolve({ status: "failed", failure: notFound }),
+          confirmEnabled: () => Promise.reject(bug),
+          dispatch: (event) => {
+            events.push(event);
+            state = codeControlReducer(state, event);
+          },
+          focusField: vi.fn(),
+        },
+      ),
+    ).rejects.toBe(bug);
+    // One ending event for the one start: the failure of the answer, not a second one for the bug.
+    expect(events.map((event) => event.type)).toEqual(["started", "failed"]);
+    expect(state).toMatchObject({
+      busy: null,
+      error: { messageKey: "features.coupons.error.noCart" },
+    });
+  });
+
+  it("(N4) an answer dropped because the identity changed announces nothing and keeps what was typed", async () => {
+    const { state, events } = await run(
+      { kind: "apply", code: "SAVE10" },
+      { status: "ok", cart: withCode, previousIdentity: true },
+      true,
+    );
+    expect(events.map((event) => event.type)).toEqual(["started", "dropped"]);
+    expect(state).toMatchObject({ busy: null, error: null, announcement: null });
+  });
 });

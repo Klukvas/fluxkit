@@ -1,13 +1,17 @@
 import type { AdminOrder, OrderDiscountType } from "@fluxkit/api-client";
 import { Alert, DescriptionList, type DescriptionListItem, type Translator } from "@fluxkit/ui";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
+import type { DiscountSourceLink } from "../../features/discount-sources";
+import { inlineLinkClass } from "../../views/links";
 import { isDiscountAllocationUnavailable, moneyText, type MoneyContext } from "./order-view";
 
 /*
  * The order's discount snapshot (discounts plan 9 and 11): source, code, type, the definition's id and revision, and the
- * savings, read from core order history, so it shows the same with the discount feature on, off or deleted. No link to the
- * feature's screens yet (PR 5 adds it through the feature registry). A legacy order says its allocation is unavailable; a
- * code-free order shows no panel.
+ * savings, read from core order history, so it shows the same with the discount feature on, off or deleted. While the
+ * feature that owns the source is enabled, the definition id links to its screen (discounts PR 5: an extension point of
+ * the feature registry, `features/discount-sources.ts`, never an import of a slice); otherwise it is text. A legacy order
+ * says its allocation is unavailable; a code-free order shows no panel.
  */
 
 const DISCOUNT_TYPES: readonly OrderDiscountType[] = ["percentage", "fixed", "free_shipping"];
@@ -26,6 +30,7 @@ export function orderDiscountPanel(
   order: AdminOrder,
   t: Translator,
   money: MoneyContext,
+  link: DiscountSourceLink | null = null,
 ): ReactNode | null {
   const snapshot = order.discounts[0];
   if (snapshot === undefined) {
@@ -43,7 +48,19 @@ export function orderDiscountPanel(
     {
       id: "sourceId",
       term: t("order.discount.sourceId"),
-      description: <span className="break-all">{snapshot.sourceId}</span>,
+      description:
+        link === null ? (
+          <span className="break-all">{snapshot.sourceId}</span>
+        ) : (
+          // The visible id is part of the accessible name ("Open the promo code: <id>").
+          <Link
+            to={link.href}
+            className={`${inlineLinkClass} break-all`}
+            aria-label={`${t(link.labelKey)}: ${snapshot.sourceId}`}
+          >
+            {snapshot.sourceId}
+          </Link>
+        ),
     },
     {
       id: "revision",

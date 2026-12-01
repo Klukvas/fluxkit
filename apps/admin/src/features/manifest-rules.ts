@@ -58,6 +58,42 @@ export function checkManifest(path: string, manifest: AdminFeatureManifest | und
   if (!ids.includes(navigation.routeId)) {
     fail(path, `navigation names "${navigation.routeId}", which is not one of its routes.`);
   }
+  checkDiscountSources(path, manifest, keyPrefix);
+}
+
+export const DISCOUNT_SOURCE = /^[a-z][a-z0-9_-]{0,31}$/;
+
+/** Each discount source names one of the slice's routes of ONE definition (`:id`), with a label of its own messages. */
+function checkDiscountSources(
+  path: string,
+  manifest: AdminFeatureManifest,
+  keyPrefix: string,
+): void {
+  const sources = manifest.discountSources ?? [];
+  const names = sources.map((entry) => entry.source);
+  if (new Set(names).size !== names.length) fail(path, "names one discount source twice.");
+  for (const entry of sources) {
+    if (!DISCOUNT_SOURCE.test(entry.source)) {
+      fail(path, `discount source "${entry.source}" must match ${String(DISCOUNT_SOURCE)}.`);
+    }
+    const route = manifest.routes.find((candidate) => candidate.id === entry.routeId);
+    if (route === undefined) {
+      fail(
+        path,
+        `discount source "${entry.source}" names "${entry.routeId}", which is not one of its routes.`,
+      );
+    }
+    const parameters = route.path.match(/:[A-Za-z][A-Za-z0-9]*/g) ?? [];
+    if (parameters.length !== 1 || parameters[0] !== ":id") {
+      fail(
+        path,
+        `discount source "${entry.source}" needs a route with exactly one parameter, :id.`,
+      );
+    }
+    if (!entry.labelKey.startsWith(keyPrefix)) {
+      fail(path, `discount source label "${entry.labelKey}" must start with "${keyPrefix}".`);
+    }
+  }
 }
 
 /**
