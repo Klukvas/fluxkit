@@ -11,6 +11,7 @@ import {
   type Translator,
 } from "@fluxkit/ui";
 import { CANCEL_FOCUS_IDS } from "../lib/cancel-focus";
+import { isCodOrder } from "../lib/cash-on-delivery";
 import { formatDateTime } from "../lib/date";
 import { failureText } from "../lib/failure";
 import { canCancel, orderMoney, orderStatusKey, type ShopMoney } from "../lib/order-model";
@@ -25,12 +26,14 @@ import {
 } from "../lib/discount-lines";
 import type { MoneyText } from "../lib/money";
 import { CheckoutSteps } from "./checkout-steps";
+import { CodOrderPaymentView } from "./cod-order-payment";
 
 /**
  * One order as the guest order page and the customer's order page show it: status (text and badge, never colour alone),
  * the payment wording while it awaits payment (owner answer 9: neutral message keys a shop replaces, the expiry time, no
- * claim that paying online is possible), items, totals, contact, address, history, and the cancel with a confirmation
- * step. Pure: props in, markup out. Every amount is the API's, only formatted.
+ * claim that paying online is possible; a cash-on-delivery order has its delivery-payment block instead), items, totals,
+ * contact, address, history, and the cancel with a confirmation step. Pure: props in, markup out. Every amount is the API's,
+ * only formatted.
  */
 
 const STATUS_BADGE: Record<string, BadgeVariant> = {
@@ -39,6 +42,8 @@ const STATUS_BADGE: Record<string, BadgeVariant> = {
   fulfilled: "success",
   cancelled: "neutral",
   expired: "neutral",
+  // A dispatched cash-on-delivery order: the payment is still due (to the carrier).
+  fulfilled_unpaid: "warning",
 };
 
 /** The status of a carrier waybill is always text; the badge colour is only a hint. */
@@ -176,7 +181,7 @@ export function OrderDetailsView({
   afterHeading = null,
 }: OrderDetailsViewProps) {
   const money: MoneyText = (value, display) => orderMoney(value, shop, locale, display);
-  const status = t(orderStatusKey(order.status));
+  const status = t(orderStatusKey(order.status, order.paymentMethod));
   const totals = orderTotalsRows(t, order, money);
   const shippingDetail =
     order.shipping === null ? null : orderShippingDiscountDetail(t, order.shipping, order, money);
@@ -220,7 +225,10 @@ export function OrderDetailsView({
       </dl>
       {afterHeading}
 
-      {payment !== null ? (
+      {/* A COD order is paid to the carrier: its own block, never the online section or the payment deadline. */}
+      {isCodOrder(order) ? (
+        <CodOrderPaymentView t={t} status={order.status} totalText={money(order.total)} />
+      ) : payment !== null ? (
         payment
       ) : order.status === "awaiting_payment" ? (
         <Alert variant="info" title={t("order.payment.title")}>
@@ -446,7 +454,7 @@ export function OrderDetailsView({
             {order.history.map((entry, index) => (
               <li key={`${entry.at}-${String(index)}`}>
                 {t("order.history.entry", {
-                  status: t(orderStatusKey(entry.status)),
+                  status: t(orderStatusKey(entry.status, order.paymentMethod)),
                   time: formatDateTime(entry.at, locale),
                 })}
               </li>

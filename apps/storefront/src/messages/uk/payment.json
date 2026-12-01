@@ -76,6 +76,7 @@
   "payment.method.monobank": "Карткою через monobank",
   "payment.method.liqpay": "Карткою через LiqPay",
   "payment.method.wayforpay": "Карткою через WayForPay",
+  "payment.method.cod": "Оплата при отриманні",
   "payment.method.fake": "Тестовий платіжний провайдер (лише для тестів)",
   "payment.method.unknown": "Інший спосіб оплати",
   "payment.method.change": "Змінити спосіб оплати",
@@ -87,5 +88,9 @@
   "payment.method.switchingBlocked": "Оплата вже триває. Продовжте або перевірте її перед зміною способу.",
   "payment.method.stale": "Спосіб оплати змінено в іншому сеансі. Перевірте замовлення та виберіть знову.",
   "payment.method.select": "Вибрати цей спосіб оплати",
-  "payment.method.saving": "Зміна способу оплати"
+  "payment.method.saving": "Зміна способу оплати",
+  "payment.cod.feeNote": "Комісія за переказ сплачується окремо за тарифами перевізника",
+  "payment.cod.unavailable.delivery": "Оплата при отриманні недоступна для вибраного способу доставки.",
+  "payment.cod.unavailable.backorder": "Оплата при отриманні недоступна: деяких товарів зараз немає в наявності.",
+  "payment.cod.unavailable.amountLimit": "Оплата при отриманні недоступна для замовлення на таку суму."
 }

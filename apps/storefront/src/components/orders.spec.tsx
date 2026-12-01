@@ -242,6 +242,121 @@ describe("OrderDetailsView", () => {
   });
 });
 
+describe("OrderDetailsView: a cash-on-delivery order (ADR 0063 step 6)", () => {
+  const cod = (overrides: Partial<Order> = {}) =>
+    anOrder({
+      paymentMethod: "cod",
+      // A dispatch deadline for COD: never shown as a payment deadline.
+      expiresAt: "2026-10-22T10:00:00.000Z",
+      payment: { canPay: false, providers: ["liqpay"], latest: null },
+      ...overrides,
+    });
+  const realDetails = (order: Order, locale: "uk" | "en", cancel: CancelState = idle) =>
+    renderToStaticMarkup(
+      OrderDetailsView({
+        order,
+        t: createTranslator(locale === "uk" ? uk : en, locale),
+        locale,
+        shop,
+        cancel,
+        onAskCancel: vi.fn(),
+        onKeepOrder: vi.fn(),
+        onConfirmCancel: vi.fn(),
+      }),
+    );
+
+  it("asks for the total on delivery with the fee note, and shows no Pay button and no deadline", () => {
+    const tree = details(cod());
+    const html = renderToStaticMarkup(tree);
+    expect(html).toContain("§order.status.cod.awaiting_payment");
+    expect(html).toContain("§order.cod.awaiting");
+    expect(html).toContain("§payment.cod.feeNote");
+    expect(html).toContain("§payment.method.cod");
+    expect(html).not.toContain("§order.payment.awaiting");
+    expect(html).not.toContain("§payment.pay");
+    expect(html).not.toContain(formatDateTime("2026-10-22T10:00:00.000Z", "uk"));
+    // The only button is the owner's cancel.
+    expect(findElements(tree, (el) => el.type === Button).map((el) => el.props.id)).toEqual([
+      "order-cancel-ask",
+    ]);
+  });
+
+  it.each([
+    [
+      "uk",
+      "Ми готуємо ваше замовлення до відправлення",
+      "Готується до відправлення, оплата при отриманні",
+    ],
+    [
+      "en",
+      "We are preparing your order for dispatch",
+      "Being prepared for dispatch, pay on delivery",
+    ],
+  ] as const)(
+    "words the open COD order in %s with the formatted total",
+    (locale, notice, status) => {
+      const html = realDetails(cod(), locale);
+      expect(html).toContain(notice);
+      expect(html).toContain(status);
+      expect(html).toContain(formatMoney({ amount: 5555, currency: "UAH" }, 2, locale));
+      expect(html).not.toContain(formatDateTime("2026-10-22T10:00:00.000Z", locale));
+      expect(html).not.toMatch(/\{total\}|>cod</);
+    },
+  );
+
+  it("follows the order: on its way (still due), paid on delivery, nothing to pay once closed", () => {
+    const shipped = renderToStaticMarkup(details(cod({ status: "fulfilled_unpaid" })));
+    expect(shipped).toContain("§order.status.cod.fulfilled_unpaid");
+    expect(shipped).toContain("§order.cod.shipped");
+    expect(shipped).toContain("§payment.cod.feeNote");
+    expect(shipped).not.toContain("§order.cancel<");
+    const paid = renderToStaticMarkup(details(cod({ status: "fulfilled" })));
+    expect(paid).toContain("§order.status.cod.fulfilled");
+    expect(paid).toContain("§order.cod.paid");
+    expect(paid).not.toContain("§payment.cod.feeNote");
+    for (const status of ["cancelled", "expired"] as OrderStatus[]) {
+      const closed = renderToStaticMarkup(details(cod({ status })));
+      expect(closed).toContain("§order.cod.closed");
+      expect(closed).not.toContain("§payment.cod.feeNote");
+    }
+    expect(renderToStaticMarkup(details(cod({ status: "expired" })))).toContain(
+      "§order.status.cod.expired",
+    );
+  });
+
+  it("labels the history of a COD order with the COD wording", () => {
+    const html = realDetails(
+      cod({
+        status: "fulfilled_unpaid",
+        history: [
+          { status: "awaiting_payment", at: "2026-10-19T10:00:00.000Z" },
+          { status: "fulfilled_unpaid", at: "2026-10-20T10:00:00.000Z" },
+        ],
+      }),
+      "en",
+    );
+    expect(html).toContain("Being prepared for dispatch, pay on delivery: ");
+    // The badge and the history entry.
+    expect(html.match(/On its way, pay on delivery/g)).toHaveLength(2);
+    expect(html).not.toContain("Awaiting payment");
+  });
+
+  it.each([
+    ["uk", "Зверніться до магазину"],
+    ["en", "Contact the shop to cancel it"],
+  ] as const)("explains a cancel refused for a waybill in progress (%s)", (locale, text) => {
+    const refused = {
+      ...idle,
+      failure: {
+        ...clientFailure("errors.rule.cod_waybill_pending"),
+        status: 409,
+        code: "rule_violation",
+      },
+    };
+    expect(realDetails(cod(), locale, refused)).toContain(text);
+  });
+});
+
 describe("the order heading (review D-10)", () => {
   it("keeps the number in one unbreakable piece, in any word order", () => {
     expect(headingParts("Замовлення GCAD-8X10", "GCAD-8X10")).toEqual([
@@ -379,6 +494,33 @@ describe("AccountOrdersView", () => {
     expect(html).toContain('href="/uk/account/orders"');
     expect(html).toContain('aria-current="page"');
     expect(html.match(/<h1/g)).toHaveLength(1);
+  });
+
+  it("labels a cash-on-delivery order in the list with the COD wording", () => {
+    const html = renderToStaticMarkup(
+      <AccountOrdersView
+        state={{
+          status: "ready",
+          list: {
+            items: [
+              { ...summary, status: "awaiting_payment", paymentMethod: "cod" },
+              { ...summary, number: "AAAA-0002", status: "awaiting_payment", paymentMethod: null },
+            ],
+            total: 2,
+            limit: 24,
+            offset: 0,
+          },
+          pageCount: 1,
+        }}
+        page={1}
+        t={t}
+        locale="uk"
+        shop={shop}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(html).toContain("§order.status.cod.awaiting_payment");
+    expect(html).toContain("§order.status.awaiting_payment");
   });
 
   it("has empty, out-of-range, loading and error states", () => {

@@ -1,10 +1,14 @@
 import { Alert, Button, Skeleton, textStyles, type Translator } from "@fluxkit/ui";
 import type { PaymentMethodsState } from "../lib/payment-methods-store";
+import { codIneligibleHintKey } from "../lib/cash-on-delivery";
 import { paymentMethodKey } from "../lib/payment-method-name";
 
 export const PAYMENT_METHOD_ERROR_ID = "checkout-payment-error";
 
-/** Native radios keep Tab/arrow-key behavior. State and API admission live outside this control. */
+/**
+ * Native radios keep Tab/arrow-key behavior. State and API admission live outside this control. A method with a note (the
+ * COD fee) gets it under its name, tied to the radio with `aria-describedby` so a screen reader reads it with the choice.
+ */
 export function PaymentMethodRadios({
   t,
   codes,
@@ -12,6 +16,7 @@ export function PaymentMethodRadios({
   onSelect,
   disabled = false,
   name = "payment-method",
+  notes = {},
 }: {
   t: Translator;
   codes: readonly string[];
@@ -19,25 +24,56 @@ export function PaymentMethodRadios({
   onSelect: (code: string) => void;
   disabled?: boolean;
   name?: string;
+  /** Translated notes by method code. */
+  notes?: Readonly<Record<string, string>>;
 }) {
   return (
     <fieldset disabled={disabled} className="flex flex-col gap-2">
       <legend className={textStyles.itemTitle}>{t("payment.method.required")}</legend>
-      {codes.map((code) => (
-        <label key={code} className="flex min-h-11 items-center gap-2 text-foreground">
-          <input
-            type="radio"
-            name={name}
-            value={code}
-            checked={selected === code}
-            required
-            onChange={() => onSelect(code)}
-          />
-          <span>{t(paymentMethodKey(code))}</span>
-        </label>
-      ))}
+      {codes.map((code) => {
+        const note = notes[code];
+        const noteId = `${name}-${code}-note`;
+        return (
+          <label key={code} className="flex min-h-11 items-center gap-2 text-foreground">
+            <input
+              type="radio"
+              name={name}
+              value={code}
+              checked={selected === code}
+              required
+              onChange={() => onSelect(code)}
+              {...(note === undefined ? {} : { "aria-describedby": noteId })}
+            />
+            {note === undefined ? (
+              <span>{t(paymentMethodKey(code))}</span>
+            ) : (
+              <span className="flex flex-col">
+                <span>{t(paymentMethodKey(code))}</span>
+                <span id={noteId} className="text-sm text-muted-foreground">
+                  {note}
+                </span>
+              </span>
+            )}
+          </label>
+        );
+      })}
     </fieldset>
   );
+}
+
+/**
+ * The note under the choice: card wording only while every offered method, or the chosen one, is online; the COD wording
+ * once COD is chosen; nothing while a mixed list waits for a choice (neither promise would be true yet).
+ */
+export function paymentNoteKey(
+  methods: readonly { code: string; kind: string }[],
+  selected: string | null,
+): string | null {
+  const chosen = methods.find((method) => method.code === selected);
+  if (chosen !== undefined) {
+    return chosen.kind === "cod" ? "checkout.payment.noteCod" : "checkout.payment.noteOnline";
+  }
+  return methods.every((method) => method.kind === "online") ? "checkout.payment.noteOnline" : null;
 }
 
 export function CheckoutPaymentView({
@@ -54,7 +90,17 @@ export function CheckoutPaymentView({
   onRetry: () => void;
 }) {
   const answer = state.answer;
-  const codes = answer?.methods.map((method) => method.code) ?? [];
+  const methods = answer?.methods ?? [];
+  const codes = methods.map((method) => method.code);
+  const notes: Record<string, string> = Object.fromEntries(
+    methods
+      .filter((method) => method.kind === "cod")
+      .map((method) => [method.code, t("payment.cod.feeNote")]),
+  );
+  // The reason COD is not offered for this order; it steps aside when the alert above already says the same.
+  const codHintKey = codIneligibleHintKey(answer);
+  const codHint = codHintKey === null || codHintKey === state.messageKey ? null : t(codHintKey);
+  const noteKey = paymentNoteKey(methods, state.selected);
   return (
     <section
       aria-labelledby="checkout-payment-heading"
@@ -88,12 +134,17 @@ export function CheckoutPaymentView({
       ) : answer?.manualFallback ? (
         <p className="text-foreground">{t("checkout.payment.note")}</p>
       ) : codes.length === 0 ? (
-        <Alert variant="warning">{t("payment.method.unavailable")}</Alert>
+        state.messageKey !== null && codHintKey === state.messageKey ? null : (
+          <Alert variant="warning">{codHint ?? t("payment.method.unavailable")}</Alert>
+        )
       ) : (
         <>
           {codes.length === 1 ? (
             <>
               <p>{t(paymentMethodKey(codes[0] as string))}</p>
+              {notes[codes[0] as string] === undefined ? null : (
+                <p className="text-sm text-muted-foreground">{notes[codes[0] as string]}</p>
+              )}
               <p className="text-muted-foreground">
                 {t(state.selected === null ? "payment.method.required" : "checkout.payment.single")}
               </p>
@@ -109,9 +160,11 @@ export function CheckoutPaymentView({
               codes={codes}
               selected={state.selected}
               onSelect={onSelect}
+              notes={notes}
             />
           )}
-          <p className="text-foreground">{t("checkout.payment.noteOnline")}</p>
+          {codHint === null ? null : <p className="text-sm text-muted-foreground">{codHint}</p>}
+          {noteKey === null ? null : <p className="text-foreground">{t(noteKey)}</p>}
         </>
       )}
     </section>

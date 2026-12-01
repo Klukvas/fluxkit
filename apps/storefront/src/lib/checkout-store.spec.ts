@@ -956,6 +956,47 @@ describe("checkout stored payment choice", () => {
       reason: "paymentMethod",
     });
   });
+  it.each([
+    ["cod_amount_limit", "payment.cod.unavailable.amountLimit"],
+    ["backorder_lines", "payment.cod.unavailable.backorder"],
+  ])(
+    "a refused cash-on-delivery choice (%s) says why at the payment section and needs a fresh choice",
+    async (rule, messageKey) => {
+      const cod = { code: "cod", kind: "cod" as const, labelKey: "payment.method.cod" };
+      const getPaymentMethods = vi
+        .fn()
+        .mockResolvedValueOnce({ ...eligible(), data: { ...eligible().data, methods: [cod] } })
+        .mockResolvedValueOnce({
+          ...eligible(),
+          data: { manualFallback: false, methods: [], reasons: [{ code: "cod", reason: rule }] },
+        });
+      const methods = createPaymentMethodsStore({ getPaymentMethods });
+      const { cart, shipping, checkout, calls } = await setup({ paymentMethods: methods });
+      await methods.read(
+        checkoutPaymentContext(cart.getState().cart, shipping.getState(), values(), checkoutConfig),
+      );
+      const submitted = checkout.submit(values(), { signedIn: false });
+      const call = (await sentCheckouts(calls, 1))[0];
+      expect(call?.body).toMatchObject({ paymentMethod: "cod" });
+      call?.answer(problem(409, "rule_violation", { rule }));
+      expect(await submitted).toMatchObject({
+        kind: "paymentRejected",
+        attempt: "clear",
+        failure: { messageKey, fieldErrors: [{ path: "paymentMethod", code: rule, messageKey }] },
+      });
+      await settle();
+      expect(getPaymentMethods).toHaveBeenCalledTimes(2);
+      expect(methods.getState()).toMatchObject({
+        selected: null,
+        needsSelection: true,
+        messageKey,
+      });
+      expect(await checkout.submit(values(), { signedIn: false })).toEqual({
+        kind: "blocked",
+        reason: "paymentMethod",
+      });
+    },
+  );
   it("free/manual orders omit paymentMethod", async () => {
     const methods = createPaymentMethodsStore({
       getPaymentMethods: vi.fn().mockResolvedValue(eligible(true)),

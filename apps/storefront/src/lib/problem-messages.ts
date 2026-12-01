@@ -54,6 +54,8 @@ export const KNOWN_RULES = [
   "payment_method_required",
   "payment_method_unavailable",
   "payment_method_stale",
+  // a cash-on-delivery order whose waybill is live or being created or cancelled (owner cancel, ADR 0063 §5)
+  "cod_waybill_pending",
   // the privacy routes (docs/api/privacy.md)
   "erasure_blocked",
   "export_too_large",

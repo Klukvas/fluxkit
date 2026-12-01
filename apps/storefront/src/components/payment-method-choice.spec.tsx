@@ -1,3 +1,4 @@
+import type { PaymentMethods } from "@fluxkit/api-client";
 import { Button, createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -133,4 +134,96 @@ describe("checkout payment chooser", () => {
       expect(result).not.toContain("{code}");
     },
   );
+});
+
+describe("checkout payment chooser: cash on delivery (ADR 0063 step 6)", () => {
+  const cod = { code: "cod", kind: "cod" as const, labelKey: "ignored-untrusted-key" };
+  const online = { code: "liqpay", kind: "online" as const, labelKey: "ignored-untrusted-key" };
+  const offered = (
+    methods: PaymentMethods["methods"],
+    patch: Partial<PaymentMethodsState> = {},
+    reasons: PaymentMethods["reasons"] = [],
+  ): PaymentMethodsState => ({
+    ...initialPaymentMethodsState,
+    context: { key: "ready", body: {} },
+    answer: { methods, manualFallback: false, reasons },
+    ...patch,
+  });
+
+  it("lists COD as a native radio with the fee note tied to it by aria-describedby", () => {
+    const tree = view(offered([online, cod]));
+    const inputs = findElements(tree, (el) => el.type === "input", [PaymentMethodRadios]);
+    expect(inputs.map((el) => el.props.value)).toEqual(["liqpay", "cod"]);
+    expect(inputs[0]?.props["aria-describedby"]).toBeUndefined();
+    expect(inputs[1]?.props["aria-describedby"]).toBe("payment-method-cod-note");
+    const markup = renderToStaticMarkup(tree);
+    expect(markup).toContain('id="payment-method-cod-note"');
+    expect(markup).toContain("§payment.cod.feeNote");
+    expect(markup).toContain("§payment.method.cod");
+    // A mixed list makes no card promise before a choice.
+    expect(markup).not.toContain("§checkout.payment.noteOnline");
+    expect(markup).not.toContain("§checkout.payment.noteCod");
+  });
+
+  it("follows the choice: COD wording when COD is chosen, card wording when a card method is", () => {
+    expect(html(offered([online, cod], { selected: "cod" }))).toContain(
+      "§checkout.payment.noteCod",
+    );
+    expect(html(offered([online, cod], { selected: "cod" }))).not.toContain(
+      "§checkout.payment.noteOnline",
+    );
+    expect(html(offered([online, cod], { selected: "liqpay" }))).toContain(
+      "§checkout.payment.noteOnline",
+    );
+  });
+
+  it("shows a single COD method as text with the fee note, no radio", () => {
+    const markup = html(offered([cod], { selected: "cod" }));
+    expect(markup).not.toContain('type="radio"');
+    expect(markup).toContain("§payment.method.cod");
+    expect(markup).toContain("§payment.cod.feeNote");
+    expect(markup).toContain("§checkout.payment.noteCod");
+  });
+
+  it("hints why COD is not offered when the shopper can act on it, once", () => {
+    const withCard = html(offered([online], {}, [{ code: "cod", reason: "shipping_not_cod" }]));
+    expect(withCard).toContain("§payment.cod.unavailable.delivery");
+    expect(withCard).toContain("§checkout.payment.noteOnline");
+    // A COD-only shop: the reason replaces the bare "no longer available".
+    const codOnly = html(offered([], {}, [{ code: "cod", reason: "backorder_lines" }]));
+    expect(codOnly).toContain("§payment.cod.unavailable.backorder");
+    expect(codOnly).not.toContain("§payment.method.unavailable");
+    // A refused placement already says the same in the focused alert: shown once.
+    const refused = html(
+      offered([], { messageKey: "payment.cod.unavailable.amountLimit", needsSelection: true }, [
+        { code: "cod", reason: "cod_amount_limit" },
+      ]),
+    );
+    expect(refused.split("§payment.cod.unavailable.amountLimit")).toHaveLength(2);
+    expect(refused).toContain('id="checkout-payment-error" tabindex="-1"');
+    // Not actionable for the shopper: no hint, no code.
+    const silent = html(offered([online], {}, [{ code: "cod", reason: "currency_not_supported" }]));
+    expect(silent).not.toContain("§payment.cod");
+    expect(silent).not.toContain("currency_not_supported");
+  });
+
+  it.each(["en", "uk"] as const)("words COD in %s without codes", (locale) => {
+    const translate = createTranslator(messagesByLocale[locale], locale);
+    const markup = renderToStaticMarkup(
+      CheckoutPaymentView({
+        t: translate,
+        state: offered([online, cod], { selected: "cod" }, []),
+        contextReady: true,
+        onRetry: vi.fn(),
+        onSelect: vi.fn(),
+      }),
+    );
+    expect(markup).toContain(locale === "en" ? "Pay on delivery" : "Оплата при отриманні");
+    expect(markup).toContain(
+      locale === "en"
+        ? "The money-transfer fee is paid separately at the carrier&#x27;s rates"
+        : "Комісія за переказ сплачується окремо за тарифами перевізника",
+    );
+    expect(markup).not.toContain(">cod<");
+  });
 });
