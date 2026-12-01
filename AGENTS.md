@@ -49,7 +49,7 @@ Root scripts (always check `package.json` before using; do not invent commands):
   `pnpm integrations:rewrap [--dry-run]` (builds, rewraps stored integration envelopes for master-key rotation), `pnpm jobs:run-once` (builds, runs the scheduled jobs once), `pnpm search:reindex` (builds, rebuilds the search index),
   `pnpm feature-matrix <mode>`: `on`, `off`, `deleted`, `providers-on`, `providers-off`, `providers-deleted`, `providers-nova-post`, `providers-email-none`, `providers-email-fake`, `providers-email-resend`, `providers-email-brevo`,
   `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`,
-  `providers-payment-none`, `providers-payment-fake`, `providers-payment-monobank`, `providers-payment-liqpay`, `providers-payment-wayforpay`, `search-off`, `search-on` (`deleted` and `providers-deleted` only with `CI=true`, they remove files;
+  `providers-payment-none`, `providers-payment-fake`, `providers-payment-monobank`, `providers-payment-liqpay`, `providers-payment-wayforpay`, `payment-cod-on`, `payment-cod-off`, `payment-cod-ineligible`, `search-off`, `search-on` (`deleted` and `providers-deleted` only with `CI=true`, they remove files;
   `on`, `off` and `deleted` cover the `example`, `blog` and `coupons` features, see the script's header).
 - App dev servers (no root `dev` yet): `pnpm --filter @fluxkit/storefront dev`, `pnpm --filter @fluxkit/admin dev` (run `pnpm build` once first so workspace packages exist).
 - Run the built API: `pnpm build && pnpm --filter @fluxkit/api start` (reads the root `.env`; variables already set in your shell take precedence).
@@ -347,6 +347,8 @@ CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jo
   (first the coupons' discounted-history fixture on a kept disposable database; then every feature's folders removed: the package, its app slices and the coupons' host specs; lint/types/boundaries/tests still pass and the core history check reads the kept history). Core must never depend on a feature. The other modes (section 1) check
   provider plugins (`providers-*`) and search (`search-off`: routes 404, no search table writes; `search-on`: seeds, reindexes against a real engine and finds the seeded product).
   Email routing modes: `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`.
+  Cash on delivery (ADR 0063; `scripts/feature-matrix-cod.sh`, a COD-only shop with the `fake` carrier and no online provider): `payment-cod-on` (place, label with the carrier's echo, dispatch, settle; outbox events and mails),
+  `payment-cod-off` (COD off refuses a new COD order; orders placed while on still get their label, dispatch, settlement or closure), `payment-cod-ineligible` (fail-closed refusals: `carrier_no_cod`, `store_pickup`, `shipping_not_cod`, `cod_amount_limit`, no manual fallback, nothing written).
 - `policy`: `pnpm check:licenses` (policy in `scripts/license-policy.json`), `pnpm audit:prod` (fails on high severity in production dependencies),
   and `pnpm notices` (uploads `THIRD_PARTY_NOTICES.md` as an artifact; ship it with client deliveries).
 - `docs` (PRs only, `scripts/check-docs.mjs`): changed controllers need `docs/api/` updates, schema/migration changes need `CHANGELOG.md`, new packages need `docs/files/`,

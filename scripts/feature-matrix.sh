@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Feature and provider matrix (AGENTS.md section 18).
-# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|search-on|search-off|
+# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off
 #   on      build, migrate and start the API with FEATURES_ENABLED=example,blog,coupons (the combined run): expect /health,
 #           /example/ping, the blog's and the coupons' tables and migrations tables, `features` ["blog","coupons","example"] in
 #           GET /store/config, the blog's store routes (200, an unknown post 404) and its admin routes with their permissions
@@ -28,6 +28,9 @@
 # needs files in at least one of the two roots to be a real scan.
 # The provider modes (providers-*) live in scripts/feature-matrix-providers.sh, sourced for those modes only; its header
 # documents each of them.
+# The cash-on-delivery modes (payment-cod-on, payment-cod-off, payment-cod-ineligible; ADR 0063) live in
+# scripts/feature-matrix-cod.sh (HTTP steps in scripts/feature-matrix-cod.mjs), sourced for those modes only; its header
+# documents each of them.
 # Catalog search (ADR 0034) has the observable "Search: <disabled|enabled (<prefix>)>" and the public flag `search` of
 # GET /store/config:
 #   search-off   migrate and seed the test fixture with SEARCH_ENABLED=false, start the API the same way: expect "Search: disabled",
@@ -45,7 +48,7 @@
 #                The key and the prefix's indexes are deleted at the end.
 set -euo pipefail
 
-mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|search-on|search-off}"
+mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off}"
 : "${DATABASE_URL:?DATABASE_URL must be set}"
 port="${MATRIX_PORT:-3999}"
 # The API refuses to start without it (ADR 0023); this one is throwaway and only lives in the process started below.
@@ -66,16 +69,17 @@ await client.end();
 ' | tail -n 1
 }
 
-# One value from the database (the first column of the first row), read with the API package's pg: db_value "<sql>".
+# One value from the database (the first column of the first row), read with the API package's pg:
+# db_value "<sql>" [parameters for $1, $2, ...].
 db_value() {
   pnpm --silent --filter @fluxkit/api exec node --input-type=module -e '
 import pg from "pg";
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
-const { rows } = await client.query(process.argv[1]);
+const { rows } = await client.query(process.argv[1], process.argv.slice(2));
 console.log(String(Object.values(rows[0])[0]));
 await client.end();
-' "$1" | tail -n 1
+' "$@" | tail -n 1
 }
 
 # "<blog_post> <the blog's migrations table>", each "present" or "absent".
@@ -396,6 +400,11 @@ case "$mode" in
     # shellcheck source=scripts/feature-matrix-providers.sh
     . "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-providers.sh"
     run_provider_mode
+    ;;
+  payment-cod-*)
+    # shellcheck source=scripts/feature-matrix-cod.sh
+    . "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-cod.sh"
+    run_cod_mode
     ;;
   search-off)
     # The commands run from the built output without the root .env (like run_api): only the variables set here count.
