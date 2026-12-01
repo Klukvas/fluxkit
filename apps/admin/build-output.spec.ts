@@ -55,8 +55,11 @@ const dist = join(import.meta.dirname, "dist");
  * names change the entry's gzip size by a few bytes), at or above the cap, so gzip moves from 139 800 to 141 200 (about
  * measured size plus 1 %), APPROVED by the orchestrator on 2026-12-01 (plan section 16, "PR 5 decisions" (b)); raw stays
  * 470 800.
+ * Security bump of react-router 8.4.0 to 8.5.1 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj; owner-approved 2026-12-01):
+ * 468 005 raw, 139 566 gzip before and 471 264 raw, 140 493 gzip after (gzip level 9; 3 chunks), 464 bytes over the raw
+ * cap; raw moves to 476 000 (about measured size plus 1 %, orchestrator decision 2026-12-01), gzip is unchanged.
  */
-const INITIAL_JS_BUDGET = { raw: 470_800, gzip: 141_200 };
+const INITIAL_JS_BUDGET = { raw: 476_000, gzip: 141_200 };
 
 /** Every lazily loaded area module of the route table. */
 const AREA_MODULES = [
