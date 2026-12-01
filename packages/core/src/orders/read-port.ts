@@ -16,8 +16,9 @@ import type { OrderActor, OrderStatus } from "./status.js";
  * The order read port and the order view it returns (ADR 0018, plan step 6). Types and constants only, so a payment,
  * shipping or email plugin can reach them from a package without importing `apps/api` (dependency-cruiser forbids it).
  * `apps/api` implements the port with the SAME builder as `GET /admin/orders/{id}`: there is one admin order view, and a
- * plugin sees exactly what an admin sees, minus nothing it needs and plus nothing internal. The view carries personal
- * data (contact, addresses): a plugin that reads it handles that data under the shop's privacy rules.
+ * plugin sees what an admin sees minus the staff-only cash-on-delivery work (closure evidence, attention items) and plus
+ * nothing internal. The view carries personal data (contact, addresses): a plugin that reads it handles that data under
+ * the shop's privacy rules.
  *
  * Never part of the view, for a route and for a plugin alike: the guest access token or its hash, the idempotency key,
  * the request fingerprint, reservation ids, locations and stock levels (a reservation shows its status and quantity
@@ -340,12 +341,10 @@ export interface AdminOrderView {
   readonly codShipmentId?: string | null;
   /** A closed COD order: `returned` or `lost`; null otherwise. */
   readonly codClosureDisposition?: "returned" | "lost" | null;
-  /** A closed COD order: the carrier's return or loss confirmation (operator free text); null otherwise. */
-  readonly codClosureEvidence?: string | null;
   /** The payout line of a settled COD order; null otherwise. */
   readonly codPayout?: AdminOrderCodPayoutView | null;
-  /** COD attention items of the order (open and resolved), oldest first. */
-  readonly codAttention?: readonly AdminOrderCodAttentionView[];
+  // The closure evidence (operator free text) and the COD attention items are staff work: they stay in the admin HTTP
+  // view (`GET /admin/orders/{id}`) and are never part of this plugin view (ADR 0063 Refinements, step 3 review).
 }
 
 /** The payout line that settled a COD order (`cod_payout`, ADR 0063 §4). */
@@ -354,19 +353,6 @@ export interface AdminOrderCodPayoutView {
   readonly gross: AdminOrderMoney;
   readonly net: AdminOrderMoney | null;
   readonly createdAt: string;
-}
-
-/** A COD attention item (`cod_attention`, ADR 0063 §10): work for a person, resolved with a note and kept. */
-export interface AdminOrderCodAttentionView {
-  readonly id: string;
-  readonly code: string;
-  readonly shipmentId: string | null;
-  readonly payoutReference: string | null;
-  readonly amount: AdminOrderMoney | null;
-  readonly createdAt: string;
-  readonly resolvedAt: string | null;
-  readonly resolvedBy: string | null;
-  readonly resolutionNote: string | null;
 }
 
 /**
