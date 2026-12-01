@@ -367,6 +367,11 @@ case "$mode" in
     # name the deleted slices' pages and would fail the storefront typecheck, so the stale build output goes too.
     rm -rf apps/storefront/.next
     pnpm install --no-frozen-lockfile
+    # The install rewrote pnpm-lock.yaml after the history spec above ran Vitest. Vitest 5 clears its shared fs module cache
+    # (node_modules/.vitest-cache) when the lockfile hash differs from the one it recorded, and the parallel `pnpm test`
+    # below would have every package's run remove the same directory at once (ENOTEMPTY, a random package fails).
+    # Removing it here leaves no recorded hash, so each run only writes a fresh one.
+    rm -rf node_modules/.vitest-cache
     # The storefront's registry comes from the slices on disk (its prebuild, pretypecheck and pretest below run this too).
     node scripts/generate-feature-registry.mjs
     # A missing or foreign file must fail too: `! grep` alone would pass on grep's "no such file" exit code.

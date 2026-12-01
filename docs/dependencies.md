@@ -25,7 +25,7 @@ Checked on 2026-10-14. npm package data comes from `npm view` (registry metadata
 | tailwindcss | 4.3.3 | MIT | OK |
 | vite | 8.3.4 | MIT | OK |
 | @vitejs/plugin-react | 6.1.2 | MIT | OK |
-| react-router | 8.4.0 (pinned, see "Added in admin UI plan step 4b") | MIT | OK, runtime dependency of `apps/admin` only |
+| react-router | 8.5.1 (pinned, see "Added in admin UI plan step 4b") | MIT | OK, runtime dependency of `apps/admin` only |
 | vitest | 5.0.4 | MIT | OK |
 | @playwright/test | 1.64.1 (pinned, see "Decision 2026-10-31" under "Added in storefront plan step 8"; was 1.56.1) | Apache-2.0 | OK, devDependency of `apps/storefront` and, at the same exact version, of `apps/admin` (admin UI plan step 11, owner answer 7; no new package in the lockfile) (browser binaries are downloaded separately and are not part of any delivery) |
 | eslint | 10.12.0 | MIT | OK |
@@ -135,6 +135,8 @@ Approved by the owner in principle on 2026-10-19 (admin UI plan, owner answer 4:
 | Storage | the router reads one `sessionStorage` key of its own (applied view transitions) on start and writes it only after a view transition; the admin uses none, so nothing is written |
 | Audit | `pnpm audit:prod` exit 0 (no known vulnerabilities) on 2026-10-19 |
 | Alternatives considered | a hand-written router (the plan's recommendation, about 200 lines; rejected by the owner's answer); TanStack Router (MIT; typed routes, larger, brings its own conventions) |
+
+Decision 2026-12-01 (owner's approval): the pin moved from 8.4.0 to **8.5.1** because `pnpm audit:prod` failed on two high-severity advisories for `>=8.0.0 <8.5.1` (GHSA-2rq8-3rm6-2w8f, SSR route-manifest denial of service; GHSA-qhgm-jj2j-75wj, prototype pollution in the vendored turbo-stream deserializer). The admin uses neither SSR nor framework-mode data streaming, but the CI gate blocks every PR. 8.5.1 was published 2026-10-27 (more than two weeks earlier); 8.5.2 and 8.5.3 were younger than two weeks and not taken. License stays MIT; no transitive package added (the lockfile only lists the optional `@types/react` and `@types/react-dom` peers).
 
 Also added to `apps/admin`, no new external package: `vitest` 5.0.4 (dev, same pin as the other packages), `@fluxkit/api-client` (workspace, runtime) and `@fluxkit/core` (workspace, devDependency used by tests only to compare copied constants; a test checks that the bundle contains no zod).
 

@@ -322,7 +322,7 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
   fork or patch it. If the license choice or how we ship it changes, re-confirm with legal.
 - Vendored code: Snowball stemmers (BSD-3-Clause, `packages/core/src/search/stemmers/snowball/`, `docs/dependencies.md`); keep their `COPYING`.
 - External HTTP services that receive personal data (Resend, Monobank, Nova Post; WayForPay once live; no npm package) are recorded in `docs/dependencies.md` and `docs/privacy/processors.md`.
-- Pinned of note: `@playwright/test` 1.64.1 (dev, Apache-2.0), `react-router` 8.4.0 (admin runtime, MIT).
+- Pinned of note: `@playwright/test` 1.64.1 (dev, Apache-2.0), `react-router` 8.5.1 (admin runtime, MIT).
 - Commit the lockfile. Pin exact versions for production dependencies.
 - Dependency audit (vulnerabilities + license check) runs in CI and must pass.
 - Prefer fewer, well-maintained dependencies. Do not add a library for something small.
