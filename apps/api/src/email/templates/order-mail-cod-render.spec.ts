@@ -314,30 +314,30 @@ describe("order.cancelled and order.expired for cash on delivery", () => {
     }
   });
 
-  it("after the waybill came back before dispatch: 'the parcel came back', never 'cancelled before dispatch' or 'did not dispatch' (step 5 review)", () => {
+  it("after the waybill came back before dispatch: 'the parcel came back', never 'cancelled before dispatch', 'did not dispatch' or 'before it was dispatched to you' (PR3a review)", () => {
     for (const [entry, locale, came, forbidden] of [
       [
         cancelled,
         "uk",
-        "Замовлення 7K3M-9QX2 у Shop скасовано: посилка повернулася до того, як її було відправлено вам. Сплачувати нічого не потрібно.",
+        "Посилка повернулася до Shop, тому замовлення 7K3M-9QX2 скасовано. Сплачувати нічого не потрібно.",
         "скасовано до відправлення",
       ],
       [
         cancelled,
         "en",
-        "Order 7K3M-9QX2 at Shop was cancelled: the parcel came back before it was dispatched to you. You do not need to pay anything.",
+        "The parcel came back to Shop, so order 7K3M-9QX2 was cancelled. You do not need to pay anything.",
         "cancelled before dispatch",
       ],
       [
         expired,
         "uk",
-        "Замовлення 7K3M-9QX2 у Shop втратило чинність: посилка повернулася до того, як її було відправлено вам. Сплачувати нічого не потрібно.",
+        "Посилка повернулася до Shop, тому замовлення 7K3M-9QX2 втратило чинність. Сплачувати нічого не потрібно.",
         "не відправив",
       ],
       [
         expired,
         "en",
-        "Order 7K3M-9QX2 at Shop expired: the parcel came back before it was dispatched to you. You do not need to pay anything.",
+        "The parcel came back to Shop, so order 7K3M-9QX2 expired. You do not need to pay anything.",
         "did not dispatch",
       ],
     ] as const) {
@@ -353,6 +353,8 @@ describe("order.cancelled and order.expired for cash on delivery", () => {
       );
       expect(mail.text).toContain(came);
       expect(mail.all).not.toContain(forbidden);
+      // The parcel may have reached the customer who did not collect it, so the mail never claims it was not sent to them.
+      expect(mail.all).not.toMatch(/dispatched to you|відправлено вам/);
       expectNoPlaceholder(mail.all);
     }
   });

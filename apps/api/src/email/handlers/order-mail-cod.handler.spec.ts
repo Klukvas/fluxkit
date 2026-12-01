@@ -297,7 +297,8 @@ describe("cash-on-delivery mails (real Postgres, domain events, the outbox)", ()
       codParcelReturned: true,
     });
     const text = sentText("скасовано");
-    expect(text).toContain("посилка повернулася до того, як її було відправлено вам");
+    expect(text).toContain("Посилка повернулася до");
+    expect(text).not.toContain("відправлено вам");
     expect(text).not.toContain("скасовано до відправлення");
   });
 });
