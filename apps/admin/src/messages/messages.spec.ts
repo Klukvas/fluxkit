@@ -309,6 +309,41 @@ describe("message keys used in the source", () => {
     }
   });
 
+  // The orders-area reasons (`ORDER_AREA_REASON_CODES`) have their messages in the lazy `orders` file only, so a screen
+  // that could receive one must have loaded it: otherwise the translator throws on the missing key.
+  it("calls the operations that answer an orders-area reason only from areas that load the orders file", () => {
+    const operations = [
+      "markOrderPaid",
+      "markOrderFulfilled",
+      "cancelOrder",
+      "settleCodOrder",
+      "closeCodOrder",
+      "resolveCodAttention",
+      "createShipment",
+      "reconcileShipment",
+      "cancelShipment",
+      "refreshShipment",
+      "confirmShipmentAbsent",
+      "refundPayment",
+      "resyncPayment",
+      "clearPaymentAttention",
+      "resolveRefund",
+    ];
+    const call = new RegExp(`\\.(${operations.join("|")})\\(`, "g");
+    let calls = 0;
+    for (const file of sourceFiles(sourceRoot)) {
+      const text = readFileSync(file, "utf8");
+      for (const match of text.matchAll(call)) {
+        calls += 1;
+        const area = areaOf(file);
+        const where = `${relative(sourceRoot, file)} calls ${match[1]}`;
+        expect(area, where).not.toBeNull();
+        expect(AREA_FOLDERS[area as string], where).toContain("orders");
+      }
+    }
+    expect(calls).toBeGreaterThan(5);
+  });
+
   it("an area that imports another area's code loads that area's files too", () => {
     for (const file of sourceFiles(sourceRoot)) {
       const area = areaOf(file);

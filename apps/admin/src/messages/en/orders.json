@@ -328,5 +328,16 @@
   "order.paymentMethod.wayforpay": "Card via WayForPay",
   "order.paymentMethod.fake": "Test online payment",
   "order.paymentMethod.unspecified": "Not specified",
-  "order.paymentMethod.unknown": "Other payment method"
+  "order.paymentMethod.unknown": "Other payment method",
+  "errors.reason.reservation_not_active": "The stock of this order is no longer held.",
+  "errors.reason.cod_waybill_required": "A cash-on-delivery order needs a waybill the carrier holds before it can be dispatched.",
+  "errors.reason.cod_waybill_pending": "The cash-on-delivery waybill is live or its carrier answer is pending. Wait for the carrier, or cancel the waybill first.",
+  "errors.reason.cod_amount_mismatch": "The carrier has not confirmed the order total as the cash-on-delivery amount. Cancel the waybill and prepare a new label.",
+  "errors.reason.cod_dispatched": "The cash-on-delivery order was dispatched. Confirm the payout or close it as returned or lost.",
+  "errors.reason.cod_not_payable": "A cash-on-delivery order is paid by the carrier's payout: dispatch it, then confirm the payout.",
+  "errors.reason.cod_payout_conflict": "The order is already settled with another payout.",
+  "errors.reason.cod_order_closed": "This cash-on-delivery order is closed. The payout was recorded for attention.",
+  "errors.reason.cod_evidence_required": "Enter the carrier's confirmation (evidence reference).",
+  "errors.reason.currency_mismatch": "The amount is not in the order currency.",
+  "errors.reason.already_resolved": "This item is already resolved."
 }

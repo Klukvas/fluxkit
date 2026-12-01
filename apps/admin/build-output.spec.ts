@@ -48,6 +48,10 @@ const dist = join(import.meta.dirname, "dist");
  * list and its uk and en `errors` messages: +220 bytes, 465 859 raw alone), each raised from 465 639 raw; merged: 466 077
  * raw, 139 350 gzip (Node 22, gzip level 9; 3 chunks), 277 bytes over the raw cap; raw moves to 470 800 (about measured
  * size plus 1 %; ONE orchestrator decision of 2026-11-30 covering both increments), gzip is unchanged.
+ * Cash on delivery step 3 (the admin client's COD routes plus eleven uk and en COD rule messages in the eager `errors`
+ * file): 470 448 raw, 140 242 gzip, 442 bytes over the gzip cap. Orchestrator decision 2026-12-01: the caps stay; the COD
+ * rule messages move to the lazy `orders` file (`ORDER_AREA_REASON_CODES` in `src/lib/problem-messages.ts`, only the
+ * orders and payments areas meet them and both load `orders`): 467 249 raw, 139 578 gzip (Node 22, gzip level 9; 3 chunks).
  */
 const INITIAL_JS_BUDGET = { raw: 470_800, gzip: 139_800 };
 

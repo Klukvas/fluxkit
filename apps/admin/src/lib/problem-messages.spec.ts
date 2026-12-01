@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createTranslator, locales } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
-import { eagerMessages } from "../messages";
+import { LAZY_FILE_LOADERS, eagerMessages } from "../messages";
 import {
   KNOWN_PROBLEM_CODES,
   KNOWN_REASON_CODES,
+  ORDER_AREA_REASON_CODES,
   describeFailure,
   describeFieldError,
   describeProblem,
@@ -139,10 +140,13 @@ describe("problem code map", () => {
     expect([...NOT_ERROR_CODES].filter((word) => !words.has(word))).toEqual([]);
   });
 
-  it("has a message in every locale for every code, reason and transport error", () => {
+  it("has an eager message in every locale for every code, reason and transport error not of the orders area", () => {
+    const orderArea = new Set<string>(ORDER_AREA_REASON_CODES);
     const keys = [
       ...KNOWN_PROBLEM_CODES.map((code) => describeProblem(400, { code }).key),
-      ...KNOWN_REASON_CODES.map((code) => describeFieldError(code).key),
+      ...KNOWN_REASON_CODES.filter((code) => !orderArea.has(code)).map(
+        (code) => describeFieldError(code).key,
+      ),
       ...allKeys([
         describeFailure({ kind: "network" }),
         describeFailure({ kind: "timeout" }),
@@ -156,6 +160,20 @@ describe("problem code map", () => {
     for (const locale of locales) {
       const messages = eagerMessages[locale];
       for (const key of keys) expect(messages[key], `${locale} ${key}`).toBeTruthy();
+    }
+  });
+
+  // Kept out of the entry chunk (ORDER_AREA_REASON_CODES); a rule violation and a field error resolve to the same key.
+  it("has the message of every orders-area reason in the lazy orders file of every locale, and not in the eager files", async () => {
+    expect(ORDER_AREA_REASON_CODES.every((code) => KNOWN_REASON_CODES.includes(code))).toBe(true);
+    for (const locale of locales) {
+      const orders = await LAZY_FILE_LOADERS.orders[locale]();
+      for (const code of ORDER_AREA_REASON_CODES) {
+        const key = describeFieldError(code).key;
+        expect(describeProblem(409, { code: "rule_violation", rule: code })).toEqual({ key });
+        expect(orders[key], `${locale} ${key}`).toBeTruthy();
+        expect(eagerMessages[locale][key], `${locale} ${key} is eager`).toBeUndefined();
+      }
     }
   });
 });
