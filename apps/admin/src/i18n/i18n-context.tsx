@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { messagesWith, type LazyFile } from "../messages";
+import { withLazyReasonFallback } from "./lazy-reason-fallback";
 import { loadAnyMessageFile } from "./message-files";
 import { storeLocale, type StorageLike } from "./locale-preference";
 import {
@@ -60,10 +61,10 @@ export function I18nProvider({
   const loadedRef = useRef(loaded);
   const localeRef = useRef(locale);
   const ownFiles = loaded[locale];
-  const t = useMemo(
-    () => createTranslator(messagesWith(locale, ownFiles), locale),
-    [locale, ownFiles],
-  );
+  const t = useMemo(() => {
+    const messages = messagesWith(locale, ownFiles);
+    return withLazyReasonFallback(createTranslator(messages, locale), messages);
+  }, [locale, ownFiles]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
