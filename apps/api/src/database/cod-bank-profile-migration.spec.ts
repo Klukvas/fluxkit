@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 
@@ -31,7 +31,6 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
   let when: string;
 
   beforeAll(async () => {
-    await ensureMigrated([], { reset: true });
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
     const journal = JSON.parse(
       await readFile(`${migrationsFolder}/meta/_journal.json`, "utf8"),
@@ -41,6 +40,10 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
     expect(journal.entries.at(-2)?.tag).toBe("0029_cash_on_delivery");
     expect(journal.entries.at(-1)?.tag).toBe(tag);
     when = String(journal.entries.at(-1)?.when);
+  });
+
+  beforeEach(async () => {
+    await ensureMigrated([], { reset: true });
   });
 
   afterAll(async () => {
@@ -220,16 +223,50 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
     });
   });
 
-  it("protects the current row, permits only FK actor erasure and superseded deletion, and refuses downgrade atomically", async () => {
+  it("clears the creator only when its staff account is deleted", async () => {
     const adminId = randomUUID();
     await pool.query(
       "insert into admin_user (id, email, password_hash, role) values ($1, $2, 'unused-fixture-hash', 'owner')",
       [adminId, `${adminId}@example.test`],
     );
-    const first = await insert({ provider_code: "bank_retention_fixture", created_by: adminId });
+    const first = await insert({ created_by: adminId });
+    await expect(
+      pool.query("update cod_bank_profile_version set created_by = null where id = $1", [first.id]),
+    ).rejects.toMatchObject({ code: "23001" });
+
+    const client = await pool.connect();
+    try {
+      await client.query(`
+        create temp table creator_erasure_fixture (profile_id uuid);
+        create function pg_temp.clear_profile_creator() returns trigger language plpgsql as $$
+        begin
+          update public.cod_bank_profile_version set created_by = null where id = new.profile_id;
+          return new;
+        end;
+        $$;
+        create trigger clear_profile_creator after insert on creator_erasure_fixture
+          for each row execute function pg_temp.clear_profile_creator();
+      `);
+      await expect(
+        client.query("insert into creator_erasure_fixture values ($1)", [first.id]),
+      ).rejects.toMatchObject({ code: "23001" });
+    } finally {
+      client.release(true);
+    }
+
+    expect(
+      (await pool.query("select * from cod_bank_profile_version where id = $1", [first.id])).rows,
+    ).toEqual([first]);
+    expect((await pool.query("delete from admin_user where id = $1", [adminId])).rowCount).toBe(1);
+    expect(
+      (await pool.query("select * from cod_bank_profile_version where id = $1", [first.id])).rows,
+    ).toEqual([{ ...first, created_by: null }]);
+  });
+
+  it("protects the current row, permits superseded deletion and refuses downgrade atomically", async () => {
+    const first = await insert();
     const mutation = (statement: string) => pool.query(statement, [first.id]);
     for (const statement of [
-      "update cod_bank_profile_version set created_by = null where id = $1",
       "update cod_bank_profile_version set version = version where id = $1",
       "update cod_bank_profile_version set contract_number = 'Changed' where id = $1",
       "delete from cod_bank_profile_version where id = $1",
@@ -239,10 +276,6 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
     await expect(pool.query("truncate cod_bank_profile_version")).rejects.toMatchObject({
       code: "23001",
     });
-    await pool.query("delete from admin_user where id = $1", [adminId]);
-    expect((await mutation("select * from cod_bank_profile_version where id = $1")).rows).toEqual([
-      { ...first, created_by: null },
-    ]);
     const current = await insert({ provider_code: first.provider_code, version: 2 });
     await expect(
       pool.query("delete from cod_bank_profile_version where provider_code = $1", [
@@ -258,17 +291,56 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
     const journal = await journalTimes();
     const client = await pool.connect();
     try {
+      await client.query(`
+        create temp table cod_bank_profile_version (provider_code text, version integer);
+        set search_path = pg_temp, public;
+      `);
       await expect(client.query(down)).rejects.toMatchObject({
         message: "Migration 0030 rollback refused: COD bank profile versions exist",
       });
     } finally {
       await client.query("rollback");
-      client.release();
+      client.release(true);
     }
     expect(await schemaState()).toEqual(schema);
     expect(await journalTimes()).toEqual(journal);
     expect(
       (await pool.query("select * from cod_bank_profile_version where id = $1", [current.id])).rows,
     ).toEqual([current]);
+  });
+
+  it("uses the public profile history for retention with a shadow table first in search_path", async () => {
+    const first = await insert();
+    const current = await insert({ version: 2 });
+    const client = await pool.connect();
+    try {
+      await client.query(`
+        create temp table cod_bank_profile_version (provider_code text, version integer);
+        set search_path = pg_temp, public;
+      `);
+      await client.query("insert into cod_bank_profile_version values ($1, $2)", [
+        current.provider_code,
+        current.version + 1,
+      ]);
+      await expect(
+        client.query("delete from public.cod_bank_profile_version where id = $1", [current.id]),
+      ).rejects.toMatchObject({ code: "23001" });
+      expect(
+        (
+          await client.query("delete from public.cod_bank_profile_version where id = $1", [
+            first.id,
+          ])
+        ).rowCount,
+      ).toBe(1);
+      expect(
+        (
+          await client.query("select * from public.cod_bank_profile_version where id = $1", [
+            current.id,
+          ])
+        ).rows,
+      ).toEqual([current]);
+    } finally {
+      client.release(true);
+    }
   });
 });

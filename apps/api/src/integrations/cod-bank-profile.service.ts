@@ -2,7 +2,7 @@ import { COD_BANK_PROFILE_LIMITS } from "@fluxkit/core";
 import { Inject, Injectable } from "@nestjs/common";
 import { desc, eq } from "drizzle-orm";
 import { AdminStepUpService } from "../auth/step-up/admin-step-up.service.js";
-import { mapPostgresError } from "../common/postgres-errors.js";
+import { findPostgresError } from "../common/postgres-errors.js";
 import { notFound, ruleViolation } from "../common/problem.js";
 import { withTransaction, type DbExecutor, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
@@ -21,11 +21,13 @@ const ACTION = "integration.cod_bank_profile_saved";
 const PERMISSION = "integrations.manage";
 type BankProfileRow = typeof codBankProfileVersion.$inferSelect;
 type BankProfileView = PutCodBankProfileResponse["profile"];
+type WriteStage = "transaction" | "insert" | "audit" | "commit";
 
-/** Retain the query failure for debugging without exposing it to the global constraint-to-4xx translator. */
+/** Keep only safe diagnostics and leave the original failure out of the problem filter's cause chain. */
 class CodBankProfileWriteError extends Error {
-  constructor(error: unknown) {
-    super("COD bank profile transaction violated a database constraint.", { cause: { error } });
+  constructor(stage: WriteStage, code: string) {
+    const sqlstate = /^[0-9A-Z]{5}$/.test(code) ? code : "unknown";
+    super(`COD bank profile write failed: stage=${stage} sqlstate=${sqlstate}`);
   }
 }
 
@@ -60,6 +62,7 @@ export class CodBankProfileService {
       operation: ACTION,
     });
 
+    let stage: WriteStage = "transaction";
     try {
       return await withTransaction(this.db, async (transaction) => {
         await this.stepUp.assertStillValid(transaction, verified, PERMISSION);
@@ -68,19 +71,22 @@ export class CodBankProfileService {
         if (locked?.kind !== "shipping" || locked.providerCode !== providerCode) {
           throw notFound("Integration");
         }
+        stage = "insert";
         const profile = await this.insert(transaction, providerCode, verified.userId, body);
+        stage = "audit";
         await this.audit.record(transaction, verified.userId, {
           action: ACTION,
           targetKind: "integration",
           targetId: locked.id,
           detail: { versionId: profile.id },
         });
+        stage = "commit";
         return { profile };
       });
     } catch (error) {
-      // A constraint violation here is an unexpected storage failure, not a client conflict.
-      if (mapPostgresError(error) !== undefined) {
-        throw new CodBankProfileWriteError(error);
+      const postgres = findPostgresError(error);
+      if (postgres !== undefined) {
+        throw new CodBankProfileWriteError(stage, postgres.code);
       }
       throw error;
     }

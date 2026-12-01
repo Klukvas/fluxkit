@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { inspect } from "node:util";
 import type { AdminRole } from "@fluxkit/core";
+import { Logger } from "@nestjs/common";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PasswordHasher } from "../auth/password-hasher.js";
@@ -50,6 +52,33 @@ const bodyFor = (expectedVersion: number): PutCodBankProfileBody => ({
   ...FIRST,
   expectedVersion,
   currentPassword: PASSWORD,
+});
+
+function captureProfileLogs() {
+  return captureLogs((arg) =>
+    typeof arg === "string"
+      ? arg
+      : inspect(arg, {
+          depth: null,
+          maxArrayLength: null,
+          maxStringLength: null,
+          customInspect: false,
+        }),
+  );
+}
+
+it("captures nested values from static and instance logger calls", () => {
+  const logs = captureProfileLogs();
+  try {
+    Logger.warn({ context: { profile: { value: "synthetic-static-log-marker" } } });
+    new Logger("CodBankProfileFixture").error("Fixture error", {
+      context: { profile: { value: "synthetic-instance-log-marker" } },
+    });
+    expect(logs.text()).toContain("synthetic-static-log-marker");
+    expect(logs.text()).toContain("synthetic-instance-log-marker");
+  } finally {
+    logs.stop();
+  }
 });
 
 function expectProblem(
@@ -277,7 +306,7 @@ describe("owner-only COD bank profiles (real API, Postgres and Redis)", () => {
       body: {
         value: "invented-stored-key",
         currentPassword: PASSWORD,
-        expectedRevision: (await installed(owner)).list.revision,
+        expectedRevision: list.revision,
       },
     });
     expectPrivateSuccess(credentials);
@@ -542,7 +571,7 @@ describe("owner-only COD bank profiles (real API, Postgres and Redis)", () => {
     const beforeAudit = await audit(item.id);
     const sentinel = "COD-UNEXPECTED-KEY-SENTINEL";
     const badIban = "UA880000000000000000000000000";
-    const logs = captureLogs();
+    const logs = captureProfileLogs();
     try {
       const unknown = await write<ProblemBody>(owner, item.id, expected, {
         [sentinel]: FIRST.iban,
@@ -574,6 +603,16 @@ describe("owner-only COD bank profiles (real API, Postgres and Redis)", () => {
       expectProblem(auditFailed, 500, "internal_error");
       expect(await rows(item.providerCode)).toEqual(before);
       expect(await audit(item.id)).toEqual(beforeAudit);
+      for (const [result, diagnostic] of [
+        [insertFailed, "stage=insert sqlstate=P0001"],
+        [auditFailed, "stage=audit sqlstate=23514"],
+      ] as const) {
+        expect(logs.text()).toContain(diagnostic);
+        expect(JSON.stringify(result.body)).not.toContain(diagnostic);
+      }
+      expect(logs.text()).not.toContain("test failure");
+      expect(logs.text()).not.toContain("test audit constraint failure");
+      expect(logs.text()).not.toContain("Failed query:");
       for (const value of [
         FIRST.contractNumber,
         FIRST.iban,
@@ -649,7 +688,7 @@ describe("owner-only COD bank profiles (real API, Postgres and Redis)", () => {
     const manager = await signIn("manager", app);
     const { item } = await installed(owner);
     const current = (await read(owner, item.id))?.version ?? 0;
-    const logs = captureLogs();
+    const logs = captureProfileLogs();
     try {
       const effects = () =>
         db.execute(sql`

@@ -24,11 +24,12 @@ CREATE FUNCTION "cod_bank_profile_version_immutable"() RETURNS trigger LANGUAGE 
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF pg_trigger_depth() > 1 AND OLD.created_by IS NOT NULL AND NEW.created_by IS NULL
-      AND to_jsonb(NEW) - 'created_by' = to_jsonb(OLD) - 'created_by' THEN
+      AND to_jsonb(NEW) - 'created_by' = to_jsonb(OLD) - 'created_by'
+      AND NOT EXISTS (SELECT 1 FROM public.admin_user WHERE id = OLD.created_by) THEN
       RETURN NEW;
     END IF;
   ELSIF EXISTS (
-    SELECT 1 FROM "cod_bank_profile_version"
+    SELECT 1 FROM public.cod_bank_profile_version
     WHERE provider_code = OLD.provider_code AND version > OLD.version
   ) THEN
     RETURN OLD;

@@ -536,13 +536,14 @@ export interface AdminClient {
    */
   setEmailRouteMode(body: SetAdminEmailRouteBody, options?: CallOptions): Result<AdminEmailRoute>;
   getIntegration(id: string, options?: CallOptions): Result<AdminIntegrationDetail>;
-  /** Explicit read-only probe of a complete saved version; no key/password accepted. */
+  /** Owner-only read of the current COD payout details for an installed shipping integration. */
   getCodBankProfile(id: string, options?: CallOptions): Result<GetAdminCodBankProfileResult>;
   putCodBankProfile(
     id: string,
     body: PutAdminCodBankProfileBody,
     options?: CallOptions,
   ): Result<PutAdminCodBankProfileResult>;
+  /** Explicit read-only probe of a complete saved version; no key/password accepted. */
   checkIntegration(
     id: string,
     body: CheckAdminIntegrationBody,
