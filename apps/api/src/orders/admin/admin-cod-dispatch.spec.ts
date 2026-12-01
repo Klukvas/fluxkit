@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expireDueOrders } from "../../jobs/expire-due-orders.job.js";
 import { JobsRepository } from "../../jobs/jobs.repository.js";
@@ -215,6 +216,41 @@ describe("COD dispatch and the COD guards (real Postgres)", () => {
         expect(refused.body).toMatchObject({ code: "rule_violation", rule: "cod_not_payable" });
         expect(await world.snapshot(order)).toEqual(before);
       }
+    });
+
+    it("refuses before the online-payment guard: an attempt in flight is not reported and an open one is not invalidated", async () => {
+      const attemptOf = async (orderId: string, status: string) => {
+        const id = randomUUID();
+        await world.pool.query(
+          `insert into payment (id, order_id, provider_code, provider_payment_id, amount, currency, status, expires_at,
+             next_check_at, created_by, idempotency_key, redirect_url)
+           values ($1::uuid, $2::uuid, 'wayforpay', $1::uuid::text, 1000, 'UAH', $3, now() + interval '10 minutes',
+             now() + interval '1 minute', 'guest', $4::uuid,
+             case when $3 = 'awaiting_customer' then 'https://pay.example.test/x' end)`,
+          [id, orderId, status, randomUUID()],
+        );
+        return id;
+      };
+      const statusOf = async (paymentId: string) =>
+        (
+          await world.pool.query<{ status: string }>("select status from payment where id = $1", [
+            paymentId,
+          ])
+        ).rows[0]?.status;
+
+      const inFlight = await world.cod();
+      const processing = await attemptOf(inFlight.id, "processing");
+      const refused = await world.orders.pay(inFlight, "BANK-3");
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ code: "rule_violation", rule: "cod_not_payable" });
+      expect(await statusOf(processing)).toBe("processing");
+
+      const open = await world.cod();
+      const awaiting = await attemptOf(open.id, "awaiting_customer");
+      expect((await world.orders.pay(open, "BANK-4")).body).toMatchObject({
+        rule: "cod_not_payable",
+      });
+      expect(await statusOf(awaiting)).toBe("awaiting_customer");
     });
 
     it("OrdersService.markPaid answers order_not_payable for a COD order before the amount check", async () => {

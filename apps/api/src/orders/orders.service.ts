@@ -295,8 +295,9 @@ export class OrdersService implements OrderPaymentsPort {
   }
 
   /**
-   * An admin's manual mark paid (offline payments such as a bank transfer; ADR 0032 decision 10, owner answer 3): the
-   * online-payment guard first, under the order lock, then `markPaidIn` in the same transaction. Refused
+   * An admin's manual mark paid (offline payments such as a bank transfer; ADR 0032 decision 10, owner answer 3): a COD
+   * order is refused first (`order_not_payable`, ADR 0063 §2), so it never touches its payment attempts' locks or
+   * invalidates one; then the online-payment guard, under the order lock, then `markPaidIn` in the same transaction. Refused
    * `payment_in_progress` while an online attempt is `processing`, `create_unknown` or `creating`; an
    * `awaiting_customer` attempt is closed `invalidated` (job 11 invalidates its invoice; a success that still lands is a
    * `payment_reference_conflict` and is refunded automatically). `markPaid` (the port) keeps its contract unchanged.
@@ -312,6 +313,9 @@ export class OrdersService implements OrderPaymentsPort {
       const order = await this.orders.lockById(tx, orderId);
       if (order === undefined) {
         return { ok: false, reason: "order_not_found" };
+      }
+      if (isCodPaymentMethod(order.paymentMethod)) {
+        return { ok: false, reason: "order_not_payable" };
       }
       if (!(await this.guardOnlinePayments(tx, order, actor, now))) {
         return { ok: false, reason: "payment_in_progress" };
@@ -387,45 +391,6 @@ export class OrdersService implements OrderPaymentsPort {
       codShipmentId: admission.shipmentId,
     });
     return { result: fulfilmentResult(result) };
-  }
-
-  /**
-   * Whether a COD dispatch's stock effect (`commit_all`) would succeed for a LOCKED `awaiting_payment` order right now,
-   * without changing anything: the waybill claim of ADR 0063 §6 dry-runs it before any carrier call. Runs the real
-   * effect in a savepoint that is ALWAYS rolled back: `ok`, `reservation_not_active` or `awaiting_stock`.
-   */
-  async checkCodCommit(
-    tx: Transaction,
-    order: OrderRow,
-    actor: OrderActorRef,
-  ): Promise<
-    | { readonly ok: true }
-    | { readonly ok: false; readonly reason: "reservation_not_active" | "awaiting_stock" }
-  > {
-    const adminId = actor.type === "admin" ? actor.adminId : null;
-    try {
-      await tx.transaction(async (savepoint) => {
-        await this.stockEffects.apply(
-          savepoint,
-          order,
-          { from: "awaiting_payment", to: "fulfilled_unpaid", effect: "commit_all" },
-          { adminId },
-          this.clock.now(),
-        );
-        throw new DryRunRolledBack();
-      });
-    } catch (error) {
-      if (error instanceof TransitionRefused) {
-        if (error.reason === "reservation_not_active" || error.reason === "awaiting_stock") {
-          return { ok: false, reason: error.reason };
-        }
-        throw error;
-      }
-      if (!(error instanceof DryRunRolledBack)) {
-        throw error;
-      }
-    }
-    return { ok: true };
   }
 
   /**
