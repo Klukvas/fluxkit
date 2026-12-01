@@ -165,6 +165,15 @@ describe("checkout payment chooser: cash on delivery (ADR 0063 step 6)", () => {
     expect(markup).not.toContain("§checkout.payment.noteCod");
   });
 
+  it("keeps the fee note out of the radio's label, so its name is the method only and the note is read once", () => {
+    const markup = renderToStaticMarkup(view(offered([online, cod])));
+    const labels = markup.match(/<label\b[\s\S]*?<\/label>/g) ?? [];
+    const codLabel = labels.find((label) => label.includes('value="cod"'));
+    expect(codLabel).toContain("§payment.method.cod");
+    expect(codLabel).not.toContain("§payment.cod.feeNote");
+    expect(codLabel).not.toContain('id="payment-method-cod-note"');
+  });
+
   it("follows the choice: COD wording when COD is chosen, card wording when a card method is", () => {
     expect(html(offered([online, cod], { selected: "cod" }))).toContain(
       "§checkout.payment.noteCod",

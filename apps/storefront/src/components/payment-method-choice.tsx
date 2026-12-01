@@ -33,7 +33,7 @@ export function PaymentMethodRadios({
       {codes.map((code) => {
         const note = notes[code];
         const noteId = `${name}-${code}-note`;
-        return (
+        const radio = (
           <label key={code} className="flex min-h-11 items-center gap-2 text-foreground">
             <input
               type="radio"
@@ -44,17 +44,19 @@ export function PaymentMethodRadios({
               onChange={() => onSelect(code)}
               {...(note === undefined ? {} : { "aria-describedby": noteId })}
             />
-            {note === undefined ? (
-              <span>{t(paymentMethodKey(code))}</span>
-            ) : (
-              <span className="flex flex-col">
-                <span>{t(paymentMethodKey(code))}</span>
-                <span id={noteId} className="text-sm text-muted-foreground">
-                  {note}
-                </span>
-              </span>
-            )}
+            <span>{t(paymentMethodKey(code))}</span>
           </label>
+        );
+        // The note stays outside the label: inside it, it would also become part of the radio's name and be read twice.
+        return note === undefined ? (
+          radio
+        ) : (
+          <div key={code} className="flex flex-col">
+            {radio}
+            <span id={noteId} className="ps-6 text-sm text-muted-foreground">
+              {note}
+            </span>
+          </div>
         );
       })}
     </fieldset>
