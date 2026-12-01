@@ -6,7 +6,8 @@ import { E2E_PORT, E2E_STOREFRONT_PORT, apiEnvironment, type Env } from "./env.t
 /**
  * A SECOND API (and its own same-origin proxy) on the suite's database, for scenarios the one API of `playwright.config.ts`
  * cannot show: the same shop with an optional feature switched OFF after a page rendered (the storefront's server still reads
- * the main API, the browser talks to this one), and a Redis outage of the API's rate-limit store. TEST-ONLY. It never
+ * the main API, the browser talks to this one), a Redis outage of the API's rate-limit store, and cash on delivery switched
+ * ON (`PAYMENT_COD_ENABLED`) while the suite's own API keeps the template's default (off). TEST-ONLY. It never
  * migrates or seeds (the main API's `prepare-database.ts` did); it is the built `apps/api/dist/main.js`, started with the
  * suite's environment (`apiEnvironment()`) plus `overrides`. Cookies of `127.0.0.1` are sent to every port, so the browser's
  * cart and session follow it.
@@ -105,6 +106,8 @@ export const EXTRA_PORTS = {
   outageApi: E2E_PORT + 12,
   outageProxy: E2E_PORT + 13,
   outageRedis: E2E_PORT + 14,
+  codApi: E2E_PORT + 15,
+  codProxy: E2E_PORT + 16,
 } as const;
 
 /**

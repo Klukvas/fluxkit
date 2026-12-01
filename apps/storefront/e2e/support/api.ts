@@ -295,6 +295,8 @@ export interface AdminOrderView {
   items: { sku: string; quantity: number; lineTotal: Money }[];
   total: Money;
   subtotal: Money;
+  /** The method chosen at checkout (`cod` for cash on delivery); `null` for an order placed without one. */
+  paymentMethod: string | null;
 }
 
 /** The owner created by `prepare-database.ts`, signed in. Used only to change the catalog behind the shopper's back. */
@@ -424,6 +426,8 @@ export class AdminApi {
     providerCode?: string;
     description?: string;
     countryCodes?: string[];
+    /** Offer cash on delivery with this method (ADR 0063); checkout offers it only on an API with `PAYMENT_COD_ENABLED`. */
+    codEnabled?: boolean;
   }): Promise<{ id: string; code: string }> {
     const text = (value: string) => ({ uk: value, en: value });
     return json(
@@ -437,6 +441,7 @@ export class AdminApi {
           ...(input.providerCode === undefined ? {} : { providerCode: input.providerCode }),
           pricing: input.pricing,
           countryCodes: input.countryCodes ?? ["UA"],
+          ...(input.codEnabled === undefined ? {} : { codEnabled: input.codEnabled }),
           isActive: true,
         },
       }),
@@ -541,7 +546,21 @@ export class AdminApi {
     );
   }
 
-  /** Creates the carrier waybill of a paid order (the fake provider answers at once) and returns its tracking number. */
+  /**
+   * `POST /admin/orders/{id}/mark-fulfilled`: fulfils a paid order or, for cash on delivery, dispatches an `awaiting_payment`
+   * order whose waybill the carrier confirmed (status `fulfilled_unpaid`).
+   */
+  async markFulfilled(orderId: string): Promise<void> {
+    await json(
+      await this.context.post(`/admin/orders/${orderId}/mark-fulfilled`, { headers: CSRF }),
+      200,
+    );
+  }
+
+  /**
+   * Creates the carrier waybill of a paid order, or the cash-on-delivery label of an unpaid COD order (the fake provider
+   * answers at once), and returns its tracking number.
+   */
   async createShipment(orderId: string): Promise<string> {
     const result = await json<{ shipment: { status: string; trackingNumber: string | null } }>(
       await this.context.post(`/admin/orders/${orderId}/shipments`, {
