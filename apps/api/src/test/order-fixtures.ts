@@ -69,7 +69,8 @@ export async function deletePaymentsOfOrders(
  * - An order with a payout line (a settled COD order) stays for good: migration 0029 refuses UPDATE, DELETE and TRUNCATE
  *   of `cod_payout`, also for tests, and the line RESTRICTs the order and its pinned shipment. Like an order with a
  *   discount snapshot (`cleanupOrders` in `discount-checkout.ts`) it is left as inert history (`fulfilled`, nothing
- *   active): its reservation links go, so the catalog can be deleted, and its shipments are no longer polled.
+ *   active): its reservation links go, so the catalog can be deleted, and its shipments are ended (`delivered`) and no
+ *   longer polled.
  * - Any other COD order loses its pin (`cod_shipment_id` RESTRICTs the shipment). A dispatched or closed one can not lose
  *   it in that state (CHECKs), so it is moved to `expired` first: a status only this cleanup gives it, right before the
  *   order is deleted.
@@ -87,6 +88,14 @@ export async function releaseCodRowsOfOrders(
   await pool.query(
     `delete from order_item_reservation
       where order_item_id in (select id from order_item where order_id = any($1::uuid[]))`,
+    [[...kept]],
+  );
+  // A settled order's parcel was delivered: its waybill ends as `delivered`, as the carrier would report. Left open, it
+  // would block every later save of the carrier's sender profile (`shipping_profile_work_open`) for the rest of the run.
+  await pool.query(
+    `update shipment
+        set status = 'delivered', delivered_at = coalesce(delivered_at, now()), next_track_at = null, updated_at = now()
+      where order_id = any($1::uuid[]) and status not in ('delivered', 'returned', 'cancelled', 'failed')`,
     [[...kept]],
   );
   await pool.query("update shipment set next_track_at = null where order_id = any($1::uuid[])", [
