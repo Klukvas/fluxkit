@@ -124,9 +124,14 @@ describe("client bundle boundary", () => {
       "g",
     );
     for (const file of clientFiles) {
+      // A feature slice's control (`(feature-<name>)/_feature/`, discounts plan 4.1) gets its own `features.<name>.` texts from
+      // its host (`features/controls.tsx`: the enabled controls' texts are passed with the page), not from the client subset.
+      const slice = /\(feature-([a-z][a-z0-9-]*)\)[\\/]_feature[\\/]/.exec(file.path)?.[1];
       for (const match of file.text.matchAll(literal)) {
         const key = match[1] as string;
-        const serialized = CLIENT_MESSAGE_PREFIXES.some((prefix) => key.startsWith(prefix));
+        const serialized =
+          CLIENT_MESSAGE_PREFIXES.some((prefix) => key.startsWith(prefix)) ||
+          (slice !== undefined && key.startsWith(`features.${slice}.`));
         expect(serialized, `${file.path} uses "${key}", which the browser does not receive`).toBe(
           true,
         );

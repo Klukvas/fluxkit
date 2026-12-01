@@ -17,6 +17,8 @@ const PAGE_FILES = ROUTE_FILE_EXTENSIONS.map((extension) => `page.${extension}`)
 /** The only file names a slice holds outside its private `_` folders. */
 const SLICE_PAGE = "page.tsx";
 const SLICE_LAYOUT = "layout.tsx";
+/** The client module of a slice's controls (discounts plan 4.1), in its private `_feature/` folder. */
+const SLICE_CONTROLS = "controls.tsx";
 
 /**
  * The exported functions a page may have; each must start with the gate. `generateStaticParams` is not among them: it runs at
@@ -253,6 +255,8 @@ export function layoutProblems(source: string): string[] {
 /**
  * Every rule a slice breaks (empty when none):
  * - a malformed group name; no manifest `_feature/feature.ts` or no `_feature/messages/<locale>.json`;
+ * - neither a page nor `_feature/controls.tsx`; a control-only slice (no page) with a `layout.tsx` (nothing of it routes);
+ *   a slice with pages without its layout;
  * - outside its private `_` folders, any file but `layout.tsx` at its root and `page.tsx` files: a route handler, a metadata
  *   image or sitemap file, `default.tsx`, `template.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx` or a nested layout would
  *   run without the gate (the not-found view is the app's own, `[locale]/not-found.tsx`); a parallel `@slot` or intercepting
@@ -276,9 +280,21 @@ export function featureSliceProblems(
       continue;
     }
     const name = slice.name;
+    const pages = slicePages(slice);
+    const hasControls = existsSync(join(slice.directory, "_feature", SLICE_CONTROLS));
     const layout = join(slice.directory, SLICE_LAYOUT);
+    if (pages.length === 0 && !hasControls) {
+      problems.push(
+        `${where}: no page and no _feature/${SLICE_CONTROLS} (a slice has pages, controls or both)`,
+      );
+    }
     if (!existsSync(layout)) {
-      problems.push(`${where}: no layout.tsx`);
+      // A control-only slice routes nothing, so it needs no layout.
+      if (pages.length > 0) problems.push(`${where}: no layout.tsx`);
+    } else if (pages.length === 0) {
+      if (hasControls) {
+        problems.push(`${where}: layout.tsx without a page (a control-only slice routes nothing)`);
+      }
     } else {
       for (const problem of layoutProblems(readFileSync(layout, "utf8"))) {
         problems.push(`${where}/layout.tsx: ${problem}`);
@@ -315,8 +331,6 @@ export function featureSliceProblems(
         `${where}: a loading view at ${relative(localeRoot, loading) || "."} hides a 404`,
       );
     }
-    const pages = slicePages(slice);
-    if (pages.length === 0) problems.push(`${where}: no page`);
     for (const page of pages) {
       const path = relative(localeRoot, page);
       for (const problem of pageGateProblems(readFileSync(page, "utf8"), name)) {

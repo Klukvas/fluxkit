@@ -69,6 +69,41 @@ describe("feature slice route rules (plan 2026-11-13-blog.md, E5)", () => {
     ]);
   });
 
+  it("accepts a control-only slice (no layout, no page, _feature/controls.tsx) and lists no page for it", () => {
+    const localeRoot = sliceCopy("(feature-stamp-copy)");
+    rmSync(join(localeRoot, "(feature-stamp-copy)"), { recursive: true });
+    cpSync(join(fixtureLocaleRoot, "(feature-stamp)"), join(localeRoot, "(feature-stamp)"), {
+      recursive: true,
+    });
+    expect(featureSliceProblems(localeRoot, options)).toEqual([]);
+    expect(featureSlicePages(localeRoot)).toEqual([]);
+  });
+
+  it("refuses a slice with neither a page nor controls, a layout without a page, and route files in a control-only slice", () => {
+    const empty = sliceCopy("(feature-notebook)", (slice) => {
+      rmSync(join(slice, "notebook"), { recursive: true });
+    });
+    expect(featureSliceProblems(empty, options)).toEqual([
+      "(feature-notebook): no page and no _feature/controls.tsx (a slice has pages, controls or both)",
+    ]);
+    const layoutOnly = sliceCopy("(feature-notebook)", (slice) => {
+      rmSync(join(slice, "notebook"), { recursive: true });
+      writeFileSync(join(slice, "_feature", "controls.tsx"), "export const controls = {};\n");
+    });
+    expect(featureSliceProblems(layoutOnly, options)).toEqual([
+      "(feature-notebook): layout.tsx without a page (a control-only slice routes nothing)",
+    ]);
+    const stray = sliceCopy("(feature-notebook)", (slice) => {
+      rmSync(join(slice, "notebook"), { recursive: true });
+      rmSync(join(slice, "layout.tsx"));
+      writeFileSync(join(slice, "_feature", "controls.tsx"), "export const controls = {};\n");
+      writeFileSync(join(slice, "route.ts"), "export async function GET() {}\n");
+    });
+    expect(featureSliceProblems(stray, options)).toEqual([
+      `${join("(feature-notebook)", "route.ts")}: ${onlyLayoutAndPage}`,
+    ]);
+  });
+
   it("refuses a page whose path segment is a shop page slug or a path the storefront owns, or is dynamic", () => {
     const reservedPath = sliceCopy("(feature-notebook)", (slice) => {
       cpSync(join(slice, "notebook"), join(slice, "about"), { recursive: true });

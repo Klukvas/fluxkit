@@ -229,6 +229,7 @@ describe("feature pages in the sitemap (plan 2026-11-13-blog.md, section 9)", ()
   const entry = (feature: StorefrontFeature, segment = feature.name): RegisteredFeature => ({
     folder: feature.name,
     segments: [segment],
+    hasControls: false,
     feature,
   });
   /** Feature data that answers every read with what the call gives, recording the feature it was asked for. */

@@ -20,6 +20,12 @@ function dataAnswering(outcome: CatalogOutcome<BlogSitemap>, asked: unknown[] = 
   };
 }
 
+/** The manifest's sitemap (optional in the manifest type since control-only slices; the blog always has one). */
+function blogSitemap(): NonNullable<typeof feature.sitemap> {
+  if (feature.sitemap === undefined) throw new Error("the blog manifest has no sitemap");
+  return feature.sitemap;
+}
+
 const sitemap: BlogSitemap = {
   items: [
     { slug: "newest", updatedAt: "2026-11-03T08:00:00.000Z", locales: ["uk", "en"] },
@@ -53,7 +59,7 @@ describe("the blog slice's manifest", () => {
   it("reads the sitemap route with the sitemap's one-hour cache and warns when it is truncated", async () => {
     const asked: unknown[] = [];
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const pages = await feature.sitemap({
+    const pages = await blogSitemap()({
       locale: "uk",
       data: dataAnswering({ ok: true, stale: false, data: { ...sitemap, truncated: true } }, asked),
     });
@@ -71,7 +77,7 @@ describe("the blog slice's manifest", () => {
 
   it("fails the sitemap on a refused read (a sitemap that silently lacks posts hides them)", async () => {
     await expect(
-      feature.sitemap({
+      blogSitemap()({
         locale: "uk",
         data: dataAnswering({
           ok: false,

@@ -1,0 +1,19 @@
+{
+  "features.coupons.label": "Промокод",
+  "features.coupons.hint": "Один код на замовлення. Новий код замінює поточний.",
+  "features.coupons.apply": "Застосувати",
+  "features.coupons.applying": "Застосовуємо…",
+  "features.coupons.applied": "Код {code}",
+  "features.coupons.remove": "Прибрати",
+  "features.coupons.removeLabel": "Прибрати код {code}",
+  "features.coupons.removing": "Прибираємо…",
+  "features.coupons.retry": "Спробувати ще раз",
+  "features.coupons.announce.applied": "Промокод {code} застосовано.",
+  "features.coupons.announce.removed": "Промокод прибрано.",
+  "features.coupons.error.required": "Введіть промокод.",
+  "features.coupons.error.format": "Перевірте код: від 3 до 32 літер, цифр, дефісів або підкреслень.",
+  "features.coupons.error.unavailable": "Цей код не можна застосувати до цього кошика.",
+  "features.coupons.error.tooMany": "Забагато спроб із промокодами.",
+  "features.coupons.error.network": "Не вдалося зв'язатися з магазином. Перевірте з'єднання.",
+  "features.coupons.error.noCart": "Кошик не знайдено. Оновіть сторінку й спробуйте ще раз."
+}

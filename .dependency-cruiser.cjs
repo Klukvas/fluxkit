@@ -62,15 +62,51 @@ module.exports = {
       name: "storefront-reaches-slices-only-through-the-registry",
       comment:
         "A storefront feature slice (app/[locale]/(feature-<name>)/, plan 2026-11-13-blog.md E5 and E6) is deleted with its " +
-        "feature, so no app code imports it except the one generated registry module (features/registry.generated.ts); " +
-        "Next routes its pages itself. A slice may import the app (feature -> core direction).",
+        "feature, so no app code imports it except the two generated modules: the registry (features/registry.generated.ts, " +
+        "the manifests) and the controls entry (features/controls.generated.tsx, lazy imports of _feature/controls.tsx; " +
+        "discounts plan 4.1); the next three rules limit each to its one file of a slice. Next routes its pages itself. A " +
+        "slice may import the app (feature -> core direction). " +
+        "apps/storefront/src/features/slice-imports.spec.ts runs this rule on a scratch tree.",
       severity: "error",
       from: {
         path: "^apps/storefront/src/",
         pathNot:
-          "^apps/storefront/src/(app/\\[locale\\]/\\(feature-[^/]+\\)/|features/registry\\.generated\\.ts$)",
+          "^apps/storefront/src/(app/\\[locale\\]/\\(feature-[^/]+\\)/|features/registry\\.generated\\.ts$|features/controls\\.generated\\.tsx$)",
       },
       to: { path: "^apps/storefront/src/app/\\[locale\\]/\\(feature-[^/]+\\)/" },
+    },
+    {
+      name: "storefront-registry-reaches-only-slice-manifests",
+      comment:
+        "The generated registry imports a slice's manifest (_feature/feature.ts) and nothing else of it: the manifest is loaded " +
+        "on every page, so it must not pull a slice's client code in (slice-imports.spec.ts).",
+      severity: "error",
+      from: { path: "^apps/storefront/src/features/registry\\.generated\\.ts$" },
+      to: {
+        path: "^apps/storefront/src/app/\\[locale\\]/\\(feature-[^/]+\\)/",
+        pathNot: "^apps/storefront/src/app/\\[locale\\]/\\(feature-[^/]+\\)/_feature/feature\\.ts$",
+      },
+    },
+    {
+      name: "storefront-controls-entry-reaches-only-slice-controls",
+      comment:
+        "The generated controls entry imports a slice's _feature/controls.tsx and nothing else of it (discounts plan 4.1).",
+      severity: "error",
+      from: { path: "^apps/storefront/src/features/controls\\.generated\\.tsx$" },
+      to: {
+        path: "^apps/storefront/src/app/\\[locale\\]/\\(feature-[^/]+\\)/",
+        pathNot:
+          "^apps/storefront/src/app/\\[locale\\]/\\(feature-[^/]+\\)/_feature/controls\\.tsx$",
+      },
+    },
+    {
+      name: "storefront-controls-entry-imports-slice-controls-lazily",
+      comment:
+        "The generated controls entry reaches a slice only through a dynamic import(): the controls are a lazy chunk that a " +
+        "page loads only while the feature is enabled; a static import would put every slice's controls in the page bundle.",
+      severity: "error",
+      from: { path: "^apps/storefront/src/features/controls\\.generated\\.tsx$" },
+      to: { path: "^apps/storefront/src/app/\\[locale\\]/\\(feature-[^/]+\\)/", dynamic: false },
     },
     {
       name: "storefront-slices-must-not-import-each-other",

@@ -19,6 +19,7 @@ import config, {
 } from "./next.config.js";
 import { LEGAL_PLACEHOLDER_MARKER } from "./src/config/legal";
 import { feature as fixtureFeature } from "./src/features/fixtures/app/[locale]/(feature-notebook)/_feature/feature";
+import { feature as stampFixtureFeature } from "./src/features/fixtures/app/[locale]/(feature-stamp)/_feature/feature";
 import { FEATURES_NAMESPACE, storefrontFeatures } from "./src/features/registry";
 import { buildLocaleMessages, messagesByLocale } from "./src/messages";
 import { CUSTOM_NAMESPACE } from "./src/messages/areas";
@@ -1014,7 +1015,8 @@ describe("next.config legal guard, feature slice messages (plan 2026-11-13-blog.
           readObject(join(extrasDir, `${language}.json`)),
           readObject(join(overridesDir, `${language}.json`)),
           language,
-          [fixtureFeature],
+          // Every fixture slice on disk: the notebook (pages) and the control-only stamp.
+          [fixtureFeature, stampFixtureFeature],
         ),
       );
     }
