@@ -153,9 +153,14 @@ export function captureLogs(format?: (arg: unknown) => string): {
 } {
   const lines: string[] = [];
   const spies = LOGGER_METHODS.map((method) =>
-    vi.spyOn(Logger.prototype, method).mockImplementation((...args: unknown[]) => {
+    vi.spyOn(Logger.prototype, method).mockImplementation(function (
+      this: Logger,
+      ...args: unknown[]
+    ) {
+      // Nest prints an instance's context next to the message, so it belongs to the captured text too.
+      const context = (this as unknown as { context?: unknown }).context;
       lines.push(
-        args
+        [...(context === undefined ? [] : [context]), ...args]
           .map(
             format ??
               ((arg) =>

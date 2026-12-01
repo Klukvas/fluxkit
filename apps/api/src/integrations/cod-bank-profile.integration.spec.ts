@@ -90,7 +90,9 @@ it("captures nested values from static, instance and lazy logger calls", () => {
     );
     expect(logs.text()).toContain("synthetic-static-log-marker");
     expect(logs.text()).toContain("synthetic-instance-log-marker");
+    new Logger("synthetic-context-marker").warn("Fixture warning");
     expect(logs.text()).toContain("synthetic-lazy-log-marker");
+    expect(logs.text()).toContain("synthetic-context-marker");
     expect(logs.text()).toContain("synthetic-custom-inspect-marker");
     expect(logs.text()).toContain("SyntheticLogClass");
   } finally {
