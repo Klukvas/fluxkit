@@ -48,9 +48,10 @@ export interface CodPayoutForTest {
 }
 
 /**
- * TEST ONLY. The admin order world with helpers for COD orders. Checkout cannot place a COD order before PR3a step 4,
- * so a spec places an ordinary order and turns it into a COD order with SQL (`cod`); the COD waybill is a shipment row
- * written straight into the table (`waybill`), the way the shipping side will leave it.
+ * TEST ONLY. The admin order world with helpers for COD orders. The order specs do not need the COD checkout (step 4,
+ * covered by the checkout specs and its own config), so a spec places an ordinary order and turns it into a COD order
+ * with SQL (`cod`); the COD waybill is a shipment row written straight into the table (`waybill`), the way the shipping
+ * side leaves it.
  */
 export class CodWorld {
   private constructor(readonly orders: AdminOrdersWorld) {}

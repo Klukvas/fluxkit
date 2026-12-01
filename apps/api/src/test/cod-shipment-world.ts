@@ -36,11 +36,11 @@ export interface AttentionRow {
 }
 
 /**
- * TEST ONLY. COD helpers for a `ShipmentWorld`. Checkout cannot place a COD order before ADR 0063 step 4, so `place`
- * places a normal guest order and turns it into an awaiting COD order the way placement will (the method, the dispatch
- * deadline, the reservations' expiry). `dispatch` stands in for the COD dispatch of the orders side (commit every
- * reservation through `ReservationsService`, then `fulfilled_unpaid` pinned to the shipment); `cleanup` undoes what the
- * order fixtures cannot delete (attention rows, the pinned shipment) before `ShipmentWorld.stop`.
+ * TEST ONLY. COD helpers for a `ShipmentWorld`. The shipment specs do not need the COD checkout (ADR 0063 step 4,
+ * covered by the checkout specs and its own config), so `place` places a normal guest order and turns it into an
+ * awaiting COD order the way placement does (the method, the dispatch deadline, the reservations' expiry). `dispatch` stands in for the COD dispatch of the orders side (commit every
+ * reservation through `ReservationsService`, then `fulfilled_unpaid` pinned to the shipment); `cleanup` releases attention
+ * rows and pinned shipments before `ShipmentWorld.stop` (the order fixtures do it too; settled orders are never cleaned).
  */
 export class CodShipments {
   private readonly orderIds = new Set<string>();
