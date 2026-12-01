@@ -768,6 +768,38 @@ describe("integrations (ADR 0058)", () => {
     expect(stub.calls[0]?.init.headers.get(CSRF_HEADER)).toBeNull();
   });
 
+  it("gets and saves a COD bank profile using credentialed requests and sends payout details only in the PUT body", async () => {
+    const payout = {
+      contractNumber: "Synthetic agreement",
+      merchantTaxId: "00000001",
+      iban: "UA890000000000000000000000000",
+      currency: "UAH",
+    } as const;
+    const saved = {
+      profile: { ...payout, id: VERSION, version: 1, createdAt: integration.updatedAt },
+    };
+    const stub = fakeFetch((call) =>
+      jsonOk(call.init.method === "GET" ? { profile: null } : saved),
+    );
+    const client = createAdminClient({ baseUrl: BASE, fetch: stub.fetch });
+    const fetched = await client.getCodBankProfile(ID);
+    expect(fetched.ok && fetched.data).toEqual({ profile: null });
+    const body = { ...payout, expectedVersion: 0, currentPassword: "test-password" };
+    const result = await client.putCodBankProfile(ID, body);
+    expect(result.ok && result.data).toEqual(saved);
+    const url = `${BASE}/admin/integrations/${ID}/cod-bank-profile`;
+    expect(stub.calls.map((call) => [call.init.method, call.url, call.init.credentials])).toEqual([
+      ["GET", url, "same-origin"],
+      ["PUT", url, "same-origin"],
+    ]);
+    const [get, put] = stub.calls;
+    expect(get?.init.body).toBeUndefined();
+    expect(get?.init.headers.get(CSRF_HEADER)).toBeNull();
+    expect(put?.init.headers.get(CSRF_HEADER)).toBe("1");
+    expect(put?.init.headers.get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(put?.init.body as string)).toEqual(body);
+  });
+
   it("sends a secret and the password in the JSON body only, with CSRF, once", async () => {
     const stub = fakeFetch(() => jsonOk(detail));
     const client = createAdminClient({ baseUrl: BASE, fetch: stub.fetch });

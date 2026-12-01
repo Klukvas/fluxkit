@@ -21,7 +21,7 @@ const expectedRevision = z.number().int().min(0).meta({
 });
 
 // writeOnly, no example, no default: the document must never suggest that a secret can be read back.
-const currentPassword = z.string().min(1).max(CURRENT_PASSWORD_MAX_LENGTH).meta({
+export const currentPassword = z.string().min(1).max(CURRENT_PASSWORD_MAX_LENGTH).meta({
   writeOnly: true,
   format: "password",
   description: "The signed-in owner's current password, asked again for every change.",

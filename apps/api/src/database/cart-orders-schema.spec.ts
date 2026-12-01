@@ -69,6 +69,8 @@ describe("cart, customers and orders schema (real Postgres)", () => {
     await pool.query(
       'alter table if exists "shipment" drop constraint if exists "shipment_integration_credential_version_id_fkey"',
     );
+    await pool.query('drop table if exists "cod_bank_profile_version"');
+    await pool.query('drop function if exists "cod_bank_profile_version_immutable"()');
     // Migration 0029 (ADR 0063) points sales_order at its pinned COD shipment: drop that link and the COD tables first.
     await pool.query(
       'alter table if exists "sales_order" drop constraint if exists "sales_order_cod_shipment_id_fkey"',

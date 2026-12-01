@@ -115,6 +115,8 @@ function operation(
   };
 }
 
+const COD_BANK_PROFILE_PATH = "/admin/integrations/{id}/cod-bank-profile";
+
 /**
  * The names are the client function names. `admin-contract.spec.ts` walks `docs/api/openapi.json` and fails when an
  * `/admin` operation is missing here, when a row has no operation in the document, or when method, path, statuses,
@@ -459,6 +461,10 @@ export const ADMIN_OPERATIONS = {
     },
   ),
   getIntegration: operation("GET", "/admin/integrations/{id}", [200], "integrations.manage"),
+  getCodBankProfile: operation("GET", COD_BANK_PROFILE_PATH, [200], "integrations.manage"),
+  putCodBankProfile: operation("PUT", COD_BANK_PROFILE_PATH, [200], "integrations.manage", {
+    body: "json",
+  }),
   checkIntegration: operation(
     "POST",
     "/admin/integrations/{id}/check",

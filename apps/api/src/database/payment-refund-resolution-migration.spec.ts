@@ -80,7 +80,12 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
     expect(newer.map((entry) => entry.tag)).toEqual([
       "0028_order_discounts",
       "0029_cash_on_delivery",
+      "0030_cod_bank_profile_version",
     ]);
+    const bankProfileDown = await readFile(
+      `${folder}/0030_cod_bank_profile_version.down.sql`,
+      "utf8",
+    );
     const cashOnDeliveryDown = await readFile(`${folder}/0029_cash_on_delivery.down.sql`, "utf8");
     const orderDiscountsDown = await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8");
     const down = await readFile(`${folder}/${tag}.down.sql`, "utf8");
@@ -92,6 +97,7 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
     expect(await addedColumns()).toEqual(ADDED_COLUMNS);
     expect(await automaticCheck()).toBe(AUTOMATIC_CHECK);
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(bankProfileDown);
       await pool.query(cashOnDeliveryDown);
       await pool.query(orderDiscountsDown);
       await pool.query(down);

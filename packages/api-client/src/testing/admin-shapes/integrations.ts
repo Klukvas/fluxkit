@@ -94,3 +94,22 @@ export const emailRoute: Shape<Admin.AdminEmailRoute> = {
 export const integrationDetail: Shape<Admin.AdminIntegrationDetail> = {
   object: { revision: "integer", storage: integrationStorage, integration },
 };
+
+const codBankProfile: Shape<Admin.AdminCodBankProfile> = {
+  object: {
+    id: "string",
+    version: "integer",
+    createdAt: "string",
+    contractNumber: "string",
+    merchantTaxId: "string",
+    iban: "string",
+    currency: { enum: ["UAH"] },
+  },
+};
+
+export const getCodBankProfile: Shape<Admin.GetAdminCodBankProfileResult> = {
+  object: { profile: { nullable: codBankProfile } },
+};
+export const putCodBankProfile: Shape<Admin.PutAdminCodBankProfileResult> = {
+  object: { profile: codBankProfile },
+};

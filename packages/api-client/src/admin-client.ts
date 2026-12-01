@@ -59,6 +59,9 @@ import type {
   AdminShippingProviderSettings,
   CreateAdminShippingMethodBody,
   PutAdminIntegrationSecretBody,
+  GetAdminCodBankProfileResult,
+  PutAdminCodBankProfileBody,
+  PutAdminCodBankProfileResult,
   SetAdminEmailRouteBody,
   PutAdminShippingProviderSettingsBody,
   AdminIntegrationChangeBody,
@@ -534,6 +537,12 @@ export interface AdminClient {
   setEmailRouteMode(body: SetAdminEmailRouteBody, options?: CallOptions): Result<AdminEmailRoute>;
   getIntegration(id: string, options?: CallOptions): Result<AdminIntegrationDetail>;
   /** Explicit read-only probe of a complete saved version; no key/password accepted. */
+  getCodBankProfile(id: string, options?: CallOptions): Result<GetAdminCodBankProfileResult>;
+  putCodBankProfile(
+    id: string,
+    body: PutAdminCodBankProfileBody,
+    options?: CallOptions,
+  ): Result<PutAdminCodBankProfileResult>;
   checkIntegration(
     id: string,
     body: CheckAdminIntegrationBody,
@@ -947,6 +956,10 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     listIntegrations: (opts) => call("listIntegrations", { options: opts }),
     setEmailRouteMode: (body, opts) => call("setEmailRouteMode", { body, options: opts }),
     getIntegration: (id, opts) => call("getIntegration", { pathParams: { id }, options: opts }),
+    getCodBankProfile: (id, opts) =>
+      call("getCodBankProfile", { pathParams: { id }, options: opts }),
+    putCodBankProfile: (id, body, opts) =>
+      call("putCodBankProfile", { pathParams: { id }, body, options: opts }),
     checkIntegration: (id, body, opts) =>
       call("checkIntegration", { pathParams: { id }, body, options: opts }),
     putIntegrationSecret: (id, field, body, opts) =>

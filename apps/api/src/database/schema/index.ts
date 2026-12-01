@@ -16,3 +16,4 @@ export * from "./privacy.js";
 export * from "./search.js";
 export * from "./banners.js";
 export * from "./integrations.js";
+export * from "./cod-bank-profile.js";

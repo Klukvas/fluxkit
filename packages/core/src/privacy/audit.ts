@@ -20,6 +20,7 @@ export const ADMIN_AUDIT_ACTIONS = Object.freeze([
   "email_suppression.removed",
   "admin_user.step_up_failed",
   "integration.secret_changed",
+  "integration.cod_bank_profile_saved",
   "integration.secret_retired",
   "integration.activated",
   "integration.disabled",

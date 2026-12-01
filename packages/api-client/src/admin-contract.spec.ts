@@ -63,6 +63,8 @@ import {
 import { auditEventList } from "./testing/admin-shapes/audit-log.js";
 import {
   emailRoute,
+  getCodBankProfile,
+  putCodBankProfile,
   integrationDetail,
   integrationList,
 } from "./testing/admin-shapes/integrations.js";
@@ -230,6 +232,8 @@ const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   listIntegrations: integrationList,
   setEmailRouteMode: emailRoute,
   getIntegration: integrationDetail,
+  getCodBankProfile,
+  putCodBankProfile,
   checkIntegration: {
     object: {
       versionId: "string",
@@ -392,6 +396,8 @@ const REQUEST_SHAPES: { [N in AdminOperationName]: RequestShapeOf<N> } = {
   listIntegrations: null,
   setEmailRouteMode: body.setEmailRouteMode,
   getIntegration: null,
+  getCodBankProfile: null,
+  putCodBankProfile: body.putCodBankProfile,
   checkIntegration: body.checkIntegration,
   putIntegrationSecret: body.putIntegrationSecret,
   retireIntegrationSecret: body.retireIntegrationSecret,

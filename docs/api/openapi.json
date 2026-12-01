@@ -2757,6 +2757,7 @@
                 "email_suppression.removed",
                 "admin_user.step_up_failed",
                 "integration.secret_changed",
+                "integration.cod_bank_profile_saved",
                 "integration.secret_retired",
                 "integration.activated",
                 "integration.disabled",
@@ -2838,6 +2839,7 @@
                               "email_suppression.removed",
                               "admin_user.step_up_failed",
                               "integration.secret_changed",
+                              "integration.cod_bank_profile_saved",
                               "integration.secret_retired",
                               "integration.activated",
                               "integration.disabled",
@@ -44584,6 +44586,371 @@
           }
         },
         "summary": "Get one integration",
+        "tags": ["admin-integrations"],
+        "x-fluxkit-permission": "integrations.manage"
+      }
+    },
+    "/admin/integrations/{id}/cod-bank-profile": {
+      "get": {
+        "description": "Owner-only. An installed shipping integration can have a profile while disabled.",
+        "operationId": "IntegrationsController_getCodBankProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Integration id from `GET /admin/integrations`.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current payout details, or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "profile": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "contractNumber": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[!-~](?:[ -~]*[!-~])?(?![\\s\\S])"
+                        },
+                        "merchantTaxId": {
+                          "type": "string",
+                          "pattern": "^(?:[0-9]{8}|[0-9]{10})(?![\\s\\S])"
+                        },
+                        "iban": {
+                          "type": "string",
+                          "minLength": 29,
+                          "maxLength": 29,
+                          "pattern": "^UA[0-9]{8}[A-Z0-9]{19}(?![\\s\\S])"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": ["UAH"]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "createdAt",
+                        "contractNumber",
+                        "merchantTaxId",
+                        "iban",
+                        "currency"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["profile"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the role lacks the route's permission, or the X-Fluxkit-CSRF header or JSON content type is missing on a state-changing request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read the current COD bank profile",
+        "tags": ["admin-integrations"],
+        "x-fluxkit-permission": "integrations.manage"
+      },
+      "put": {
+        "description": "Owner-only, with current password and the shared step-up limits (429 or 503 with Retry-After). Use expectedVersion 0 for an empty profile. 409 rules: cod_bank_profile_version_stale, cod_bank_profile_version_exhausted.",
+        "operationId": "IntegrationsController_putCodBankProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Integration id from `GET /admin/integrations`.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing admin request, the sign-in included, also for anonymous callers (CSRF defence, ADR 0009). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "currentPassword": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "writeOnly": true,
+                    "format": "password",
+                    "description": "The signed-in owner's current password, asked again for every change."
+                  },
+                  "contractNumber": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[!-~](?:[ -~]*[!-~])?(?![\\s\\S])"
+                  },
+                  "merchantTaxId": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9]{8}|[0-9]{10})(?![\\s\\S])"
+                  },
+                  "iban": {
+                    "type": "string",
+                    "minLength": 29,
+                    "maxLength": 29,
+                    "pattern": "^UA[0-9]{8}[A-Z0-9]{19}(?![\\s\\S])"
+                  },
+                  "currency": {
+                    "type": "string",
+                    "enum": ["UAH"]
+                  }
+                },
+                "required": [
+                  "expectedVersion",
+                  "currentPassword",
+                  "contractNumber",
+                  "merchantTaxId",
+                  "iban",
+                  "currency"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The profile version saved by this request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "profile": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2147483647
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "contractNumber": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[!-~](?:[ -~]*[!-~])?(?![\\s\\S])"
+                        },
+                        "merchantTaxId": {
+                          "type": "string",
+                          "pattern": "^(?:[0-9]{8}|[0-9]{10})(?![\\s\\S])"
+                        },
+                        "iban": {
+                          "type": "string",
+                          "minLength": 29,
+                          "maxLength": 29,
+                          "pattern": "^UA[0-9]{8}[A-Z0-9]{19}(?![\\s\\S])"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": ["UAH"]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "createdAt",
+                        "contractNumber",
+                        "merchantTaxId",
+                        "iban",
+                        "currency"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["profile"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the role lacks the route's permission, or the X-Fluxkit-CSRF header or JSON content type is missing on a state-changing request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Save a new COD bank profile version",
         "tags": ["admin-integrations"],
         "x-fluxkit-permission": "integrations.manage"
       }

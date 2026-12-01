@@ -22,6 +22,7 @@ JSON, UTF-8. The top-level keys appear in this order: `format`, `generatedAt`, `
 ## Rules
 
 - Times are ISO strings; money is a minor-unit integer next to a currency code; absent values are `null`, never omitted (except optional address fields).
+- Shop COD bank profiles (D22) are outside the shopper subject scope. The export and erasure paths never traverse `cod_bank_profile_version` or disclose its agreement, tax ID, IBAN or version ID.
 - Never present at any depth: password and token hashes, `accessTokenHash`, `requestFingerprint`, idempotency keys, `providerRef`, `providerPaymentId`, `redirectUrl`, admin ids and `createdBy`, lockout counters, any key ending in `Id`. The builder copies only the keys above; `findForbiddenExportKeys` is the scanner the tests (and later the API specs) use.
 - A change of an existing key or meaning is a new format version (`v2`) served next to `v1`; adding a key is a minor change.
 - TODO(fluxkit): legal review of the content (plan task O4) before an EU launch.

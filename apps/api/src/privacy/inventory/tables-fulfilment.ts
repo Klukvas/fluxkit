@@ -126,6 +126,29 @@ export const fulfilmentTables: Inventory = {
     updated_by: actorSetNull,
   },
 
+  cod_bank_profile_version: {
+    ...none("D22", "id", "provider_code", "version", "currency", "created_at"),
+    ...many(
+      classified(
+        "personal",
+        "D22",
+        "excluded",
+        "out_of_scope",
+        "The merchant agreement and account identify the shop and can identify a sole proprietor. Customer subject actions concern the shopper.",
+      ),
+      "contract_number",
+      "merchant_tax_id",
+      "iban",
+    ),
+    created_by: classified(
+      "staff",
+      "D22",
+      "excluded",
+      "set_null",
+      "The creator is a staff account and its foreign key clears on staff deletion.",
+    ),
+  },
+
   payment: {
     ...none("D14", "check_attempts", "next_check_at", "needs_attention", "attention_code"),
     ...many(

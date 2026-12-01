@@ -8,11 +8,13 @@ const RESTRICT_VIOLATION = "23001";
 /**
  * Every table whose rows are append-only or immutable (a row-level BEFORE UPDATE OR DELETE trigger of migrations 0003,
  * 0004, 0006, 0008, 0009 and 0028; ADR 0012, 0019, 0033, discounts plan section 7), and cod_payout (0029, ADR 0063: BEFORE
- * UPDATE only). A row trigger does not fire for TRUNCATE, so migration 0011 adds a statement-level BEFORE TRUNCATE trigger
- * to each (0028 and 0029 to their own tables).
+ * UPDATE only), and cod_bank_profile_version (0030, ADR 0064). A row trigger does not fire for TRUNCATE, so migration 0011
+ * adds a statement-level BEFORE TRUNCATE trigger to each (0028, 0029 and 0030 to their own tables).
  */
 const APPEND_ONLY_TABLES = [
   "admin_audit_event",
+  // Migration 0030: immutable versions; only a superseded version may be deleted (cod-bank-profile-migration.spec.ts).
+  "cod_bank_profile_version",
   // Migration 0029: immutable against UPDATE (DELETE stays possible, see cash-on-delivery-migration.spec.ts).
   "cod_payout",
   "order_adjustment",

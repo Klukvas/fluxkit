@@ -36,6 +36,7 @@ Typed clients for the public store API (`createStoreClient`) and the admin API (
 
 - `src/admin-types.ts`, `src/admin-contract.spec.ts` — additive ordered email provider status/UTC retained all-account usage types and OpenAPI parity, plus nullable durable `routeProviderCode`; preserve legacy status fields and permissions.
 
+- `src/admin-types/integrations.ts`, `src/admin-operations.ts`, `src/admin-client.ts` — owner COD bank profile get and compare-and-set save (ADR 0064), with exact OpenAPI shape checks.
 - `src/admin-types.ts`, `src/admin-operations.ts`, `src/admin-client.ts` — integrations (ADR 0058): `AdminIntegration`, `AdminIntegrationSecret` (`last4` is always `null`), list and detail answers with `revision` and `storage`, the two write bodies; `listIntegrations`, `getIntegration`, `putIntegrationSecret`, `retireIntegrationSecret` (all `integrations.manage`); the permission `integrations.manage`, the audit actions `admin_user.step_up_failed`, `integration.secret_changed`, `integration.secret_retired` and the target kind `integration`. No answer type carries a secret.
 - `src/testing/shape.ts` — also the shape `"null"` for a field that is always null (documented as a nullable one-value enum).
 - `src/admin-client.spec.ts`, `src/admin-contract.spec.ts` — the four integration routes: method, path, CSRF, secret and password in the JSON body only, the 403 `current_password_incorrect` and 429 answers, and OpenAPI shape parity.

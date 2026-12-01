@@ -137,7 +137,7 @@ export async function ensureMigrated(
     }
     // Dropping a table does not drop the sequence of 0010 (its column default only uses it).
     await client.query('drop sequence if exists "public"."search_sync_seq"');
-    // Dropping a table does not drop the trigger functions of migrations 0003, 0004, 0006, 0008, 0009, 0011, 0020, 0028 and 0029; leaving one would make the migration fail.
+    // Standalone trigger functions survive their tables and would block migration replay.
     for (const name of [
       "append_only_refuse_truncate",
       "admin_audit_event_append_only",
@@ -154,6 +154,7 @@ export async function ensureMigrated(
       "order_discount_immutable",
       "cod_payout_requires_cod_order",
       "cod_payout_immutable",
+      "cod_bank_profile_version_immutable",
       "sales_order_cod_payout_pinned",
     ]) {
       await client.query(`drop function if exists "public".${client.escapeIdentifier(name)}()`);
