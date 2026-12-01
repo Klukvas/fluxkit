@@ -29,6 +29,8 @@ export interface AdminShippingMethod {
   countryCodes: string[];
   isActive: boolean;
   position: number;
+  /** Offers cash on delivery at checkout (ADR 0063 §7); admin only. */
+  codEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -47,6 +49,8 @@ export interface CreateAdminShippingMethodBody {
   countryCodes: string[];
   isActive?: boolean;
   position?: number;
+  /** `true` only for a method of an enabled carrier that collects cash on delivery in the shop currency (409 otherwise). */
+  codEnabled?: boolean;
 }
 
 /** The code never changes. */
@@ -60,6 +64,8 @@ export interface UpdateAdminShippingMethodBody {
   countryCodes?: string[];
   isActive?: boolean;
   position?: number;
+  /** `true` only for a method of an enabled carrier that collects cash on delivery in the shop currency (409 otherwise). */
+  codEnabled?: boolean;
 }
 
 /** The saved non-secret profile of a provider; `{}` and two nulls before the first save. */

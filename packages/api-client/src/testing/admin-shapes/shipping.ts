@@ -38,6 +38,7 @@ export const shippingMethod: Shape<AdminShippingMethod> = {
     countryCodes: { array: "string" },
     isActive: "boolean",
     position: "integer",
+    codEnabled: "boolean",
     createdAt: "string",
     updatedAt: "string",
   },

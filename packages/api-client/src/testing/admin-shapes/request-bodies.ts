@@ -152,6 +152,7 @@ export const body = {
       countryCodes: { array: "string" },
       isActive: { optional: "boolean" },
       position: { optional: "integer" },
+      codEnabled: { optional: "boolean" },
     },
   } satisfies Shape<Admin.CreateAdminShippingMethodBody>,
   updateShippingMethod: {
@@ -165,6 +166,7 @@ export const body = {
       countryCodes: { optional: { array: "string" } },
       isActive: { optional: "boolean" },
       position: { optional: "integer" },
+      codEnabled: { optional: "boolean" },
     },
   } satisfies Shape<Admin.UpdateAdminShippingMethodBody>,
   putShippingProviderSettings: {
