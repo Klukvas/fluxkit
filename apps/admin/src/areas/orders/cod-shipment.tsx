@@ -43,15 +43,21 @@ export function codShipmentItems(
 export function CodShipmentAlerts({
   t,
   shipment,
+  confirmAbsentFrom = null,
 }: {
   t: Translator;
   shipment: Pick<AdminShipment, "cod" | "operation" | "status">;
+  /** The formatted time from which the open claim may be confirmed absent, while it is still ahead; else `null`. */
+  confirmAbsentFrom?: string | null;
 }) {
   return (
     <>
       {shipment.operation === null ? null : (
         <Alert variant="warning" title={t("shipment.card.operationTitle")}>
           <p>{t("shipment.card.operationBody")}</p>
+          {confirmAbsentFrom === null ? null : (
+            <p>{t("shipment.card.operationWait", { at: confirmAbsentFrom })}</p>
+          )}
         </Alert>
       )}
       {shipment.cod !== null && shipment.status === "returned" ? (

@@ -15,6 +15,8 @@ import {
   STALE_PENDING_MS,
   activeShipment,
   createGate,
+  COD_CLAIM_CONFIRMABLE_AFTER_MS,
+  confirmAbsentAvailableAt,
   offeredShipmentActions,
   shipmentActor,
   showsCreateForm,
@@ -232,6 +234,17 @@ describe("the actions offered for a cash-on-delivery shipment (ADR 0063 §6; hin
     expect(offeredShipmentActions(pending, READER, NOW, "awaiting_payment")).not.toContain(
       "confirmAbsent",
     );
+  });
+
+  it("names when an open claim may first be confirmed absent: 15 minutes after the claim, never later (the API's minimum)", () => {
+    const at = (claimedAt: string) => confirmAbsentAvailableAt({ kind: "create", claimedAt }, NOW);
+    expect(COD_CLAIM_CONFIRMABLE_AFTER_MS).toBe(15 * 60_000);
+    expect(at("2026-10-25T11:50:00.000Z")).toBe("2026-10-25T12:05:00.000Z");
+    expect(at("2026-10-25T11:45:00.001Z")).toBe("2026-10-25T12:00:00.001Z");
+    // Due now or past: no hint (the action is offered as it is).
+    expect(at("2026-10-25T11:45:00.000Z")).toBeNull();
+    expect(at(claim.claimedAt)).toBeNull();
+    expect(confirmAbsentAvailableAt(null, NOW)).toBeNull();
   });
 
   it("keeps the actions of a shipment without COD as before, whatever the order status", () => {

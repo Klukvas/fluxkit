@@ -469,6 +469,7 @@
   "shipment.field.operation.cancel": "Cancelling the waybill, since {at}",
   "shipment.card.operationTitle": "A carrier operation is open",
   "shipment.card.operationBody": "The carrier's answer is pending or was lost. Until it is settled, the order cannot be dispatched, cancelled or get another label. Refresh or check with the carrier; if the waybill does not exist, confirm its absence with a reason.",
+  "shipment.card.operationWait": "Its own answer may still arrive: confirm the absence no earlier than {at}.",
   "shipment.card.codReturned": "“Returned” means back at the carrier's branch, not on the shelf: collect the parcel before selling those units.",
   "shipment.create.titleCod": "Prepare a cash-on-delivery label",
   "shipment.create.codIntro": "The carrier will collect {amount} (the order total) from the recipient. The order's stock stays held while the label exists; dispatch the order once the carrier confirmed the amount.",

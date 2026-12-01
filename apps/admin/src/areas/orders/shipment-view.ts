@@ -68,6 +68,26 @@ export function activeShipment(shipments: readonly AdminShipment[]): AdminShipme
 /** A pending shipment older than this is left by a crash and can be settled with the carrier (the API: 2 minutes). */
 export const STALE_PENDING_MS = 2 * 60_000;
 
+/**
+ * The API refuses to confirm an open COD claim absent while it is younger than the carrier call timeout or the 15-minute
+ * overdue threshold (`COD_CLAIM_OVERDUE_AFTER_MS`), whichever is longer (`claim_too_recent`): its own answer may still
+ * arrive. The admin knows only the threshold, so it never hints a later time than the API's earliest.
+ */
+export const COD_CLAIM_CONFIRMABLE_AFTER_MS = 15 * 60_000;
+
+/**
+ * When an open COD claim may first be confirmed absent (ISO), or `null` when no claim is open or that time has passed.
+ * A hint only: the action stays offered, the API decides.
+ */
+export function confirmAbsentAvailableAt(
+  operation: AdminShipment["operation"],
+  now: Date,
+): string | null {
+  if (operation === null) return null;
+  const availableAt = new Date(operation.claimedAt).getTime() + COD_CLAIM_CONFIRMABLE_AFTER_MS;
+  return availableAt > now.getTime() ? new Date(availableAt).toISOString() : null;
+}
+
 export const SHIPMENT_ACTIONS = [
   "refresh",
   "cancel",

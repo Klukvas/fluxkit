@@ -29,6 +29,7 @@ import type { ShipmentNotice } from "./shipment-outcome";
 import {
   SHIPMENT_STATUS_TONES,
   STALE_PENDING_MS,
+  confirmAbsentAvailableAt,
   payerLabelKey,
   shipmentActor,
   shipmentStatusLabelKey,
@@ -386,6 +387,11 @@ function ShipmentCard({
   const stalePending =
     shipment.status === "pending" &&
     now.getTime() - new Date(shipment.createdAt).getTime() >= STALE_PENDING_MS;
+  // An absolute time, not "in N minutes": it stays true however long the page is left open.
+  const availableAt = actions.includes("confirmAbsent")
+    ? confirmAbsentAvailableAt(shipment.operation, now)
+    : null;
+  const confirmAbsentFrom = availableAt === null ? null : date(availableAt);
 
   return (
     <article
@@ -406,7 +412,7 @@ function ShipmentCard({
       ) : shipment.status === "failed" ? (
         <p className="text-muted-foreground">{t("shipment.card.failedBody")}</p>
       ) : null}
-      <CodShipmentAlerts t={t} shipment={shipment} />
+      <CodShipmentAlerts t={t} shipment={shipment} confirmAbsentFrom={confirmAbsentFrom} />
       <DescriptionList items={items} />
       {actions.length === 0 ? null : (
         <div className="flex flex-wrap gap-3">

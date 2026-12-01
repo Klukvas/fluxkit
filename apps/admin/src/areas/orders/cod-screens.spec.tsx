@@ -17,7 +17,7 @@ import { CodAttentionView } from "./cod-attention-section";
 import { CLOSURE_CHECKLIST, CloseCodDialog, NoteDialog, SettleCodDialog } from "./cod-dialogs";
 import { EMPTY_CLOSE } from "./cod-forms";
 import { CodPanel } from "./cod-panel";
-import { codShipmentItems } from "./cod-shipment";
+import { CodShipmentAlerts, codShipmentItems } from "./cod-shipment";
 import {
   COD_ATTENTION_CODES,
   canResolveAttention,
@@ -373,6 +373,18 @@ describe("the COD facts of a shipment card", () => {
     expect(
       ids(shipment({ operation: { kind: "create", claimedAt: "2026-10-25T11:00:00.000Z" } })),
     ).toEqual(["cod", "codConfirmed", "operation"]);
+  });
+
+  it("an open operation names the earliest time to confirm the absence while it is ahead, and only then", () => {
+    const open = shipment({ operation: { kind: "create", claimedAt: "2026-10-25T11:00:00.000Z" } });
+    const waiting = renderInRouter(
+      <CodShipmentAlerts t={sentinel} shipment={open} confirmAbsentFrom="12:15" />,
+    );
+    expect(waiting).toContain("§shipment.card.operationBody");
+    expect(waiting).toContain("§shipment.card.operationWait");
+    const due = renderInRouter(<CodShipmentAlerts t={sentinel} shipment={open} />);
+    expect(due).toContain("§shipment.card.operationBody");
+    expect(due).not.toContain("§shipment.card.operationWait");
   });
 });
 
