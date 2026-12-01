@@ -23,7 +23,8 @@ import {
  * The targets of a category, product or variant coupon (discounts plan 7: at most 100; a category covers its descendants).
  * A target the catalog no longer has is shown as "target removed": it matches nothing, never widens the scope, and stays
  * until the admin takes it out. Names come from the catalog (categories and products, six reads at a time) or from this
- * session's picks; a stored variant whose product is not known here shows its id.
+ * session's picks; a stored variant whose product is not known here is labelled "Variant <id>" with a note that its name
+ * is not available (the API answers ids only, and reading a variant needs its product).
  */
 
 /** The id of the targets section: a refusal at `targets` focuses it. */
@@ -87,6 +88,7 @@ function useTargetLabels(
 /** The chosen targets with their names; a removed one is marked "Target removed" (text, never colour alone). */
 export function ChosenTargets({
   t,
+  scope,
   targets,
   removed,
   labelOf,
@@ -94,13 +96,17 @@ export function ChosenTargets({
   onRemove,
 }: {
   t: Translator;
+  scope: Exclude<CouponScope, "order">;
   targets: readonly string[];
   removed: ReadonlySet<string>;
-  /** A name to show, or `null` (the id is shown). */
+  /** A name to show, or `null` (the id is shown; a variant's as "Variant <id>"). */
   labelOf: (id: string) => string | null;
   canWrite: boolean;
   onRemove: (id: string) => void;
 }) {
+  const unnamedVariants = scope === "variant" && targets.some((id) => labelOf(id) === null);
+  const nameOf = (id: string): string =>
+    labelOf(id) ?? (scope === "variant" ? t("features.coupons.targets.variantById", { id }) : id);
   return (
     <>
       {targets.length === 0 ? (
@@ -108,7 +114,7 @@ export function ChosenTargets({
       ) : (
         <ul className="flex flex-col gap-2" aria-label={t("features.coupons.targets.chosenList")}>
           {targets.map((id) => {
-            const name = labelOf(id) ?? id;
+            const name = nameOf(id);
             const gone = removed.has(id);
             return (
               <li key={id} className="flex flex-wrap items-center gap-3">
@@ -130,6 +136,11 @@ export function ChosenTargets({
           })}
         </ul>
       )}
+      {unnamedVariants ? (
+        <p className="text-sm text-muted-foreground">
+          {t("features.coupons.targets.variantByIdNote")}
+        </p>
+      ) : null}
       {[...removed].some((id) => targets.includes(id)) ? (
         <p className="text-sm text-muted-foreground">{t("features.coupons.targets.removedNote")}</p>
       ) : null}
@@ -185,6 +196,7 @@ export function CouponTargetsSection({
       )}
       <ChosenTargets
         t={t}
+        scope={scope}
         targets={targets}
         removed={removed}
         labelOf={labelOf}

@@ -111,4 +111,17 @@ describe("the report's period", () => {
       reason: "too_long",
     });
   });
+
+  it("counts 366 days of 24 hours in UTC, as the API does: across a switch back from summer time one day less fits", () => {
+    // Accepted behaviour (PR 5 review): 2029-03-26 to 2030-03-26 in Kyiv is 366 calendar days with the October switch
+    // back and no spring switch (2030's is on 31 March), so 366 days and 1 hour; the message says the days are UTC.
+    expect(reportPeriod("2029-03-26", "2030-03-26", KYIV)).toEqual({
+      ok: false,
+      field: "to",
+      reason: "too_long",
+    });
+    expect(reportPeriod("2029-03-27", "2030-03-26", KYIV)).toMatchObject({ ok: true });
+    // A leap year of the zone has both switches: 366 calendar days are exactly 366 * 24 hours.
+    expect(reportPeriod("2028-01-01", "2028-12-31", KYIV)).toMatchObject({ ok: true });
+  });
 });

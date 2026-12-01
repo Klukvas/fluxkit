@@ -170,18 +170,22 @@ to a role with `orders.read` (owner, manager); the viewer has no entry.
   "Target removed", sale items, per-currency fixed amounts and minimums (typed decimals to minor units by each currency's exponent),
   start and end in the browser's zone with the UTC instant that is sent, and both use limits. Created inactive; Activate is its own
   action, Deactivate and Delete ask first; a deleted coupon is read-only. A stale revision keeps the typed input and offers "Reload the
-  promo code (discard my changes)"; `coupon_limit_below_uses` shows at the limit it names. The form is read-only while the page reads the
-  coupon again after an action.
+  promo code (discard my changes)"; `coupon_limit_below_uses` shows at the limit it names. The form is read-only while an activation,
+  a deactivation or a save is sent and while the page reads the coupon again after it (a lost answer included): the new revision rebuilds
+  the form. Stored variant targets show as "Variant <id>" with a note that their names are not available.
 - Uses: the coupon's orders (number linking to the order, date, use state, order status, savings). Report: two calendar days in the
-  browser's zone (both included, at most 366 days), every count and amount formatted exactly from the API's integer strings, refunds of
+  browser's zone (both included, at most 366 days of 24 hours in UTC), every count and amount formatted exactly from the API's integer
+  strings (digits grouped by hand where the browser's Intl rounds a decimal string), refunds of
   the same orders in their own table labelled as not attributed to the discount.
 - The admin order detail links a `coupons` discount snapshot's definition id to the coupon through the manifest's `discountSources`
   (an extension point of the registry); with the feature off or this folder deleted the id stays text.
 - Messages: `messages/{uk,en}.json` (`features.coupons.*`); reuses the catalog dictionaries' and the orders' message files.
 - Specs: `*.spec.ts(x)` in the folder (percent, report formatting, dates, form, save state and refusals, permissions, rule parity with
-  this package and the API document, messages, registration, markup); core `features/discount-sources.spec.ts`. E2e:
+  this package and the API document, messages, registration, markup, the editor freeze); core `features/discount-sources.spec.ts`. E2e:
   `apps/admin/e2e/tests/coupons.e2e.ts` (`ADMIN_E2E_FEATURES=coupons`; the default run checks the feature off) with
-  `apps/admin/e2e/support/coupons.ts` (orders with a code through the store API; the report's 9 101 orders seeded by SQL).
+  `apps/admin/e2e/support/coupons.ts` (orders with a code through the store API; the report's 9 101 orders seeded by SQL), and
+  `apps/admin/e2e/tests/features-combined.e2e.ts` (`ADMIN_E2E_FEATURES=blog,coupons`: both entries, both slices' messages, the order's
+  Discount panel link; it skips itself unless both are on).
 
 ## Tests
 
@@ -218,7 +222,8 @@ to a role with `orders.read` (owner, manager); the viewer has no entry.
    `coupons-off.e2e.ts` and their helper `apps/storefront/e2e/support/extra-stack.ts` (no other spec uses it), and the coupon helpers in
    the shared `apps/storefront/e2e/support/api.ts` (`StoreApi.applyCoupon` and `checkoutWithCode`, `AdminApi.createCoupon` and
    `updateCoupon`; left in place they only call the API), the admin slice `apps/admin/src/features/coupons/` with its e2e file
-   `apps/admin/e2e/tests/coupons.e2e.ts` and helper `apps/admin/e2e/support/coupons.ts`, run `pnpm install` (lockfile). The storefront's
+   `apps/admin/e2e/tests/coupons.e2e.ts`, the blog-and-coupons smoke `apps/admin/e2e/tests/features-combined.e2e.ts` (it uses the helper)
+   and helper `apps/admin/e2e/support/coupons.ts`, run `pnpm install` (lockfile). The storefront's
    generated registry and controls entry follow on its next `dev`, `build`, `typecheck` or `test`; the admin finds its slices with a glob
    at build time (the order detail then shows the definition id as text).
    The admin permission `discounts.manage` stays: it grants nothing without a discount feature and stays a contract name

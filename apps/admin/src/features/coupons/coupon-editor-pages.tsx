@@ -30,6 +30,7 @@ import { useEditorState } from "../../areas/catalog-dictionaries/use-editor-stat
 import { useFormSubmit } from "../../areas/catalog-dictionaries/use-form-submit";
 import { couponApi, type AdminCoupon } from "./coupon-api";
 import { CouponFrame } from "./coupon-display";
+import { couponFormFrozen } from "./coupon-editor-lock";
 import {
   couponCreateBody,
   couponFormFrom,
@@ -179,7 +180,8 @@ export function CouponNewPage() {
 
 /**
  * The edit form of one stored revision (keyed by it: a new revision, after a save or the chosen reload, starts from the
- * stored values; a refused save keeps the input). A stale revision shows the conflict with its reload choice.
+ * stored values; a refused save keeps the input). A stale revision shows the conflict with its reload choice. It is
+ * frozen while anything runs that ends with the coupon read again (`couponFormFrozen`).
  */
 function CouponEditForm({
   coupon,
@@ -189,12 +191,15 @@ function CouponEditForm({
   onReload,
   onSaved,
   onDirty,
-  frozen,
+  refreshing,
+  statusAction,
 }: {
   coupon: AdminCoupon;
   canWrite: boolean;
   /** The coupon is being read again: this form is about to be replaced by one of the new revision. */
-  frozen: boolean;
+  refreshing: boolean;
+  /** An activation or deactivation is being sent: the coupon is read again when it ends. */
+  statusAction: boolean;
   conflict: boolean;
   onOutcome: (outcome: WriteOutcome<AdminCoupon>) => void;
   onReload: () => void;
@@ -208,6 +213,7 @@ function CouponEditForm({
   const form = useFormSubmit(couponFieldNames(values.currencies.length), couponProblemMapper());
   const dirty = !jsonEqual(initial, values);
   const blocker = useUnsavedChangesGuard(dirty && !form.state.busy);
+  const frozen = couponFormFrozen({ refreshing, statusAction, saving: form.state.busy });
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const removed = new Set(
     coupon.targets.filter((target) => target.removed).map((target) => target.id),
@@ -215,7 +221,7 @@ function CouponEditForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (form.state.busy || !canWrite) return;
+    if (frozen || !canWrite) return;
     const parsed = parseCouponForm(values, context);
     if (!parsed.ok) {
       form.showIssues(parsed.issues, firstInvalidCouponField);
@@ -278,6 +284,7 @@ function CouponEditor({ id }: { id: string }) {
   const editor = useEditorState(resource.reload);
   const [save, setSave] = useState(IDLE_SAVE);
   const [dirty, setDirty] = useState(false);
+  const [statusAction, setStatusAction] = useState(false);
   const coupon = resource.data;
 
   if (editor.deleted) {
@@ -318,6 +325,7 @@ function CouponEditor({ id }: { id: string }) {
             refreshing={resource.refreshing}
             onChanged={resource.reload}
             onRefused={onOutcome}
+            onBusyChange={setStatusAction}
           />
           {save.conflict && !dirty ? (
             <Alert variant="warning" title={t("features.coupons.conflict.title")}>
@@ -342,7 +350,8 @@ function CouponEditor({ id }: { id: string }) {
               onReload={reloadChoice}
               onSaved={editor.changed}
               onDirty={setDirty}
-              frozen={resource.refreshing}
+              refreshing={resource.refreshing}
+              statusAction={statusAction}
             />
           </section>
           <CouponUses

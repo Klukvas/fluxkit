@@ -61,6 +61,7 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
     page,
     signIn,
     owner,
+    guard,
   }) => {
     await signIn("manager");
     await navigation(page).getByRole("link", { name: "Promo codes" }).click();
@@ -92,12 +93,37 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
     });
     await expect(main.getByText("Inactive: shoppers cannot use the code.")).toBeVisible();
 
-    // Activation is its own explicit action.
+    // Activation is its own explicit action. While it is sent the form is read-only (review m2): the coupon is read again
+    // after it and the new revision rebuilds the form, which would drop anything typed meanwhile.
+    const couponRoute = `**/admin/coupons/${id}`;
+    let releaseActivation: () => void = () => undefined;
+    const activationHeld = new Promise<void>((resolve) => {
+      releaseActivation = resolve;
+    });
+    await page.route(couponRoute, async (route) => {
+      if (route.request().method() === "PATCH") await activationHeld;
+      await route.continue();
+    });
     await main.getByRole("button", { name: "Activate" }).click();
+    await expect(textbox(main, "Discount, %")).toHaveAttribute("readonly", "");
+    releaseActivation();
     await expect(main.getByText("The promo code is active.")).toBeVisible();
+    await expect(textbox(main, "Discount, %")).not.toHaveAttribute("readonly");
+    await page.unroute(couponRoute);
     expect((await owner.get<StoredCoupon>(`/admin/coupons/${id}`)).active).toBe(true);
 
+    // A save whose answer is lost: the coupon is read again (unchanged), the typed value stays and can be saved.
+    guard.expectConsoleErrors(/net::ERR_CONNECTION_RESET/);
+    await page.route(couponRoute, (route) =>
+      route.request().method() === "PATCH" ? route.abort("connectionreset") : route.continue(),
+    );
     await textbox(main, "Discount, %").fill("15");
+    await main.getByRole("button", { name: "Save changes" }).click();
+    await expect(main.getByText("The result is unknown")).toBeVisible();
+    await expect(textbox(main, "Discount, %")).toHaveValue("15");
+    await expect(textbox(main, "Discount, %")).not.toHaveAttribute("readonly");
+    await page.unroute(couponRoute);
+    expect((await owner.get<StoredCoupon>(`/admin/coupons/${id}`)).basisPoints).toBe(1250);
     await main.getByRole("button", { name: "Save changes" }).click();
     await expect(main.getByText("Saved.", { exact: true })).toBeVisible();
     expect((await owner.get<StoredCoupon>(`/admin/coupons/${id}`)).basisPoints).toBe(1500);

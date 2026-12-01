@@ -14,8 +14,9 @@
 #   deleted first (before any file is removed) build the discounted history: the coupons' historical fixture runs ON then OFF on
 #           one disposable database it keeps, and writes a manifest (DISCOUNT_HISTORY_MANIFEST); then remove the feature
 #           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files,
-#           the coupons' storefront and admin slices, e2e files and e2e helpers (storefront support/extra-stack.ts, admin
-#           support/coupons.ts) and its host specs (apps/api/src/test/feature-coupons) (each feature
+#           the coupons' storefront and admin slices, e2e files (with the admin's blog-and-coupons file
+#           features-combined.e2e.ts) and e2e helpers (storefront support/extra-stack.ts, admin support/coupons.ts) and its
+#           host specs (apps/api/src/test/feature-coupons) (each feature
 #           README's removal steps), reinstall, generate the storefront registry and controls entry again (they must name no
 #           feature), then lint, typecheck, boundaries and tests (which
 #           build every app) must pass and the built admin must name neither feature; then the coupons' down script (README removal step 2; copied to the temporary
@@ -355,7 +356,8 @@ case "$mode" in
       "apps/storefront/src/app/[locale]/(feature-coupons)" \
       apps/storefront/e2e/tests/coupons.e2e.ts apps/storefront/e2e/tests/coupons-off.e2e.ts \
       apps/storefront/e2e/support/extra-stack.ts apps/api/src/test/feature-coupons \
-      apps/admin/src/features/coupons apps/admin/e2e/tests/coupons.e2e.ts apps/admin/e2e/support/coupons.ts
+      apps/admin/src/features/coupons apps/admin/e2e/tests/coupons.e2e.ts apps/admin/e2e/support/coupons.ts \
+      apps/admin/e2e/tests/features-combined.e2e.ts
     # The build above (for the historical fixture) left Next's generated route types in apps/storefront/.next; they still
     # name the deleted slices' pages and would fail the storefront typecheck, so the stale build output goes too.
     rm -rf apps/storefront/.next

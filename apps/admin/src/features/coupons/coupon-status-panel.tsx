@@ -1,5 +1,5 @@
 import { Button, ConfirmDialog, LiveRegion, type Translator } from "@fluxkit/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WriteOutcome } from "../../lib/run-write";
 import { useFocusAfterCommit } from "../../lib/use-focus-after-commit";
 import { FormErrorSummary, UnknownResultNotice } from "../../areas/catalog-dictionaries/form-parts";
@@ -17,7 +17,8 @@ type StatusNotice = "activated" | "deactivated" | "unknown";
  * Where the coupon stands and its explicit activation (discounts plan 9: a coupon is created inactive; activation and
  * deactivation are a PATCH of `active` with the revision last read). Deactivating asks first. Every button is locked while
  * the form has unsaved changes: the coupon is read again after the action, which would replace the edits. A stale
- * revision is handed to the page (`onRefused`), which shows the conflict and its reload choice.
+ * revision is handed to the page (`onRefused`), which shows the conflict and its reload choice. The page learns when an
+ * action is being sent (`onBusyChange`) and freezes the form meanwhile (review m2).
  */
 export function CouponStatusPanel({
   t,
@@ -27,6 +28,7 @@ export function CouponStatusPanel({
   refreshing = false,
   onChanged,
   onRefused,
+  onBusyChange,
 }: {
   t: Translator;
   coupon: AdminCoupon;
@@ -37,6 +39,8 @@ export function CouponStatusPanel({
   /** The action ended (or its answer was lost): read the coupon again. */
   onChanged: () => void;
   onRefused: (outcome: WriteOutcome<AdminCoupon>) => void;
+  /** An activation or deactivation started (`true`) or settled (`false`). */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState<{ kind: StatusNotice; n: number } | null>(null);
@@ -45,6 +49,8 @@ export function CouponStatusPanel({
   const action = useFormSubmit([], couponProblemMapper());
   const state = couponStateOf(coupon);
   const locked = unsaved || refreshing || action.state.busy;
+  const busy = action.state.busy;
+  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
   async function setActive(active: boolean) {
     if (action.pending() || locked) return;

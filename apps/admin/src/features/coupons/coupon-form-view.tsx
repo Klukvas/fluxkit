@@ -69,13 +69,16 @@ export interface CouponFormViewProps {
   suggest?: { busy: boolean; error: MessageDescriptor | null; onSuggest: () => void };
   /** Shown above the actions (the revision conflict). */
   notice?: ReactNode;
-  /** The page is reading the coupon again (after an action): fields read-only and the save locked until it answered. */
+  /**
+   * Something runs that ends with the coupon read again (an action, a save, the read itself; `couponFormFrozen`): fields
+   * read-only and the save locked until the new revision is shown.
+   */
   frozen?: boolean;
 }
 
 export function CouponFormView(props: CouponFormViewProps) {
   const { t, mode, values, onChange, issues, canWrite, timeZone, now } = props;
-  // While the page reads the coupon again the form is about to be rebuilt from it: typing then would be lost.
+  // The form is about to be rebuilt from a new revision: typing then would be lost.
   const editable = canWrite && props.frozen !== true;
   const set = (change: Partial<CouponFormValues>) => onChange({ ...values, ...change });
   const percent = parsePercentInput(values.percent);

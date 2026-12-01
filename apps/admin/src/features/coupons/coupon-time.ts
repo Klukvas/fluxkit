@@ -61,7 +61,8 @@ export function reportPeriod(fromDay: string, toDay: string, timeZone: string): 
   }
   const from = new Date(range.placedFrom).toISOString();
   const to = new Date(range.placedTo).toISOString();
-  // Measured in instants, as the API does: a period across a clock change is an hour longer or shorter.
+  // Measured in instants, as the API does: a period across a clock change is an hour longer or shorter, so 366 calendar
+  // days across a switch back from summer time are refused (accepted in the PR 5 review; the message says "UTC").
   if (Date.parse(to) - Date.parse(from) > MAX_REPORT_DAYS * MS_PER_DAY) {
     return { ok: false, field: "to", reason: "too_long" };
   }

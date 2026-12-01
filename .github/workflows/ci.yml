@@ -239,6 +239,13 @@ jobs:
         env:
           ADMIN_E2E_FEATURES: coupons
         run: pnpm --filter @fluxkit/admin test:e2e coupons
+      # Two optional features at once (discounts plan 13, PR 5 acceptance: the combined-feature smoke): the admin suite again
+      # with its API on FEATURES_ENABLED=blog,coupons (both migrations), its combined file only (features-combined.e2e.ts:
+      # both entries, both slices' messages, the order's Discount panel link; it skips itself unless both are on).
+      - name: Admin combined features (ADMIN_E2E_FEATURES=blog,coupons)
+        env:
+          ADMIN_E2E_FEATURES: blog,coupons
+        run: pnpm --filter @fluxkit/admin test:e2e features-combined
       - name: Upload the Playwright report and traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

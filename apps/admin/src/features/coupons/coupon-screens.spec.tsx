@@ -160,6 +160,7 @@ describe("the chosen targets", () => {
     const html = renderInRouter(
       <ChosenTargets
         t={en}
+        scope="category"
         targets={["kept", "gone"]}
         removed={new Set(["gone"])}
         labelOf={(id) => (id === "kept" ? "Shirts" : null)}
@@ -172,6 +173,35 @@ describe("the chosen targets", () => {
     expect(html.match(/Target removed/g)).toHaveLength(1);
     expect(html).toContain("A removed target is no longer in the catalog");
     expect(html).toContain('aria-label="Take out Shirts"');
+  });
+
+  it("labels a stored variant whose name is not known here by its id, with one note that the name is unavailable", () => {
+    const chosen = (t: Translator, scope: "variant" | "category") =>
+      renderInRouter(
+        <ChosenTargets
+          t={t}
+          scope={scope}
+          targets={["v-1", "v-2", "v-3"]}
+          removed={new Set()}
+          labelOf={(id) => (id === "v-2" ? "SKU-2 (Shirt)" : null)}
+          canWrite
+          onRemove={noop}
+        />,
+      );
+    const html = chosen(en, "variant");
+    expect(html).toContain("Variant v-1");
+    expect(html).toContain("Variant v-3");
+    expect(html).toContain("SKU-2 (Shirt)");
+    expect(html).toContain('aria-label="Take out Variant v-1"');
+    expect(html.match(/Names of variants saved earlier are not available here/g)).toHaveLength(1);
+    expect(chosen(uk, "variant")).toContain("Варіант v-1");
+    expect(
+      leftoverText(chosen(sentinel, "variant").replace(/(v-1|v-3|SKU-2 \(Shirt\))/g, "")),
+    ).toBe("");
+    // A category or product without a name yet (still loading, or its read was lost) keeps its bare id and no note.
+    const category = chosen(en, "category");
+    expect(category).not.toContain("Variant v-1");
+    expect(category).not.toContain("Names of variants saved earlier");
   });
 });
 
