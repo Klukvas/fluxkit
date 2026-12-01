@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { and, asc, eq, inArray, isNull, lt, sql, type AnyColumn } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../common/transaction.js";
 import { domainEvent, mediaUpload, salesOrder, shipment } from "../database/schema/index.js";
+import { CLOSED_SHIPMENT_SQL } from "../orders/cod/closed-shipment.js";
 
 /** Where the previous page of a keyset scan ended. `createdAt`/`expiresAt` are UTC text with microseconds (see `micros`). */
 export interface TimeCursor {
@@ -77,9 +78,10 @@ export class JobsRepository {
           // ADR 0063 §5: a COD order with an open carrier claim or a live or uncertain waybill is never expired by the
           // clock, so it is left out here (it would refill every page and starve the due orders behind it); the admin
           // COD attention list shows it instead.
+          // A COD waybill that came back (`returned`) is closed (`CLOSED_SHIPMENT_SQL`); `returning` is still live.
           sql`(${salesOrder.paymentMethod} is distinct from 'cod' or not exists (
             select 1 from ${shipment} where ${shipment.orderId} = ${salesOrder.id}
-              and (${shipment.operation} is not null or ${shipment.status} not in ('cancelled', 'failed'))))`,
+              and (${shipment.operation} is not null or not ${CLOSED_SHIPMENT_SQL})))`,
           after === undefined
             ? undefined
             : sql`(${salesOrder.expiresAt}, ${salesOrder.id}) > (${after.time}::timestamptz, ${after.id}::uuid)`,

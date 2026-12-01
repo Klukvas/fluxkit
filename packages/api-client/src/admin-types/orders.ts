@@ -149,7 +149,8 @@ export type AdminCodAttentionCode =
   | "payout_after_closure"
   | "cod_amount_unconfirmed"
   | "waybill_cancelled_after_dispatch"
-  | "stale_carrier_answer";
+  | "stale_carrier_answer"
+  | "waybill_returned_before_dispatch";
 
 /** The payout line that settled a COD order (ADR 0063 §4). */
 export interface AdminCodPayout {

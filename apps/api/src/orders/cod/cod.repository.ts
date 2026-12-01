@@ -3,15 +3,10 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../../common/transaction.js";
 import { codPayout, shipment } from "../../database/schema/index.js";
 import type { ShipmentRow } from "../orders.repository.js";
+import { CLOSED_SHIPMENT_SQL } from "./closed-shipment.js";
 
 export type CodPayoutRow = typeof codPayout.$inferSelect;
 export type NewCodPayout = typeof codPayout.$inferInsert;
-
-/**
- * The shipment statuses that no longer hold a waybill the carrier may act on (ADR 0029, owner answer 9). Every other
- * status (also `pending` and `unknown`) is a live or uncertain waybill of the order (ADR 0063 §5).
- */
-export const CLOSED_SHIPMENT_STATUSES = Object.freeze(["cancelled", "failed"] as const);
 
 /**
  * Queries of the cash-on-delivery side of the orders module (ADR 0063 §3, §4, §5). The orders module reads shipments
@@ -46,20 +41,17 @@ export class CodRepository {
   }
 
   /**
-   * Whether the order has an open carrier operation claim or a live or uncertain waybill (any shipment that is neither
-   * cancelled nor failed). Read under the order lock: every writer of a COD shipment's claim and status locks the order
-   * first (ADR 0063 §6), so the answer holds until this transaction ends.
+   * Whether the order has an open carrier operation claim or a live or uncertain waybill: a shipment that is not closed
+   * (`isClosedShipment`: cancelled, failed, or a COD waybill that came back as `returned`; `returning` is still live,
+   * also `pending` and `unknown`). Read under the order lock: every writer of a COD shipment's claim and status locks the
+   * order first (ADR 0063 §6), so the answer holds until this transaction ends.
    */
   async hasLiveWaybillWork(db: DbExecutor, orderId: string): Promise<boolean> {
     const result = await db.execute<{ live: boolean }>(sql`
       select exists (
         select 1 from ${shipment}
         where ${shipment.orderId} = ${orderId}
-          and (${shipment.operation} is not null
-               or ${shipment.status} not in (${sql.join(
-                 CLOSED_SHIPMENT_STATUSES.map((status) => sql`${status}`),
-                 sql`, `,
-               )}))
+          and (${shipment.operation} is not null or not ${CLOSED_SHIPMENT_SQL})
       ) as live`);
     return result.rows[0]?.live === true;
   }

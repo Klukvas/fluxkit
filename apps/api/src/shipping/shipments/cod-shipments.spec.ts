@@ -6,6 +6,8 @@ import { PARCEL, ShipmentWorld } from "../../test/shipment-world.js";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const CENTURY = 100 * 365 * 24 * HOUR;
+/** Older than the minimum claim age of confirm-absent (the 15-minute overdue threshold; the carrier timeout is shorter). */
+const CLAIM_MINUTES = 16;
 
 /**
  * COD shipments (ADR 0063 §5, §6, §8): the create claim with its stock holds before any carrier call, fencing by token,
@@ -296,6 +298,7 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       const order = await cod.place();
       world.provider().failWaybill("createWaybill", { hang: true });
       const unknown = (await world.create(order.id)).body.shipment;
+      world.clock.advanceMinutes(CLAIM_MINUTES);
       const confirmed = await cod.confirmAbsent(order.id, unknown.id, {
         reason: "  Called the carrier: no such waybill.  ",
       });
@@ -340,6 +343,7 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       world.provider().failWaybill("createWaybill", { hang: true });
       const unknown = (await world.create(order.id)).body.shipment;
       await cod.passDeadline(order.id);
+      world.clock.advanceMinutes(CLAIM_MINUTES);
       expect((await cod.confirmAbsent(order.id, unknown.id)).body.status).toBe("failed");
       expect(await cod.orderStatus(order.id)).toBe("expired");
       expect(await cod.reservations(order.id)).toEqual([{ status: "released", held: false }]);
@@ -350,6 +354,7 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       const shipment = await world.created(order.id);
       world.provider().failWaybill("cancelWaybill", { hang: true });
       expect((await world.action(order.id, shipment.id, "cancel")).status).toBe(503);
+      world.clock.advanceMinutes(CLAIM_MINUTES);
       const confirmed = await cod.confirmAbsent(order.id, shipment.id);
       expect(confirmed.status).toBe(200);
       expect(confirmed.body.status).toBe("cancelled");
@@ -362,6 +367,31 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       ]);
       expect(await cod.shipment(shipment.id)).toMatchObject({ operation: null });
       expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
+    });
+
+    it("refuses a claim younger than the carrier timeout and the 15-minute overdue threshold (claim_too_recent, Retry-After); nothing changes", async () => {
+      const order = await cod.place();
+      world.provider().failWaybill("createWaybill", { hang: true });
+      const unknown = (await world.create(order.id)).body.shipment;
+      world.clock.advanceMinutes(14);
+      const early = await cod.confirmAbsent(order.id, unknown.id);
+      expect(early.status).toBe(409);
+      expect(early.body).toMatchObject({ code: "rule_violation", rule: "claim_too_recent" });
+      expect(Number(early.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect(Number(early.headers.get("retry-after"))).toBeLessThanOrEqual(60);
+      expect(await cod.shipment(unknown.id)).toMatchObject({
+        status: "unknown",
+        operation: "create",
+      });
+      expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: true }]);
+      const audit = await world.pool.query(
+        "select 1 from admin_audit_event where target_id = $1 and action = 'shipment.confirmed_absent'",
+        [order.id],
+      );
+      expect(audit.rowCount).toBe(0);
+
+      world.clock.advanceMinutes(1);
+      expect((await cod.confirmAbsent(order.id, unknown.id)).body.status).toBe("failed");
     });
 
     it("refuses without an open claim, for a non-COD shipment, another order's shipment, a bad body and the viewer", async () => {
@@ -404,6 +434,7 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       const first = world.create(order.id);
       await waitFor(() => world.provider().calls.createWaybill === 1);
       const pending = await cod.onlyShipment(order.id);
+      world.clock.advanceMinutes(CLAIM_MINUTES);
       expect((await cod.confirmAbsent(order.id, pending.id)).body.status).toBe("failed");
 
       world.clock.advanceMinutes(1);

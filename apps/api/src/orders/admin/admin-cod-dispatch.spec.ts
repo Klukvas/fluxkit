@@ -284,6 +284,58 @@ describe("COD dispatch and the COD guards (real Postgres)", () => {
       expect(await world.reservationStatuses(order.id)).toEqual(["released"]);
     });
 
+    it("a COD waybill in returned is closed, returning is live: cancel, expiry, job 1 and the attention list agree (step 3 review)", async () => {
+      const service = world.owner.app.get(OrdersService);
+      const jobDeps = {
+        database: world.owner.app.get<Database>(DRIZZLE),
+        repository: world.owner.app.get(JobsRepository),
+        orders: service,
+      };
+      const pastDeadline = async (order: { id: string }) => {
+        await world.pool.query(
+          `update sales_order set placed_at = now() - interval '2 hours', expires_at = now() - interval '1 minute'
+            where id = $1`,
+          [order.id],
+        );
+      };
+      const attentionList = async () =>
+        (
+          await http<{ pastDispatchDeadline: { orderId: string }[] }>(
+            world.owner.baseUrl,
+            "GET",
+            "/admin/cod-attention?limit=100",
+          )
+        ).body.pastDispatchDeadline.map((entry) => entry.orderId);
+
+      const live = await world.cod();
+      await world.waybill(live, { status: "returning" });
+      await pastDeadline(live);
+      expect((await world.orders.cancel(live.id, "Customer called")).body).toMatchObject({
+        rule: "cod_waybill_pending",
+      });
+      expect(await attentionList()).toContain(live.id);
+
+      const back = await world.cod();
+      await world.waybill(back, { status: "returned" });
+      await pastDeadline(back);
+      expect(await attentionList()).not.toContain(back.id);
+      // Dispatch still needs a waybill the carrier holds.
+      expect((await world.orders.fulfil(back.id)).body).toMatchObject({
+        rule: "cod_waybill_required",
+      });
+      const jobs = await expireDueOrders(jobDeps, new Date());
+      expect(jobs.waybillPending).toBe(0);
+      expect((await orderRow(world.pool, back.number)).status).toBe("expired");
+      expect(await world.reservationStatuses(back.id)).toEqual(["released"]);
+      expect((await orderRow(world.pool, live.number)).status).toBe("awaiting_payment");
+
+      const cancellable = await world.cod();
+      await world.waybill(cancellable, { status: "returned" });
+      const cancelled = await world.orders.cancel(cancellable.id, "Customer called");
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+      expect(await world.reservationStatuses(cancellable.id)).toEqual(["released"]);
+    });
+
     it("lists a COD order past its dispatch deadline with a live waybill in the attention list", async () => {
       const order = await world.cod();
       await world.waybill(order);

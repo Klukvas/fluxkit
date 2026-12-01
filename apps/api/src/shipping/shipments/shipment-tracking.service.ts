@@ -92,7 +92,8 @@ function isUpdate(value: unknown, requested: ReadonlySet<string>): value is Trac
  * admin refresh (actor `admin`). The carrier is asked OUTSIDE any transaction (`poll`); each answer is then applied to one
  * shipment in its own short transaction (`applyAnswer`, `applyFailure`) that locks only that shipment row, except for a
  * COD shipment (ADR 0063 §6): its order is locked first, then the shipment, both re-read (`CodShipmentsService`
- * decides what a carrier cancellation means for it). Tracking never fulfils an order: dispatch stays an admin action.
+ * decides what a carrier cancellation, a movement during an open cancel and a return before dispatch mean for it).
+ * Tracking never fulfils an order: dispatch stays an admin action.
  */
 @Injectable()
 export class ShipmentTrackingService {
@@ -192,7 +193,10 @@ export class ShipmentTrackingService {
       if (changed !== undefined) {
         return { applied: "changed", row: changed, gaveUp: poll.kind === "given_up" };
       }
-      return this.reschedule(tx, row, {}, keep, now, "ignored");
+      // A COD shipment keeps what the carrier said even when it is not applied (a cancel after dispatch): staff see it
+      // as evidence (step 3 review). A non-COD one keeps the ADR 0029 behaviour.
+      const ignoredColumns = order === undefined ? {} : carrierColumnsOf(update);
+      return this.reschedule(tx, row, ignoredColumns, keep, now, "ignored");
     });
   }
 

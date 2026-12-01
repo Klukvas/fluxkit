@@ -1,5 +1,5 @@
 import type { ShipmentRow } from "../orders.repository.js";
-import { CLOSED_SHIPMENT_STATUSES } from "./cod.repository.js";
+import { isClosedShipment } from "./closed-shipment.js";
 
 /** The waybill statuses a COD order may be dispatched on: the carrier holds the parcel and it is not coming back. */
 const DISPATCHABLE_SHIPMENT_STATUSES: readonly string[] = Object.freeze([
@@ -36,9 +36,7 @@ export function decideCodDispatch(
   order: { readonly totalAmount: number; readonly currency: string },
   shipments: readonly ShipmentRow[],
 ): CodDispatchAdmission {
-  const active = shipments.filter(
-    (row) => !(CLOSED_SHIPMENT_STATUSES as readonly string[]).includes(row.status),
-  );
+  const active = shipments.filter((row) => !isClosedShipment(row));
   const [waybill] = active;
   if (waybill === undefined) {
     return { ok: false, reason: "cod_waybill_required" };

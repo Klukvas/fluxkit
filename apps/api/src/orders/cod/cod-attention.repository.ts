@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../../common/transaction.js";
 import { codAttention, salesOrder, shipment } from "../../database/schema/index.js";
-import { CLOSED_SHIPMENT_STATUSES } from "./cod.repository.js";
+import { CLOSED_SHIPMENT_SQL } from "./closed-shipment.js";
 
 export type CodAttentionRow = typeof codAttention.$inferSelect;
 
@@ -13,6 +13,7 @@ export const COD_ATTENTION_CODES = Object.freeze([
   "cod_amount_unconfirmed",
   "waybill_cancelled_after_dispatch",
   "stale_carrier_answer",
+  "waybill_returned_before_dispatch",
 ] as const);
 
 export type CodAttentionCode = (typeof COD_ATTENTION_CODES)[number];
@@ -157,10 +158,7 @@ export class CodAttentionRepository {
           eq(salesOrder.paymentMethod, "cod"),
           sql`${salesOrder.expiresAt} <= ${now}`,
           sql`exists (select 1 from ${shipment} where ${shipment.orderId} = ${salesOrder.id}
-                and (${shipment.operation} is not null or ${shipment.status} not in (${sql.join(
-                  CLOSED_SHIPMENT_STATUSES.map((status) => sql`${status}`),
-                  sql`, `,
-                )})))`,
+                and (${shipment.operation} is not null or not ${CLOSED_SHIPMENT_SQL}))`,
         ),
       )
       .orderBy(asc(salesOrder.expiresAt), asc(salesOrder.id))

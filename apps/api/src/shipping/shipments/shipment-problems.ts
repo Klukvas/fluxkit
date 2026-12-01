@@ -94,6 +94,8 @@ export const COD_RULES = Object.freeze({
   waybill_not_found:
     "The carrier does not list this waybill, which is not proof that none exists. Nothing changed; check again later or confirm the absence with a reason.",
   no_open_operation: "This shipment has no open carrier operation to confirm absent.",
+  claim_too_recent:
+    "The carrier operation was claimed too recently; its answer may still arrive. Nothing changed; confirm the absence once the claim is listed as overdue.",
   not_cod_shipment: "Only a cash-on-delivery shipment has carrier operation claims.",
 } as const);
 
@@ -101,6 +103,16 @@ export type CodRule = keyof typeof COD_RULES;
 
 export function codRefusal(rule: CodRule): ProblemException {
   return ruleViolation(COD_RULES[rule], rule);
+}
+
+/** Confirm-absent on a claim whose own answer may still arrive (step 3 review): ask again after `Retry-After`. */
+export function codClaimTooRecent(remainingMs: number): ProblemException {
+  return new ProblemException({
+    code: "rule_violation",
+    detail: COD_RULES.claim_too_recent,
+    extensions: { rule: "claim_too_recent" },
+    headers: { "Retry-After": String(Math.max(1, Math.ceil(remainingMs / 1000))) },
+  });
 }
 
 /** An uncertain answer of a COD carrier write: the claim stays open; nothing is repeated without proof. */

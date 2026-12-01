@@ -14,6 +14,7 @@ import { notFound } from "../../common/problem.js";
 import { withTransaction, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { ReservationsService } from "../../inventory/reservations/reservations.service.js";
+import { COD_CLAIM_OVERDUE_AFTER_MS } from "../../orders/cod/cod-attention.service.js";
 import {
   OrdersRepository,
   type OrderRow,
@@ -21,10 +22,18 @@ import {
 } from "../../orders/orders.repository.js";
 import { OrdersService } from "../../orders/orders.service.js";
 import { AdminAuditWriter } from "../../privacy/audit/admin-audit.writer.js";
-import { raiseCodShipmentAttention } from "./cod-shipment-attention.js";
+import {
+  SHIPMENT_CALL_TIMEOUTS,
+  type ShipmentCallTimeouts,
+} from "../registry/provider-timeouts.js";
+import {
+  raiseCodShipmentAttention,
+  raiseCodShipmentAttentionOnce,
+} from "./cod-shipment-attention.js";
 import type { ProviderCallOutcome } from "./provider-call.js";
 import { ShipmentChanges, type ShipmentActorRef } from "./shipment-changes.js";
 import {
+  codClaimTooRecent,
   codOutcomeUnknown,
   codRefusal,
   invalidShipmentTransition,
@@ -73,6 +82,18 @@ const NO_CLAIM = Object.freeze({
 const DISPATCHED_STATUSES: ReadonlySet<string> = new Set(["fulfilled_unpaid", "fulfilled"]);
 
 /**
+ * Carrier statuses that prove a parcel moved: reported while a cancel claim is open, they prove the cancel did not happen
+ * (orchestrator decision 2026-12-01, step 3 review). `created -> returned` is not a transition, so `returned` never
+ * arrives while a cancel claim (only taken on a `created` shipment) is open.
+ */
+const MOVEMENT_STATUSES: ReadonlySet<ShipmentStatus> = new Set([
+  "in_transit",
+  "arrived",
+  "delivered",
+  "returning",
+]);
+
+/**
  * The cash-on-delivery side of shipments (ADR 0063 §5, §6, §8); non-COD shipments never come here (ADR 0029 unchanged).
  *
  * - Lock order everywhere: `sales_order -> shipment -> inventory`. Carrier I/O stays outside transactions (the callers in
@@ -97,6 +118,7 @@ export class CodShipmentsService {
     @Inject(ShipmentChanges) private readonly changes: ShipmentChanges,
     @Inject(ReservationsService) private readonly reservations: ReservationsService,
     @Inject(AdminAuditWriter) private readonly audit: AdminAuditWriter,
+    @Inject(SHIPMENT_CALL_TIMEOUTS) private readonly timeouts: ShipmentCallTimeouts,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -260,7 +282,8 @@ export class CodShipmentsService {
    * fenced by the current token under order -> shipment -> inventory locks. A create claim settles `failed`, a cancel claim
    * `cancelled`; the claim and the holds clear as for a definitive failure or a confirmed cancellation. The reason goes to
    * the shipment journal with the acting admin; the admin audit log records `shipment.confirmed_absent` with ids and codes
-   * only (never the reason) in the same transaction; events carry ids only.
+   * only (never the reason) in the same transaction; events carry ids only. A claim younger than the carrier call timeout
+   * and the overdue threshold (`COD_CLAIM_OVERDUE_AFTER_MS`) is refused `claim_too_recent`: its answer may still arrive.
    */
   async confirmAbsent(
     orderId: string,
@@ -277,8 +300,9 @@ export class CodShipmentsService {
       if (locked.operation === null) {
         throw codRefusal("no_open_operation");
       }
-      const to: ShipmentStatus = locked.operation === "create" ? "failed" : "cancelled";
       const now = this.clock.now();
+      this.assertClaimOldEnough(locked, now);
+      const to: ShipmentStatus = locked.operation === "create" ? "failed" : "cancelled";
       const columns: ShipmentUpdate =
         to === "cancelled" ? { ...NO_CLAIM, nextTrackAt: null } : NO_CLAIM;
       const settled = await this.move(
@@ -305,10 +329,14 @@ export class CodShipmentsService {
   }
 
   /**
-   * A carrier-reported status of a COD shipment in tracking, under order -> shipment locks. `cancelled` before dispatch is
-   * a confirmed cancellation (claim and holds clear); after dispatch it never changes anything but raises
-   * `waybill_cancelled_after_dispatch`. While a cancel claim is open no other carrier status is applied (the claim
-   * outranks it; logged). Everything else is applied as for any shipment (`default`).
+   * A carrier-reported status of a COD shipment in tracking, under order -> shipment locks (step 3 review decisions):
+   * - `cancelled` before dispatch is a confirmed cancellation (claim and holds clear); after dispatch it never changes
+   *   anything but raises `waybill_cancelled_after_dispatch`, once per order and shipment (`carrierCancelled`).
+   * - A movement status while a cancel claim is open proves the cancel did not happen: the claim clears (as for a
+   *   definitive refusal), the status applies and `stale_carrier_answer` is raised.
+   * - `returned` before dispatch closes the carrier work of the order: the holds clear (the order expires when its
+   *   deadline passed) and `waybill_returned_before_dispatch` is raised; the order may be cancelled or get a new label.
+   * Everything else is applied as for any shipment (`default`); a status the machine refuses is `ignored`.
    */
   async applyCarrierStatus(
     tx: Transaction,
@@ -318,27 +346,80 @@ export class CodShipmentsService {
     apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
   ): Promise<CodTrackingOutcome> {
     if (to === "cancelled") {
-      if (order.fulfilledAt !== null) {
-        await raiseCodShipmentAttention(tx, {
-          orderId: order.id,
-          shipmentId: row.id,
-          code: "waybill_cancelled_after_dispatch",
-        });
-        this.logger.warn(`Shipment ${row.id}: the carrier cancelled a dispatched COD waybill`);
-        return { kind: "ignored" };
-      }
-      const cancelled = await apply(NO_CLAIM);
-      if (cancelled === undefined) return { kind: "ignored" };
-      await this.releaseHolds(tx, order, this.clock.now());
-      return { kind: "changed", row: cancelled };
+      return this.carrierCancelled(tx, order, row, apply);
     }
     if (row.operation === "cancel") {
-      this.logger.warn(
-        `Shipment ${row.id}: carrier status ${to} not applied while a cancel is open`,
-      );
-      return { kind: "ignored" };
+      return MOVEMENT_STATUSES.has(to)
+        ? this.movedDuringCancel(tx, row, to, apply)
+        : this.ignoredDuringCancel(row, to);
+    }
+    if (to === "returned" && order.status === "awaiting_payment") {
+      return this.returnedBeforeDispatch(tx, order, row, apply);
     }
     return { kind: "default" };
+  }
+
+  private async carrierCancelled(
+    tx: Transaction,
+    order: OrderRow,
+    row: ShipmentRow,
+    apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
+  ): Promise<CodTrackingOutcome> {
+    if (order.fulfilledAt !== null) {
+      await raiseCodShipmentAttentionOnce(tx, {
+        orderId: order.id,
+        shipmentId: row.id,
+        code: "waybill_cancelled_after_dispatch",
+      });
+      this.logger.warn(`Shipment ${row.id}: the carrier cancelled a dispatched COD waybill`);
+      return { kind: "ignored" };
+    }
+    const cancelled = await apply(NO_CLAIM);
+    if (cancelled === undefined) return { kind: "ignored" };
+    await this.releaseHolds(tx, order, this.clock.now());
+    return { kind: "changed", row: cancelled };
+  }
+
+  private async movedDuringCancel(
+    tx: Transaction,
+    row: ShipmentRow,
+    to: ShipmentStatus,
+    apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
+  ): Promise<CodTrackingOutcome> {
+    const moved = await apply(NO_CLAIM);
+    if (moved === undefined) return { kind: "ignored" };
+    await raiseCodShipmentAttention(tx, {
+      orderId: row.orderId,
+      shipmentId: row.id,
+      code: "stale_carrier_answer",
+    });
+    this.logger.warn(
+      `Shipment ${row.id}: the carrier reported ${to} while a cancel was open; the cancel did not happen, claim cleared`,
+    );
+    return { kind: "changed", row: moved };
+  }
+
+  private ignoredDuringCancel(row: ShipmentRow, to: ShipmentStatus): CodTrackingOutcome {
+    this.logger.warn(`Shipment ${row.id}: carrier status ${to} not applied while a cancel is open`);
+    return { kind: "ignored" };
+  }
+
+  private async returnedBeforeDispatch(
+    tx: Transaction,
+    order: OrderRow,
+    row: ShipmentRow,
+    apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
+  ): Promise<CodTrackingOutcome> {
+    const returned = await apply({});
+    if (returned === undefined) return { kind: "ignored" };
+    await this.releaseHolds(tx, order, this.clock.now());
+    await raiseCodShipmentAttention(tx, {
+      orderId: order.id,
+      shipmentId: row.id,
+      code: "waybill_returned_before_dispatch",
+    });
+    this.logger.warn(`Shipment ${row.id}: a COD waybill came back before dispatch`);
+    return { kind: "changed", row: returned };
   }
 
   /** The order row, then the shipment row, both locked; the shipment must be one of THAT order. */
@@ -405,6 +486,22 @@ export class CodShipmentsService {
       throw new Error(`Shipment ${locked.id}: ${locked.status} -> ${to} refused: ${result.reason}`);
     }
     return result.row;
+  }
+
+  /**
+   * Confirm-absent waits until the claim's own answer can no longer arrive: past the carrier call timeout and the
+   * overdue threshold of the attention list, whichever is longer.
+   */
+  private assertClaimOldEnough(locked: ShipmentRow, now: Date): void {
+    if (locked.operationClaimedAt === null) {
+      // CHECK shipment_operation_claim_check: an operation always has its claim time.
+      throw new Error(`Shipment ${locked.id} has an operation without a claim time`);
+    }
+    const minimumAgeMs = Math.max(this.timeouts.waybillMs, COD_CLAIM_OVERDUE_AFTER_MS);
+    const remainingMs = locked.operationClaimedAt.getTime() + minimumAgeMs - now.getTime();
+    if (remainingMs > 0) {
+      throw codClaimTooRecent(remainingMs);
+    }
   }
 
   /**

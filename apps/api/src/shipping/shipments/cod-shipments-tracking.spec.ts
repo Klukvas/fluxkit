@@ -1,7 +1,8 @@
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { trackShipments } from "../../jobs/track-shipments.job.js";
-import { CodShipments } from "../../test/cod-shipment-world.js";
+import { OrdersService } from "../../orders/orders.service.js";
+import { CodShipments, COD_DEADLINE_HOURS } from "../../test/cod-shipment-world.js";
 import { requireTestDatabaseUrl } from "../../test/env.js";
 import { ShipmentWorld } from "../../test/shipment-world.js";
 import { ShipmentTrackingService } from "./shipment-tracking.service.js";
@@ -10,8 +11,9 @@ const HOUR = 3_600_000;
 
 /**
  * Tracking of COD shipments (job 8 and refresh; ADR 0063 §6): the order is locked before the shipment, a carrier-reported
- * cancellation before dispatch is a confirmed cancellation, after dispatch it only raises attention, and an open cancel
- * claim outranks every other carrier status. Real app, real Postgres, the in-repo test carrier.
+ * cancellation before dispatch is a confirmed cancellation, after dispatch it only raises attention (once), a movement
+ * reported during an open cancel clears that claim, and a waybill that comes back before dispatch frees the order (step 3
+ * review). Real app, real Postgres, the in-repo test carrier.
  */
 describe("COD shipments: tracking (job 8; ADR 0063 §6)", () => {
   let world: ShipmentWorld;
@@ -57,6 +59,21 @@ describe("COD shipments: tracking (job 8; ADR 0063 §6)", () => {
 
   const run = () => trackShipments({ tracking }, world.clock.now());
 
+  /** Makes the shipment due for the next `run`. */
+  const due = (shipmentId: string) =>
+    world.pool.query("update shipment set next_track_at = $2 where id = $1", [
+      shipmentId,
+      new Date(world.clock.now().getTime() - HOUR),
+    ]);
+
+  async function carrierStatus(shipmentId: string) {
+    const result = await world.pool.query<{ code: string | null; at: Date | null }>(
+      "select carrier_status_code as code, carrier_status_at as at from shipment where id = $1",
+      [shipmentId],
+    );
+    return result.rows[0];
+  }
+
   it("a carrier-reported cancellation before dispatch is a confirmed cancellation: cancelled as system, holds clear", async () => {
     const { order, shipment, trackingNumber } = await dueCod();
     world.provider().setTracking(trackingNumber, { status: "cancelled", carrierStatusCode: "C1" });
@@ -80,39 +97,149 @@ describe("COD shipments: tracking (job 8; ADR 0063 §6)", () => {
     expect(await cod.reservations(order.id)).toEqual([{ status: "released", held: false }]);
   });
 
-  it("after dispatch it never changes the shipment or the order: one open waybill_cancelled_after_dispatch, however often it is reported", async () => {
+  it("after dispatch it never changes the shipment or the order: waybill_cancelled_after_dispatch once, never again after it was resolved; the carrier code is kept", async () => {
     const { order, shipment, trackingNumber } = await dueCod();
     await cod.dispatch(order.id, shipment.id);
-    world.provider().setTracking(trackingNumber, { status: "cancelled", carrierStatusCode: "C1" });
+    const reportedAt = new Date(world.clock.now().getTime() - 5 * 60_000);
+    world.provider().setTracking(trackingNumber, {
+      status: "cancelled",
+      carrierStatusCode: "C1",
+      carrierStatusAt: reportedAt,
+    });
     expect(await run()).toMatchObject({ ignored: 1, changed: 0, failures: [] });
-    await world.pool.query("update shipment set next_track_at = $2 where id = $1", [
-      shipment.id,
-      new Date(world.clock.now().getTime() - HOUR),
-    ]);
+    await due(shipment.id);
     expect(await run()).toMatchObject({ ignored: 1, failures: [] });
     expect((await cod.shipment(shipment.id)).status).toBe("created");
+    expect(await carrierStatus(shipment.id)).toEqual({ code: "C1", at: reportedAt });
     expect(await cod.orderStatus(order.id)).toBe("fulfilled_unpaid");
     expect(await cod.attention(order.id)).toEqual([
       { code: "waybill_cancelled_after_dispatch", shipment_id: shipment.id, resolved_at: null },
     ]);
+
+    // Resolved by an admin: the same carrier fact on the next polls raises nothing new, and polling goes on.
+    await world.pool.query(
+      "update cod_attention set resolved_at = now(), resolution_note = 'Checked with the carrier' where order_id = $1",
+      [order.id],
+    );
+    await due(shipment.id);
+    expect(await run()).toMatchObject({ ignored: 1, failures: [] });
+    const items = await cod.attention(order.id);
+    expect(items.map((item) => item.code)).toEqual(["waybill_cancelled_after_dispatch"]);
+    expect(items[0]?.resolved_at).not.toBeNull();
+    expect(
+      (
+        await world.pool.query<{ next: Date | null }>(
+          "select next_track_at as next from shipment where id = $1",
+          [shipment.id],
+        )
+      ).rows[0]?.next,
+    ).not.toBeNull();
   });
 
-  it("an open cancel claim outranks other carrier statuses; the carrier's cancellation then settles it", async () => {
+  it("a movement reported while a cancel claim is open proves the cancel did not happen: the claim clears, the status applies, stale_carrier_answer once; confirm-absent then has nothing to confirm", async () => {
+    for (const moved of ["in_transit", "arrived", "delivered", "returning"] as const) {
+      const { order, shipment, trackingNumber } = await dueCod();
+      world.provider().failWaybill("cancelWaybill", { hang: true });
+      expect((await world.action(order.id, shipment.id, "cancel")).status).toBe(503);
+      world.provider().setTracking(trackingNumber, { status: moved, carrierStatusCode: "M1" });
+      const refreshed = await world.action(order.id, shipment.id, "refresh");
+      expect(refreshed.status, moved).toBe(200);
+      expect(await cod.shipment(shipment.id), moved).toMatchObject({
+        status: moved,
+        operation: null,
+        operation_token: null,
+      });
+      // The waybill is live: the holds stay (as after a definitive cancel refusal).
+      expect(await cod.reservations(order.id), moved).toEqual([{ status: "active", held: true }]);
+      expect(await cod.attention(order.id), moved).toEqual([
+        { code: "stale_carrier_answer", shipment_id: shipment.id, resolved_at: null },
+      ]);
+      await world.action(order.id, shipment.id, "refresh");
+      expect(await cod.attention(order.id), `${moved}: deduplicated`).toHaveLength(1);
+
+      world.clock.advanceMinutes(20);
+      const absent = await cod.confirmAbsent(order.id, shipment.id);
+      expect(absent.status, moved).toBe(409);
+      expect(absent.body.rule, moved).toBe("no_open_operation");
+      world.resetProviders();
+    }
+  });
+
+  it("the carrier's cancellation settles an open cancel claim", async () => {
     const { order, shipment, trackingNumber } = await dueCod();
     world.provider().failWaybill("cancelWaybill", { hang: true });
     expect((await world.action(order.id, shipment.id, "cancel")).status).toBe(503);
-    world.provider().setTracking(trackingNumber, { status: "in_transit", carrierStatusCode: "T1" });
-    const refreshed = await world.action(order.id, shipment.id, "refresh");
-    expect(refreshed.status).toBe(200);
-    expect(await cod.shipment(shipment.id)).toMatchObject({
-      status: "created",
-      operation: "cancel",
-    });
 
     world.provider().setTracking(trackingNumber, { status: "cancelled", carrierStatusCode: "C1" });
     expect((await world.action(order.id, shipment.id, "refresh")).body.status).toBe("cancelled");
     expect(await cod.shipment(shipment.id)).toMatchObject({ operation: null });
     expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
+  });
+
+  describe("a waybill that comes back before dispatch (step 3 review)", () => {
+    /** A COD order whose waybill the carrier reports `returning`; checks that it is still live. */
+    async function returning() {
+      const placed = await dueCod();
+      const { order, shipment, trackingNumber } = placed;
+      world
+        .provider()
+        .setTracking(trackingNumber, { status: "returning", carrierStatusCode: "R1" });
+      expect(await run()).toMatchObject({ changed: 1, failures: [] });
+      expect((await cod.shipment(shipment.id)).status).toBe("returning");
+      expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: true }]);
+      const cancel = await world.orders.cancel(order.id, "Customer called");
+      expect(cancel.body).toMatchObject({ code: "rule_violation", rule: "cod_waybill_pending" });
+      expect((await world.create(order.id)).body.rule).toBe("shipment_exists");
+      await due(shipment.id);
+      world.provider().setTracking(trackingNumber, { status: "returned", carrierStatusCode: "R2" });
+      return placed;
+    }
+
+    it("returning stays live (cancel, expiry and a new label are refused); returned clears the holds, raises waybill_returned_before_dispatch and allows a new label", async () => {
+      const { order, shipment } = await returning();
+      const orders = world.orders.owner.app.get(OrdersService);
+      const later = new Date(world.clock.now().getTime() + (COD_DEADLINE_HOURS + 1) * HOUR);
+      expect(await orders.expireOne(order.id, later)).toBe("waybill_pending");
+
+      expect(await run()).toMatchObject({ changed: 1, failures: [] });
+      expect(await cod.shipment(shipment.id)).toMatchObject({
+        status: "returned",
+        operation: null,
+      });
+      expect((await world.journal(shipment.id)).at(-1)).toMatchObject({
+        from_status: "returning",
+        to_status: "returned",
+        actor_type: "system",
+        carrier_status_code: "R2",
+      });
+      expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
+      expect(await cod.orderStatus(order.id)).toBe("awaiting_payment");
+      expect(await cod.attention(order.id)).toEqual([
+        { code: "waybill_returned_before_dispatch", shipment_id: shipment.id, resolved_at: null },
+      ]);
+
+      const label = await world.create(order.id);
+      expect(label.status, JSON.stringify(label.body)).toBe(201);
+      expect(label.body.shipment.status).toBe("created");
+      expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: true }]);
+    });
+
+    it("after returned the order can be cancelled and its stock is released", async () => {
+      const { order } = await returning();
+      expect(await run()).toMatchObject({ changed: 1, failures: [] });
+      const cancelled = await world.orders.cancel(order.id, "Customer called");
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+      expect(cancelled.body.status).toBe("cancelled");
+      expect(await cod.reservations(order.id)).toEqual([{ status: "released", held: false }]);
+    });
+
+    it("returned past the dispatch deadline expires the order and releases its stock in that transaction", async () => {
+      const { order } = await returning();
+      await cod.passDeadline(order.id);
+      expect(await run()).toMatchObject({ changed: 1, failures: [] });
+      expect(await cod.orderStatus(order.id)).toBe("expired");
+      expect(await cod.reservations(order.id)).toEqual([{ status: "released", held: false }]);
+    });
   });
 
   it("job 8 locks the COD order before the shipment: while the order is locked it waits without holding the shipment row", async () => {

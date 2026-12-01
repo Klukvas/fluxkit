@@ -97,6 +97,19 @@ describe("shipment statuses", () => {
     ).toBe("b");
     expect(activeShipment([])).toBeNull();
   });
+
+  it("does not count a cash-on-delivery waybill that came back (returned) as active; a returning one and a plain returned one stay active", () => {
+    const cod = { amount: 2500, currency: "UAH" };
+    expect(activeShipment([shipment({ status: "returned", cod })])).toBeNull();
+    expect(activeShipment([shipment({ status: "returning", cod })])).not.toBeNull();
+    expect(activeShipment([shipment({ status: "returned" })])).not.toBeNull();
+    expect(
+      activeShipment([
+        shipment({ id: "back", status: "returned", cod }),
+        shipment({ id: "next", status: "created", cod }),
+      ])?.id,
+    ).toBe("next");
+  });
 });
 
 describe("the actions offered for a shipment (hints: the server decides)", () => {

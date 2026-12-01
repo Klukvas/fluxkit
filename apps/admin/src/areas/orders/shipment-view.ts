@@ -51,9 +51,18 @@ export const SHIPMENT_STATUS_TONES: Record<ShipmentStatus, StatusTone> = {
 /** Statuses that do not count as the order's one active shipment (core's `INACTIVE_SHIPMENT_STATUSES`). */
 const INACTIVE: readonly ShipmentStatus[] = ["cancelled", "failed"];
 
+/**
+ * Whether the shipment holds its order, as the API decides (`shipment_order_id_active_key`): not cancelled or failed, and
+ * not a cash-on-delivery waybill that came back (`returned`, ADR 0063 step 3 review), which leaves room for a new label.
+ */
+function isActive(shipment: AdminShipment): boolean {
+  if (INACTIVE.includes(shipment.status)) return false;
+  return !(shipment.status === "returned" && shipment.cod !== null);
+}
+
 /** The order's active shipment (one at most; an `unknown` or a `pending` one included), or `null`. */
 export function activeShipment(shipments: readonly AdminShipment[]): AdminShipment | null {
-  return shipments.find((shipment) => !INACTIVE.includes(shipment.status)) ?? null;
+  return shipments.find(isActive) ?? null;
 }
 
 /** A pending shipment older than this is left by a crash and can be settled with the carrier (the API: 2 minutes). */

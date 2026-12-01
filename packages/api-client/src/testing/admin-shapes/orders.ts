@@ -33,6 +33,7 @@ const codAttentionFields = {
       "cod_amount_unconfirmed",
       "waybill_cancelled_after_dispatch",
       "stale_carrier_answer",
+      "waybill_returned_before_dispatch",
     ],
   },
   shipmentId: { nullable: "string" },

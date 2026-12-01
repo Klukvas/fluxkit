@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, gt, inArray, isNotNull, lte, notInArray, or, sql } from "drizzle-orm";
-import { INACTIVE_SHIPMENT_STATUSES, type ShipmentStatus } from "@fluxkit/core";
+import type { ShipmentStatus } from "@fluxkit/core";
 import type { DbExecutor, Transaction } from "../../common/transaction.js";
 import {
   salesOrder,
@@ -8,6 +8,7 @@ import {
   shipmentStatusChange,
   shippingProviderSetting,
 } from "../../database/schema/index.js";
+import { CLOSED_SHIPMENT_SQL } from "../../orders/cod/closed-shipment.js";
 import type { ShipmentRow } from "../../orders/orders.repository.js";
 
 export type NewShipment = typeof shipment.$inferInsert;
@@ -110,17 +111,15 @@ export class ShipmentsRepository {
     return row;
   }
 
-  /** The order's one shipment that is not cancelled and not failed, if any (the partial unique index's rule). */
+  /**
+   * The order's one shipment that is not closed (`isClosedShipment`: not cancelled, not failed, and not a COD waybill
+   * that came back as `returned`), if any: the partial unique index's rule (migration 0029).
+   */
   async findActive(db: DbExecutor, orderId: string): Promise<ShipmentRow | undefined> {
     const [row] = await db
       .select()
       .from(shipment)
-      .where(
-        and(
-          eq(shipment.orderId, orderId),
-          notInArray(shipment.status, [...INACTIVE_SHIPMENT_STATUSES]),
-        ),
-      );
+      .where(and(eq(shipment.orderId, orderId), sql`not ${CLOSED_SHIPMENT_SQL}`));
     return row;
   }
 
