@@ -394,10 +394,14 @@ export const shipment = pgTable(
     }).onDelete("restrict"),
     index("shipment_integration_credential_version_id_idx").on(t.integrationCredentialVersionId),
     index("shipment_order_id_idx").on(t.orderId),
-    // One active shipment per order (owner answer 9); cancel and create again is allowed.
+    // One active shipment per order (owner answer 9); cancel and create again is allowed. A COD waybill that came back
+    // (`returned`) before dispatch no longer holds the order either, so it may get a new label (ADR 0063, step 3
+    // review); a non-COD `returned` shipment stays active as before (migration 0029).
     uniqueIndex("shipment_order_id_active_key")
       .on(t.orderId)
-      .where(sql`${t.status} NOT IN (${sql.raw(INACTIVE_SHIPMENT_STATUS_LIST)})`),
+      .where(
+        sql`${t.status} NOT IN (${sql.raw(INACTIVE_SHIPMENT_STATUS_LIST)}) AND NOT (${t.status} = 'returned' AND ${t.codAmount} IS NOT NULL)`,
+      ),
     // The tracking job: due shipments whose status is not terminal.
     index("shipment_next_track_at_idx")
       .on(t.nextTrackAt)

@@ -29,8 +29,8 @@ CREATE TABLE "cod_attention" (
 	"resolved_at" timestamp with time zone,
 	"resolved_by" uuid,
 	"resolution_note" text,
-	CONSTRAINT "cod_attention_code_check" CHECK ("cod_attention"."code" IN ('partial_payout', 'payout_after_closure', 'cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer')),
-	CONSTRAINT "cod_attention_subject_check" CHECK (("cod_attention"."code" NOT IN ('partial_payout', 'payout_after_closure') OR ("cod_attention"."payout_reference" IS NOT NULL AND "cod_attention"."amount" IS NOT NULL)) AND ("cod_attention"."code" NOT IN ('cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer') OR "cod_attention"."shipment_id" IS NOT NULL)),
+	CONSTRAINT "cod_attention_code_check" CHECK ("cod_attention"."code" IN ('partial_payout', 'payout_after_closure', 'cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer', 'waybill_returned_before_dispatch')),
+	CONSTRAINT "cod_attention_subject_check" CHECK (("cod_attention"."code" NOT IN ('partial_payout', 'payout_after_closure') OR ("cod_attention"."payout_reference" IS NOT NULL AND "cod_attention"."amount" IS NOT NULL)) AND ("cod_attention"."code" NOT IN ('cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer', 'waybill_returned_before_dispatch') OR "cod_attention"."shipment_id" IS NOT NULL)),
 	CONSTRAINT "cod_attention_payout_reference_check" CHECK ("cod_attention"."payout_reference" IS NULL OR (char_length("cod_attention"."payout_reference") BETWEEN 1 AND 128 AND "cod_attention"."payout_reference" = btrim("cod_attention"."payout_reference"))),
 	CONSTRAINT "cod_attention_amount_check" CHECK (("cod_attention"."amount" IS NULL) = ("cod_attention"."currency" IS NULL) AND ("cod_attention"."amount" IS NULL OR ("cod_attention"."amount" > 0 AND "cod_attention"."amount" <= 1000000000000)) AND ("cod_attention"."currency" IS NULL OR "cod_attention"."currency" ~ '^[A-Z]{3}$')),
 	CONSTRAINT "cod_attention_resolution_note_check" CHECK ("cod_attention"."resolution_note" IS NULL OR char_length("cod_attention"."resolution_note") BETWEEN 1 AND 500),
@@ -89,6 +89,11 @@ CREATE INDEX "cod_attention_open_created_at_idx" ON "cod_attention" USING btree 
 CREATE INDEX "cod_attention_resolved_by_idx" ON "cod_attention" USING btree ("resolved_by");--> statement-breakpoint
 CREATE INDEX "cod_payout_created_by_idx" ON "cod_payout" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "shipment_operation_claimed_at_idx" ON "shipment" USING btree ("operation_claimed_at") WHERE "shipment"."operation" IS NOT NULL;--> statement-breakpoint
+-- One active shipment per order (0006), except that a COD waybill which came back (`returned`) before dispatch no longer
+-- holds its order, so the order may get a new label (ADR 0063, step 3 review). Non-COD rows keep the 0006 rule. Placed
+-- after the new cod_amount column by hand; the down migration restores the 0006 definition exactly.
+DROP INDEX "shipment_order_id_active_key";--> statement-breakpoint
+CREATE UNIQUE INDEX "shipment_order_id_active_key" ON "shipment" USING btree ("order_id") WHERE "shipment"."status" NOT IN ('cancelled', 'failed') AND NOT ("shipment"."status" = 'returned' AND "shipment"."cod_amount" IS NOT NULL);--> statement-breakpoint
 ALTER TABLE "reservation" ADD CONSTRAINT "reservation_expiry_held_check" CHECK (NOT "reservation"."expiry_held" OR "reservation"."status" = 'active');--> statement-breakpoint
 ALTER TABLE "order_status_change" ADD CONSTRAINT "order_status_change_from_status_check" CHECK ("order_status_change"."from_status" IS NULL OR "order_status_change"."from_status" IN ('awaiting_payment', 'paid', 'fulfilled', 'cancelled', 'expired', 'fulfilled_unpaid'));--> statement-breakpoint
 ALTER TABLE "order_status_change" ADD CONSTRAINT "order_status_change_to_status_check" CHECK ("order_status_change"."to_status" IN ('awaiting_payment', 'paid', 'fulfilled', 'cancelled', 'expired', 'fulfilled_unpaid'));--> statement-breakpoint
@@ -150,15 +155,21 @@ END;
 $$;--> statement-breakpoint
 CREATE TRIGGER "cod_payout_requires_cod_order" BEFORE INSERT ON "cod_payout" FOR EACH ROW EXECUTE FUNCTION "cod_payout_requires_cod_order"();--> statement-breakpoint
 -- The payout line is the settlement record: a correction is an attention item and a manual accounting step, never an
--- UPDATE (like order_discount_immutable in 0028, SQLSTATE 23001). DELETE stays possible on purpose: application code
--- never deletes a payout line (no route, job or cascade does; its order and shipment are RESTRICT and nothing references
--- the line), and the test fixtures' COD cleanup (releaseCodRowsOfOrders) deletes lines before it unpins their orders.
+-- UPDATE or a DELETE (like order_discount_immutable in 0028, SQLSTATE 23001). Its order and shipment are RESTRICT, so no
+-- foreign key action deletes it: every DELETE is refused, whatever the trigger depth. A settled COD order and its pinned
+-- shipment therefore stay for good; the test fixtures leave them as inert history. The one change allowed is the
+-- foreign key's own SET NULL of created_by when that admin user is deleted (a referential action runs at trigger depth
+-- above 1), exactly as the append-only journals of 0004 and 0006 allow it for actor_admin_id.
 CREATE FUNCTION "cod_payout_immutable"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'cod_payout is immutable: UPDATE is not allowed' USING ERRCODE = 'restrict_violation';
+  IF TG_OP = 'UPDATE' AND pg_trigger_depth() > 1 AND OLD.created_by IS NOT NULL AND NEW.created_by IS NULL
+    AND to_jsonb(NEW) - 'created_by' = to_jsonb(OLD) - 'created_by' THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'cod_payout is immutable: % is not allowed', TG_OP USING ERRCODE = 'restrict_violation';
 END;
 $$;--> statement-breakpoint
-CREATE TRIGGER "cod_payout_immutable" BEFORE UPDATE ON "cod_payout" FOR EACH ROW EXECUTE FUNCTION "cod_payout_immutable"();--> statement-breakpoint
+CREATE TRIGGER "cod_payout_immutable" BEFORE UPDATE OR DELETE ON "cod_payout" FOR EACH ROW EXECUTE FUNCTION "cod_payout_immutable"();--> statement-breakpoint
 -- Row triggers do not fire on TRUNCATE: the statement-level guard of 0011 refuses it (also through TRUNCATE ... CASCADE),
 -- like every table with an immutable or append-only row trigger. A bulk wipe of settlement records is never a cleanup.
 CREATE TRIGGER "cod_payout_no_truncate" BEFORE TRUNCATE ON "cod_payout" FOR EACH STATEMENT EXECUTE FUNCTION "append_only_refuse_truncate"();--> statement-breakpoint

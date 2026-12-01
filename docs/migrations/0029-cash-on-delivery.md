@@ -2,6 +2,10 @@
 
 ADR 0063 §10, PR3a step 2. Schema only: no route, job or config reads the new columns yet, and no shop can sell with COD after this step.
 
+**Changed in place on the unmerged branch** (step 2 and step 3 reviews), with the same journal `when`. The migrator applies a migration by its
+journal time and never compares file contents, so a local or `_test` database that applied an earlier 0029 keeps the old objects. Recreate such a
+database (or run the old down script, then migrate again) before running the specs or the API against it. No released database has 0029.
+
 ## What it adds
 
 - Order status `fulfilled_unpaid` in the `sales_order` and `order_status_change` status CHECKs.
@@ -13,12 +17,18 @@ ADR 0063 §10, PR3a step 2. Schema only: no route, job or config reads the new c
 - Triggers (hand-written, ADR 0063 §4 and Refinements):
   - `cod_payout_requires_cod_order` (BEFORE INSERT on `cod_payout`): the order pays by `cod`, `gross_amount` = the order's `total_amount`,
     `currency` = the order's currency, `shipment_id` = the order's `cod_shipment_id`; otherwise SQLSTATE 23514 with a message naming the rule.
-  - `cod_payout_immutable` (BEFORE UPDATE): a payout line is never updated (23001). DELETE stays possible: no application code deletes a line,
-    and the test fixtures' cleanup needs it. `cod_payout_no_truncate` refuses TRUNCATE (0011's guard).
+  - `cod_payout_immutable` (BEFORE UPDATE OR DELETE): a payout line is never updated or deleted (23001), like `order_discount` in 0028. The
+    one change allowed is the foreign key's own SET NULL of `created_by` when that admin user is deleted (as the 0004/0006 journals allow
+    for `actor_admin_id`). `cod_payout_no_truncate` refuses TRUNCATE (0011's guard). A settled COD order and its shipment therefore stay
+    for good; test fixtures leave them as inert history.
   - `sales_order_cod_payout_pinned` (BEFORE UPDATE OF `payment_method`, `cod_shipment_id` on `sales_order`): neither changes while the order
     has a payout line (23001).
 - `cod_attention_open_key`: at most one open item per order, code, payout reference, shipment and amount (the same reference with another
-  amount is a new item).
+  amount is a new item). Codes: `partial_payout`, `payout_after_closure` (payout items), `cod_amount_unconfirmed`,
+  `waybill_cancelled_after_dispatch`, `stale_carrier_answer`, `waybill_returned_before_dispatch` (carrier items, with a shipment).
+- `shipment_order_id_active_key` (0006) is dropped and recreated: a COD shipment in `returned` no longer counts as the order's active shipment
+  (`... AND NOT (status = 'returned' AND cod_amount IS NOT NULL)`), so an undispatched COD order whose parcel came back may get a new label.
+  Non-COD shipments keep the 0006 rule; the down script restores the 0006 definition.
 
 ## Before you apply it: the pre-check
 

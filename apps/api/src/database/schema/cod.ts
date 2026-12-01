@@ -37,7 +37,7 @@ const PAYOUT_REFERENCE_MAX_LENGTH = 128;
 const RESOLUTION_NOTE_MAX_LENGTH = 500;
 const PAYOUT_ATTENTION_CODE_LIST = "'partial_payout', 'payout_after_closure'";
 const SHIPMENT_ATTENTION_CODE_LIST =
-  "'cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer'";
+  "'cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer', 'waybill_returned_before_dispatch'";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -115,9 +115,9 @@ export const codPayout = pgTable(
 /**
  * COD work for an admin (ADR 0063 §3, §6, §8, §10): a payout that cannot settle the order (`partial_payout`,
  * `payout_after_closure`, with the reference and amount) or a carrier fact about the shipment that needs a person
- * (`cod_amount_unconfirmed`, `waybill_cancelled_after_dispatch`, `stale_carrier_answer`). Resolved with a note, kept for
- * history. At most one open item per order, code, payout reference and shipment: a retry or replay finds the open item
- * instead of adding one.
+ * (`cod_amount_unconfirmed`, `waybill_cancelled_after_dispatch`, `stale_carrier_answer`, `waybill_returned_before_dispatch`).
+ * Resolved with a note, kept for history. At most one open item per order, code, payout reference and shipment: a retry
+ * or replay finds the open item instead of adding one.
  */
 export const codAttention = pgTable(
   "cod_attention",

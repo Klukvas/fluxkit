@@ -78,6 +78,13 @@ const ADDED_TRIGGERS = [
   "sales_order_cod_payout_pinned",
 ];
 
+// shipment_order_id_active_key as 0006 created it, and as 0029 recreates it: a COD shipment in `returned` no longer
+// holds its order (step 3 review); the down script must restore the 0006 definition byte-for-byte.
+const LEGACY_ACTIVE_KEY =
+  "CREATE UNIQUE INDEX shipment_order_id_active_key ON public.shipment USING btree (order_id) WHERE (status <> ALL (ARRAY['cancelled'::text, 'failed'::text]))";
+const APPLIED_ACTIVE_KEY =
+  "CREATE UNIQUE INDEX shipment_order_id_active_key ON public.shipment USING btree (order_id) WHERE ((status <> ALL (ARRAY['cancelled'::text, 'failed'::text])) AND (NOT ((status = 'returned'::text) AND (cod_amount IS NOT NULL))))";
+
 interface SchemaState {
   tables: string[];
   columns: string[];
@@ -85,6 +92,7 @@ interface SchemaState {
   functions: string[];
   triggers: string[];
   indexes: string[];
+  activeKey: string | undefined;
   statusChecks: Record<string, string>;
 }
 
@@ -126,6 +134,9 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     const indexes = await pool.query<{ name: string }>(
       "select indexname as name from pg_indexes where schemaname='public' and indexname = 'shipment_operation_claimed_at_idx'",
     );
+    const activeKey = await pool.query<{ definition: string }>(
+      "select indexdef as definition from pg_indexes where schemaname='public' and indexname = 'shipment_order_id_active_key'",
+    );
     const checks = await pool.query<{ name: string; definition: string }>(
       "select conname as name, pg_get_constraintdef(oid) as definition from pg_constraint where conname = any($1) order by 1",
       [Object.keys(LEGACY_STATUS_CHECKS)],
@@ -137,6 +148,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       functions: functions.rows.map((row) => row.name),
       triggers: triggers.rows.map((row) => row.name),
       indexes: indexes.rows.map((row) => row.name),
+      activeKey: activeKey.rows[0]?.definition,
       statusChecks: Object.fromEntries(checks.rows.map((row) => [row.name, row.definition])),
     };
   }
@@ -378,6 +390,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     functions: ADDED_FUNCTIONS,
     triggers: ADDED_TRIGGERS,
     indexes: ["shipment_operation_claimed_at_idx"],
+    activeKey: APPLIED_ACTIVE_KEY,
     statusChecks: APPLIED_STATUS_CHECKS,
   };
   const REMOVED: SchemaState = {
@@ -387,6 +400,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     functions: [],
     triggers: [],
     indexes: [],
+    activeKey: LEGACY_ACTIVE_KEY,
     statusChecks: LEGACY_STATUS_CHECKS,
   };
 
@@ -1098,6 +1112,30 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     });
   });
 
+  it("lets a COD shipment in returned stop holding its order; every other shipment keeps the 0006 rule (step 3 review)", async () => {
+    await inRolledBackTransaction(async (client) => {
+      const codOrder = await insertOrder(client, { payment_method: "cod" });
+      await insertShipment(client, codOrder, { ...COD_SHIPMENT, status: "returning" });
+      await expectRefused(
+        client,
+        () => insertShipment(client, codOrder, COD_SHIPMENT),
+        UNIQUE_VIOLATION,
+        "shipment_order_id_active_key",
+      );
+      await client.query("update shipment set status = 'returned' where order_id = $1", [codOrder]);
+      await expectAccepted(client, () => insertShipment(client, codOrder, COD_SHIPMENT));
+
+      const plainOrder = await insertOrder(client, { status: "paid", paid_at: new Date() });
+      await insertShipment(client, plainOrder, { status: "returned" });
+      await expectRefused(
+        client,
+        () => insertShipment(client, plainOrder),
+        UNIQUE_VIOLATION,
+        "shipment_order_id_active_key",
+      );
+    });
+  });
+
   it("keeps a payout line immutable, and its order's payment method and pinned shipment (step 2 review)", async () => {
     await inRolledBackTransaction(async (client) => {
       const RESTRICT_VIOLATION = "23001";
@@ -1146,10 +1184,38 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
           [orderId, shipmentId],
         ),
       );
-      // DELETE stays possible (the line is never deleted by application code; the test cleanup relies on it).
-      await expectAccepted(client, () =>
-        client.query("delete from cod_payout where order_id = $1", [orderId]),
+      // DELETE is refused too (step 3 review): the settlement record is never removed, not even by test cleanup.
+      const deleted = await expectRefused(
+        client,
+        () => client.query("delete from cod_payout where order_id = $1", [orderId]),
+        RESTRICT_VIOLATION,
       );
+      expect(deleted.message).toBe("cod_payout is immutable: DELETE is not allowed");
+      const nulled = await expectRefused(
+        client,
+        () =>
+          client.query("update cod_payout set created_by = null where order_id = $1", [orderId]),
+        RESTRICT_VIOLATION,
+      );
+      expect(nulled.message).toBe("cod_payout is immutable: UPDATE is not allowed");
+    });
+  });
+
+  it("lets the foreign key null the creator of a payout line when that admin user is deleted, and nothing else", async () => {
+    await inRolledBackTransaction(async (client) => {
+      const admin = await client.query<{ id: string }>(
+        `insert into admin_user (email, password_hash, role) values ($1, 'x', 'owner') returning id`,
+        [`cod-payout-${randomUUID()}@example.test`],
+      );
+      const adminId = admin.rows[0]?.id;
+      const { orderId, shipmentId } = await dispatchedCodOrder(client);
+      await insertPayout(client, orderId, shipmentId, { created_by: adminId });
+      await client.query("delete from admin_user where id = $1", [adminId]);
+      const line = await client.query<{ created_by: string | null; payout_reference: string }>(
+        "select created_by, payout_reference from cod_payout where order_id = $1",
+        [orderId],
+      );
+      expect(line.rows).toEqual([{ created_by: null, payout_reference: "BATCH-1" }]);
     });
   });
 
@@ -1183,6 +1249,12 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
         UNIQUE_VIOLATION,
         "cod_attention_open_key",
       );
+      await expectAccepted(client, () =>
+        insertAttention(client, orderId, {
+          code: "waybill_returned_before_dispatch",
+          shipment_id: shipmentId,
+        }),
+      );
 
       // The amount is part of the key: the same reference with another amount is a new open item; an identical one is
       // deduplicated, also through the target-less ON CONFLICT DO NOTHING the repositories use.
@@ -1211,6 +1283,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
         [{ code: "partial_payout", amount: 1000, currency: "UAH" }, "cod_attention_subject_check"],
         [{ code: "payout_after_closure", payout_reference: "B" }, "cod_attention_subject_check"],
         [{ code: "cod_amount_unconfirmed" }, "cod_attention_subject_check"],
+        [{ code: "waybill_returned_before_dispatch" }, "cod_attention_subject_check"],
         [{ ...partial, amount: 0 }, "cod_attention_amount_check"],
         [{ ...partial, currency: null }, "cod_attention_amount_check"],
         [{ ...partial, payout_reference: " B" }, "cod_attention_payout_reference_check"],

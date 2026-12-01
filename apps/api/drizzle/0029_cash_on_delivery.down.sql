@@ -85,6 +85,9 @@ ALTER TABLE "order_status_change" ADD CONSTRAINT "order_status_change_from_statu
 ALTER TABLE "order_status_change" ADD CONSTRAINT "order_status_change_to_status_check" CHECK ("order_status_change"."to_status" IN ('awaiting_payment', 'paid', 'fulfilled', 'cancelled', 'expired'));
 ALTER TABLE shipment DROP CONSTRAINT shipment_order_id_id_key;
 DROP INDEX shipment_operation_claimed_at_idx;
+-- Exactly as 0006 created it (it reads cod_amount, so it goes before that column; no COD shipment is left, see above).
+DROP INDEX shipment_order_id_active_key;
+CREATE UNIQUE INDEX "shipment_order_id_active_key" ON "shipment" USING btree ("order_id") WHERE "shipment"."status" NOT IN ('cancelled', 'failed');
 ALTER TABLE shipment DROP CONSTRAINT shipment_cod_confirmed_amount_check;
 ALTER TABLE shipment DROP CONSTRAINT shipment_cod_amount_check;
 ALTER TABLE shipment DROP CONSTRAINT shipment_operation_cod_check;

@@ -5045,7 +5045,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"shipment\".\"status\" NOT IN ('cancelled', 'failed')",
+          "where": "\"shipment\".\"status\" NOT IN ('cancelled', 'failed') AND NOT (\"shipment\".\"status\" = 'returned' AND \"shipment\".\"cod_amount\" IS NOT NULL)",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5818,11 +5818,11 @@
       "checkConstraints": {
         "cod_attention_code_check": {
           "name": "cod_attention_code_check",
-          "value": "\"cod_attention\".\"code\" IN ('partial_payout', 'payout_after_closure', 'cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer')"
+          "value": "\"cod_attention\".\"code\" IN ('partial_payout', 'payout_after_closure', 'cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer', 'waybill_returned_before_dispatch')"
         },
         "cod_attention_subject_check": {
           "name": "cod_attention_subject_check",
-          "value": "(\"cod_attention\".\"code\" NOT IN ('partial_payout', 'payout_after_closure') OR (\"cod_attention\".\"payout_reference\" IS NOT NULL AND \"cod_attention\".\"amount\" IS NOT NULL)) AND (\"cod_attention\".\"code\" NOT IN ('cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer') OR \"cod_attention\".\"shipment_id\" IS NOT NULL)"
+          "value": "(\"cod_attention\".\"code\" NOT IN ('partial_payout', 'payout_after_closure') OR (\"cod_attention\".\"payout_reference\" IS NOT NULL AND \"cod_attention\".\"amount\" IS NOT NULL)) AND (\"cod_attention\".\"code\" NOT IN ('cod_amount_unconfirmed', 'waybill_cancelled_after_dispatch', 'stale_carrier_answer', 'waybill_returned_before_dispatch') OR \"cod_attention\".\"shipment_id\" IS NOT NULL)"
         },
         "cod_attention_payout_reference_check": {
           "name": "cod_attention_payout_reference_check",

@@ -619,10 +619,6 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
         cod_shipment_id: shipmentId,
         status: "cancelled",
       });
-      // The shared cleanup deletes shipments before orders; a pinned shipment would RESTRICT that.
-      await world.pool.query("update sales_order set cod_shipment_id = null where id = $1", [
-        order.id,
-      ]);
     });
 
     it("refuses a blocked subject with erasure_blocked and keeps the request open", async () => {
