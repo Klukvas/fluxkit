@@ -46,6 +46,7 @@ function method(overrides: Partial<AdminShippingMethod> = {}): AdminShippingMeth
     currency: "UAH",
     countryCodes: ["UA"],
     isActive: true,
+    codEnabled: false,
     position: 0,
     createdAt: "2026-10-24T10:00:00.000Z",
     updatedAt: "2026-10-24T10:00:00.000Z",
