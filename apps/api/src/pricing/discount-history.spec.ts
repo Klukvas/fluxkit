@@ -39,6 +39,8 @@ async function snapshot(db: Queryable, input: SnapshotInput): Promise<string> {
   const orderId = await insertOrderRow(db, {
     status: input.status ?? "awaiting_payment",
     paid_at: input.paidAt ?? null,
+    // Migration 0029 requires a fulfilment time on a fulfilled order (ADR 0063 §2).
+    fulfilled_at: input.status === "fulfilled" ? (input.paidAt ?? input.createdAt) : null,
     currency,
     subtotal_amount: 1_000_000,
     shipping_total: shipping,
