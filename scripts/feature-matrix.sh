@@ -15,7 +15,7 @@
 #           one disposable database it keeps, and writes a manifest (DISCOUNT_HISTORY_MANIFEST); then remove the feature
 #           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files,
 #           the coupons' storefront and admin slices, e2e files (with the admin's blog-and-coupons file
-#           features-combined.e2e.ts) and e2e helpers (storefront support/extra-stack.ts, admin support/coupons.ts) and its
+#           features-combined.e2e.ts) and e2e helper (admin support/coupons.ts) and its
 #           host specs (apps/api/src/test/feature-coupons) (each feature
 #           README's removal steps), reinstall, generate the storefront registry and controls entry again (they must name no
 #           feature), then lint, typecheck, boundaries and tests (which
@@ -351,15 +351,16 @@ case "$mode" in
     coupons_down="${history_dir}/0000_coupons.down.sql"
     cp packages/features/coupons/drizzle/0000_coupons.down.sql "$coupons_down"
     # Each feature README's removal steps: the blog's package, its storefront and admin slices and their e2e files; the
-    # coupons' package, its storefront slice (control-only) and admin slice, their e2e files and helpers (the storefront's
-    # second-stack helper, the admin's SQL and order helper) and its host specs. Nothing else of the template may need them. (Its helper methods in apps/storefront/e2e/support/api.ts
+    # coupons' package, its storefront slice (control-only) and admin slice, their e2e files and helper (the admin's SQL
+    # and order helper) and its host specs. The storefront's second-stack helper (support/extra-stack.ts) is core: the cash on
+    # delivery spec uses it too. Nothing else of the template may need them. (Its helper methods in apps/storefront/e2e/support/api.ts
     # are part of a shared file: README removal step 3 deletes them by hand; left in place they call only the API.)
     rm -rf packages/features/_example packages/features/blog packages/features/coupons \
       "apps/storefront/src/app/[locale]/(feature-blog)" apps/admin/src/features/blog \
       apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts \
       "apps/storefront/src/app/[locale]/(feature-coupons)" \
       apps/storefront/e2e/tests/coupons.e2e.ts apps/storefront/e2e/tests/coupons-off.e2e.ts \
-      apps/storefront/e2e/support/extra-stack.ts apps/api/src/test/feature-coupons \
+      apps/api/src/test/feature-coupons \
       apps/admin/src/features/coupons apps/admin/e2e/tests/coupons.e2e.ts apps/admin/e2e/support/coupons.ts \
       apps/admin/e2e/tests/features-combined.e2e.ts
     # The build above (for the historical fixture) left Next's generated route types in apps/storefront/.next; they still
