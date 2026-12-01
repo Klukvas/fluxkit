@@ -17,7 +17,8 @@ export type AdminPermission =
   | "email.manage"
   | "payments.refund"
   | "privacy.manage"
-  | "integrations.manage";
+  | "integrations.manage"
+  | "discounts.manage";
 
 export interface AdminLoginBody {
   email: string;

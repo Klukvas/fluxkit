@@ -24,7 +24,7 @@ Every route is public (no login needed), sends `Cache-Control: no-store` (errors
 | `DELETE /store/cart` | Delete the whole cart (row and lines) and clear the cookie; the next add starts a new cart. Creates nothing | none | `204` | `429` |
 | `POST /store/cart/acknowledge` | Accept the current prices: each available line takes its current unit price as the price the shopper has seen, which ends its `price_changed` notice. Unavailable lines are unchanged | none | `200` cart (the empty cart when there is none) | `409` unpriceable (see Amounts); `429` |
 
-A feature may add routes that change the cart's discount selection through the host's `CART_EXTENSION_PORT` (see "Discount selection" below); none ships in the template, so no such route exists without a feature.
+A feature may add routes that change the cart's discount selection through the host's `CART_EXTENSION_PORT` (see "Discount selection" below); without an enabled feature no such route exists (the optional `coupons` feature: `docs/api/features-coupons.md`).
 
 A write is one transaction that locks the cart row first, so parallel writes of one cart (two tabs) never lose a unit; the response is priced inside the same transaction, so it is exactly the committed state, and a result that cannot be priced is rolled back (see Amounts).
 

@@ -234,7 +234,8 @@ done
 pass "checkout env file marker absent from the api, storefront and edge images"
 
 # Feature migrations ship in the API image (blog plan E1, ADR 0049): every journal entry of every feature with a drizzle/
-# folder has its migration and its hand-written .down.sql (the removal steps run it by hand); the blog must be among them.
+# folder has its migration and its hand-written .down.sql (the removal steps run it by hand); the blog and the coupons must be
+# among them.
 FEATURE_JOURNALS=$(docker run --rm "${PREFIX}-api:${TAG}" node -e '
 const fs = require("node:fs");
 const path = require("node:path");
@@ -254,6 +255,7 @@ for (const name of fs.readdirSync(root)) {
 ') || fail "could not read the feature migrations in the API image"
 [[ "$FEATURE_JOURNALS" != *missing* ]] || fail "feature migration files missing in the API image: $FEATURE_JOURNALS"
 [[ "$FEATURE_JOURNALS" == *"journal blog "* ]] || fail "the blog's migration journal is not in the API image"
+[[ "$FEATURE_JOURNALS" == *"journal coupons "* ]] || fail "the coupons' migration journal is not in the API image"
 pass "feature migrations and their .down.sql files are in the API image ($(tr '\n' ' ' <<<"$FEATURE_JOURNALS"))"
 
 # The image installs with `pnpm install --prod`, which links no peer of a workspace package: every provider and feature
@@ -278,7 +280,8 @@ for (const group of ["providers", "features"]) {
 ') || fail "could not check @nestjs/common in the API image's packages"
 [[ "$NEST_RESOLUTION" != *unresolved* && "$NEST_RESOLUTION" != *other-copy* ]] ||
   fail "a package in the API image does not resolve the API's @nestjs/common: $NEST_RESOLUTION"
-[[ "$NEST_RESOLUTION" == *"nest providers/nova-post"* && "$NEST_RESOLUTION" == *"nest providers/brevo"* && "$NEST_RESOLUTION" == *"nest features/blog"* ]] ||
+[[ "$NEST_RESOLUTION" == *"nest providers/nova-post"* && "$NEST_RESOLUTION" == *"nest providers/brevo"* && "$NEST_RESOLUTION" == *"nest features/blog"* &&
+  "$NEST_RESOLUTION" == *"nest features/coupons"* ]] ||
   fail "the Nest check found no provider or feature packages in the API image: $NEST_RESOLUTION"
 pass "every provider and feature package resolves the API's @nestjs/common ($(tr '\n' ' ' <<<"$NEST_RESOLUTION"))"
 

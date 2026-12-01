@@ -39,6 +39,8 @@ export const TEST_EMAIL_FROM = Object.freeze({
 export const TEST_STOREFRONT_PUBLIC_URL = "https://shop.example.com";
 
 export interface StartAppOptions {
+  /** The database the app runs on; defaults to `DATABASE_URL` (a scratch `_test` database of one spec, for example). */
+  databaseUrl?: string;
   enabledFeatures?: string[];
   featuresDir?: string;
   /**
@@ -143,7 +145,7 @@ export async function startApp(options: StartAppOptions = {}): Promise<RunningAp
     options.adminAuthenticator ?? new AllowAllAdminAuthenticator(options.adminPrincipal?.role);
   const app = await createApp(
     {
-      databaseUrl: requireEnv("DATABASE_URL"),
+      databaseUrl: options.databaseUrl ?? requireEnv("DATABASE_URL"),
       rateLimitStore: options.rateLimitStore,
       redisUrl: options.redisUrl,
       enabledFeatures: options.enabledFeatures ?? [],

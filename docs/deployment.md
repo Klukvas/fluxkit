@@ -180,6 +180,23 @@ $C up -d --no-deps --force-recreate --wait api
   The feature's folders then leave the fork (its README, "Removing the feature") and the next images are built without it.
 - Checked by `scripts/deploy-smoke.sh` (section "Smoke test"); not yet done on a real host.
 
+Coupons (`coupons`, `packages/features/coupons/README.md`; discounts plan, PR 3):
+
+- **Do not enable it on a shop before discounts PR 4** (owner rule): until the storefront's coupon control ships, a shopper cannot see or
+  remove a code. The flag is off in every production config, `.env.example`, the demo stack and the default seed.
+- Switching on is the same three steps (`FEATURES_ENABLED=coupons`, alone or with others): `migrate` prints `Feature "coupons": applied
+  1 migration:` (`0000_coupons`, five tables, recorded in `drizzle.__drizzle_migrations_feature_coupons`), then the API. The admin
+  permission `discounts.manage` (owner and manager) is needed for coupon writes; reads need `orders.read`.
+- Switching off: `PUT`/`DELETE /store/cart/coupon` and every `/admin/coupons` route answer `404`; a cart's selected code is ignored and
+  kept. Orders placed with a code keep their discount history (core tables): the guest, account and admin views, mails, exports, refunds
+  and replays read it unchanged. The coupon tables and rows stay (switching on again brings the codes back).
+- Removing it with its data: switch it off, back up, run `0000_coupons.down.sql` (it drops the five coupon tables and every code) BEFORE
+  any core down migration: `$C run --rm --no-deps -T api cat /app/packages/features/coupons/drizzle/0000_coupons.down.sql | $C exec -T
+  postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1`. Order history keeps its snapshots (no core table references a
+  coupon table). Then follow the README's removal steps.
+- `scripts/deploy-smoke.sh` switches it on with the production images (migration, an admin coupon through the edge, a discounted guest
+  order), off again (the order's guest and admin views unchanged, the coupon row kept), then continues with the blog only.
+
 ## TLS
 
 The nginx edge reads `fullchain.pem` and `privkey.pem` from `FLUXKIT_CERTS_DIR` (mounted read-only; the files must be readable by uid 101). It does not obtain certificates itself. Options:
@@ -557,7 +574,7 @@ The test server's scripts and timers for these points are described in `docs/pla
 
 ## Smoke test
 
-`bash scripts/deploy-smoke.sh` builds the three images, checks that every feature migration and its `.down.sql` are in the API image (the blog's among them), starts the Compose example (including the search engine: it creates the scoped key, switches search on and checks `/store/config` and `/store/search`; then it switches the blog on in the running stack as in "Optional features": `/uk/blog` and `/store/blog/*` are `404` before, the API refuses to start before the blog's migration, `migrate` applies it, and after the API restart the store route answers and the storefront, neither rebuilt nor restarted, renders `/uk/blog` with its link and lists it in `/sitemap.xml`, which shows the slice registry was generated in the Docker build) under the project name `fluxkit-smoke` on `127.0.0.1:18080` and `127.0.0.1:18443` with a throwaway env file and a self-signed certificate in `infra/.smoke/` (git-ignored), runs the checks and removes everything (`--keep` leaves the stack up). Needs Docker with Compose and BuildKit, `openssl`, `curl`, `jq`. Behind a TLS-intercepting proxy, pass a base image that trusts its CA: `SMOKE_BUILD_ARGS="--build-arg NODE_IMAGE=<your node image>"` (the `NODE_IMAGE` argument of the Dockerfile; that is how it ran in the agent sandbox).
+`bash scripts/deploy-smoke.sh` builds the three images, checks that every feature migration and its `.down.sql` are in the API image (the blog's and the coupons' among them), starts the Compose example (including the search engine: it creates the scoped key, switches search on and checks `/store/config` and `/store/search`; then it switches the blog on in the running stack as in "Optional features": `/uk/blog` and `/store/blog/*` are `404` before, the API refuses to start before the blog's migration, `migrate` applies it, and after the API restart the store route answers and the storefront, neither rebuilt nor restarted, renders `/uk/blog` with its link and lists it in `/sitemap.xml`, which shows the slice registry was generated in the Docker build; then the coupons the same way: their routes `404` before, `migrate` applies `0000_coupons`, an admin coupon is created and activated through the edge, a guest places a discounted order, and with coupons off again the order's guest and admin views are unchanged and the coupon row stays) under the project name `fluxkit-smoke` on `127.0.0.1:18080` and `127.0.0.1:18443` with a throwaway env file and a self-signed certificate in `infra/.smoke/` (git-ignored), runs the checks and removes everything (`--keep` leaves the stack up). Needs Docker with Compose and BuildKit, `openssl`, `curl`, `jq`. Behind a TLS-intercepting proxy, pass a base image that trusts its CA: `SMOKE_BUILD_ARGS="--build-arg NODE_IMAGE=<your node image>"` (the `NODE_IMAGE` argument of the Dockerfile; that is how it ran in the agent sandbox).
 
 `bash infra/deploy/fluxkit-deploy.spec.sh` tests SSH isolation, library permissions, config parsing, Git verification, local restaging and interrupted-switch recovery with disposable fixtures. It also checks rolling replacement, migration timeouts and release digests against in-memory Docker boundaries.
 

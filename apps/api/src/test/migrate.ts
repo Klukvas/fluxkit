@@ -74,6 +74,34 @@ function sameState(expected: MigrationState, applied: MigrationState): boolean {
 }
 
 /**
+ * Applies the core migrations and those of `features` to the database at `url`, forward only, like `pnpm db:migrate`: it
+ * never drops or reconciles anything, so a database that holds history from earlier phases keeps it (the discounted
+ * history fixture switches features on and off on ONE database; `ensureMigrated` would reset it). Refuses a name that does
+ * not end in `_test`.
+ */
+export async function migrateForward(
+  url: string,
+  features: readonly TestFeatureMigrations[] = [],
+): Promise<void> {
+  if (!new URL(url).pathname.endsWith("_test")) {
+    throw new Error("migrateForward runs against a database whose name ends in _test only");
+  }
+  const pool = new pg.Pool({ connectionString: url });
+  try {
+    await migrate(drizzle(pool), { migrationsFolder });
+    for (const feature of features) {
+      await migrate(drizzle(pool), {
+        migrationsFolder: feature.folder,
+        migrationsTable: featureMigrationsTable(feature.name),
+        migrationsSchema: MIGRATIONS_SCHEMA,
+      });
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+/**
  * Makes sure the `_test` database contains exactly the migrations listed in `drizzle/meta/_journal.json` plus those of
  * `features` (ADR 0049), and no other feature's. Call it in `beforeAll` of every HTTP spec: `migrations.spec.ts` leaves
  * the database empty, so the order of spec files must not matter, and a spec that ran with a feature leaves its tables
