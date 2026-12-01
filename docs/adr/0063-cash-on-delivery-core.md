@@ -313,8 +313,8 @@ must not run against COD orders.
 ## Open items (core shipping, outside COD; raised with the owner 2026-12-01)
 
 - The core shipment machine has no transition from `created`, `in_transit` or `arrived` straight to `returned`. A carrier that skips `returning` between two
-  polls is refused and ignored for every shipment, so a COD return before dispatch with no intermediate `returning` is not recognised. During an open COD cancel
-  claim the API passes `created -> returning -> returned` in one transaction (pending review). Changing `SHIPMENT_TRANSITIONS` is out of this PR.
+  polls is refused and ignored. For COD shipments the API passes an implied `returning` step in the same transaction (with and without a cancel claim,
+  before and after dispatch; review-approved), so COD is covered. Non-COD shipments keep the gap; changing `SHIPMENT_TRANSITIONS` is out of this PR.
 
 ## Implementation order (PR3a)
 
