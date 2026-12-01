@@ -69,6 +69,14 @@ describe("cart, customers and orders schema (real Postgres)", () => {
     await pool.query(
       'alter table if exists "shipment" drop constraint if exists "shipment_integration_credential_version_id_fkey"',
     );
+    // Migration 0029 (ADR 0063) points sales_order at its pinned COD shipment: drop that link and the COD tables first.
+    await pool.query(
+      'alter table if exists "sales_order" drop constraint if exists "sales_order_cod_shipment_id_fkey"',
+    );
+    await pool.query('drop table if exists "cod_attention"');
+    await pool.query('drop table if exists "cod_payout"');
+    await pool.query('drop function if exists "cod_payout_requires_cod_order"()');
+    await pool.query('drop function if exists "cod_payout_immutable"()');
     // Reverse dependency order, no CASCADE (same reasoning as migrations.spec.ts).
     for (const name of [
       "integration_merchant_baseline",
@@ -148,6 +156,8 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       "order_item_immutable",
       "order_discount_immutable",
       "stock_movement_append_only",
+      // Migration 0029's order-side trigger function (free once sales_order is gone).
+      "sales_order_cod_payout_pinned",
     ]) {
       await pool.query(`drop function if exists "${name}"()`);
     }
@@ -346,6 +356,46 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       ...extra,
     });
   const createOrder = (extra: Row = {}) => insertId("sales_order", guestOrderRow(extra));
+
+  /**
+   * Stores an order in `status` with the columns its status invariants need (ADR 0063 §2, migration 0029). A
+   * `fulfilled_unpaid` order pins a shipment of its own, which references the order, so it is placed first and then
+   * dispatched.
+   */
+  async function storeOrderIn(status: string): Promise<void> {
+    const at = "2026-10-01T00:00:00Z";
+    if (status !== "fulfilled_unpaid") {
+      await insert(
+        "sales_order",
+        guestOrderRow({
+          status,
+          paid_at: status === "paid" || status === "fulfilled" ? at : null,
+          fulfilled_at: status === "fulfilled" ? at : null,
+        }),
+      );
+      return;
+    }
+    const orderId = await createOrder({ payment_method: "cod" });
+    const shipmentId = await insertId("shipment", {
+      order_id: orderId,
+      provider_code: "fake",
+      status: "created",
+      client_reference: "0000-0001",
+      declared_value_amount: 2000,
+      currency: "UAH",
+      payer: "sender",
+      weight_grams: 1,
+      length_mm: 1,
+      width_mm: 1,
+      height_mm: 1,
+      cod_amount: 2000,
+      cod_currency: "UAH",
+    });
+    await client.query(
+      "update sales_order set status = 'fulfilled_unpaid', fulfilled_at = $2, cod_shipment_id = $3 where id = $1",
+      [orderId, at, shipmentId],
+    );
+  }
 
   const itemRow = (orderId: string, extra: Row = {}): Row => {
     sequence += 1;
@@ -881,9 +931,9 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       }
     });
 
-    it("accepts every status of core and rejects others; the list equals ORDER_STATUSES", async () => {
+    it("accepts every status of core and rejects others; the CHECK list equals ORDER_STATUSES", async () => {
       for (const status of ORDER_STATUSES) {
-        await expectAccepted(() => insert("sales_order", guestOrderRow({ status })));
+        await expectAccepted(() => storeOrderIn(status));
       }
       for (const status of ["Paid", "pending", "refunded", ""]) {
         await expectViolation(

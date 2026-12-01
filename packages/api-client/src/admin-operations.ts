@@ -211,6 +211,14 @@ export const ADMIN_OPERATIONS = {
     [200],
     "orders.write",
   ),
+  /** COD only (ADR 0063 §6): an operator confirms the waybill of an open carrier operation does not exist. No carrier call. */
+  confirmShipmentAbsent: operation(
+    "POST",
+    "/admin/orders/{id}/shipments/{shipmentId}/confirm-absent",
+    [200],
+    "orders.write",
+    { body: "json" },
+  ),
   /** The only file answer: the label PDF (`application/pdf`), a `Blob` in the result. */
   getShipmentLabel: operation(
     "GET",
@@ -220,6 +228,23 @@ export const ADMIN_OPERATIONS = {
     { response: "pdf" },
   ),
   markOrderFulfilled: operation("POST", "/admin/orders/{id}/mark-fulfilled", [200], "orders.write"),
+  /** Cash on delivery (ADR 0063): never retried by the client; a replay of the same payout answers the settled order. */
+  settleCodOrder: operation("POST", "/admin/orders/{id}/cod-settlement", [200], "orders.write", {
+    body: "json",
+  }),
+  closeCodOrder: operation("POST", "/admin/orders/{id}/cod-closure", [200], "orders.write", {
+    body: "json",
+  }),
+  resolveCodAttention: operation(
+    "POST",
+    "/admin/orders/{id}/cod-attention/{attentionId}/resolve",
+    [200],
+    "orders.write",
+    { body: "json" },
+  ),
+  listCodAttention: operation("GET", "/admin/cod-attention", [200], "orders.read", {
+    query: ["offset", "limit"],
+  }),
   listOrderPayments: operation("GET", "/admin/orders/{id}/payments", [200], "orders.read"),
   /**
    * Moves money: never retried by the client. A replay with the same `Idempotency-Key` and body answers the same refund

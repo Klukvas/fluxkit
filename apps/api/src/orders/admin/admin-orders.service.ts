@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { normalizeEmail, parseOrderNumber } from "@fluxkit/core";
+import { isCodPaymentMethod, normalizeEmail, parseOrderNumber } from "@fluxkit/core";
 import { toPage, type Page } from "../../common/pagination.js";
 import { notFound, ruleViolation } from "../../common/problem.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
@@ -59,11 +59,21 @@ export class AdminOrdersService {
       { type: "admin", adminId },
     );
     if (!outcome.ok) {
-      throw outcome.reason === "order_not_found"
-        ? notFound("Order")
-        : ruleViolation(PAYMENT_REFUSALS[outcome.reason], outcome.reason);
+      if (outcome.reason === "order_not_found") {
+        throw notFound("Order");
+      }
+      if (outcome.reason === "order_not_payable" && (await this.isCod(orderId))) {
+        // ADR 0063 §2: the payment method never changes once COD, so reading it after the refusal is safe.
+        throw ruleViolation(COD_NOT_PAYABLE, "cod_not_payable");
+      }
+      throw ruleViolation(PAYMENT_REFUSALS[outcome.reason], outcome.reason);
     }
     return this.require(orderId);
+  }
+
+  private async isCod(orderId: string): Promise<boolean> {
+    const order = await this.orders.findById(this.database, orderId);
+    return order !== undefined && isCodPaymentMethod(order.paymentMethod);
   }
 
   async markFulfilled(orderId: string, adminId: string): Promise<AdminOrderDetail> {
@@ -101,6 +111,10 @@ export class AdminOrdersService {
 
 const CANCEL_REFUSALS = {
   invalid_transition: "The order can not be cancelled in its current status.",
+  cod_waybill_pending:
+    "The cash-on-delivery waybill of this order is live or its carrier answer is pending. Cancel the waybill first.",
+  cod_dispatched:
+    "The cash-on-delivery order was dispatched. Confirm the carrier's payout or close it as returned or lost.",
   payment_in_progress:
     "An online payment of this order is in progress. Wait until the payment provider confirms or declines it.",
 } as const;
@@ -114,7 +128,18 @@ const PAYMENT_REFUSALS = {
   invalid_transition: "The order can not be paid in its current status.",
 } as const;
 
+const COD_NOT_PAYABLE =
+  "A cash-on-delivery order is paid by the carrier's payout: dispatch it, then confirm the payout.";
+
 const FULFILMENT_REFUSALS = {
-  awaiting_stock: "A backordered line is not on hand yet.",
-  invalid_transition: "Only a paid order can be fulfilled.",
+  awaiting_stock: "A line is not on hand yet.",
+  invalid_transition:
+    "Only a paid order, or a cash-on-delivery order awaiting dispatch, can be fulfilled.",
+  reservation_not_active: "The stock of this order is no longer held.",
+  cod_waybill_required:
+    "A cash-on-delivery order needs a waybill the carrier holds (created, in transit, arrived or delivered).",
+  cod_waybill_pending:
+    "The waybill is still being created or cancelled with the carrier. Wait for the carrier's answer.",
+  cod_amount_mismatch:
+    "The carrier has not confirmed the order total as the cash-on-delivery amount. Cancel the waybill and prepare a new label.",
 } as const;

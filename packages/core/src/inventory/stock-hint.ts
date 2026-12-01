@@ -44,3 +44,25 @@ export function cartLineStockHint(
     maxQuantity: reservable <= lowStockThreshold ? reservable : null,
   };
 }
+
+/**
+ * Whether `quantity` of a variant is covered by the units on hand that nobody holds yet (`onHand - reserved` of the level
+ * the checkout reserves from; `null` when there is no level row), so holding it needs no backorder. An untracked variant
+ * holds nothing and is always covered. ADR 0063 §7: a cash-on-delivery order commits every line at dispatch, so each line
+ * must be covered when the order is placed. It is `decideReserve` without the backorder allowance, so the preview and the
+ * placement (which asks again under the level lock) agree on the same facts.
+ * Throws RangeError for corrupt levels or flags, or a quantity that is not a whole number from 1.
+ */
+export function isLineOnHand(
+  flags: StockFlags,
+  level: StockLevel | null,
+  quantity: number,
+): boolean {
+  const current = level ?? { onHand: 0, reserved: 0 };
+  assertValidLevel(current);
+  const decision = decideReserve(current, { ...flags, allowBackorder: false }, quantity);
+  if (!decision.ok && decision.reason === "invalid_quantity") {
+    throw new RangeError("A line quantity must be a whole number from 1");
+  }
+  return decision.ok || decision.reason === "not_tracked";
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Feature and provider matrix (AGENTS.md section 18).
-# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|search-on|search-off|
+# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off
 #   on      build, migrate and start the API with FEATURES_ENABLED=example,blog,coupons (the combined run): expect /health,
 #           /example/ping, the blog's and the coupons' tables and migrations tables, `features` ["blog","coupons","example"] in
 #           GET /store/config, the blog's store routes (200, an unknown post 404) and its admin routes with their permissions
@@ -15,7 +15,7 @@
 #           one disposable database it keeps, and writes a manifest (DISCOUNT_HISTORY_MANIFEST); then remove the feature
 #           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files,
 #           the coupons' storefront and admin slices, e2e files (with the admin's blog-and-coupons file
-#           features-combined.e2e.ts) and e2e helpers (storefront support/extra-stack.ts, admin support/coupons.ts) and its
+#           features-combined.e2e.ts) and e2e helper (admin support/coupons.ts) and its
 #           host specs (apps/api/src/test/feature-coupons) (each feature
 #           README's removal steps), reinstall, generate the storefront registry and controls entry again (they must name no
 #           feature), then lint, typecheck, boundaries and tests (which
@@ -27,6 +27,9 @@
 # No mode deletes the features AND the providers: the table guard of apps/api/src/privacy/inventory/source-guards.spec.ts
 # needs files in at least one of the two roots to be a real scan.
 # The provider modes (providers-*) live in scripts/feature-matrix-providers.sh, sourced for those modes only; its header
+# documents each of them.
+# The cash-on-delivery modes (payment-cod-on, payment-cod-off, payment-cod-ineligible; ADR 0063) live in
+# scripts/feature-matrix-cod.sh (HTTP steps in scripts/feature-matrix-cod.mjs), sourced for those modes only; its header
 # documents each of them.
 # Catalog search (ADR 0034) has the observable "Search: <disabled|enabled (<prefix>)>" and the public flag `search` of
 # GET /store/config:
@@ -45,7 +48,7 @@
 #                The key and the prefix's indexes are deleted at the end.
 set -euo pipefail
 
-mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|search-on|search-off}"
+mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off}"
 : "${DATABASE_URL:?DATABASE_URL must be set}"
 port="${MATRIX_PORT:-3999}"
 # The API refuses to start without it (ADR 0023); this one is throwaway and only lives in the process started below.
@@ -66,16 +69,17 @@ await client.end();
 ' | tail -n 1
 }
 
-# One value from the database (the first column of the first row), read with the API package's pg: db_value "<sql>".
+# One value from the database (the first column of the first row), read with the API package's pg:
+# db_value "<sql>" [parameters for $1, $2, ...].
 db_value() {
   pnpm --silent --filter @fluxkit/api exec node --input-type=module -e '
 import pg from "pg";
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
-const { rows } = await client.query(process.argv[1]);
+const { rows } = await client.query(process.argv[1], process.argv.slice(2));
 console.log(String(Object.values(rows[0])[0]));
 await client.end();
-' "$1" | tail -n 1
+' "$@" | tail -n 1
 }
 
 # "<blog_post> <the blog's migrations table>", each "present" or "absent".
@@ -347,15 +351,16 @@ case "$mode" in
     coupons_down="${history_dir}/0000_coupons.down.sql"
     cp packages/features/coupons/drizzle/0000_coupons.down.sql "$coupons_down"
     # Each feature README's removal steps: the blog's package, its storefront and admin slices and their e2e files; the
-    # coupons' package, its storefront slice (control-only) and admin slice, their e2e files and helpers (the storefront's
-    # second-stack helper, the admin's SQL and order helper) and its host specs. Nothing else of the template may need them. (Its helper methods in apps/storefront/e2e/support/api.ts
+    # coupons' package, its storefront slice (control-only) and admin slice, their e2e files and helper (the admin's SQL
+    # and order helper) and its host specs. The storefront's second-stack helper (support/extra-stack.ts) is core: the cash on
+    # delivery spec uses it too. Nothing else of the template may need them. (Its helper methods in apps/storefront/e2e/support/api.ts
     # are part of a shared file: README removal step 3 deletes them by hand; left in place they call only the API.)
     rm -rf packages/features/_example packages/features/blog packages/features/coupons \
       "apps/storefront/src/app/[locale]/(feature-blog)" apps/admin/src/features/blog \
       apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts \
       "apps/storefront/src/app/[locale]/(feature-coupons)" \
       apps/storefront/e2e/tests/coupons.e2e.ts apps/storefront/e2e/tests/coupons-off.e2e.ts \
-      apps/storefront/e2e/support/extra-stack.ts apps/api/src/test/feature-coupons \
+      apps/api/src/test/feature-coupons \
       apps/admin/src/features/coupons apps/admin/e2e/tests/coupons.e2e.ts apps/admin/e2e/support/coupons.ts \
       apps/admin/e2e/tests/features-combined.e2e.ts
     # The build above (for the historical fixture) left Next's generated route types in apps/storefront/.next; they still
@@ -401,6 +406,11 @@ case "$mode" in
     # shellcheck source=scripts/feature-matrix-providers.sh
     . "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-providers.sh"
     run_provider_mode
+    ;;
+  payment-cod-*)
+    # shellcheck source=scripts/feature-matrix-cod.sh
+    . "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-cod.sh"
+    run_cod_mode
     ;;
   search-off)
     # The commands run from the built output without the root .env (like run_api): only the variables set here count.

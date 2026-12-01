@@ -374,6 +374,12 @@ describe("migrations", () => {
       file === "0017_email_suppression.down.sql" ||
       file === "0018_email_provider_routing.down.sql"
     ) {
+      const cashOnDeliveryWhen = await journalWhen("0029_cash_on_delivery");
+      if ((await journalRowCount(cashOnDeliveryWhen)) > 0) {
+        await pool.query(
+          await readFile(`${migrationsFolder}/0029_cash_on_delivery.down.sql`, "utf8"),
+        );
+      }
       const orderDiscountsWhen = await journalWhen("0028_order_discounts");
       if ((await journalRowCount(orderDiscountsWhen)) > 0) {
         await pool.query(
@@ -468,6 +474,14 @@ describe("migrations", () => {
     await pool.query(
       'alter table if exists "shipment" drop constraint if exists "shipment_integration_credential_version_id_fkey"',
     );
+    // Migration 0029 (ADR 0063) points sales_order at its pinned COD shipment: drop that link and the COD tables first.
+    await pool.query(
+      'alter table if exists "sales_order" drop constraint if exists "sales_order_cod_shipment_id_fkey"',
+    );
+    await pool.query('drop table if exists "cod_attention"');
+    await pool.query('drop table if exists "cod_payout"');
+    await pool.query('drop function if exists "cod_payout_requires_cod_order"()');
+    await pool.query('drop function if exists "cod_payout_immutable"()');
     // Migration 0028 (discounts plan section 7) references order_adjustment and sales_order: it goes first.
     await pool.query('drop table if exists "order_discount"');
     await pool.query('drop function if exists "order_discount_immutable"()');
@@ -517,6 +531,8 @@ describe("migrations", () => {
     for (const name of cartCustomersOrdersFunctions) {
       await pool.query(`drop function if exists "${name}"()`);
     }
+    // Migration 0029's order-side trigger function (free once sales_order is gone).
+    await pool.query('drop function if exists "sales_order_cod_payout_pinned"()');
     for (const name of [...pricingInventoryTables].reverse()) {
       await pool.query(`drop table if exists "${name}"`);
     }
@@ -553,7 +569,7 @@ describe("migrations", () => {
     const previousWhen = await journalWhen("0016_email_provider_pin");
     for (let pass = 1; pass <= 2; pass += 1) {
       await migrate(drizzle(pool), { migrationsFolder });
-      expect(await appliedMigrationCount(), `0017 pass ${pass}: up`).toBe(29);
+      expect(await appliedMigrationCount(), `0017 pass ${pass}: up`).toBe(30);
       expect(await journalRowCount(when), `0017 pass ${pass}: up journal`).toBe(1);
       for (const [table, columns] of [
         [
@@ -655,7 +671,7 @@ describe("migrations", () => {
         const beforeUp = await legacyRows();
         await migrate(drizzle(pool), { migrationsFolder });
         expect(await journalRowCount(when)).toBe(1);
-        expect(await appliedMigrationCount()).toBe(29);
+        expect(await appliedMigrationCount()).toBe(30);
         expect(await legacyRows()).toEqual(beforeUp);
         const row = await pool.query(
           "select pinned_provider_code, pinned_at from email_message where id = $1",
@@ -823,7 +839,7 @@ describe("migrations", () => {
     const optionGuideWhen = whenOf("0013_product_type_option_guide_page");
     // Every migration applied: 0011's guards plus the one 0028 adds to its own order_discount table.
     const TRUNCATE_GUARDS = {
-      triggers: [...TRUNCATE_GUARDED_TABLES, "order_discount"]
+      triggers: [...TRUNCATE_GUARDED_TABLES, "order_discount", "cod_payout"]
         .map((table) => `${table}_no_truncate`)
         .sort(),
       functions: ["append_only_refuse_truncate"],
@@ -847,7 +863,7 @@ describe("migrations", () => {
         "allow_backorder",
         "track_inventory",
       ]);
-      expect(await appliedMigrationCount(), `round ${round}: up`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: up`).toBe(30);
       expect(await journalRowCount(cartCustomersOrdersWhen), `round ${round}: up`).toBe(1);
       expect(await existingMediaTables(), `round ${round}: up`).toEqual([...mediaTables]);
       expect(await journalRowCount(mediaWhen), `round ${round}: up`).toBe(1);
@@ -905,7 +921,7 @@ describe("migrations", () => {
         await migrate(drizzle(pool), { migrationsFolder });
         const reUp = `round ${round}: re-up 0013 (pass ${pass})`;
         expect(await optionGuidePageColumn(), reUp).toBe(true);
-        expect(await appliedMigrationCount(), reUp).toBe(29);
+        expect(await appliedMigrationCount(), reUp).toBe(30);
         const restored = await pool.query<{ page: string | null }>(
           `select "option_guide_page" as page from "product_type" where "code" = $1`,
           [typeCode],
@@ -960,7 +976,7 @@ describe("migrations", () => {
         expect(await existingBannerTables(), `round ${round}: re-up 0012 (pass ${pass})`).toEqual([
           ...bannerTables,
         ]);
-        expect(await appliedMigrationCount(), `round ${round}: re-up 0012 (pass ${pass})`).toBe(29);
+        expect(await appliedMigrationCount(), `round ${round}: re-up 0012 (pass ${pass})`).toBe(30);
       }
       await pool.query(`delete from "banner"`);
       await pool.query(`delete from "media_upload" where "id" = any($1)`, [uploadIds]);
@@ -997,7 +1013,7 @@ describe("migrations", () => {
         expect(await paymentListIndexes(), `round ${round}: re-up 0011 (pass ${pass})`).toEqual(
           PAYMENT_LIST_INDEXES,
         );
-        expect(await appliedMigrationCount(), `round ${round}: re-up 0011 (pass ${pass})`).toBe(29);
+        expect(await appliedMigrationCount(), `round ${round}: re-up 0011 (pass ${pass})`).toBe(30);
         expect(
           await auditActions(auditTarget),
           `round ${round}: re-up 0011 (pass ${pass})`,
@@ -1025,7 +1041,7 @@ describe("migrations", () => {
       await migrate(drizzle(pool), { migrationsFolder });
       expect(await existingSearchTables(), `round ${round}: re-up 0010`).toEqual([...searchTables]);
       expect(await searchSequenceExists(), `round ${round}: re-up 0010`).toBe(true);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0010`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0010`).toBe(30);
       expect(await journalRowCount(searchWhen), `round ${round}: re-up 0010`).toBe(1);
 
       // Down 0009 only: its tables, function, column and journal row are gone, the contact columns are NOT NULL again.
@@ -1056,7 +1072,7 @@ describe("migrations", () => {
         ...privacyTables,
       ]);
       expect(await orderContactShape(), `round ${round}: re-up 0009`).toEqual(NULLABLE_CONTACT);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0009`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0009`).toBe(30);
       expect(await journalRowCount(privacyWhen), `round ${round}: re-up 0009`).toBe(1);
 
       // Down 0008 only: its tables, function and journal row are gone, everything else stays applied.
@@ -1093,7 +1109,7 @@ describe("migrations", () => {
       expect(await existingPaymentFunctions(), `round ${round}: re-up 0008`).toEqual([
         ...paymentFunctions,
       ]);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0008`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0008`).toBe(30);
       expect(await journalRowCount(paymentWhen), `round ${round}: re-up 0008`).toBe(1);
 
       // Down 0007 (after 0008): its tables and journal row are gone, everything else stays applied.
@@ -1127,7 +1143,7 @@ describe("migrations", () => {
       // Up again: only 0007 and the later ones rolled back with it may run. This fails if the down script forgot its bookkeeping row.
       await migrate(drizzle(pool), { migrationsFolder });
       expect(await existingEmailTables(), `round ${round}: re-up 0007`).toEqual([...emailTables]);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0007`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0007`).toBe(30);
       expect(await journalRowCount(emailWhen), `round ${round}: re-up 0007`).toBe(1);
 
       // Down 0006 (after 0007): its tables, functions and journal row are gone, everything else stays applied.
@@ -1163,7 +1179,7 @@ describe("migrations", () => {
       expect(await existingShippingFunctions(), `round ${round}: re-up 0006`).toEqual(
         [...shippingFunctions].sort(),
       );
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0006`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0006`).toBe(30);
       expect(await journalRowCount(shippingWhen), `round ${round}: re-up 0006`).toBe(1);
       expect(await existingEmailTables(), `round ${round}: re-up 0006`).toEqual([...emailTables]);
 
@@ -1197,7 +1213,7 @@ describe("migrations", () => {
       // Up again: only 0005, 0006 and 0007 may run. This fails if the down script forgot its bookkeeping row.
       await migrate(drizzle(pool), { migrationsFolder });
       expect(await existingMediaTables(), `round ${round}: re-up 0005`).toEqual([...mediaTables]);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0005`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0005`).toBe(30);
       expect(await journalRowCount(mediaWhen), `round ${round}: re-up 0005`).toBe(1);
 
       // Down 0004 only: its tables and functions and its journal row are gone, the rest stays applied.
@@ -1228,7 +1244,7 @@ describe("migrations", () => {
       expect(await existingCartCustomersOrdersTables(), `round ${round}: re-up 0004`).toEqual([
         ...cartCustomersOrdersTables,
       ]);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0004`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0004`).toBe(30);
 
       await rollback("0016_email_provider_pin.down.sql");
 
@@ -1270,7 +1286,7 @@ describe("migrations", () => {
       expect(await existingCartCustomersOrdersTables(), `round ${round}: re-up 0003`).toEqual([
         ...cartCustomersOrdersTables,
       ]);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0003`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0003`).toBe(30);
 
       await rollback("0016_email_provider_pin.down.sql");
 
@@ -1306,7 +1322,7 @@ describe("migrations", () => {
       expect(await existingAdminAuthTables(), `round ${round}: re-up 0002`).toEqual([
         ...adminAuthTables,
       ]);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0002`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0002`).toBe(30);
 
       await rollback("0016_email_provider_pin.down.sql");
 
@@ -1348,7 +1364,7 @@ describe("migrations", () => {
       expect(await existingCartCustomersOrdersTables(), `round ${round}: re-up 0001`).toEqual([
         ...cartCustomersOrdersTables,
       ]);
-      expect(await appliedMigrationCount(), `round ${round}: re-up 0001`).toBe(29);
+      expect(await appliedMigrationCount(), `round ${round}: re-up 0001`).toBe(30);
 
       await rollback("0016_email_provider_pin.down.sql");
 
@@ -1432,7 +1448,7 @@ describe("migrations", () => {
       expect(await existingCartCustomersOrdersFunctions()).toEqual(
         [...cartCustomersOrdersFunctions].sort(),
       );
-      expect(await appliedMigrationCount()).toBe(29);
+      expect(await appliedMigrationCount()).toBe(30);
     } finally {
       await pool.query('drop view if exists "orders_down_probe"');
     }
@@ -1463,7 +1479,7 @@ describe("migrations", () => {
         code: "2BP01",
       });
       expect(await existingMediaTables()).toEqual([...mediaTables]);
-      expect(await appliedMigrationCount()).toBe(29);
+      expect(await appliedMigrationCount()).toBe(30);
     } finally {
       await pool.query('drop view if exists "media_down_probe"');
     }
@@ -1495,7 +1511,7 @@ describe("migrations", () => {
       // One multi-statement query is atomic: the tables dropped before shipping_method are back, the journal row stays.
       expect(await existingShippingTables()).toEqual([...shippingTables]);
       expect(await existingShippingFunctions()).toEqual([...shippingFunctions].sort());
-      expect(await appliedMigrationCount()).toBe(29);
+      expect(await appliedMigrationCount()).toBe(30);
     } finally {
       await pool.query('drop view if exists "shipping_down_probe"');
     }
@@ -1624,7 +1640,7 @@ describe("migrations", () => {
       await expect(rollback("0012_banner.down.sql")).rejects.toMatchObject({ code: "2BP01" });
       // One multi-statement query is atomic: banner_image (dropped first) is back, the journal row stays.
       expect(await existingBannerTables()).toEqual([...bannerTables]);
-      expect(await appliedMigrationCount()).toBe(29);
+      expect(await appliedMigrationCount()).toBe(30);
     } finally {
       await pool.query('drop view if exists "banner_down_probe"');
     }
@@ -1662,7 +1678,7 @@ describe("migrations", () => {
       // One multi-statement query is atomic: search_synonym_group (dropped first) is back, the journal row stays.
       expect(await existingSearchTables()).toEqual([...searchTables]);
       expect(await searchSequenceExists()).toBe(true);
-      expect(await appliedMigrationCount()).toBe(29);
+      expect(await appliedMigrationCount()).toBe(30);
     } finally {
       await pool.query('drop view if exists "search_down_probe"');
     }
@@ -1703,13 +1719,13 @@ describe("migrations", () => {
     const orders = await pool.query(
       `insert into "sales_order" (number, status, email, phone, first_name, last_name, locale, currency,
          subtotal_amount, shipping_total, discount_total, tax_total, total_amount, idempotency_key,
-         request_fingerprint, expires_at, fulfilled_at, shipping_address)
+         request_fingerprint, expires_at, paid_at, fulfilled_at, shipping_address)
        values
          ('0000-0010', 'fulfilled', 'upgrade-privacy@example.com', '+380501234567', 'A', 'B', 'uk', 'UAH',
-          20000, 0, 0, 0, 20000, gen_random_uuid(), repeat('a', 64), '2099-01-01T00:00:00Z', now(),
+          20000, 0, 0, 0, 20000, gen_random_uuid(), repeat('a', 64), '2099-01-01T00:00:00Z', now(), now(),
           '{"countryCode":"UA","city":"Kyiv","line1":"Street 1"}'),
          ('0000-0011', 'fulfilled', 'upgrade-privacy@example.com', '+380501234567', 'A', 'B', 'uk', 'UAH',
-          15000, 0, 0, 0, 15000, gen_random_uuid(), repeat('b', 64), '2099-01-01T00:00:00Z', now(), null)
+          15000, 0, 0, 0, 15000, gen_random_uuid(), repeat('b', 64), '2099-01-01T00:00:00Z', now(), now(), null)
        returning id`,
     );
     const keptOrderId = orders.rows[0].id as string;
@@ -1717,7 +1733,7 @@ describe("migrations", () => {
 
     async function keptOrder(): Promise<unknown> {
       const result = await pool.query(
-        `select jsonb_build_object('payment_method', null) || to_jsonb(t) as row from "sales_order" t where t.id = $1`,
+        `select jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null) || to_jsonb(t) as row from "sales_order" t where t.id = $1`,
         [keptOrderId],
       );
       return result.rows[0].row;
@@ -1727,7 +1743,7 @@ describe("migrations", () => {
 
     // The real migrator applies only 0009; the existing rows are untouched apart from the new NULL column.
     await migrate(drizzle(pool), { migrationsFolder });
-    expect(await appliedMigrationCount()).toBe(29);
+    expect(await appliedMigrationCount()).toBe(30);
     expect(await keptOrder()).toEqual({ ...before, contact_erased_at: null });
 
     // Anonymise one order and use the new tables.
@@ -1826,7 +1842,7 @@ describe("migrations", () => {
     async function ordersSnapshot(): Promise<unknown> {
       const result = await pool.query(
         `select
-           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
+           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "order_status_change" t) as changes,
            (select coalesce(jsonb_agg(to_jsonb(t) - 'pinned_at' - 'pinned_provider_code' - 'route_provider_code' - 'integration_credential_version_id' - 'assigned_provider_code' order by t.id), '[]') from "email_message" t) as mails,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "admin_user" t) as admins`,
@@ -1839,7 +1855,7 @@ describe("migrations", () => {
 
     // The real migrator applies 0008 and all later migrations; every legacy value is untouched.
     await migrate(drizzle(pool), { migrationsFolder });
-    expect(await appliedMigrationCount()).toBe(29);
+    expect(await appliedMigrationCount()).toBe(30);
     expect(await existingPaymentTables()).toEqual([...paymentTables]);
     expect(await ordersSnapshot()).toEqual(before);
     expect(
@@ -1943,9 +1959,9 @@ describe("migrations", () => {
     const order = await pool.query(
       `insert into "sales_order" (number, status, customer_id, email, phone, first_name, last_name, locale, currency,
          subtotal_amount, shipping_total, discount_total, tax_total, total_amount, idempotency_key,
-         request_fingerprint, expires_at)
+         request_fingerprint, expires_at, paid_at)
        values ('0000-0007', 'paid', $1, 'upgrade-email@example.com', '+380501234567', 'A', 'B', 'uk', 'UAH',
-         20000, 0, 0, 0, 20000, gen_random_uuid(), repeat('a', 64), '2099-01-01T00:00:00Z') returning id`,
+         20000, 0, 0, 0, 20000, gen_random_uuid(), repeat('a', 64), '2099-01-01T00:00:00Z', now()) returning id`,
       [customerId],
     );
     const orderId = order.rows[0].id as string;
@@ -1956,7 +1972,7 @@ describe("migrations", () => {
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "customer" t) as customers,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "customer_session" t) as sessions,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "admin_user" t) as admins,
-           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders`,
+           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders`,
       );
       return result.rows[0];
     }
@@ -1966,7 +1982,7 @@ describe("migrations", () => {
 
     // The real migrator applies only 0007 and 0008; the existing rows are untouched.
     await migrate(drizzle(pool), { migrationsFolder });
-    expect(await appliedMigrationCount()).toBe(29);
+    expect(await appliedMigrationCount()).toBe(30);
     expect(await existingEmailTables()).toEqual([...emailTables]);
     expect(await accountsSnapshot()).toEqual(before);
 
@@ -2032,9 +2048,9 @@ describe("migrations", () => {
     const order = await pool.query(
       `insert into "sales_order" (number, status, email, phone, first_name, last_name, locale, currency,
          subtotal_amount, shipping_total, discount_total, tax_total, total_amount, idempotency_key,
-         request_fingerprint, expires_at, shipping_address)
+         request_fingerprint, expires_at, paid_at, shipping_address)
        values ('0000-0006', 'paid', 'upgrade@example.com', '+380501234567', 'A', 'B', 'uk', 'UAH',
-         20000, 500, 0, 0, 20500, gen_random_uuid(), repeat('a', 64), '2099-01-01T00:00:00Z',
+         20000, 500, 0, 0, 20500, gen_random_uuid(), repeat('a', 64), '2099-01-01T00:00:00Z', now(),
          '{"countryCode":"UA","city":"Kyiv","line1":"Branch 1"}') returning id`,
     );
     const orderId = order.rows[0].id as string;
@@ -2052,7 +2068,7 @@ describe("migrations", () => {
     async function ordersSnapshot(): Promise<unknown> {
       const result = await pool.query(
         `select
-           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
+           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "order_adjustment" t) as adjustments,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "order_status_change" t) as changes`,
       );
@@ -2063,7 +2079,7 @@ describe("migrations", () => {
 
     // The real migrator applies only 0006 to 0008; the existing order rows are untouched.
     await migrate(drizzle(pool), { migrationsFolder });
-    expect(await appliedMigrationCount()).toBe(29);
+    expect(await appliedMigrationCount()).toBe(30);
     expect(await existingShippingTables()).toEqual([...shippingTables]);
     expect(await ordersSnapshot()).toEqual(before);
 
@@ -2175,7 +2191,7 @@ describe("migrations", () => {
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "price" t) as price,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.variant_id), '[]') from "inventory_level" t) as level,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "stock_movement" t) as movement,
-           (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "reservation" t) as reservation,
+           (select coalesce(jsonb_agg(jsonb_build_object('expiry_held', false) || to_jsonb(t) order by t.id), '[]') from "reservation" t) as reservation,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.code), '[]') from "location" t) as location,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "variant" t) as variant`,
       );
@@ -2186,7 +2202,7 @@ describe("migrations", () => {
 
     // The real migrator applies only 0004 to 0008 to this database.
     await migrate(drizzle(pool), { migrationsFolder });
-    expect(await appliedMigrationCount()).toBe(29);
+    expect(await appliedMigrationCount()).toBe(30);
     expect(await existingCartCustomersOrdersTables()).toEqual([...cartCustomersOrdersTables]);
     expect(await pricingInventorySnapshot()).toEqual(before);
 

@@ -74,6 +74,7 @@
   "payment.method.monobank": "Card via monobank",
   "payment.method.liqpay": "Card via LiqPay",
   "payment.method.wayforpay": "Card via WayForPay",
+  "payment.method.cod": "Pay on delivery",
   "payment.method.fake": "Test payment provider (test only)",
   "payment.method.unknown": "Other payment method",
   "payment.method.change": "Change payment method",
@@ -85,5 +86,9 @@
   "payment.method.switchingBlocked": "A payment is already in progress. Continue or check that payment before changing method.",
   "payment.method.stale": "The payment method changed in another session. Check the order and choose again.",
   "payment.method.select": "Use this payment method",
-  "payment.method.saving": "Changing payment method"
+  "payment.method.saving": "Changing payment method",
+  "payment.cod.feeNote": "The money-transfer fee is paid separately at the carrier's rates",
+  "payment.cod.unavailable.delivery": "Pay on delivery is not available with the chosen delivery method.",
+  "payment.cod.unavailable.backorder": "Pay on delivery is not available: some items are not in stock right now.",
+  "payment.cod.unavailable.amountLimit": "Pay on delivery is not available for an order of this amount."
 }

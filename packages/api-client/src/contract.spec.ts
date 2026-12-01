@@ -387,7 +387,7 @@ describe("types the storefront relies on", () => {
     expectTypeOf<ProblemDetails["cart"]>().toEqualTypeOf<Cart | undefined>();
     expectTypeOf<CheckoutResult["accessToken"]>().toEqualTypeOf<string | undefined>();
     expectTypeOf<Order["status"]>().toEqualTypeOf<
-      "awaiting_payment" | "paid" | "fulfilled" | "cancelled" | "expired"
+      "awaiting_payment" | "paid" | "fulfilled" | "cancelled" | "expired" | "fulfilled_unpaid"
     >();
     expectTypeOf<Awaited<ReturnType<StoreClient["getCart"]>>>().toEqualTypeOf<StoreResult<Cart>>();
   });

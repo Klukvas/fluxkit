@@ -16,8 +16,9 @@ import type { OrderActor, OrderStatus } from "./status.js";
  * The order read port and the order view it returns (ADR 0018, plan step 6). Types and constants only, so a payment,
  * shipping or email plugin can reach them from a package without importing `apps/api` (dependency-cruiser forbids it).
  * `apps/api` implements the port with the SAME builder as `GET /admin/orders/{id}`: there is one admin order view, and a
- * plugin sees exactly what an admin sees, minus nothing it needs and plus nothing internal. The view carries personal
- * data (contact, addresses): a plugin that reads it handles that data under the shop's privacy rules.
+ * plugin sees what an admin sees minus the staff-only cash-on-delivery work (closure evidence, attention items) and plus
+ * nothing internal. The view carries personal data (contact, addresses): a plugin that reads it handles that data under
+ * the shop's privacy rules.
  *
  * Never part of the view, for a route and for a plugin alike: the guest access token or its hash, the idempotency key,
  * the request fingerprint, reservation ids, locations and stock levels (a reservation shows its status and quantity
@@ -179,6 +180,15 @@ export interface AdminOrderShipmentView {
   readonly declaredValue: AdminOrderMoney;
   /** The carrier's own price of the waybill: informational, never charged. */
   readonly carrierCost: AdminOrderMoney | null;
+  /** Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect; null without COD. */
+  readonly cod?: AdminOrderMoney | null;
+  /** The COD amount the carrier confirmed when it accepted the waybill (ADR 0063 §8); null until then. */
+  readonly codConfirmed?: AdminOrderMoney | null;
+  /** The open carrier operation claim of a COD shipment (ADR 0063 §6); null when none. Never the fencing token. */
+  readonly operation?: {
+    readonly kind: "create" | "cancel";
+    readonly claimedAt: string;
+  } | null;
   readonly payer: ShipmentPayer;
   readonly weightGrams: number;
   readonly lengthMm: number;
@@ -327,6 +337,22 @@ export interface AdminOrderView {
   readonly expiredAt: string | null;
   readonly cancellationReason: string | null;
   readonly paymentReference: string | null;
+  /** Cash on delivery (ADR 0063 §9): the shipment the order was dispatched on; null before dispatch and for other orders. */
+  readonly codShipmentId?: string | null;
+  /** A closed COD order: `returned` or `lost`; null otherwise. */
+  readonly codClosureDisposition?: "returned" | "lost" | null;
+  /** The payout line of a settled COD order; null otherwise. */
+  readonly codPayout?: AdminOrderCodPayoutView | null;
+  // The closure evidence (operator free text) and the COD attention items are staff work: they stay in the admin HTTP
+  // view (`GET /admin/orders/{id}`) and are never part of this plugin view (ADR 0063 Refinements, step 3 review).
+}
+
+/** The payout line that settled a COD order (`cod_payout`, ADR 0063 §4). */
+export interface AdminOrderCodPayoutView {
+  readonly payoutReference: string;
+  readonly gross: AdminOrderMoney;
+  readonly net: AdminOrderMoney | null;
+  readonly createdAt: string;
 }
 
 /**

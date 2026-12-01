@@ -7,8 +7,6 @@ import {
   decideRelease,
   decideReserve,
   isVariantSellable,
-  type ExtendRefusal,
-  type ReservationStatus,
   type StockLevel,
   type StockReservation,
 } from "@fluxkit/core";
@@ -21,10 +19,35 @@ import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { InventoryRepository, type LevelRow, type LocationRow } from "../inventory.repository.js";
 import {
   ReservationsRepository,
-  type DueCursor,
   type ReservableVariantRow,
   type ReservationRow,
 } from "./reservations.repository.js";
+import {
+  DEFAULT_EXPIRE_BATCH,
+  MAX_EXPIRE_BATCH,
+  type ReservationView,
+  type ReserveInput,
+  type ReserveRefusal,
+  type ReserveResult,
+  type ReservationRefusal,
+  type ReservationResult,
+  type CommitResult,
+  type CommitOptions,
+  type ExtendResult,
+  type BatchEntry,
+  type ReserveManyLine,
+  type ReserveManyOptions,
+  type ReserveManyRefusal,
+  type ReservedLine,
+  type ReserveManyResult,
+  type ExpireDueOptions,
+  type ExpireDueCursor,
+  type ExpireDueResult,
+  type ClearHoldResult,
+  type HoldResult,
+} from "./reservations.types.js";
+
+export * from "./reservations.types.js";
 
 /*
  * The reservation domain service (docs/api/inventory.md, ADR 0011). It has no HTTP route: the checkout plan calls it.
@@ -42,146 +65,6 @@ import {
  * clock, or updates or deletes a journal row. Refusals are returned as typed results (not thrown) so the caller can
  * act on them; bugs and damaged data throw.
  */
-
-/** A reservation as the caller sees it. */
-export interface ReservationView {
-  id: string;
-  variantId: string;
-  locationId: string;
-  quantity: number;
-  status: ReservationStatus;
-  expiresAt: Date;
-  reference: string | null;
-}
-
-export interface ReserveInput {
-  variantId: string;
-  /** Defaults to the default location. */
-  locationId?: string;
-  /** A whole number from 1 to `MAX_QUANTITY`. */
-  quantity: number;
-  /** When the hold ends; `expireDue` releases it after that. The caller chooses it (cart policy), the service never reads the clock. */
-  expiresAt: Date;
-  reference?: string | null;
-}
-
-/**
- * Why `reserve` did not hold anything. `not_tracked` means the variant has no stock to hold: the caller skips the
- * reservation and sells it freely. `variant_not_sellable` means the variant cannot be bought (see `isVariantSellable`).
- * `reserved_out_of_range` means the level would hold more reserved units than the stored limit (`MAX_RESERVED`; only
- * reachable with backorder).
- */
-export type ReserveRefusal =
-  | "invalid_quantity"
-  | "not_tracked"
-  | "insufficient_stock"
-  | "reserved_out_of_range"
-  | "variant_not_found"
-  | "variant_not_sellable"
-  | "location_not_found";
-
-export type ReserveResult =
-  { ok: true; reservation: ReservationView } | { ok: false; reason: ReserveRefusal };
-
-export type ReservationRefusal =
-  | "reservation_not_found"
-  | "not_active"
-  | "already_committed"
-  | "level_inconsistent"
-  | "invalid_quantity";
-
-export type ReservationResult =
-  { ok: true; reservation: ReservationView } | { ok: false; reason: ReservationRefusal };
-
-/** Commit can also fail because backordered units are not on hand yet. */
-export type CommitResult =
-  | { ok: true; reservation: ReservationView }
-  | { ok: false; reason: ReservationRefusal | "insufficient_stock" };
-
-export interface CommitOptions {
-  /** The admin user to record on the `sale` movement; must be an existing `admin_user` id. Default none. */
-  actorId?: string | null;
-  /** Reference of the `sale` movement (an order number). Defaults to the reservation's own reference. */
-  reference?: string | null;
-}
-
-/** `extend` refuses with the reasons of `decideExtend` (an invalid date is a caller bug and throws instead). */
-export type ExtendReservationRefusal =
-  Exclude<ExtendRefusal, "invalid_expiry"> | "reservation_not_found";
-
-export type ExtendResult =
-  { ok: true; reservation: ReservationView } | { ok: false; reason: ExtendReservationRefusal };
-
-/** The result of one reservation of a batch call (`releaseManyIn`, `commitManyIn`, `extendManyIn`). */
-export interface BatchEntry<Result> {
-  reservationId: string;
-  result: Result;
-}
-
-export interface ReserveManyLine {
-  variantId: string;
-  /** A whole number from 1 to `MAX_QUANTITY`; anything else is refused as `invalid_quantity` for that line. */
-  quantity: number;
-}
-
-export interface ReserveManyOptions {
-  /** When the holds end. The caller chooses it (order expiry plus grace), the service never reads the clock. */
-  expiresAt: Date;
-  /** Written on every reservation (the order number, so the journal and the sweep can tell whose hold it is). */
-  reference: string | null;
-}
-
-/**
- * Why a line of `reserveMany` was refused. Like `ReserveRefusal` without `not_tracked` (an untracked line is not
- * refused, it comes back as `untracked`) and without `location_not_found` (`reserveMany` always uses the default
- * location).
- */
-export type ReserveManyRefusal = Exclude<ReserveRefusal, "not_tracked" | "location_not_found">;
-
-/** One line of a successful `reserveMany`, in the order the caller sent them. */
-export type ReservedLine =
-  | { kind: "reserved"; variantId: string; quantity: number; reservation: ReservationView }
-  /** The variant does not track stock: nothing is held, it can always be sold. The caller keeps the line. */
-  | { kind: "untracked"; variantId: string; quantity: number };
-
-export type ReserveManyResult =
-  | { ok: true; lines: ReservedLine[] }
-  /** Nothing was written. One entry per refused line, in input order (every refused line is listed). */
-  | { ok: false; refusals: { variantId: string; reason: ReserveManyRefusal }[] };
-
-export interface ExpireDueOptions {
-  /** At most this many reservations are looked at per call (1 to 10 000, default 500). */
-  limit?: number;
-  /**
-   * Continue after this position: pass the `nextCursor` of the previous call unchanged. Without it the list starts at
-   * the oldest due reservation, where a reservation that could not be expired (see `failures`) comes first again.
-   */
-  after?: ExpireDueCursor;
-  /** `statement_timeout` and `lock_timeout` for the statements of each reservation's transaction (the scheduler sets them, ADR 0025). */
-  limits?: JobLimits;
-}
-
-/** Where the previous `expireDue` call stopped. Opaque: copy it from `nextCursor`, do not build it. */
-export type ExpireDueCursor = DueCursor;
-
-export interface ExpireDueResult {
-  /** Due reservations looked at. */
-  scanned: number;
-  expired: number;
-  /** No longer active or no longer due when the lock was taken (a commit or a release got there first). */
-  skipped: number;
-  /** Reservations that could not be expired (damaged data); the others were still processed. Never ignore these. */
-  failures: { reservationId: string; reason: ReservationRefusal }[];
-  /**
-   * `null` when this call reached the end of the due list (it looked at fewer than `limit`): stop. Otherwise pass it
-   * as `after` to the next call. Looping on this value ends even when damaged reservations sit at the head, because
-   * the cursor moves past them.
-   */
-  nextCursor: ExpireDueCursor | null;
-}
-
-export const DEFAULT_EXPIRE_BATCH = 500;
-export const MAX_EXPIRE_BATCH = 10_000;
 
 function toView(row: ReservationRow): ReservationView {
   assertValidStatus(row.status);
@@ -243,8 +126,8 @@ interface Candidate {
   locationId: string;
 }
 
-/** Thrown inside the savepoint of `reserveLines` to undo it when a line is refused; never leaves the service. */
-class HoldRefused extends Error {}
+/** Thrown inside a savepoint to undo it (a refused line of `reserveLines`, the commit dry run); never leaves the service. */
+class UndoSavepoint extends Error {}
 
 function hasRefusal(outcomes: readonly LineOutcome[]): boolean {
   return outcomes.some((outcome) => outcome.kind === "refused");
@@ -500,6 +383,71 @@ export class ReservationsService {
     return entries;
   }
 
+  /**
+   * Whether committing every one of `reservationIds` would succeed now, without changing anything: `commitManyIn` in a
+   * savepoint that is ALWAYS rolled back (the COD label's dry run of `commit_all`, ADR 0063 §6). Same locks and answers as
+   * `commitManyIn` (`not_active` for a swept or released one, `insufficient_stock` for units not on hand).
+   */
+  async checkCommitManyIn(
+    tx: Transaction,
+    reservationIds: readonly string[],
+  ): Promise<BatchEntry<CommitResult>[]> {
+    let answers: BatchEntry<CommitResult>[] | undefined;
+    try {
+      await tx.transaction(async (savepoint) => {
+        answers = await this.commitManyIn(savepoint, reservationIds);
+        throw new UndoSavepoint();
+      });
+    } catch (error) {
+      if (!(error instanceof UndoSavepoint)) {
+        throw error;
+      }
+    }
+    if (answers === undefined) {
+      throw new Error("The commit dry run ended without answers.");
+    }
+    return answers;
+  }
+
+  /**
+   * Holds the expiry of ACTIVE reservations (a COD shipment's open carrier operation, ADR 0063 §5), in the caller's
+   * transaction and lock order: the sweep then never expires them, however late it runs; nothing but
+   * `clearExpiryHoldManyIn` or leaving `active` (commit, release) ends a hold. One entry per id, as `releaseManyIn`.
+   */
+  async holdExpiryManyIn(
+    tx: Transaction,
+    reservationIds: readonly string[],
+  ): Promise<BatchEntry<HoldResult>[]> {
+    return this.inLevelOrder(tx, reservationIds, async (id) => {
+      const locked = await this.lockPair(tx, id);
+      if (locked === undefined) {
+        return { ok: false, reason: "reservation_not_found" };
+      }
+      if (locked.reservation.status !== "active") {
+        return { ok: false, reason: "not_active" };
+      }
+      await this.reservations.setExpiryHeld(tx, id, true);
+      return { ok: true };
+    });
+  }
+
+  /** Ends the expiry holds of `holdExpiryManyIn` (the reservations return to their own expiry); see there. */
+  async clearExpiryHoldManyIn(
+    tx: Transaction,
+    reservationIds: readonly string[],
+  ): Promise<BatchEntry<ClearHoldResult>[]> {
+    return this.inLevelOrder(tx, reservationIds, async (id) => {
+      const locked = await this.lockPair(tx, id);
+      if (locked === undefined) {
+        return { ok: false, reason: "reservation_not_found" };
+      }
+      if (locked.reservation.expiryHeld) {
+        await this.reservations.setExpiryHeld(tx, id, false);
+      }
+      return { ok: true };
+    });
+  }
+
   /** The sorted batch of `extend` (a paid order's backordered lines); see `releaseManyIn`. */
   async extendManyIn(
     tx: Transaction,
@@ -586,10 +534,11 @@ export class ReservationsService {
         await applyJobLimits(tx, limits);
       }
       const locked = await this.lockPair(tx, reservationId);
-      // Re-checked under the locks: a commit or a release may have finished since the list was read.
+      // Re-checked under the locks: a commit, a release or a COD hold may have come since the list was read.
       if (
         locked === undefined ||
         locked.reservation.status !== "active" ||
+        locked.reservation.expiryHeld ||
         locked.reservation.expiresAt.getTime() > now.getTime()
       ) {
         return "skipped";
@@ -766,7 +715,7 @@ export class ReservationsService {
           decided.push({ candidate, level: decision.level });
         }
         if (refused) {
-          throw new HoldRefused();
+          throw new UndoSavepoint();
         }
         for (const { candidate, level } of decided) {
           await this.inventory.updateLevel(
@@ -791,7 +740,7 @@ export class ReservationsService {
         }
       });
     } catch (error) {
-      if (!(error instanceof HoldRefused)) {
+      if (!(error instanceof UndoSavepoint)) {
         throw error;
       }
     }

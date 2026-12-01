@@ -24,6 +24,11 @@ export interface ExpireOrdersResult {
   deferred: number;
   /** A payment or a cancellation got there first (the order lock decides), or the order is not due any more. */
   notDue: number;
+  /**
+   * A COD order whose waybill went live after the page was read (ADR 0063 §5): left alone. The candidate query already
+   * leaves out the ones live before; the admin COD attention list shows them all.
+   */
+  waybillPending: number;
   /** One order failed; the others were still processed. Order number and error class only, never personal data. */
   failures: { orderNumber: string; error: string }[];
   /** Stopped at `maxBatches` with a full last page, or because the time budget ran out: more due orders may be left. */
@@ -66,6 +71,7 @@ export async function expireDueOrders(
     expired: 0,
     deferred: 0,
     notDue: 0,
+    waybillPending: 0,
     failures: [],
     truncated: false,
   };
@@ -88,6 +94,8 @@ export async function expireDueOrders(
           result.expired += 1;
         } else if (outcome === "deferred") {
           result.deferred += 1;
+        } else if (outcome === "waybill_pending") {
+          result.waybillPending += 1;
         } else {
           result.notDue += 1;
         }

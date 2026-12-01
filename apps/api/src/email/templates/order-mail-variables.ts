@@ -5,6 +5,7 @@ import {
   MAX_AMOUNT,
   MAX_LINE_QUANTITY,
   ORDER_NUMBER_PATTERN,
+  SHIPMENT_STATUSES,
 } from "@fluxkit/core";
 import { z } from "zod";
 
@@ -82,7 +83,10 @@ export const orderPlacedVariablesSchema = z
     discountLines: discountLinesSchema.optional(),
     total: minorUnitsSchema,
     delivery: deliverySchema,
-    /** `expires_at` (ISO 8601 UTC) while the order awaits payment, else `null`. */
+    /**
+     * `expires_at` (ISO 8601 UTC) while an online or manual order awaits payment, else `null`. Always `null` for cash on
+     * delivery: its `expires_at` is a dispatch deadline, not a payment one (ADR 0063 §5); a COD mail never prints it.
+     */
     payBefore: z.iso.datetime().nullable(),
   })
   .strict();
@@ -100,15 +104,62 @@ export const orderClosedVariablesSchema = z
   .object({
     orderNumber: orderNumberSchema,
     paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
+    /**
+     * Cash on delivery only (ADR 0063 step 5): whether the order had been dispatched (its stock sold) before it was closed.
+     * Optional: mails queued before it, and every non-COD order, have none.
+     */
+    codDispatched: z.boolean().optional(),
+    /**
+     * Cash on delivery only, and only `true` (step 5 review): the order was closed undispatched after its waybill came back
+     * (`returned`), so the mail says the parcel came back instead of "cancelled before dispatch". Absent otherwise.
+     */
+    codParcelReturned: z.literal(true).optional(),
   })
   .strict();
+
+/** A tracking number a mail may print (the carrier's waybill number). */
+export const ORDER_MAIL_TRACKING_NUMBER_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+const trackingNumberSchema = z.string().regex(ORDER_MAIL_TRACKING_NUMBER_PATTERN);
 
 export const shipmentCreatedVariablesSchema = z
   .object({
     orderNumber: orderNumberSchema,
     /** The shipping method's title of the order snapshot (the carrier's name as the shop shows it), or `null`. */
     carrierTitle: textSchema.nullable(),
-    trackingNumber: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    trackingNumber: trackingNumberSchema,
+    /**
+     * Optional (ADR 0063 step 5): the order's method; `cod` turns "on its way" into "label prepared". Enqueued for cash on
+     * delivery only (step 5 review), so overrides of the non-COD mail see the variables they always had; mails queued
+     * before that may carry another method or `null`, which render as without it.
+     */
+    paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
+  })
+  .strict();
+
+/** `order.cod_dispatched` (ADR 0063 step 5): the amount to pay on delivery and the pinned waybill, when it has a number. */
+export const orderCodDispatchedVariablesSchema = z
+  .object({
+    orderNumber: orderNumberSchema,
+    currency: currencySchema,
+    /** The order total: what the carrier collects on delivery (minor units). */
+    total: minorUnitsSchema,
+    carrierTitle: textSchema.nullable(),
+    trackingNumber: trackingNumberSchema.nullable(),
+    /**
+     * Optional (step 5 review): the pinned waybill's status when the mail was enqueued; `delivered` turns "on its way, pay
+     * when you receive it" into neutral wording. Absent in mails queued before it and when no waybill is pinned.
+     */
+    shipmentStatus: z.enum(SHIPMENT_STATUSES).optional(),
+  })
+  .strict();
+
+/** `order.cod_settled` (ADR 0063 step 5): the collected total. */
+export const orderCodSettledVariablesSchema = z
+  .object({
+    orderNumber: orderNumberSchema,
+    currency: currencySchema,
+    total: minorUnitsSchema,
   })
   .strict();
 
@@ -116,6 +167,8 @@ export type OrderPlacedVariables = z.infer<typeof orderPlacedVariablesSchema>;
 export type OrderPaidVariables = z.infer<typeof orderPaidVariablesSchema>;
 export type OrderClosedVariables = z.infer<typeof orderClosedVariablesSchema>;
 export type ShipmentCreatedVariables = z.infer<typeof shipmentCreatedVariablesSchema>;
+export type OrderCodDispatchedVariables = z.infer<typeof orderCodDispatchedVariablesSchema>;
+export type OrderCodSettledVariables = z.infer<typeof orderCodSettledVariablesSchema>;
 
 /** `text` cut to `ORDER_MAIL_TEXT_MAX_CODE_POINTS` code points (never inside a surrogate pair), `…` marking the cut. */
 export function boundedOrderMailText(text: string): string {

@@ -29,7 +29,13 @@ export class PrivacyRetentionService {
    * of the due orders (a newer refund can still keep one): `anonymiseIfDue` decides.
    */
   async candidates(cutoff: Date, afterId: string | null, limit: number): Promise<string[]> {
-    const closedAt = sql`coalesce(${salesOrder.fulfilledAt}, ${salesOrder.cancelledAt}, ${salesOrder.expiredAt})`;
+    // The closing time per status, as core `orderFinalDate` reads it (ADR 0063 §9): a settled COD order closes at its
+    // settlement (`paid_at`), a closed COD order at its cancellation, never at the dispatch (`fulfilled_at`).
+    const closedAt = sql`case ${salesOrder.status}
+      when 'fulfilled' then case when ${salesOrder.paymentMethod} = 'cod' then ${salesOrder.paidAt} else ${salesOrder.fulfilledAt} end
+      when 'cancelled' then ${salesOrder.cancelledAt}
+      when 'expired' then ${salesOrder.expiredAt}
+    end`;
     const rows = await this.db
       .select({ id: salesOrder.id })
       .from(salesOrder)
@@ -66,6 +72,8 @@ export class PrivacyRetentionService {
           cancelledAt: order.cancelledAt,
           expiredAt: order.expiredAt,
           lastRefundAt: lastRefundAt.get(order.id) ?? null,
+          paidAt: order.paidAt,
+          paymentMethod: order.paymentMethod,
         },
         cutoff,
       );

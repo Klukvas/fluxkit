@@ -20,6 +20,7 @@ import {
 import type { FormEvent, ReactNode, Ref } from "react";
 import { formatDateTime } from "../../lib/format";
 import type { MessageDescriptor } from "../../lib/problem-messages";
+import { CodShipmentAlerts, codShipmentItems } from "./cod-shipment";
 import { actorText } from "./order-detail-view";
 import { DescriptorText, focusClass } from "./order-parts";
 import { moneyText, snapshotText, type MoneyContext } from "./order-view";
@@ -28,6 +29,7 @@ import type { ShipmentNotice } from "./shipment-outcome";
 import {
   SHIPMENT_STATUS_TONES,
   STALE_PENDING_MS,
+  confirmAbsentAvailableAt,
   payerLabelKey,
   shipmentActor,
   shipmentStatusLabelKey,
@@ -50,6 +52,7 @@ const ACTION_BUTTONS: Record<
   cancel: { key: "shipment.action.cancel", variant: "danger" },
   label: { key: "shipment.action.label", variant: "secondary" },
   reconcile: { key: "shipment.action.reconcile", variant: "primary" },
+  confirmAbsent: { key: "shipment.action.confirmAbsent", variant: "danger" },
 };
 
 export function ShipmentNoticeView({
@@ -105,6 +108,8 @@ export function ShipmentNoticeView({
       return <Alert variant="success">{t("shipment.notice.cancelled")}</Alert>;
     case "labelReady":
       return <Alert variant="success">{t("shipment.notice.labelReady")}</Alert>;
+    case "confirmedAbsent":
+      return <Alert variant="success">{t("shipment.notice.confirmedAbsent")}</Alert>;
     case "lost":
       return (
         <Alert variant="warning" title={t("shipment.notice.unknownTitle")}>
@@ -307,6 +312,7 @@ function ShipmentCard({
       }),
     },
   );
+  items.push(...codShipmentItems(t, shipment, money, date));
   if (shipment.carrierCost !== null) {
     items.push({
       id: "cost",
@@ -381,6 +387,11 @@ function ShipmentCard({
   const stalePending =
     shipment.status === "pending" &&
     now.getTime() - new Date(shipment.createdAt).getTime() >= STALE_PENDING_MS;
+  // An absolute time, not "in N minutes": it stays true however long the page is left open.
+  const availableAt = actions.includes("confirmAbsent")
+    ? confirmAbsentAvailableAt(shipment.operation, now)
+    : null;
+  const confirmAbsentFrom = availableAt === null ? null : date(availableAt);
 
   return (
     <article
@@ -401,6 +412,7 @@ function ShipmentCard({
       ) : shipment.status === "failed" ? (
         <p className="text-muted-foreground">{t("shipment.card.failedBody")}</p>
       ) : null}
+      <CodShipmentAlerts t={t} shipment={shipment} confirmAbsentFrom={confirmAbsentFrom} />
       <DescriptionList items={items} />
       {actions.length === 0 ? null : (
         <div className="flex flex-wrap gap-3">
@@ -433,6 +445,8 @@ export interface CreateWaybillFormProps {
   t: Translator;
   gate: CreateGate;
   carrier: string | null;
+  /** A cash-on-delivery order: the order total the carrier will collect, formatted; `null` otherwise. */
+  codAmountText?: string | null;
   currency: string;
   exponent: number;
   values: ShipmentFormValues;
@@ -495,6 +509,7 @@ export function CreateWaybillForm({
   t,
   gate,
   carrier,
+  codAmountText = null,
   currency,
   exponent,
   values,
@@ -522,7 +537,7 @@ export function CreateWaybillForm({
     ) : null;
   const heading = (
     <h3 id="shipment-create-title" className="text-base font-semibold text-foreground">
-      {t("shipment.create.title")}
+      {t(codAmountText === null ? "shipment.create.title" : "shipment.create.titleCod")}
     </h3>
   );
   if (!showsCreateForm(gate)) {
@@ -545,6 +560,9 @@ export function CreateWaybillForm({
         <p className="max-w-prose text-muted-foreground">
           {t("shipment.create.intro", { carrier: carrier ?? "" })}
         </p>
+      ) : null}
+      {ready && codAmountText !== null ? (
+        <Alert variant="info">{t("shipment.create.codIntro", { amount: codAmountText })}</Alert>
       ) : null}
       <form
         id="shipment-create"

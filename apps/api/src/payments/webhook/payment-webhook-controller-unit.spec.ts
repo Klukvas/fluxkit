@@ -12,7 +12,7 @@ import {
 import { unauthorized } from "../../common/problem.js";
 import { RateLimiter } from "../../rate-limit/rate-limiter.js";
 import { CLOCK } from "../../auth/clock.js";
-import { PAYMENTS_CONFIG } from "../payments-config.js";
+import { DEFAULT_PAYMENTS_CONFIG, PAYMENTS_CONFIG } from "../payments-config.js";
 import { PaymentFactsService } from "../payment-facts.service.js";
 import { PaymentProviders } from "../registry/payment-providers.js";
 import { PaymentWebhookController } from "./payment-webhook.controller.js";
@@ -93,7 +93,7 @@ function harness() {
   const controller = new PaymentWebhookController(
     selection as unknown as PaymentProviders,
     handling as unknown as PaymentFactsService,
-    { storefrontPublicUrl: null, providerTimeoutMs: 5 },
+    { ...DEFAULT_PAYMENTS_CONFIG, storefrontPublicUrl: null, providerTimeoutMs: 5 },
     { now: () => new Date(clockMs) },
   );
   const request = {

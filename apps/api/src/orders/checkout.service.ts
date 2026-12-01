@@ -28,6 +28,7 @@ import {
   type PreparedShipping,
 } from "../shipping/store/shipping-checkout.service.js";
 import { PaymentMethodsService } from "../payments/payment-methods.service.js";
+import { CheckoutCodFacts } from "./checkout-cod.js";
 import { CheckoutDiscounts } from "./checkout-discount.js";
 import { CheckoutDiscovery } from "./checkout-discovery.js";
 import { requestFingerprint } from "./checkout-fingerprint.js";
@@ -84,6 +85,7 @@ export class CheckoutService {
     @Inject(CheckoutPricing) private readonly checkoutPricing: CheckoutPricing,
     @Inject(CheckoutDiscovery) private readonly discovery: CheckoutDiscovery,
     @Inject(CheckoutOrderWriter) private readonly writer: CheckoutOrderWriter,
+    @Inject(CheckoutCodFacts) private readonly codFacts: CheckoutCodFacts,
   ) {}
 
   async place(request: CheckoutRequest): Promise<CheckoutOutcome> {
@@ -203,6 +205,7 @@ export class CheckoutService {
       input.paymentMethod,
       priced.totals.total,
       tx,
+      await this.codFacts.of(tx, context, priced.shipping),
     );
     return this.writer.persist(
       tx,

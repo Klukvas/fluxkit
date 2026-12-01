@@ -81,7 +81,7 @@ function OrderSummaryCard({
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <Badge>{t(orderStatusKey(order.status))}</Badge>
+          <Badge>{t(orderStatusKey(order.status, order.paymentMethod))}</Badge>
           <p className="font-semibold text-foreground">
             {t("account.orders.total", { total: orderMoney(order.total, shop, locale) })}
           </p>

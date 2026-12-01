@@ -80,6 +80,9 @@ export interface OrderRowForTest {
   expired_at: Date | null;
   cancellation_reason: string | null;
   payment_reference: string | null;
+  cod_shipment_id: string | null;
+  cod_closure_disposition: string | null;
+  cod_closure_evidence: string | null;
 }
 
 export async function orderRow(pool: pg.Pool, number: string): Promise<OrderRowForTest> {

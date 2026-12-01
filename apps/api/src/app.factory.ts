@@ -92,6 +92,8 @@ export type CreateAppEnv = Pick<AppEnv, "databaseUrl" | "enabledFeatures" | "fea
       | "customerSessionMaxHours"
       | "cartTtlDays"
       | "orderPaymentTtlMinutes"
+      | "orderCodDispatchTtlHours"
+      | "cashOnDelivery"
       | "orderGuestAccessDays"
       | "orderContactRetentionDays"
       | "orderTokenSecret"
@@ -233,6 +235,7 @@ export async function createApp(
         storefrontPublicUrl: env.storefrontPublicUrl ?? null,
         providerTimeoutMs:
           options.paymentCallTimeoutMs ?? DEFAULT_PAYMENTS_CONFIG.providerTimeoutMs,
+        cashOnDelivery: env.cashOnDelivery ?? DEFAULT_PAYMENTS_CONFIG.cashOnDelivery,
       },
       emailProviders: [...emailProviders, ...(options.extraEmailProviders ?? [])],
       emailRouteDelegated: emailDelegated,
@@ -270,6 +273,8 @@ export async function createApp(
       },
       orders: {
         paymentTtlMinutes: env.orderPaymentTtlMinutes ?? DEFAULT_ORDERS_CONFIG.paymentTtlMinutes,
+        codDispatchTtlHours:
+          env.orderCodDispatchTtlHours ?? DEFAULT_ORDERS_CONFIG.codDispatchTtlHours,
         guestAccessDays: env.orderGuestAccessDays ?? DEFAULT_ORDERS_CONFIG.guestAccessDays,
         maxOpenOrders: env.maxOpenOrders ?? DEFAULT_ORDERS_CONFIG.maxOpenOrders,
         tokenSecret: env.orderTokenSecret,

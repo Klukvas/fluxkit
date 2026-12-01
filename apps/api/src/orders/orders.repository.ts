@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 
 import type { DbExecutor, Transaction } from "../common/transaction.js";
 import {
   domainEvent,
+  inventoryLevel,
   orderAdjustment,
   orderDiscount,
   orderItem,
@@ -70,6 +71,10 @@ export interface OrderStatusUpdate {
   expiredAt?: Date;
   cancellationReason?: string | null;
   paymentReference?: string | null;
+  /** COD dispatch: the pinned shipment; COD closure: the disposition and evidence (ADR 0063 §3). */
+  codShipmentId?: string;
+  codClosureDisposition?: string;
+  codClosureEvidence?: string | null;
 }
 
 function adminOrderWhere(filter: AdminOrderFilter): SQL | undefined {
@@ -426,6 +431,35 @@ export class OrdersRepository {
       .innerJoin(reservation, eq(reservation.id, orderItemReservation.reservationId))
       .where(eq(orderItem.orderId, orderId))
       .orderBy(asc(reservation.variantId), asc(reservation.locationId), asc(reservation.id));
+  }
+
+  /**
+   * The level of each reservation as this transaction sees it, its quantity included. Takes no lock: the checkout calls it
+   * right after `reserveMany`, whose level locks it still holds (ADR 0063 §7, the COD backorder check under the lock).
+   */
+  async levelsOfReservations(
+    tx: Transaction,
+    reservationIds: readonly string[],
+  ): Promise<{ reservationId: string; quantity: number; onHand: number; reserved: number }[]> {
+    if (reservationIds.length === 0) {
+      return [];
+    }
+    return tx
+      .select({
+        reservationId: reservation.id,
+        quantity: reservation.quantity,
+        onHand: inventoryLevel.onHand,
+        reserved: inventoryLevel.reserved,
+      })
+      .from(reservation)
+      .innerJoin(
+        inventoryLevel,
+        and(
+          eq(inventoryLevel.variantId, reservation.variantId),
+          eq(inventoryLevel.locationId, reservation.locationId),
+        ),
+      )
+      .where(inArray(reservation.id, [...reservationIds]));
   }
 
   /** Status and quantity of every reservation of the lines of many orders, in one statement. */

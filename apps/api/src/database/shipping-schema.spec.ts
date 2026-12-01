@@ -227,6 +227,7 @@ describe("shipping schema (migration 0006, real Postgres)", () => {
       idempotency_key: randomUUID(),
       request_fingerprint: "a".repeat(64),
       expires_at: "2099-01-01T00:00:00Z",
+      paid_at: "2026-10-01T00:00:00Z",
     });
     return { id, number };
   }
@@ -378,9 +379,12 @@ describe("shipping schema (migration 0006, real Postgres)", () => {
       const active = await indexDefinition("shipment_order_id_active_key");
       expect(active).toContain("CREATE UNIQUE INDEX");
       expect(active).toContain("(order_id)");
-      expect([...active.matchAll(/'([^']+)'/g)].map((match) => match[1]).sort()).toEqual(
+      // Core's inactive statuses, plus a COD shipment in `returned` (migration 0029, ADR 0063 step 3 review).
+      const [inactive, codReturned] = active.split(" AND (NOT ");
+      expect([...(inactive ?? "").matchAll(/'([^']+)'/g)].map((match) => match[1]).sort()).toEqual(
         sorted(INACTIVE_SHIPMENT_STATUSES),
       );
+      expect(codReturned).toBe("((status = 'returned'::text) AND (cod_amount IS NOT NULL))))");
 
       const due = await indexDefinition("shipment_next_track_at_idx");
       expect(due).toContain("(next_track_at)");

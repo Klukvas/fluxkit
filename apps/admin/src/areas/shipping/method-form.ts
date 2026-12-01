@@ -59,6 +59,8 @@ export interface MethodFormValues {
   isActive: boolean;
   /** Text: empty lets the API pick the place on create. */
   position: string;
+  /** Offers cash on delivery at checkout (ADR 0063 §7); only with a carrier, never for store pickup. */
+  codEnabled: boolean;
 }
 
 export interface MethodFormContext extends FormOptions {
@@ -78,6 +80,7 @@ export function emptyMethodForm(locales: readonly string[]): MethodFormValues {
     countries: "",
     isActive: false,
     position: "",
+    codEnabled: false,
   };
 }
 
@@ -109,7 +112,17 @@ export function methodFormFrom(
     countries: method.countryCodes.join(", "),
     isActive: method.isActive,
     position: String(method.position),
+    codEnabled: method.codEnabled,
   };
+}
+
+/**
+ * Whether the method offers cash on delivery as it would be saved: only a method with a carrier (never store pickup, the
+ * API refuses `store_pickup` and `carrier_no_cod`). The API also checks that the carrier collects cash on delivery in the
+ * shop currency (`carrier_no_cod`, `currency_not_supported`), which the form cannot know.
+ */
+export function codEnabledToSave(values: MethodFormValues): boolean {
+  return values.codEnabled && kindUsesProvider(values.kind) && values.providerCode.trim() !== "";
 }
 
 /** The kinds that take a carrier: a store pickup has none. */
@@ -208,6 +221,7 @@ export function methodCreateBody(
     countryCodes: countries.codes,
     isActive: values.isActive,
     ...(position.ok && position.value !== undefined ? { position: position.value } : {}),
+    ...(codEnabledToSave(values) ? { codEnabled: true } : {}),
   };
 }
 
@@ -236,6 +250,7 @@ export function methodPatchBody(
       ...(countries.ok ? { countryCodes: countries.codes } : {}),
       isActive: values.isActive,
       ...(position.ok && position.value !== undefined ? { position: position.value } : {}),
+      codEnabled: codEnabledToSave(values),
     };
   };
   return diffForPatch(fields(initial, options.pricingShown), fields(current, true));

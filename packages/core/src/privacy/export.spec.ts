@@ -201,6 +201,56 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
     });
   });
 
+  it("exports the COD closure evidence, the payout line and the shipment COD amounts (ADR 0063), null without them", () => {
+    const base = facts();
+    const [first] = base.orders;
+    if (first === undefined) throw new Error("fixture");
+    const plain = buildPersonalDataExport(base).orders[0];
+    expect(plain).toMatchObject({ codClosureEvidence: null, codPayout: null });
+    expect(plain?.shipments[0]?.cashOnDelivery).toBeNull();
+    const cod = buildPersonalDataExport({
+      ...base,
+      orders: [
+        {
+          ...first,
+          codClosureEvidence: "Carrier return act 42",
+          codPayout: {
+            carrier: "nova_post",
+            waybill: "20450000000001",
+            payoutReference: "NP-BATCH 7",
+            grossAmount: 200000,
+            netAmount: 196000,
+            currency: "UAH",
+            createdAt: at("2026-10-20T09:00:00.000Z"),
+          },
+          shipments: first.shipments.map((shipment) => ({
+            ...shipment,
+            codAmount: 200000,
+            codCurrency: "UAH",
+            codConfirmedAmount: 200000,
+            codConfirmedCurrency: "UAH",
+          })),
+        },
+      ],
+    }).orders[0];
+    expect(cod?.codClosureEvidence).toBe("Carrier return act 42");
+    expect(cod?.codPayout).toEqual({
+      carrier: "nova_post",
+      waybill: "20450000000001",
+      payoutReference: "NP-BATCH 7",
+      grossAmount: 200000,
+      netAmount: 196000,
+      currency: "UAH",
+      createdAt: "2026-10-20T09:00:00.000Z",
+    });
+    expect(cod?.shipments[0]?.cashOnDelivery).toEqual({
+      amount: 200000,
+      currency: "UAH",
+      confirmedAmount: 200000,
+      confirmedCurrency: "UAH",
+    });
+  });
+
   it("contains the account, the order contact snapshot, addresses, shipments, payments and mail the person caused", () => {
     const document = buildPersonalDataExport(facts());
     expect(document.account).toMatchObject({

@@ -1,10 +1,51 @@
 // Admin API shapes of orders. Test-only; the admin contract specs compare them with `docs/api/openapi.json`.
 
-import type { AdminOrder, AdminOrderDiscount, AdminOrderList } from "../../admin-types.js";
+import type {
+  AdminCodAttention,
+  AdminCodAttentionList,
+  AdminCodPayout,
+  AdminOrder,
+  AdminOrderDiscount,
+  AdminOrderList,
+} from "../../admin-types.js";
 import type { Shape } from "../shape.js";
 import { address, contact, localized, money, orderStatus, paginated } from "./common.js";
 import { payment } from "./payments.js";
 import { shipment } from "./shipments.js";
+
+const codClosureDisposition = { enum: ["returned", "lost"] } as const;
+
+const codPayout: Shape<AdminCodPayout> = {
+  object: {
+    payoutReference: "string",
+    gross: money,
+    net: { nullable: money },
+    createdAt: "string",
+  },
+};
+
+const codAttentionFields = {
+  id: "string",
+  code: {
+    enum: [
+      "partial_payout",
+      "payout_after_closure",
+      "cod_amount_unconfirmed",
+      "waybill_cancelled_after_dispatch",
+      "stale_carrier_answer",
+      "waybill_returned_before_dispatch",
+    ],
+  },
+  shipmentId: { nullable: "string" },
+  payoutReference: { nullable: "string" },
+  amount: { nullable: money },
+  createdAt: "string",
+  resolvedAt: { nullable: "string" },
+  resolvedBy: { nullable: "string" },
+  resolutionNote: { nullable: "string" },
+} as const;
+
+const codAttention: Shape<AdminCodAttention> = { object: codAttentionFields };
 
 export const adminOrderDiscount: Shape<AdminOrderDiscount> = {
   object: {
@@ -149,5 +190,37 @@ export const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
     expiredAt: { nullable: "string" },
     cancellationReason: { nullable: "string" },
     paymentReference: { nullable: "string" },
+    codShipmentId: { nullable: "string" },
+    codClosureDisposition: { nullable: codClosureDisposition },
+    codClosureEvidence: { nullable: "string" },
+    codPayout: { nullable: codPayout },
+    codAttention: { array: codAttention },
+  },
+};
+
+export const codAttentionList: Shape<AdminCodAttentionList> = {
+  object: {
+    items: {
+      array: {
+        object: { ...codAttentionFields, orderId: "string", orderNumber: "string" },
+      },
+    },
+    total: "integer",
+    limit: "integer",
+    offset: "integer",
+    pastDispatchDeadline: {
+      array: { object: { orderId: "string", orderNumber: "string", expiresAt: "string" } },
+    },
+    overdueClaims: {
+      array: {
+        object: {
+          orderId: "string",
+          orderNumber: "string",
+          shipmentId: "string",
+          operation: { enum: ["create", "cancel"] },
+          claimedAt: "string",
+        },
+      },
+    },
   },
 };

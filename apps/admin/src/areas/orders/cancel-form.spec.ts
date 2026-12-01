@@ -76,7 +76,7 @@ describe("cancel form", () => {
 describe("what a cancel does to the stock (the warning in the dialog)", () => {
   it("follows core: release for an unpaid order, release_unsold (no restock, no refund) for a paid one", () => {
     for (const status of ORDER_STATUSES) {
-      const allowed = decideTransition(status, "cancelled", "admin").ok;
+      const allowed = decideTransition(status, "cancelled", "admin", null).ok;
       expect(cancelConsequence(status), status).toBe(
         allowed ? stockEffectOf(status, "cancelled") : null,
       );

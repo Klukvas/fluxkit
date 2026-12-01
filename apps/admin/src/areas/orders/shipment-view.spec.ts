@@ -15,6 +15,8 @@ import {
   STALE_PENDING_MS,
   activeShipment,
   createGate,
+  COD_CLAIM_CONFIRMABLE_AFTER_MS,
+  confirmAbsentAvailableAt,
   offeredShipmentActions,
   shipmentActor,
   showsCreateForm,
@@ -38,6 +40,9 @@ function shipment(overrides: Partial<AdminShipment> = {}): AdminShipment {
     clientReference: "7K3M-9QX2",
     declaredValue: { amount: 18900, currency: "UAH" },
     carrierCost: null,
+    cod: null,
+    codConfirmed: null,
+    operation: null,
     payer: "sender",
     weightGrams: 1500,
     lengthMm: 300,
@@ -70,8 +75,16 @@ const carrier = {
   shippingPayableTotal: { amount: 0, currency: "UAH" },
 } as const;
 
-function orderOf(overrides: Partial<Pick<AdminOrder, "status" | "shipping" | "shipments">> = {}) {
-  return { status: "paid" as const, shipping: carrier, shipments: [], ...overrides };
+function orderOf(
+  overrides: Partial<Pick<AdminOrder, "status" | "shipping" | "shipments" | "paymentMethod">> = {},
+) {
+  return {
+    status: "paid" as const,
+    shipping: carrier,
+    shipments: [],
+    paymentMethod: null,
+    ...overrides,
+  };
 }
 
 describe("shipment statuses", () => {
@@ -94,13 +107,26 @@ describe("shipment statuses", () => {
     ).toBe("b");
     expect(activeShipment([])).toBeNull();
   });
+
+  it("does not count a cash-on-delivery waybill that came back (returned) as active; a returning one and a plain returned one stay active", () => {
+    const cod = { amount: 2500, currency: "UAH" };
+    expect(activeShipment([shipment({ status: "returned", cod })])).toBeNull();
+    expect(activeShipment([shipment({ status: "returning", cod })])).not.toBeNull();
+    expect(activeShipment([shipment({ status: "returned" })])).not.toBeNull();
+    expect(
+      activeShipment([
+        shipment({ id: "back", status: "returned", cod }),
+        shipment({ id: "next", status: "created", cod }),
+      ])?.id,
+    ).toBe("next");
+  });
 });
 
 describe("the actions offered for a shipment (hints: the server decides)", () => {
   const offered = (
     status: AdminShipment["status"],
     permissions: readonly string[] | null = MANAGER,
-  ) => offeredShipmentActions(shipment({ status }), permissions, NOW);
+  ) => offeredShipmentActions(shipment({ status }), permissions, NOW, "paid");
 
   it("names the API operation of each action and the permission it needs", () => {
     expect(SHIPMENT_ACTION_OPERATIONS).toEqual({
@@ -108,9 +134,10 @@ describe("the actions offered for a shipment (hints: the server decides)", () =>
       cancel: "cancelShipment",
       label: "getShipmentLabel",
       reconcile: "reconcileShipment",
+      confirmAbsent: "confirmShipmentAbsent",
     });
     expect(ADMIN_OPERATIONS.getShipmentLabel.permission).toBe("orders.read");
-    for (const action of ["refresh", "cancel", "reconcile"] as const) {
+    for (const action of ["refresh", "cancel", "reconcile", "confirmAbsent"] as const) {
       expect(ADMIN_OPERATIONS[SHIPMENT_ACTION_OPERATIONS[action]].permission, action).toBe(
         "orders.write",
       );
@@ -149,6 +176,7 @@ describe("the actions offered for a shipment (hints: the server decides)", () =>
         shipment({ status: "pending", createdAt: new Date(NOW.getTime() - ageMs).toISOString() }),
         MANAGER,
         NOW,
+        "paid",
       );
     expect(at(STALE_PENDING_MS - 1)).not.toContain("reconcile");
     expect(at(STALE_PENDING_MS)).toContain("reconcile");
@@ -163,7 +191,70 @@ describe("the actions offered for a shipment (hints: the server decides)", () =>
     expect(offered("created", VIEWER)).toEqual([]);
     expect(offered("created", [])).toEqual([]);
     expect(offered("created", null)).toEqual([]);
-    expect(SHIPMENT_ACTIONS).toHaveLength(4);
+    expect(SHIPMENT_ACTIONS).toHaveLength(5);
+  });
+});
+
+describe("the actions offered for a cash-on-delivery shipment (ADR 0063 §6; hints: the server decides)", () => {
+  const cod = { amount: 3998, currency: "UAH" };
+  const claim = { kind: "create" as const, claimedAt: "2026-10-25T11:00:00.000Z" };
+
+  it("offers the cancel of a COD waybill only before the dispatch and with no open operation", () => {
+    const created = shipment({ status: "created", cod, codConfirmed: cod });
+    expect(offeredShipmentActions(created, MANAGER, NOW, "awaiting_payment")).toContain("cancel");
+    // Dispatched: only the closure applies (`cod_dispatched`), even while the waybill still reads `created`.
+    expect(offeredShipmentActions(created, MANAGER, NOW, "fulfilled_unpaid")).not.toContain(
+      "cancel",
+    );
+    // Another operation is open (`operation_in_progress`).
+    const claimed = {
+      ...created,
+      operation: { kind: "cancel" as const, claimedAt: claim.claimedAt },
+    };
+    expect(offeredShipmentActions(claimed, MANAGER, NOW, "awaiting_payment")).not.toContain(
+      "cancel",
+    );
+  });
+
+  it("offers confirm-absent for an open operation of an order awaiting dispatch, and nowhere else", () => {
+    const pending = shipment({ status: "pending", cod, operation: claim });
+    expect(offeredShipmentActions(pending, MANAGER, NOW, "awaiting_payment")).toContain(
+      "confirmAbsent",
+    );
+    expect(offeredShipmentActions(pending, MANAGER, NOW, "cancelled")).not.toContain(
+      "confirmAbsent",
+    );
+    expect(
+      offeredShipmentActions({ ...pending, operation: null }, MANAGER, NOW, "awaiting_payment"),
+    ).not.toContain("confirmAbsent");
+    // Not COD: no claims exist, the action never shows.
+    expect(
+      offeredShipmentActions({ ...pending, cod: null }, MANAGER, NOW, "awaiting_payment"),
+    ).not.toContain("confirmAbsent");
+    expect(offeredShipmentActions(pending, READER, NOW, "awaiting_payment")).not.toContain(
+      "confirmAbsent",
+    );
+  });
+
+  it("names when an open claim may first be confirmed absent: 15 minutes after the claim, never later (the API's minimum)", () => {
+    const at = (claimedAt: string) => confirmAbsentAvailableAt({ kind: "create", claimedAt }, NOW);
+    expect(COD_CLAIM_CONFIRMABLE_AFTER_MS).toBe(15 * 60_000);
+    expect(at("2026-10-25T11:50:00.000Z")).toBe("2026-10-25T12:05:00.000Z");
+    expect(at("2026-10-25T11:45:00.001Z")).toBe("2026-10-25T12:00:00.001Z");
+    // Due now or past: no hint (the action is offered as it is).
+    expect(at("2026-10-25T11:45:00.000Z")).toBeNull();
+    expect(at(claim.claimedAt)).toBeNull();
+    expect(confirmAbsentAvailableAt(null, NOW)).toBeNull();
+  });
+
+  it("keeps the actions of a shipment without COD as before, whatever the order status", () => {
+    for (const status of ["paid", "fulfilled", "awaiting_payment"] as const) {
+      expect(offeredShipmentActions(shipment(), MANAGER, NOW, status)).toEqual([
+        "refresh",
+        "cancel",
+        "label",
+      ]);
+    }
   });
 });
 
@@ -201,6 +292,23 @@ describe("the create gate", () => {
     }
   });
 
+  it("is ready for a cash-on-delivery order awaiting dispatch, and off once it is dispatched (ADR 0063 §6)", () => {
+    expect(
+      createGate(orderOf({ status: "awaiting_payment", paymentMethod: "cod" }), MANAGER),
+    ).toEqual({ kind: "ready" });
+    for (const status of [
+      "paid",
+      "fulfilled_unpaid",
+      "fulfilled",
+      "cancelled",
+      "expired",
+    ] as const) {
+      const gate = createGate(orderOf({ status, paymentMethod: "cod" }), MANAGER);
+      expect(gate, status).toEqual({ kind: "not_paid", status });
+      expect(showsCreateForm(gate), status).toBe(false);
+    }
+  });
+
   it("is hidden for a session without orders.write", () => {
     for (const permissions of [READER, VIEWER, [], null]) {
       expect(createGate(orderOf(), permissions)).toEqual({ kind: "hidden" });
@@ -218,7 +326,9 @@ describe("the shipment permission table per role (owner, manager, viewer)", () =
     it(`${role}: create ${String(TABLE[role].create)}, actions ${String(TABLE[role].act)}`, () => {
       const permissions = [...ROLE_PERMISSIONS[role]];
       expect(createGate(orderOf(), permissions).kind === "ready").toBe(TABLE[role].create);
-      expect(offeredShipmentActions(shipment(), permissions, NOW).length > 0).toBe(TABLE[role].act);
+      expect(offeredShipmentActions(shipment(), permissions, NOW, "paid").length > 0).toBe(
+        TABLE[role].act,
+      );
       expect(canRun(permissions, "createShipment")).toBe(TABLE[role].create);
       // The label is a read: it follows orders.read, which the viewer does not hold either.
       expect(canRun(permissions, "getShipmentLabel")).toBe(TABLE[role].act);

@@ -90,6 +90,9 @@ describe("public entry point", () => {
       "decideTransition",
       "stockEffectOf",
       "isTerminalStatus",
+      "orderEventTypeFor",
+      "orderEventTypeForTransition",
+      "codDispatchDeadline",
       "formatOrderNumber",
       "parseOrderNumber",
       "normalizePhone",
@@ -116,12 +119,15 @@ describe("public entry point", () => {
     expect(core.MAX_ON_HAND).toBe(1_000_000_000);
     expect(core.MAX_CART_LINES).toBe(100);
     expect(core.MAX_LINE_QUANTITY).toBe(999);
-    expect(core.ORDER_STATUSES).toHaveLength(5);
+    expect(core.ORDER_STATUSES).toHaveLength(6);
     expect(core.ORDER_ACTORS).toHaveLength(4);
     expect(core.ORDER_NUMBER_BYTES).toBe(5);
     expect(core.ORDER_PAYMENT_TTL_MINUTES.default).toBe(30);
     expect(core.RESERVATION_GRACE_MINUTES).toBe(10);
     expect(core.GUEST_ACCESS_DAYS.default).toBe(90);
+    expect(core.ORDER_COD_DISPATCH_TTL_HOURS.default).toBe(72);
+    expect(core.ORDER_OPERATIONS).toEqual(["cod_settlement", "cod_closure"]);
+    expect(core.COMMIT_ALL_REFUSALS).toContain("reservation_not_active");
   });
 
   it("exports the media rules and limits", () => {
@@ -159,6 +165,9 @@ describe("public entry point", () => {
       "shippingProviderMetadata",
       "providerOk",
       "providerFailure",
+      "isCashOnDeliveryCapability",
+      "offersCashOnDelivery",
+      "confirmCodEcho",
     ] as const) {
       expect(typeof core[name], name).toBe("function");
     }
@@ -209,7 +218,7 @@ describe("public entry point", () => {
     expect(core.EMAIL_PROVIDER_PACKAGE_KIND).toBe("email");
     expect(core.EMAIL_TEMPLATE_METADATA).toBe("fluxkit:email-template");
     expect(core.EMAIL_MESSAGE_STATUSES).toHaveLength(6);
-    expect(core.EMAIL_TEMPLATE_KEYS).toHaveLength(10);
+    expect(core.EMAIL_TEMPLATE_KEYS).toHaveLength(12);
     expect(core.EMAIL_LIMITS.subjectMaxLength).toBe(200);
     expect(core.EMAIL_DEADLINE_HOURS).toBe(12);
     expect(core.EMAIL_SEND_TIMEOUT_MS).toBe(10_000);
@@ -249,6 +258,10 @@ describe("public entry point", () => {
       "buildPaymentLines",
       "buildPaymentEventPayload",
       "buildRefundEventPayload",
+      "isCodPaymentMethod",
+      "canonicalPayoutReference",
+      "decideCodSettlement",
+      "decideCodEligibility",
     ] as const) {
       expect(typeof core[name], name).toBe("function");
     }
@@ -260,6 +273,9 @@ describe("public entry point", () => {
     expect(core.REFERENCE_ABSENT_AUTHENTICATED).toBe("reference_absent_authenticated");
     expect(core.PAYMENT_EXPIRY_DEFERRAL.capMinutes).toBe(30);
     expect(core.PAYMENT_INVOICE_WINDOW.minimumMinutes).toBe(5);
+    expect(core.COD_PAYOUT_REFERENCE_MAX_LENGTH).toBe(128);
+    expect(core.COD_SETTLEMENT_REFUSALS).toContain("cod_payout_conflict");
+    expect(core.COD_INELIGIBLE_REASONS).toContain("cod_amount_limit");
   });
 
   it("does not export the internal guards of the payment rules", () => {

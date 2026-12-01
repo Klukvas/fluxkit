@@ -19,6 +19,7 @@ describe("shipment section source guards", () => {
     expect(calls.sort()).toEqual(
       [
         "cancelShipment",
+        "confirmShipmentAbsent",
         "createShipment",
         "getShipmentLabel",
         "reconcileShipment",
@@ -49,6 +50,15 @@ describe("shipment section source guards", () => {
     expect(download).toContain("URL.createObjectURL");
     expect(download).toContain("URL.revokeObjectURL");
     expect(download).not.toMatch(/window\.open|location|fetch\(/);
+  });
+
+  it("asks for the reason before confirming a waybill absent", () => {
+    expect(section).toContain('setAbsent({ shipment, reason: "", showIssue: false })');
+    const direct = section.slice(
+      section.indexOf("function onAction"),
+      section.indexOf("async function confirmCancel"),
+    );
+    expect(direct).not.toContain("confirmShipmentAbsent");
   });
 
   it("confirms the cancel before sending it", () => {

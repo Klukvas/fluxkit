@@ -16,6 +16,8 @@ import {
 
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0028_order_discounts";
+// The only newer migration: its down script runs first, or the migrator would not re-apply 0028 after its row is gone.
+const newerTag = "0029_cash_on_delivery";
 
 interface SchemaState {
   table: boolean;
@@ -110,17 +112,19 @@ describe("order discounts migration 0028: reversible only without discount histo
     ).entries;
     const when = entries.find((entry) => entry.tag === tag)?.when;
     expect(when).toBeTypeOf("number");
-    // The newest migration: nothing newer has to go down first.
-    expect(entries.at(-1)?.tag).toBe(tag);
+    expect(entries.at(-1)?.tag).toBe(newerTag);
+    const newerWhen = entries.find((entry) => entry.tag === newerTag)?.when;
+    const newerDown = await readFile(`${folder}/${newerTag}.down.sql`, "utf8");
     const applied = await journal();
     expect(applied).toContain(when);
     expect(await state()).toEqual(APPLIED);
 
     for (let pass = 1; pass <= 2; pass += 1) {
+      await pool.query(newerDown);
       await pool.query(down);
       expect(await state(), `pass ${String(pass)}: down`).toEqual(REMOVED);
       expect(await journal(), `pass ${String(pass)}: down journal`).toEqual(
-        applied.filter((createdAt) => createdAt !== when),
+        applied.filter((createdAt) => createdAt !== when && createdAt !== newerWhen),
       );
       if (pass === 1) {
         await migrate(drizzle(pool), { migrationsFolder: folder });
@@ -147,6 +151,7 @@ describe("order discounts migration 0028: reversible only without discount histo
 
   it("adds the columns with their zero defaults to existing rows, without rewriting them", async () => {
     const down = await readFile(`${folder}/${tag}.down.sql`, "utf8");
+    await pool.query(await readFile(`${folder}/${newerTag}.down.sql`, "utf8"));
     await pool.query(down);
     const orderId = await insertOrderRow(pool);
     // Before 0028 the item and shipping rows have no discount_amount column at all.

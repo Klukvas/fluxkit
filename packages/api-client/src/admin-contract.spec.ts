@@ -29,7 +29,7 @@ import {
   stockMovementList,
   variantInventory,
 } from "./testing/admin-shapes/inventory.js";
-import { order, orderList } from "./testing/admin-shapes/orders.js";
+import { codAttentionList, order, orderList } from "./testing/admin-shapes/orders.js";
 import { shipment, shipmentCreateResult, shipmentList } from "./testing/admin-shapes/shipments.js";
 import {
   payment,
@@ -188,11 +188,16 @@ const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   cancelOrder: order,
   markOrderPaid: order,
   markOrderFulfilled: order,
+  settleCodOrder: order,
+  closeCodOrder: order,
+  resolveCodAttention: order,
+  listCodAttention: codAttentionList,
   listShipments: shipmentList,
   createShipment: shipmentCreateResult,
   reconcileShipment: shipment,
   cancelShipment: shipment,
   refreshShipment: shipment,
+  confirmShipmentAbsent: shipment,
   getShipmentLabel: "pdf",
   listOrderPayments: paymentList,
   refundPayment: refundResult,
@@ -345,11 +350,16 @@ const REQUEST_SHAPES: { [N in AdminOperationName]: RequestShapeOf<N> } = {
   cancelOrder: body.cancelOrder,
   markOrderPaid: body.markOrderPaid,
   markOrderFulfilled: null,
+  settleCodOrder: body.settleCodOrder,
+  closeCodOrder: body.closeCodOrder,
+  resolveCodAttention: body.resolveCodAttention,
+  listCodAttention: null,
   listShipments: null,
   createShipment: body.createShipment,
   reconcileShipment: null,
   cancelShipment: null,
   refreshShipment: null,
+  confirmShipmentAbsent: body.confirmShipmentAbsent,
   getShipmentLabel: null,
   listOrderPayments: null,
   refundPayment: body.refundPayment,

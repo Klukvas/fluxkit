@@ -113,6 +113,9 @@ jobs:
             providers-payment-monobank,
             providers-payment-liqpay,
             providers-payment-wayforpay,
+            payment-cod-on,
+            payment-cod-off,
+            payment-cod-ineligible,
             search-on,
             search-off,
           ]

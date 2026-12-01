@@ -51,7 +51,7 @@ describe("managed shipping migration 0024", () => {
       const order = randomUUID(),
         shipment = randomUUID();
       await client.query(
-        "insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at) values($1,'ABCD-EF01','paid','uk','UAH',100,0,0,0,100,now(),gen_random_uuid(),repeat('a',64),now()+interval '1 hour')",
+        "insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at,paid_at) values($1,'ABCD-EF01','paid','uk','UAH',100,0,0,0,100,now(),gen_random_uuid(),repeat('a',64),now()+interval '1 hour',now())",
         [order],
       );
       await client.query(
@@ -121,6 +121,7 @@ describe("managed shipping migration 0024", () => {
     )?.when;
     expect(when).toBeTypeOf("number");
     for (let pass = 0; pass < 2; pass++) {
+      await pool.query(await readFile(`${folder}/0029_cash_on_delivery.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0027_payment_refund_resolution.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0026_checkout_payment_method.down.sql`, "utf8"));

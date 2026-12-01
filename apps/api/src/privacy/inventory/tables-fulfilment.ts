@@ -11,12 +11,23 @@ const keptInternal = classified("pseudonymous", "D13", "excluded", "keep", INTER
 const paymentKept = classified("pseudonymous", "D14", "included", "keep", ACCOUNTING);
 const paymentInternal = classified("pseudonymous", "D14", "excluded", "keep", INTERNAL);
 const actorSetNull = classified("staff", "D20", "excluded", "set_null", ACTOR);
+const COD_WORK =
+  "Internal cash-on-delivery work item for staff (ADR 0063 §10); shown in the admin only, never exported.";
+const codWork = classified("pseudonymous", "D14", "excluded", "keep", COD_WORK);
 
 /** Shipments, payments, refunds, the stock journal and the carrier sender profile (plan rows D13 to D15, D20 to D22). */
 export const fulfilmentTables: Inventory = {
   shipment: {
-    ...none("D13", "next_track_at", "tracking_attempts"),
-    ...many(keptInternal, "id", "order_id", "provider_ref", "integration_credential_version_id"),
+    // The COD operation claim (ADR 0063 §6): an operation code and its time, no personal data; the token is internal.
+    ...none("D13", "next_track_at", "tracking_attempts", "operation", "operation_claimed_at"),
+    ...many(
+      keptInternal,
+      "id",
+      "order_id",
+      "provider_ref",
+      "integration_credential_version_id",
+      "operation_token",
+    ),
     ...many(
       kept,
       "provider_code",
@@ -39,6 +50,10 @@ export const fulfilmentTables: Inventory = {
       "updated_at",
       "cancelled_at",
       "delivered_at",
+      "cod_amount",
+      "cod_currency",
+      "cod_confirmed_amount",
+      "cod_confirmed_currency",
     ),
     created_by: actorSetNull,
   },
@@ -47,6 +62,56 @@ export const fulfilmentTables: Inventory = {
     ...many(keptInternal, "id", "shipment_id"),
     ...many(kept, "from_status", "to_status", "carrier_status_code", "actor_type", "created_at"),
     actor_admin_id: actorSetNull,
+    reason: classified(
+      "free_text",
+      "D13",
+      "excluded",
+      "keep",
+      "Operator's reason in the append-only shipment journal (ADR 0063 §6, confirmed absence): journal text, unlike cancellation_reason not exported and not anonymised, because the journal is trigger-protected and is not part of the export; operators are told not to type personal data. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements).",
+    ),
+  },
+
+  // ADR 0063 §4: the settlement line of a COD order, accounting evidence like the payment.
+  cod_payout: {
+    ...many(paymentInternal, "id", "order_id", "shipment_id"),
+    ...many(
+      paymentKept,
+      "carrier",
+      "waybill",
+      "gross_amount",
+      "net_amount",
+      "currency",
+      "created_at",
+    ),
+    payout_reference: classified(
+      "free_text",
+      "D14",
+      "included",
+      "keep",
+      "The carrier's payout reference, part of the settlement line (D14, not D10): exported in orders[].codPayout and kept for accounting; its copy in sales_order.payment_reference is classed with that column.",
+    ),
+    created_by: actorSetNull,
+  },
+
+  // ADR 0063 §10: order-scoped COD attention items, resolved by an admin and kept for history.
+  cod_attention: {
+    ...many(paymentInternal, "id", "order_id", "shipment_id"),
+    ...many(codWork, "code", "amount", "currency", "created_at", "resolved_at"),
+    payout_reference: classified(
+      "free_text",
+      "D14",
+      "excluded",
+      "keep",
+      "The payout reference of a payout that could not settle the order; staff work item, cleared from view by resolution and never shown to the customer, so not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements).",
+    ),
+    resolution_note: classified(
+      "free_text",
+      "D15",
+      "excluded",
+      "keep",
+      "Admin free text that may name staff; admins are told not to type personal data. Staff work item, not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements).",
+    ),
+    resolved_by: actorSetNull,
   },
 
   shipping_provider_setting: {
@@ -189,6 +254,7 @@ export const fulfilmentTables: Inventory = {
       "quantity",
       "status",
       "expires_at",
+      "expiry_held",
       "created_at",
       "updated_at",
     ),

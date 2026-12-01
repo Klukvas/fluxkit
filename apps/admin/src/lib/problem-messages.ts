@@ -40,6 +40,36 @@ export const KNOWN_PROBLEM_CODES = [
 ] as const;
 
 /**
+ * Reasons only the order operations answer (cash on delivery, ADR 0063: order, shipment, COD settlement and payment
+ * operations, which only the orders and payments areas call). Their `errors.reason.<code>` messages live in the lazy
+ * `orders` message file, not in the eager `errors` file, so they stay out of the initial JavaScript (orchestrator decision
+ * 2026-12-01, entry budget of `build-output.spec.ts`). Both areas load `orders` before they render, so the messages are
+ * there before any operation can fail; `messages.spec.ts` checks that only areas loading `orders` call those operations.
+ */
+export const ORDER_AREA_REASON_CODES = [
+  "reservation_not_active",
+  "cod_waybill_required",
+  "cod_waybill_pending",
+  "cod_amount_mismatch",
+  "cod_dispatched",
+  "cod_not_payable",
+  "cod_payout_conflict",
+  "cod_order_closed",
+  "cod_evidence_required",
+  "currency_mismatch",
+  "already_resolved",
+  // the COD shipment routes (`docs/api/shipping.md`, "Cash on delivery"): label, cancel, reconcile and confirm-absent
+  "operation_in_progress",
+  "no_open_operation",
+  "not_cod_shipment",
+  "cod_order_not_open",
+  "cod_dispatch_deadline_passed",
+  "waybill_not_found",
+  "claim_too_recent",
+  "zero_total",
+] as const;
+
+/**
  * Rules and field error codes the admin pages of `docs/api/` document (catalog, pricing, inventory, orders, customers,
  * auth, media, banners). A test scans those pages and fails on a snake-case word that is neither here nor in its list of non-codes.
  */
@@ -160,6 +190,13 @@ export const KNOWN_REASON_CODES = [
   "shipping_address_required",
   "line_total_out_of_range",
   "subtotal_out_of_range",
+  // cash on delivery (ADR 0063, `docs/api/orders.md`): messages in the lazy `orders` file, see ORDER_AREA_REASON_CODES
+  ...ORDER_AREA_REASON_CODES,
+  // shipping methods (`docs/api/shipping.md`): the COD switch; messages in the lazy `shipping` file only
+  // (`areas/shipping/shipping-reasons.ts`, kept out of the entry chunk)
+  "store_pickup",
+  "carrier_no_cod",
+  "currency_not_supported",
   // home banners (`docs/api/banners.md`): the i18n text codes not listed above, the link, layout, window, picture locales,
   // reorder and the 50 cap
   "locale_not_allowed",

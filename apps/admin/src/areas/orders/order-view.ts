@@ -28,6 +28,8 @@ export const ORDER_STATUS_TONES: Record<OrderStatus, StatusTone> = {
   fulfilled: "neutral",
   cancelled: "danger",
   expired: "neutral",
+  // Dispatched cash on delivery: the money is not collected yet, so it is still open work (ADR 0063).
+  fulfilled_unpaid: "warning",
 };
 
 export function orderStatusLabelKey(status: OrderStatus): string {
@@ -45,6 +47,8 @@ export function orderPaymentMethodLabelKey(method: string | null | undefined): s
       return "order.paymentMethod.wayforpay";
     case "fake":
       return "order.paymentMethod.fake";
+    case "cod":
+      return "order.paymentMethod.cod";
     case null:
     case undefined:
       return "order.paymentMethod.unspecified";

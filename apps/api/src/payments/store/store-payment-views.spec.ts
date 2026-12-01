@@ -4,6 +4,7 @@ import type { Transaction } from "../../common/transaction.js";
 import { PaymentsRepository } from "../attempts/payments.repository.js";
 import { PaymentProviders } from "../registry/payment-providers.js";
 import { PaymentMethodsService } from "../payment-methods.service.js";
+import { DEFAULT_PAYMENTS_CONFIG } from "../payments-config.js";
 import { PaymentAttemptSafety } from "../attempts/payment-attempt-safety.js";
 import type { Database } from "../../database/database.module.js";
 import { StorePaymentViews } from "./store-payment-views.js";
@@ -43,6 +44,7 @@ describe("advisory payment availability", () => {
       new PaymentMethodsService(registry, {
         storefrontPublicUrl: "https://shop.example.test",
         providerTimeoutMs: 1000,
+        cashOnDelivery: DEFAULT_PAYMENTS_CONFIG.cashOnDelivery,
       }),
       new PaymentAttemptSafety(new PaymentsRepository(), registry),
       { now: () => new Date("2026-11-27") },
@@ -64,6 +66,7 @@ describe("advisory payment availability", () => {
       new PaymentMethodsService(registry, {
         storefrontPublicUrl: "https://shop.example.test",
         providerTimeoutMs: 1000,
+        cashOnDelivery: DEFAULT_PAYMENTS_CONFIG.cashOnDelivery,
       }),
       new PaymentAttemptSafety(new PaymentsRepository(), registry),
       { now: () => new Date("2026-11-27") },

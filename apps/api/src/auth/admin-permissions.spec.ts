@@ -91,10 +91,17 @@ const ORDERS_ROUTES = [
   "POST /admin/orders/:id/shipments/:shipmentId/reconcile",
   "POST /admin/orders/:id/shipments/:shipmentId/cancel",
   "POST /admin/orders/:id/shipments/:shipmentId/refresh",
+  // COD only (ADR 0063 §6): the operator confirms an open carrier operation's waybill absent.
+  "POST /admin/orders/:id/shipments/:shipmentId/confirm-absent",
   "GET /admin/orders/:id/shipments/:shipmentId/label",
   // Payments of an order (ADR 0032 decision 18): the same pair; the refund is `payments.refund` (PAYMENTS_ROUTES).
   "GET /admin/orders/:id/payments",
   "POST /admin/orders/:id/payments/:paymentId/resync",
+  // Cash on delivery (ADR 0063): the same pair on their own controllers, the shop-wide attention list included.
+  "POST /admin/orders/:id/cod-settlement",
+  "POST /admin/orders/:id/cod-closure",
+  "POST /admin/orders/:id/cod-attention/:attentionId/resolve",
+  "GET /admin/cod-attention",
 ];
 
 /**
@@ -306,7 +313,8 @@ describe("admin route permissions", () => {
     it("gives the orders routes the order pair by the controller default: read for GET, write for the rest", () => {
       const orders = declaredAdminRoutes(manager.app).filter(
         ({ method, pattern }) =>
-          pattern.startsWith("/admin/orders") && !PAYMENTS_ROUTES.includes(`${method} ${pattern}`),
+          (pattern.startsWith("/admin/orders") || pattern.startsWith("/admin/cod-attention")) &&
+          !PAYMENTS_ROUTES.includes(`${method} ${pattern}`),
       );
       expect(orders.map(({ method, pattern }) => `${method} ${pattern}`).sort()).toEqual(
         [...ORDERS_ROUTES].sort(),
@@ -691,6 +699,21 @@ describe("admin route permissions", () => {
         permission: "orders.write",
         call: (url) => http(url, "POST", `/admin/orders/${SOME_ID}/mark-fulfilled`),
         allowedStatus: 404,
+      },
+      {
+        name: "POST /admin/orders/:id/cod-settlement",
+        permission: "orders.write",
+        call: (url) =>
+          http(url, "POST", `/admin/orders/${SOME_ID}/cod-settlement`, {
+            body: { payoutReference: "NP-1", gross: { amount: 1, currency: "UAH" } },
+          }),
+        allowedStatus: 404,
+      },
+      {
+        name: "GET /admin/cod-attention",
+        permission: "orders.read",
+        call: (url) => http(url, "GET", "/admin/cod-attention"),
+        allowedStatus: 200,
       },
       {
         name: "GET /admin/shipping/methods",

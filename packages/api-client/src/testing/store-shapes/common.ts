@@ -11,5 +11,5 @@ export const image = {
 } as const;
 export const availability = { enum: ["in_stock", "low_stock", "out_of_stock"] } as const;
 export const orderStatus = {
-  enum: ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired"],
+  enum: ["awaiting_payment", "paid", "fulfilled", "cancelled", "expired", "fulfilled_unpaid"],
 } as const;

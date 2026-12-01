@@ -219,7 +219,7 @@ to a role with `orders.read` (owner, manager); the viewer has no entry.
    the definitions only (every code is lost); core snapshots, allocations and adjustments stay.
 3. Delete `packages/features/coupons/`, `apps/api/src/test/feature-coupons/`, the storefront slice
    `apps/storefront/src/app/[locale]/(feature-coupons)/`, its e2e files `apps/storefront/e2e/tests/coupons.e2e.ts` and
-   `coupons-off.e2e.ts` and their helper `apps/storefront/e2e/support/extra-stack.ts` (no other spec uses it), and the coupon helpers in
+   `coupons-off.e2e.ts` (keep their helper `apps/storefront/e2e/support/extra-stack.ts`: the core cash-on-delivery spec uses it too), and the coupon helpers in
    the shared `apps/storefront/e2e/support/api.ts` (`StoreApi.applyCoupon` and `checkoutWithCode`, `AdminApi.createCoupon` and
    `updateCoupon`; left in place they only call the API), the admin slice `apps/admin/src/features/coupons/` with its e2e file
    `apps/admin/e2e/tests/coupons.e2e.ts`, the blog-and-coupons smoke `apps/admin/e2e/tests/features-combined.e2e.ts` (it uses the helper)

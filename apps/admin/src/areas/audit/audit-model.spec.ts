@@ -162,6 +162,8 @@ describe("the audit query in the URL", () => {
         "integration.route_changed",
         "integration.check_requested",
         "integration.check_completed",
+        "cod_attention.resolved",
+        "shipment.confirmed_absent",
       ].sort(),
     );
   });

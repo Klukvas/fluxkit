@@ -279,7 +279,7 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
         });
         return;
       case "paymentRejected":
-        void options.paymentMethods?.reject();
+        void options.paymentMethods?.reject(outcome.failure.messageKey);
         set({ pending: false, attemptPersistent: persistent });
         return;
       case "shippingRejected":

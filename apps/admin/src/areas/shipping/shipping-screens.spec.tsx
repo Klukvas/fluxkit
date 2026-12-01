@@ -46,6 +46,7 @@ function method(overrides: Partial<AdminShippingMethod> = {}): AdminShippingMeth
     currency: "UAH",
     countryCodes: ["UA"],
     isActive: true,
+    codEnabled: false,
     position: 0,
     createdAt: "2026-10-24T10:00:00.000Z",
     updatedAt: "2026-10-24T10:00:00.000Z",
@@ -199,6 +200,21 @@ function form(
 }
 
 describe("the delivery method form", () => {
+  it("shows the cash-on-delivery switch only with a carrier, off and explained without one, absent for store pickup", () => {
+    const stored = methodFormFrom(method(), ["uk", "en"], 2, "UAH");
+    const checkbox = (html: string) => /<input[^>]*name="codEnabled"[^>]*>/.exec(html)?.[0] ?? null;
+    const withCarrier = form({ ...stored, codEnabled: true }, { mode: "edit" });
+    expect(checkbox(withCarrier)).toContain('checked=""');
+    expect(checkbox(withCarrier)).not.toContain("disabled");
+    expect(withCarrier).toContain("§ship.form.codEnabledHint");
+    const noCarrier = form({ ...stored, providerCode: "", codEnabled: true }, { mode: "edit" });
+    expect(checkbox(noCarrier)).toContain('disabled=""');
+    expect(checkbox(noCarrier)).not.toContain("checked");
+    expect(noCarrier).toContain("§ship.form.codEnabledNoCarrier");
+    expect(checkbox(form({ ...stored, kind: "store_pickup" }, { mode: "edit" }))).toBeNull();
+    expect(checkbox(form(stored, { mode: "edit", canManage: false }))).toContain('disabled=""');
+  });
+
   it("renders without hardcoded text, in create and in edit", () => {
     const stored = methodFormFrom(method(), ["uk", "en"], 2, "UAH");
     for (const html of [

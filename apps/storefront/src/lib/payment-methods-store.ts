@@ -146,8 +146,9 @@ export function createPaymentMethodsStore(client: Pick<StoreClient, "getPaymentM
         return;
       set({ selected: code, needsSelection: false, messageKey: null });
     },
-    reject() {
-      set({ selected: null, needsSelection: true, messageKey: "payment.method.unavailable" });
+    /** A placement refused the choice; `messageKey` says why (a COD refusal names its reason). */
+    reject(messageKey = "payment.method.unavailable") {
+      set({ selected: null, needsSelection: true, messageKey });
       return refresh();
     },
   };

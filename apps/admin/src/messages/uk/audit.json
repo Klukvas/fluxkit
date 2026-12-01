@@ -66,5 +66,7 @@
   "audit.action.integration.revoked": "Ключ інтеграції відкликано",
   "audit.action.integration.route_changed": "Поділ пошти змінено",
   "audit.action.integration.check_requested": "Запитано перевірку ключа інтеграції",
+  "audit.action.cod_attention.resolved": "Пункт уваги щодо оплати при отриманні закрито",
+  "audit.action.shipment.confirmed_absent": "Відсутність накладної з оплатою при отриманні підтверджено",
   "audit.action.integration.check_completed": "Перевірку облікових даних інтеграції завершено"
 }

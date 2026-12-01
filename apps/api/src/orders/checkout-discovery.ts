@@ -31,9 +31,11 @@ import {
   NOTHING_PREPARED,
   ShippingCheckoutService,
 } from "../shipping/store/shipping-checkout.service.js";
+import { CheckoutCodFacts } from "./checkout-cod.js";
 import { CheckoutDiscounts } from "./checkout-discount.js";
 import { parseCheckoutShipping } from "./checkout-input.js";
 import { snapshotOrderLines } from "./checkout-lines.js";
+import type { PricedShipping } from "./checkout-pricing.js";
 import type { PaymentMethodsBody, PaymentMethodsResponse } from "./orders.schemas.js";
 
 /**
@@ -55,6 +57,7 @@ export class CheckoutDiscovery {
     @Inject(ShippingCheckoutService) private readonly shipping: ShippingCheckoutService,
     @Inject(PaymentMethodsService) private readonly paymentMethods: PaymentMethodsService,
     @Inject(CheckoutDiscounts) private readonly discounts: CheckoutDiscounts,
+    @Inject(CheckoutCodFacts) private readonly codFacts: CheckoutCodFacts,
   ) {}
 
   async discoverPaymentMethods(
@@ -83,7 +86,7 @@ export class CheckoutDiscovery {
           context.present.length !== stored.length
         )
           throw cartChanged(this.pricing.toResponse(context, locale));
-        const total = await this.discoveryTotal(tx, {
+        const { total, shipping } = await this.discoveryTotal(tx, {
           lines: snapshotOrderLines(this.pricing, this.localeConfig, this.logger, context),
           discount: await this.discounts.previewState(
             context,
@@ -93,7 +96,11 @@ export class CheckoutDiscovery {
           shipping: input,
           locale,
         });
-        return this.paymentMethods.discover(total, tx);
+        return this.paymentMethods.discover(
+          total,
+          tx,
+          await this.codFacts.of(tx, context, shipping),
+        );
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
@@ -104,7 +111,8 @@ export class CheckoutDiscovery {
    * the gross subtotal, then the cart's discount decided with that shipping's facts (the chosen method's payer and
    * price, `no_method` or `digital_only`), then core `computeOrderTotals` over the gross lines, the gross shipping and
    * the ONE negative discount adjustment. So a free-shipping code that makes the order free shows the manual fallback,
-   * and one that brings a total back into range offers the methods the placement accepts.
+   * and one that brings a total back into range offers the methods the placement accepts. With the decided shipping, which
+   * cash-on-delivery eligibility reads (ADR 0063 §7).
    */
   private async discoveryTotal(
     tx: Transaction,
@@ -114,7 +122,7 @@ export class CheckoutDiscovery {
       readonly shipping: ReturnType<typeof parseCheckoutShipping>;
       readonly locale: StoreLocale;
     },
-  ): Promise<Money> {
+  ): Promise<{ readonly total: Money; readonly shipping: PricedShipping | undefined }> {
     const { lines, discount, shipping } = facts;
     const requiresShipping = shippingAddressRequired(lines);
     const requirement = decideShippingRequirement({
@@ -137,7 +145,7 @@ export class CheckoutDiscovery {
       );
       const base = computeOrderTotals(lines, adjustments);
       if (!base.ok) throw new Error(`Payment discovery totals refused: ${base.reason}`);
-      return base.totals.total;
+      return { total: base.totals.total, shipping: undefined };
     }
     const gross = computeOrderTotals(lines, []);
     if (!gross.ok) throw new Error(`Payment discovery totals refused: ${gross.reason}`);
@@ -159,6 +167,6 @@ export class CheckoutDiscovery {
     const computed = computeOrderTotals(lines, [decided.adjustment, ...adjustments]);
     if (!computed.ok)
       throw ruleViolation("The order total with shipping is too large.", computed.reason);
-    return computed.totals.total;
+    return { total: computed.totals.total, shipping: decided };
   }
 }

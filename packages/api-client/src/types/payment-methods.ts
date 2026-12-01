@@ -18,7 +18,14 @@ export interface PaymentMethods {
       | "provider_unavailable"
       | "currency_not_supported"
       | "public_url_unavailable"
-      | "label_unavailable";
+      | "label_unavailable"
+      // Cash on delivery (`code: "cod"`, ADR 0063 §7), in the order core checks them; only while the shop offers COD.
+      | "no_shipping_method"
+      | "shipping_not_cod"
+      | "carrier_no_cod"
+      | "store_pickup"
+      | "backorder_lines"
+      | "cod_amount_limit";
   }[];
 }
 export interface PaymentMethodBody {

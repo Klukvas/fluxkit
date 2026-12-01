@@ -10,6 +10,9 @@ import {
   type RefundRow,
 } from "../../payments/attempts/payments.repository.js";
 import { toAdminShipments } from "../../shipping/shipments/shipment-view.js";
+import type { CodAttentionRow } from "../cod/cod-attention.repository.js";
+import { CodAttentionService } from "../cod/cod-attention.service.js";
+import { CodRepository, type CodPayoutRow } from "../cod/cod.repository.js";
 import {
   adminDiscountsView,
   discountTotalsView,
@@ -35,8 +38,9 @@ import type { AdminOrderDetail, AdminOrderSummary } from "./admin-orders.schemas
 /*
  * The ONE admin view of an order (plan step 6, ADR 0018): `GET /admin/orders/{id}`, the answer of every admin action and
  * the `OrderReadPort` that plugins inject are all this builder, so a rule about what an admin (or a plugin) may see
- * exists once. It is built field by field from the rows, never by spreading one, so a column added to a table later
- * (a token hash, a fingerprint) can not reach a response by accident. Texts are the full locale maps of the snapshot.
+ * exists once. The plugin view is the admin view minus the staff-only COD members (closure evidence and attention items,
+ * ADR 0063 Refinements). It is built field by field from the rows, never by spreading one, so a column added to a table
+ * later (a token hash, a fingerprint) can not reach a response by accident. Texts are the full locale maps of the snapshot.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,6 +85,9 @@ export interface AdminOrderParts {
   readonly payments: readonly PaymentRow[];
   readonly paymentRefunds: readonly RefundRow[];
   readonly paymentEvents: readonly PaymentEventRow[];
+  /** The COD payout line (settled COD orders only) and the COD attention items, oldest first (ADR 0063). */
+  readonly codPayout: CodPayoutRow | undefined;
+  readonly codAttention: readonly CodAttentionRow[];
 }
 
 /** The order's items with their discount allocations and reservations (`isDiscountUnavailable`: a legacy order). */
@@ -172,7 +179,61 @@ function adminLifecycleView(parts: AdminOrderParts) {
   };
 }
 
+function closureDisposition(value: string | null): AdminOrderDetail["codClosureDisposition"] {
+  if (value !== null && value !== "returned" && value !== "lost") {
+    throw new RangeError(`The order has an unknown COD closure disposition: ${value}`);
+  }
+  return value;
+}
+
+/** The members the admin HTTP view has and the plugin view (`OrderReadPort`) leaves out: staff work and free text. */
+export type StaffOnlyOrderMember = "codClosureEvidence" | "codAttention";
+
+/** The order view a plugin reads through `OrderReadPort`. */
+export type PluginOrderView = Omit<AdminOrderDetail, StaffOnlyOrderMember>;
+
+/** The cash-on-delivery members a plugin may read too (ADR 0063 §9): admin and plugins, never in a store view. */
+function pluginCodView(parts: AdminOrderParts) {
+  const { order, codPayout } = parts;
+  return {
+    codShipmentId: order.codShipmentId,
+    codClosureDisposition: closureDisposition(order.codClosureDisposition),
+    codPayout:
+      codPayout === undefined
+        ? null
+        : {
+            payoutReference: codPayout.payoutReference,
+            gross: money(codPayout.grossAmount, codPayout.currency),
+            net:
+              codPayout.netAmount === null ? null : money(codPayout.netAmount, codPayout.currency),
+            createdAt: codPayout.createdAt.toISOString(),
+          },
+  };
+}
+
+/** The staff-only COD members: the operator's closure evidence and the attention items (admin HTTP view only). */
+function staffCodView(parts: AdminOrderParts) {
+  return {
+    codClosureEvidence: parts.order.codClosureEvidence,
+    codAttention: parts.codAttention.map((row) => ({
+      id: row.id,
+      code: row.code as AdminOrderDetail["codAttention"][number]["code"],
+      shipmentId: row.shipmentId,
+      payoutReference: row.payoutReference,
+      amount: row.amount === null || row.currency === null ? null : money(row.amount, row.currency),
+      createdAt: row.createdAt.toISOString(),
+      resolvedAt: instant(row.resolvedAt),
+      resolvedBy: row.resolvedBy,
+      resolutionNote: row.resolutionNote,
+    })),
+  };
+}
+
 export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
+  return { ...buildPluginOrderView(parts), ...staffCodView(parts) };
+}
+
+export function buildPluginOrderView(parts: AdminOrderParts): PluginOrderView {
   const { order } = parts;
   const isDiscountUnavailable = isDiscountAllocationUnavailable(order, parts.discount);
   return {
@@ -200,6 +261,7 @@ export function buildAdminOrderView(parts: AdminOrderParts): AdminOrderDetail {
     shipments: toAdminShipments(parts.shipments, parts.shipmentChanges),
     payments: toAdminPayments(parts.payments, parts.paymentRefunds, parts.paymentEvents),
     ...adminLifecycleView(parts),
+    ...pluginCodView(parts),
   };
 }
 
@@ -229,16 +291,18 @@ export function toAdminOrderSummary(
 
 /**
  * Loads the parts of one order in a fixed number of statements (order, items, journal, adjustments, reservations, shipping,
- * discount snapshot, shipments and their journals, payment attempts with their refunds and journals) and
- * builds the view. Implements `OrderReadPort` (token `ORDER_READ_PORT`): the admin detail route and the plugins share
- * this one method.
+ * discount snapshot, shipments and their journals, payment attempts with their refunds and journals, the COD payout line
+ * and attention items) and builds the view: `getOrder` for the admin routes, `getPluginOrder` for `OrderReadPort`
+ * (`PluginOrderReadPort`), the same loading and builder minus the staff-only members.
  */
 @Injectable()
-export class AdminOrderViewService implements OrderReadPort {
+export class AdminOrderViewService {
   constructor(
     @Inject(DRIZZLE) private readonly database: Database,
     @Inject(OrdersRepository) private readonly orders: OrdersRepository,
     @Inject(PaymentsRepository) private readonly payments: PaymentsRepository,
+    @Inject(CodRepository) private readonly cod: CodRepository,
+    @Inject(CodAttentionService) private readonly codAttention: CodAttentionService,
   ) {}
 
   /**
@@ -247,19 +311,30 @@ export class AdminOrderViewService implements OrderReadPort {
    * reservations that are still active.
    */
   async getOrder(orderId: string): Promise<AdminOrderDetail | undefined> {
+    const parts = await this.load(orderId);
+    return parts === undefined ? undefined : buildAdminOrderView(parts);
+  }
+
+  /** The plugin view of `OrderReadPort`: `getOrder` minus the staff-only COD members. */
+  async getPluginOrder(orderId: string): Promise<PluginOrderView | undefined> {
+    const parts = await this.load(orderId);
+    return parts === undefined ? undefined : buildPluginOrderView(parts);
+  }
+
+  private async load(orderId: string): Promise<AdminOrderParts | undefined> {
     if (typeof orderId !== "string" || !UUID.test(orderId)) {
       return undefined;
     }
     return this.database.transaction(
       async (snapshot) => {
         const order = await this.orders.findById(snapshot, orderId);
-        return order === undefined ? undefined : this.build(snapshot, order);
+        return order === undefined ? undefined : this.loadParts(snapshot, order);
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
   }
 
-  private async build(db: DbExecutor, order: OrderRow): Promise<AdminOrderDetail> {
+  private async loadParts(db: DbExecutor, order: OrderRow): Promise<AdminOrderParts> {
     // One after the other: a transaction runs on a single connection.
     const items = await this.orders.listItems(db, [order.id]);
     const history = await this.orders.listHistory(db, [order.id]);
@@ -276,7 +351,9 @@ export class AdminOrderViewService implements OrderReadPort {
     const paymentIds = payments.map((row) => row.id);
     const paymentRefunds = await this.payments.listRefundsOfPayments(db, paymentIds);
     const paymentEvents = await this.payments.listEventsOfPayments(db, paymentIds);
-    return buildAdminOrderView({
+    const codPayout = await this.cod.findPayout(db, order.id);
+    const codAttention = await this.codAttention.listOfOrders(db, [order.id]);
+    return {
       order,
       items,
       history,
@@ -289,7 +366,9 @@ export class AdminOrderViewService implements OrderReadPort {
       payments,
       paymentRefunds,
       paymentEvents,
-    });
+      codPayout,
+      codAttention,
+    };
   }
 
   /** A page of summaries in two statements whatever its size: unit counts and discount snapshots. */
@@ -300,5 +379,18 @@ export class AdminOrderViewService implements OrderReadPort {
     return rows.map((row) =>
       toAdminOrderSummary(row, counts.get(row.id) ?? 0, discounts.get(row.id)),
     );
+  }
+}
+
+/**
+ * `OrderReadPort` (token `ORDER_READ_PORT`, ADR 0018): what a plugin reads about an order. The admin order view minus the
+ * staff-only members (`StaffOnlyOrderMember`), loaded the same way in the same number of statements.
+ */
+@Injectable()
+export class PluginOrderReadPort implements OrderReadPort {
+  constructor(@Inject(AdminOrderViewService) private readonly views: AdminOrderViewService) {}
+
+  getOrder(orderId: string): Promise<PluginOrderView | undefined> {
+    return this.views.getPluginOrder(orderId);
   }
 }

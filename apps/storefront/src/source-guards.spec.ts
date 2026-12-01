@@ -769,7 +769,7 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
       }
       // PR1: this one bounded historical name mapping has no transport, URL or provider behavior.
       if (file.path === join("lib", "payment-method-name.ts")) {
-        expect(code(file.text)).toContain('["monobank", "liqpay", "wayforpay", "fake"]');
+        expect(code(file.text)).toContain('["monobank", "liqpay", "wayforpay", "cod", "fake"]');
         expect(code(file.text)).toContain('"payment.method.unknown"');
         expect(code(file.text)).not.toMatch(/https?:|fetch|client\.|import|new /);
         continue;

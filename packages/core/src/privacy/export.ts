@@ -146,6 +146,22 @@ export interface ExportShipmentFacts {
   readonly trackingNumber: string | null;
   readonly createdAt: Date;
   readonly deliveredAt: Date | null;
+  /** Cash on delivery (ADR 0063 §6, §8): the amount the carrier was asked to collect, and what it confirmed; else null. */
+  readonly codAmount?: number | null;
+  readonly codCurrency?: string | null;
+  readonly codConfirmedAmount?: number | null;
+  readonly codConfirmedCurrency?: string | null;
+}
+
+/** The payout line of a settled cash-on-delivery order (ADR 0063 §4): accounting data, no admin id. */
+export interface ExportCodPayoutFacts {
+  readonly carrier: string;
+  readonly waybill: string;
+  readonly payoutReference: string;
+  readonly grossAmount: number;
+  readonly netAmount: number | null;
+  readonly currency: string;
+  readonly createdAt: Date;
 }
 
 export interface ExportRefundFacts {
@@ -209,6 +225,10 @@ export interface ExportOrderFacts {
   readonly shipments: readonly ExportShipmentFacts[];
   readonly payments: readonly ExportPaymentFacts[];
   readonly statusHistory: readonly ExportStatusChangeFacts[];
+  /** A closed COD order's evidence reference (operator free text, ADR 0063 §3); null otherwise and after anonymisation. */
+  readonly codClosureEvidence?: string | null;
+  /** The payout line of a settled COD order; null otherwise. */
+  readonly codPayout?: ExportCodPayoutFacts | null;
 }
 
 export interface ExportMailFacts {
@@ -329,6 +349,33 @@ function discountSelection(facts: { readonly source: string; readonly code: stri
   return facts === null ? null : { source: facts.source, code: facts.code };
 }
 
+function shipmentCashOnDelivery(facts: ExportShipmentFacts) {
+  const amount = facts.codAmount ?? null;
+  const currency = facts.codCurrency ?? null;
+  return amount === null || currency === null
+    ? null
+    : {
+        amount,
+        currency,
+        confirmedAmount: facts.codConfirmedAmount ?? null,
+        confirmedCurrency: facts.codConfirmedCurrency ?? null,
+      };
+}
+
+function codPayout(facts: ExportCodPayoutFacts | null) {
+  return facts === null
+    ? null
+    : {
+        carrier: facts.carrier,
+        waybill: facts.waybill,
+        payoutReference: facts.payoutReference,
+        grossAmount: facts.grossAmount,
+        netAmount: facts.netAmount,
+        currency: facts.currency,
+        createdAt: iso(facts.createdAt),
+      };
+}
+
 function order(facts: ExportOrderFacts) {
   return {
     number: facts.number,
@@ -400,6 +447,7 @@ function order(facts: ExportOrderFacts) {
       trackingNumber: shipment.trackingNumber,
       createdAt: iso(shipment.createdAt),
       deliveredAt: isoOrNull(shipment.deliveredAt),
+      cashOnDelivery: shipmentCashOnDelivery(shipment),
     })),
     payments: facts.payments.map((payment) => ({
       providerCode: payment.providerCode,
@@ -427,6 +475,8 @@ function order(facts: ExportOrderFacts) {
       reason: change.reason,
       createdAt: iso(change.createdAt),
     })),
+    codClosureEvidence: facts.codClosureEvidence ?? null,
+    codPayout: codPayout(facts.codPayout ?? null),
   };
 }
 

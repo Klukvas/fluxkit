@@ -72,9 +72,25 @@ export const body = {
       payer: { optional: { enum: ["sender", "recipient"] } },
     },
   } satisfies Shape<Admin.CreateAdminShipmentBody>,
+  confirmShipmentAbsent: {
+    object: { reason: "string" },
+  } satisfies Shape<Admin.ConfirmAdminShipmentAbsentBody>,
   markOrderPaid: {
     object: { reference: "string", amount: moneyInput },
   } satisfies Shape<Admin.MarkAdminOrderPaidBody>,
+  settleCodOrder: {
+    object: { payoutReference: "string", gross: moneyInput, net: { optional: moneyInput } },
+  } satisfies Shape<Admin.SettleAdminCodOrderBody>,
+  closeCodOrder: {
+    object: {
+      disposition: { enum: ["returned", "lost"] },
+      reason: "string",
+      evidenceReference: { optional: "string" },
+    },
+  } satisfies Shape<Admin.CloseAdminCodOrderBody>,
+  resolveCodAttention: {
+    object: { note: "string" },
+  } satisfies Shape<Admin.ResolveAdminCodAttentionBody>,
   refundPayment: {
     object: { amount: moneyInput, note: "string" },
   } satisfies Shape<Admin.RefundAdminPaymentBody>,
@@ -136,6 +152,7 @@ export const body = {
       countryCodes: { array: "string" },
       isActive: { optional: "boolean" },
       position: { optional: "integer" },
+      codEnabled: { optional: "boolean" },
     },
   } satisfies Shape<Admin.CreateAdminShippingMethodBody>,
   updateShippingMethod: {
@@ -149,6 +166,7 @@ export const body = {
       countryCodes: { optional: { array: "string" } },
       isActive: { optional: "boolean" },
       position: { optional: "integer" },
+      codEnabled: { optional: "boolean" },
     },
   } satisfies Shape<Admin.UpdateAdminShippingMethodBody>,
   putShippingProviderSettings: {

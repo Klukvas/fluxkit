@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
 // The API's own rules, read from the feature package's source in this spec only (the bundle never carries them).
-import { COUPON_RULES as API_RULES } from "../../../../../packages/features/coupons/src/admin-problems";
+import { COUPON_RULES as API_RULES } from "../../../../../packages/features/coupons/src/admin-rules";
 import {
   COUPON_CODE_PATTERN as API_CODE_PATTERN,
   normalizeCouponCode,

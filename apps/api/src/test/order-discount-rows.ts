@@ -163,6 +163,8 @@ export async function insertDiscountedOrder(
   const orderId = await insertOrderRow(db, {
     status: options.status ?? "awaiting_payment",
     paid_at: options.paidAt ?? null,
+    // A fulfilled order has its fulfilment time (CHECK sales_order_fulfilled_at_check, migration 0029).
+    fulfilled_at: options.status === "fulfilled" ? (options.paidAt ?? new Date()) : null,
     customer_id: options.customerId ?? null,
     discount_total: -100,
     total_amount: 900,

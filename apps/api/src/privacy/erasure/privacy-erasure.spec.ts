@@ -585,6 +585,42 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       ]);
     });
 
+    it("clears the evidence of a closed COD order like the cancellation reason and keeps its disposition and pinned shipment (ADR 0063)", async () => {
+      const email = nextEmail("cod-closed");
+      const order = await cancelled(await addressOrder(email));
+      // No route closes a COD order yet (ADR 0063 step 2 is schema only): the closed state is written directly.
+      const shipment = await world.pool.query<{ id: string }>(
+        `insert into shipment (order_id, provider_code, status, tracking_number, client_reference, declared_value_amount,
+           currency, payer, weight_grams, length_mm, width_mm, height_mm, cod_amount, cod_currency)
+         select id, 'fake', 'returned', $2, number, total_amount, currency, 'sender', 1, 1, 1, 1, total_amount, currency
+         from sales_order where id = $1 returning id`,
+        [order.id, `COD${runId}${String(sequence)}`],
+      );
+      const shipmentId = shipment.rows[0]?.id;
+      if (shipmentId === undefined) throw new Error("Test setup bug: no shipment");
+      await world.pool.query(
+        `update sales_order set payment_method = 'cod', fulfilled_at = cancelled_at, cod_shipment_id = $2,
+           cod_closure_disposition = 'returned', cod_closure_evidence = 'Returned to sender, act 42'
+         where id = $1`,
+        [order.id, shipmentId],
+      );
+      const created = await request({ email });
+      const erased = await post(`/admin/privacy/requests/${created.id}/erase`, {
+        email,
+        confirm: true,
+      });
+      expect(erased.status, JSON.stringify(erased.body)).toBe(200);
+      expect(erased.body).toMatchObject({ result: { ordersAnonymised: 1 } });
+      expect(await orderRow(order.id)).toMatchObject({
+        email: null,
+        cancellation_reason: null,
+        cod_closure_evidence: null,
+        cod_closure_disposition: "returned",
+        cod_shipment_id: shipmentId,
+        status: "cancelled",
+      });
+    });
+
     it("refuses a blocked subject with erasure_blocked and keeps the request open", async () => {
       const email = nextEmail("admin-blocked");
       const paid = await world.paid("pickup");

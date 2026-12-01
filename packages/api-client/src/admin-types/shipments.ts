@@ -16,6 +16,12 @@ export interface AdminShipmentHistoryEntry {
   at: string;
 }
 
+/** A create or cancel in flight or uncertain at the carrier (ADR 0063 §6); `claimedAt` is when it was claimed. */
+export interface AdminShipmentOperation {
+  kind: "create" | "cancel";
+  claimedAt: string;
+}
+
 /**
  * A carrier waybill of an order (ADR 0029 decision 10). No recipient name or phone, no carrier text. `unknown`: the
  * carrier's answer to the creation was lost; never create again, call `reconcileShipment`.
@@ -32,6 +38,12 @@ export interface AdminShipment {
   declaredValue: Money;
   /** Informational, never charged. */
   carrierCost: Money | null;
+  /** Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect; null without COD. */
+  cod: Money | null;
+  /** The COD amount the carrier confirmed when it accepted the waybill (ADR 0063 §8); null until then. */
+  codConfirmed: Money | null;
+  /** The open carrier operation claim of a COD shipment (ADR 0063 §6); null when none. */
+  operation: AdminShipmentOperation | null;
   payer: ShipmentPayer;
   weightGrams: number;
   lengthMm: number;
@@ -63,6 +75,11 @@ export interface CreateAdminShipmentBody {
   declaredValue?: Money;
   /** Missing: `recipient` for a method paid on delivery, else `sender`. */
   payer?: ShipmentPayer;
+}
+
+/** COD only (ADR 0063 §6): why the operator is sure the waybill does not exist; trimmed, 1 to 500 characters. */
+export interface ConfirmAdminShipmentAbsentBody {
+  reason: string;
 }
 
 /** The answer of a create: `shipment.status` is `created`, `failed` (see `failure`) or `unknown` (reconcile it). */

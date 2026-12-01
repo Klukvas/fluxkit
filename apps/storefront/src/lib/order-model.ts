@@ -1,4 +1,5 @@
 import type { Money, Order, OrderStatus } from "@fluxkit/api-client";
+import { codOrderStatusKey, isCodOrder } from "./cash-on-delivery";
 import { MAX_API_OFFSET } from "./catalog-query";
 import { formatMoney, type MoneyDisplay } from "./money";
 import { paymentSection, type PaymentSectionModel } from "./payment-model";
@@ -14,10 +15,17 @@ export const ORDER_STATUSES: readonly OrderStatus[] = [
   "fulfilled",
   "cancelled",
   "expired",
+  "fulfilled_unpaid",
 ];
 
-/** `order.status.<status>`; a status the storefront does not know yet gets a neutral text instead of a broken key. */
-export function orderStatusKey(status: OrderStatus): string {
+/**
+ * `order.status.<status>`; a status the storefront does not know yet gets a neutral text instead of a broken key. A
+ * cash-on-delivery order (`paymentMethod` `cod`) has its own wording where the online one would mislead ("Awaiting payment"
+ * while the shop prepares the parcel; "Expired (not paid in time)" for a parcel that was not dispatched in time).
+ */
+export function orderStatusKey(status: OrderStatus, paymentMethod?: string | null): string {
+  const cod = isCodOrder({ paymentMethod }) ? codOrderStatusKey(status) : null;
+  if (cod !== null) return cod;
   return ORDER_STATUSES.includes(status) ? `order.status.${status}` : "order.status.unknown";
 }
 
@@ -29,17 +37,21 @@ export function orderStatusKey(status: OrderStatus): string {
  * - `awaiting_payment`: as the payment model decides (pay, continue, check the status, the last attempt's failure);
  * - `paid`, `fulfilled`: only a `paid` attempt, as the confirmation; an older failed or expired attempt is history, and an
  *   order paid another way (an admin marked it) shows no payment block;
- * - `cancelled`, `expired` (and a status the storefront does not know yet): nothing, so no "pay" action or "start a new
- *   payment" text can appear on a closed order;
+ * - `cancelled`, `expired`, `fulfilled_unpaid` (a dispatched COD order, paid to the carrier) and a status the storefront
+ *   does not know yet: nothing, so no "pay" action or "start a new payment" text can appear;
  * - except on every closed order (`cancelled`, `expired`, `paid`, `fulfilled`): a `failed` attempt with the category
  *   `not_accepted` (core `payments/shopper.ts`: the provider took the money, the order could not take it) keeps its block. Its
  *   text ("a payment arrived ... it is refunded or settled by the shop") is the shopper's only notice of that money; the
  *   payment model offers no action on a closed order (review M1 of PR 234).
+ *
+ * A cash-on-delivery order never has one: it is paid to the carrier (no attempt can exist, and its method cannot be changed
+ * after placement, ADR 0063); the order page shows its delivery-payment block instead (`cod-order-payment.tsx`).
  */
 export function orderPaymentSection(
   order: Pick<Order, "status" | "payment" | "paymentMethod"> & Partial<Pick<Order, "total">>,
   onlinePayment: boolean,
 ): PaymentSectionModel | null {
+  if (isCodOrder(order)) return null;
   const { latest } = order.payment;
   const notAccepted = latest?.status === "failed" && latest.failureCategory === "not_accepted";
   switch (order.status) {
@@ -48,8 +60,10 @@ export function orderPaymentSection(
     case "paid":
     case "fulfilled":
       return latest?.status === "paid" || notAccepted ? paymentSection(order, onlinePayment) : null;
+    // A dispatched cash-on-delivery order (`fulfilled_unpaid`) is paid to the carrier, never online (ADR 0063).
     case "cancelled":
     case "expired":
+    case "fulfilled_unpaid":
       return notAccepted ? paymentSection(order, onlinePayment) : null;
     default:
       return null;

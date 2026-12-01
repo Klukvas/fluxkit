@@ -7,6 +7,7 @@ import type {
   StoreResult,
 } from "@fluxkit/api-client";
 import type { Locale } from "@fluxkit/ui";
+import { codPlacementMessageKey } from "./cash-on-delivery";
 import { clientFailure, failureFromResult, failureFromThrown, type Failure } from "./failure";
 import { accountOrderHref, accountOrdersHref, guestOrderHref } from "./order-links";
 import { fieldErrorMessageKey } from "./problem-messages";
@@ -285,19 +286,24 @@ function problemOutcome(result: StoreFailure, context: OutcomeContext): Checkout
     return { kind: "invalid", attempt: "keep", failure };
   }
   if (result.status === 409) {
+    const rule = result.problem.rule ?? code;
+    // A refused cash-on-delivery choice says why (over the cap, a line not on hand); every other refusal asks again.
+    const codKey = codPlacementMessageKey(rule);
     if (
+      codKey !== null ||
       ["payment_method_required", "payment_method_unavailable", "payment_method_stale"].includes(
-        result.problem.rule ?? code,
+        rule,
       )
     ) {
+      const messageKey = codKey ?? "payment.method.unavailable";
       return {
         kind: "paymentRejected",
         attempt: "clear",
-        failure: clientFailure("payment.method.unavailable", [
+        failure: clientFailure(messageKey, [
           {
             path: "paymentMethod",
-            code: "payment_method_unavailable",
-            messageKey: "payment.method.unavailable",
+            code: codKey === null ? "payment_method_unavailable" : rule,
+            messageKey,
           },
         ]),
       };

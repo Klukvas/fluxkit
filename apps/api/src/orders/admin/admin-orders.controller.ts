@@ -104,7 +104,7 @@ export class AdminOrdersController {
   @ApiOperation({
     summary: "Cancel an order that awaits payment or is paid",
     description:
-      "An unpaid order gives its reserved stock back. A paid order is cancelled with its sold units staying sold: nothing is restocked and nothing is refunded (do both by hand).",
+      "An unpaid order gives its reserved stock back. A paid order is cancelled with its sold units staying sold: nothing is restocked and nothing is refunded (do both by hand). A cash-on-delivery order whose waybill is live or pending is `cod_waybill_pending` (cancel the waybill first); a dispatched one is `cod_dispatched` (use `cod-settlement` or `cod-closure`).",
   })
   @ApiParam(ID_PARAM)
   @ApiZodBody(cancelOrderSchema)
@@ -123,7 +123,7 @@ export class AdminOrdersController {
   @ApiOperation({
     summary: "Record a payment received outside the system",
     description:
-      "The same entry point a payment plugin uses. The amount must equal the order total. Repeating the same reference answers 200 with the order unchanged.",
+      "The same entry point a payment plugin uses. The amount must equal the order total. Repeating the same reference answers 200 with the order unchanged. A cash-on-delivery order is never paid here, in any status (`cod_not_payable`).",
   })
   @ApiParam(ID_PARAM)
   @ApiZodBody(markPaidSchema)
@@ -140,12 +140,12 @@ export class AdminOrdersController {
   @Post(":id/mark-fulfilled")
   @HttpCode(200)
   @ApiOperation({
-    summary: "Mark a paid order fulfilled",
+    summary: "Mark a paid order fulfilled, or dispatch a cash-on-delivery order",
     description:
-      "Commits the reservations still held (backordered lines) or refuses with `awaiting_stock` and changes nothing.",
+      "An online or manual order: `paid -> fulfilled`; commits the reservations still held (backordered lines) or refuses with `awaiting_stock` and changes nothing. A cash-on-delivery order: `awaiting_payment -> fulfilled_unpaid` (dispatch, ADR 0063 §3) on its one active waybill the carrier holds, with the carrier-confirmed COD amount equal to the order total and no open carrier operation; every reservation is committed or none (`reservation_not_active`, `awaiting_stock`); refusals `cod_waybill_required`, `cod_waybill_pending`, `cod_amount_mismatch` (also recorded as the attention item `cod_amount_unconfirmed` when the carrier did not confirm the amount). Calling it again on a dispatched COD order answers the unchanged order; on a settled one it is `invalid_transition`.",
   })
   @ApiParam(ID_PARAM)
-  @ApiZodResponse(200, adminOrderSchema, "The fulfilled order.")
+  @ApiZodResponse(200, adminOrderSchema, "The fulfilled (or dispatched) order.")
   @ApiProblemResponses(400, 404, 409)
   markFulfilled(
     @Param("id", uuidParam("id")) id: string,

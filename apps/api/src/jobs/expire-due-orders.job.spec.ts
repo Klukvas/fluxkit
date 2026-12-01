@@ -73,6 +73,7 @@ describe("expireDueOrders (real Postgres, injected time)", () => {
       expired: 0,
       deferred: 0,
       notDue: 0,
+      waybillPending: 0,
       failures: [],
       truncated: false,
     });
@@ -96,6 +97,7 @@ describe("expireDueOrders (real Postgres, injected time)", () => {
       expired: 1,
       deferred: 0,
       notDue: 0,
+      waybillPending: 0,
       failures: [],
       truncated: false,
     });
@@ -158,6 +160,7 @@ describe("expireDueOrders (real Postgres, injected time)", () => {
       expired: 4,
       deferred: 0,
       notDue: 0,
+      waybillPending: 0,
       failures: [],
       truncated: false,
     });

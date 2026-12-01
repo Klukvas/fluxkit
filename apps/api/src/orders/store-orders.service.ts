@@ -140,6 +140,12 @@ export class StoreOrdersService {
           "payment_in_progress",
         );
       }
+      if (result.reason === "cod_waybill_pending") {
+        throw ruleViolation(
+          "This order is being handed to the carrier. Contact the shop to cancel it.",
+          "cod_waybill_pending",
+        );
+      }
       throw ruleViolation("This order can no longer be cancelled.", "invalid_transition");
     }
     return this.view(result.order, requestedLocale);

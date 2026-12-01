@@ -52,6 +52,14 @@ describe("admin auth schema (real Postgres)", () => {
     await pool.query(
       'alter table if exists "shipment" drop constraint if exists "shipment_integration_credential_version_id_fkey"',
     );
+    // Migration 0029 (ADR 0063) points sales_order at its pinned COD shipment: drop that link and the COD tables first.
+    await pool.query(
+      'alter table if exists "sales_order" drop constraint if exists "sales_order_cod_shipment_id_fkey"',
+    );
+    await pool.query('drop table if exists "cod_attention"');
+    await pool.query('drop table if exists "cod_payout"');
+    await pool.query('drop function if exists "cod_payout_requires_cod_order"()');
+    await pool.query('drop function if exists "cod_payout_immutable"()');
     // Reverse dependency order, no CASCADE (same reasoning as migrations.spec.ts).
     for (const name of [
       "integration_merchant_baseline",
@@ -129,6 +137,8 @@ describe("admin auth schema (real Postgres)", () => {
     await pool.query('drop function if exists "order_adjustment_append_only"()');
     await pool.query('drop function if exists "order_item_immutable"()');
     await pool.query('drop function if exists "order_discount_immutable"()');
+    // Migration 0029's order-side trigger function: free only once sales_order (and its trigger) is gone.
+    await pool.query('drop function if exists "sales_order_cod_payout_pinned"()');
     await pool.query('drop function if exists "stock_movement_append_only"()');
   }
 
