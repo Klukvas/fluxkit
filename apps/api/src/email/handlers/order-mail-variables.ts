@@ -1,4 +1,5 @@
 import {
+  COD_PAYMENT_METHOD,
   isCodPaymentMethod,
   resolveTextWithFallback,
   type AdminOrderTexts,
@@ -116,9 +117,22 @@ export function orderClosedVariables(view: AdminOrderView): OrderClosedVariables
   return {
     orderNumber: view.number,
     ...(view.paymentMethod === undefined ? {} : { paymentMethod: view.paymentMethod }),
-    // A COD order closed after dispatch (refused, returned, lost) keeps `fulfilledAt` (ADR 0063 §2): its stock was sold.
-    ...(isCodPaymentMethod(view.paymentMethod) ? { codDispatched: view.fulfilledAt !== null } : {}),
+    ...(isCodPaymentMethod(view.paymentMethod) ? codClosedVariables(view) : {}),
   };
+}
+
+/**
+ * A COD order closed after dispatch (refused, returned, lost) keeps `fulfilledAt` (ADR 0063 §2): its stock was sold. One
+ * closed undispatched after a COD waybill came back (`returned`) says so (step 5 review).
+ */
+function codClosedVariables(
+  view: AdminOrderView,
+): Pick<OrderClosedVariables, "codDispatched" | "codParcelReturned"> {
+  const dispatched = view.fulfilledAt !== null;
+  const parcelReturned =
+    !dispatched &&
+    view.shipments.some((entry) => entry.status === "returned" && (entry.cod ?? null) !== null);
+  return { codDispatched: dispatched, ...(parcelReturned ? { codParcelReturned: true } : {}) };
 }
 
 /** The carrier's name as the shop shows it (the shipping method title of the snapshot), or `null`. */
@@ -129,8 +143,8 @@ function carrierTitleOf(view: AdminOrderView, defaultLocale: string): string | n
 }
 
 /**
- * `order.cod_dispatched` (ADR 0063 step 5): the total the carrier collects and the tracking number of the waybill the
- * dispatch pinned (`codShipmentId`); `null` when that shipment carries no printable number (the mail still goes).
+ * `order.cod_dispatched` (ADR 0063 step 5): the total the carrier collects, the tracking number of the waybill the
+ * dispatch pinned (`codShipmentId`; `null` when it carries no printable number, the mail still goes) and its status.
  */
 export function orderCodDispatchedVariables(
   view: AdminOrderView,
@@ -145,6 +159,8 @@ export function orderCodDispatchedVariables(
     carrierTitle: carrierTitleOf(view, defaultLocale),
     trackingNumber:
       tracking !== null && ORDER_MAIL_TRACKING_NUMBER_PATTERN.test(tracking) ? tracking : null,
+    // The state when the mail is enqueued: a late-handled event may find the parcel already delivered (step 5 review).
+    ...(pinned === undefined ? {} : { shipmentStatus: pinned.status }),
   };
 }
 
@@ -167,6 +183,7 @@ export function shipmentCreatedVariables(
     orderNumber: view.number,
     carrierTitle: carrierTitleOf(view, defaultLocale),
     trackingNumber: shipment.trackingNumber,
-    ...(view.paymentMethod === undefined ? {} : { paymentMethod: view.paymentMethod }),
+    // Cash on delivery only (step 5 review): fork overrides of the non-COD mail keep the variables they always had.
+    ...(isCodPaymentMethod(view.paymentMethod) ? { paymentMethod: COD_PAYMENT_METHOD } : {}),
   };
 }

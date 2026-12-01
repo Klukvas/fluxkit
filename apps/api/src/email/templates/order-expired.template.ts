@@ -23,7 +23,9 @@ const KEY = "order.expired";
  * order expires undispatched. Without `paymentMethod` (queued before it) the text is the one before.
  */
 function bodyKey(variables: OrderClosedVariables): string {
-  return isCodPaymentMethod(variables.paymentMethod) ? `${KEY}.cod_body` : `${KEY}.body`;
+  if (!isCodPaymentMethod(variables.paymentMethod)) return `${KEY}.body`;
+  // The waybill came back before dispatch (step 5 review): "did not dispatch" would hide that a parcel went out.
+  return variables.codParcelReturned === true ? `${KEY}.cod_body_returned` : `${KEY}.cod_body`;
 }
 
 function render(variables: OrderClosedVariables, context: EmailRenderContext): EmailRenderOutput {

@@ -5,6 +5,7 @@ import {
   MAX_AMOUNT,
   MAX_LINE_QUANTITY,
   ORDER_NUMBER_PATTERN,
+  SHIPMENT_STATUSES,
 } from "@fluxkit/core";
 import { z } from "zod";
 
@@ -108,6 +109,11 @@ export const orderClosedVariablesSchema = z
      * Optional: mails queued before it, and every non-COD order, have none.
      */
     codDispatched: z.boolean().optional(),
+    /**
+     * Cash on delivery only, and only `true` (step 5 review): the order was closed undispatched after its waybill came back
+     * (`returned`), so the mail says the parcel came back instead of "cancelled before dispatch". Absent otherwise.
+     */
+    codParcelReturned: z.literal(true).optional(),
   })
   .strict();
 
@@ -122,7 +128,11 @@ export const shipmentCreatedVariablesSchema = z
     /** The shipping method's title of the order snapshot (the carrier's name as the shop shows it), or `null`. */
     carrierTitle: textSchema.nullable(),
     trackingNumber: trackingNumberSchema,
-    /** Optional (ADR 0063 step 5): the order's method; `cod` turns "on its way" into "label prepared". */
+    /**
+     * Optional (ADR 0063 step 5): the order's method; `cod` turns "on its way" into "label prepared". Enqueued for cash on
+     * delivery only (step 5 review), so overrides of the non-COD mail see the variables they always had; mails queued
+     * before that may carry another method or `null`, which render as without it.
+     */
     paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
   })
   .strict();
@@ -136,6 +146,11 @@ export const orderCodDispatchedVariablesSchema = z
     total: minorUnitsSchema,
     carrierTitle: textSchema.nullable(),
     trackingNumber: trackingNumberSchema.nullable(),
+    /**
+     * Optional (step 5 review): the pinned waybill's status when the mail was enqueued; `delivered` turns "on its way, pay
+     * when you receive it" into neutral wording. Absent in mails queued before it and when no waybill is pinned.
+     */
+    shipmentStatus: z.enum(SHIPMENT_STATUSES).optional(),
   })
   .strict();
 

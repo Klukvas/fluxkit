@@ -301,6 +301,8 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
         orderNumber: paidOrder.number,
         trackingNumber: shipment.trackingNumber,
       });
+      // Forks' overrides of the non-COD mail see the variables they always had (step 5 review).
+      expect(shipped?.variables).not.toHaveProperty("paymentMethod");
       expect(shipped?.recipient_kind).toBe("guest");
       const text = provider().sent.find((entry) => entry.message.subject.includes("перевізнику"))
         ?.message.text;

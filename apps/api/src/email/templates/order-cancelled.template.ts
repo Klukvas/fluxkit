@@ -19,12 +19,14 @@ const KEY = "order.cancelled";
 
 /**
  * The body text: cash on delivery says that nothing is due (ADR 0063 step 5) and, for an order closed after dispatch (a
- * refused, returned or lost parcel), neither promises released stock (it was sold) nor a refund (nothing was taken).
- * Without `paymentMethod` or `codDispatched` (queued before them) the text is the one before.
+ * refused, returned or lost parcel), neither promises released stock (it was sold) nor a refund; it says the shop received
+ * no payment on delivery, which stays true even if a payout arrives later. An undispatched order whose waybill came back
+ * says so (`codParcelReturned`, step 5 review). Without these members (queued before them) the text is the one before.
  */
 function bodyKey(variables: OrderClosedVariables): string {
   if (!isCodPaymentMethod(variables.paymentMethod)) return `${KEY}.body`;
-  return variables.codDispatched === true ? `${KEY}.cod_body_dispatched` : `${KEY}.cod_body`;
+  if (variables.codDispatched === true) return `${KEY}.cod_body_dispatched`;
+  return variables.codParcelReturned === true ? `${KEY}.cod_body_returned` : `${KEY}.cod_body`;
 }
 
 function render(variables: OrderClosedVariables, context: EmailRenderContext): EmailRenderOutput {

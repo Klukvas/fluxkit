@@ -55,7 +55,7 @@ const shipmentPayload = z.object({ orderId: z.uuid(), shipmentId: z.uuid() });
  *
  * Skipped without an error, with a code-only log: no provider (`EMAIL_PROVIDER=none`), an order that no longer exists, an
  * order without an email address, an address no mail header can carry (the outbox logs that one), a shipment without a
- * tracking number. A failing read or write throws: the event is retried with backoff and the other handlers still run.
+ * tracking number, a COD dispatch whose order is already `cancelled` when the event is handled. A failing read or write throws: the event is retried with backoff and the other handlers still run.
  */
 @Injectable()
 @SetMetadata(DOMAIN_EVENT_HANDLER_METADATA, domainEventHandlerMetadata(Object.keys(MAIL_OF_EVENT)))
@@ -91,6 +91,12 @@ export class OrderMailHandler implements DomainEventHandler {
     const view = await this.orders.getOrder(orderId);
     if (view === undefined) {
       this.logger.warn(`${type} ${event.id}: no mail (order_not_found)`);
+      return;
+    }
+    // A COD order closed before its dispatch event was handled (step 5 review): "on its way, pay on delivery" would be
+    // wrong; the cancellation mail says what happened.
+    if (type === "order.cod_dispatched" && view.status === "cancelled") {
+      this.logger.log(`${type} ${event.id}: no mail (order_cancelled)`);
       return;
     }
     const to = view.contact.email;

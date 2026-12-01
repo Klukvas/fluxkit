@@ -157,10 +157,12 @@ describe("cash-on-delivery mails (real Postgres, domain events, the outbox)", ()
         currency: "UAH",
         total: 3_000,
         trackingNumber: created.body.shipment.trackingNumber,
+        shipmentStatus: "created",
       },
     });
     const dispatchText = sentText("відправлено, оплата при отриманні");
     expect(dispatchText).toContain("Під час отримання сплатіть 30.00 UAH");
+    expect(dispatchText).toContain("Ваше замовлення вже в дорозі");
     expect(dispatchText).toContain(created.body.shipment.trackingNumber ?? "never");
     expect(dispatchText).toContain(
       `https://shop.example.com/uk/order/${order.number}#t=${order.accessToken}`,
@@ -220,7 +222,8 @@ describe("cash-on-delivery mails (real Postgres, domain events, the outbox)", ()
       codDispatched: true,
     });
     const text = sentText("скасовано");
-    expect(text).toContain("посилку було відправлено, але оплату при отриманні за неї не отримано");
+    expect(text).toMatch(/посилку було відправлено, але .+ не отримав оплату при отриманні за неї/);
+    expect(text).toContain("Сплачувати за це замовлення нічого не потрібно.");
     expect(text).not.toMatch(/звільнено|поверн/);
   });
 
@@ -251,5 +254,50 @@ describe("cash-on-delivery mails (real Postgres, domain events, the outbox)", ()
     const expiredText = sentText("втратило чинність");
     expect(expiredText).toContain("не відправив замовлення");
     expect(expiredText).not.toContain("не отримав оплату");
+  });
+  it("a dispatch mail sent when the pinned waybill already reads delivered uses the neutral wording (step 5 review)", async () => {
+    const { order, shipment } = await dispatchedOrder();
+    await world.pool.query("update shipment set status = 'delivered' where id = $1", [shipment.id]);
+    await tick();
+    expect((await mailOf(order.id, "order.cod_dispatched")).variables).toMatchObject({
+      shipmentStatus: "delivered",
+    });
+    const text = sentText("відправлено, оплата при отриманні");
+    expect(text).toContain("Замовлення передано перевізнику");
+    expect(text).toContain("Це замовлення сплачується при отриманні: 30.00 UAH");
+    expect(text).not.toMatch(/в дорозі|Під час отримання сплатіть/);
+  });
+
+  it("no dispatch mail for an order already cancelled when the event is handled; its cancellation mail still goes (step 5 review)", async () => {
+    const logs = captureLogs();
+    const { order } = await dispatchedOrder();
+    const closed = await close(order.id);
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+    await tick();
+    logs.stop();
+    expect((await mails(order.id)).map((row) => row.template_key)).toEqual([
+      "order.cancelled",
+      "order.placed",
+      "shipment.created",
+    ]);
+    expect(logs.text()).toContain("no mail (order_cancelled)");
+  });
+
+  it("cancelled after its waybill came back before dispatch: the neutral 'parcel came back' wording (step 5 review)", async () => {
+    const order = await cod.place();
+    const shipment = await world.created(order.id);
+    await world.pool.query("update shipment set status = 'returned' where id = $1", [shipment.id]);
+    const cancelled = await world.orders.cancel(order.id);
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    await tick();
+    expect((await mailOf(order.id, "order.cancelled")).variables).toEqual({
+      orderNumber: order.number,
+      paymentMethod: "cod",
+      codDispatched: false,
+      codParcelReturned: true,
+    });
+    const text = sentText("скасовано");
+    expect(text).toContain("посилка повернулася до того, як її було відправлено вам");
+    expect(text).not.toContain("скасовано до відправлення");
   });
 });

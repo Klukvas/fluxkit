@@ -20,6 +20,16 @@ import {
 
 const KEY = "order.cod_dispatched";
 
+/**
+ * Message keys of the heading and the payment line: a waybill already `delivered` when the mail was enqueued gets neutral
+ * texts, never "on its way" or "when you receive it, pay" (step 5 review). Any other status, or none, keeps the texts before.
+ */
+function stateKeys(variables: OrderCodDispatchedVariables): { heading: string; payment: string } {
+  return variables.shipmentStatus === "delivered"
+    ? { heading: `${KEY}.heading_delivered`, payment: `${KEY}.payment_delivered` }
+    : { heading: `${KEY}.heading`, payment: `${KEY}.payment` };
+}
+
 function render(
   variables: OrderCodDispatchedVariables,
   context: EmailRenderContext,
@@ -27,12 +37,13 @@ function render(
   const { messages } = context;
   const shop = shopNameOf(context);
   const number = variables.orderNumber;
-  const heading = formatMessage(messages, `${KEY}.heading`);
+  const keys = stateKeys(variables);
+  const heading = formatMessage(messages, keys.heading);
   const body =
     variables.carrierTitle === null
       ? formatMessage(messages, `${KEY}.body_without_carrier`, { shop, number })
       : formatMessage(messages, `${KEY}.body`, { shop, number, carrier: variables.carrierTitle });
-  const payment = formatMessage(messages, `${KEY}.payment`, {
+  const payment = formatMessage(messages, keys.payment, {
     total: formatOrderMoney(variables.total, variables.currency),
   });
   const fee = formatMessage(messages, `${KEY}.fee_note`);
@@ -71,7 +82,8 @@ function render(
 /**
  * `order.cod_dispatched` (ADR 0063 step 5): a cash-on-delivery order was dispatched (the explicit dispatch event, not the
  * label). The parcel is on its way and the shopper pays the total on delivery; the carrier's transfer fee is separate
- * and never computed here (owner quiz 8). The tracking number of the pinned waybill when it has one.
+ * and never computed here (owner quiz 8). The tracking number of the pinned waybill when it has one; a waybill already
+ * `delivered` when the mail was enqueued gets neutral wording (step 5 review).
  */
 export const orderCodDispatchedTemplate: EmailTemplate<OrderCodDispatchedVariables> = Object.freeze(
   {
@@ -85,6 +97,7 @@ export const orderCodDispatchedTemplate: EmailTemplate<OrderCodDispatchedVariabl
       total: 248_000,
       carrierTitle: "Sample carrier",
       trackingNumber: "20450000000000",
+      shipmentStatus: "created",
     }),
     displayVariables: Object.freeze([
       "orderNumber",
@@ -92,6 +105,7 @@ export const orderCodDispatchedTemplate: EmailTemplate<OrderCodDispatchedVariabl
       "total",
       "carrierTitle",
       "trackingNumber",
+      "shipmentStatus",
     ]),
     render,
   },

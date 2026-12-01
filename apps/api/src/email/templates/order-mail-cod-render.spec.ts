@@ -192,7 +192,41 @@ describe("order.cod_dispatched", () => {
     expectNoPlaceholder(mail.all);
   });
 
+  it("a waybill already delivered when the mail is sent: neutral wording, never 'on its way' or 'when you receive it' (step 5 review)", () => {
+    for (const [locale, heading, payment, forbidden] of [
+      [
+        "uk",
+        "Замовлення передано перевізнику",
+        "Це замовлення сплачується при отриманні: 2480.00 UAH кур’єру або у відділенні перевізника.",
+        /в дорозі|Під час отримання сплатіть/,
+      ],
+      [
+        "en",
+        "Your order was handed to the carrier",
+        "This order is paid on delivery: 2480.00 UAH to the courier or at the carrier's branch.",
+        /on its way|When you receive it/,
+      ],
+    ] as const) {
+      const mail = render(dispatched, { ...DISPATCHED, shipmentStatus: "delivered" }, locale);
+      expect(mail.text).toContain(heading);
+      expect(mail.text).toContain(payment);
+      expect(mail.text).toContain("Sample carrier");
+      expect(mail.text).toContain("20450000000000");
+      expect(mail.all).not.toMatch(forbidden);
+      expectNoPlaceholder(mail.all);
+    }
+  });
+
+  it("any other shipment status, or none (queued before it), keeps the 'on its way' wording byte for byte", () => {
+    const before = render(dispatched, DISPATCHED, "en");
+    expect(before.text).toContain("Your order is on its way");
+    for (const shipmentStatus of ["created", "in_transit", "arrived"]) {
+      expect(render(dispatched, { ...DISPATCHED, shipmentStatus }, "en")).toEqual(before);
+    }
+  });
+
   it("refuses variables outside its schema", () => {
+    expect(() => render(dispatched, { ...DISPATCHED, shipmentStatus: "lost" }, "uk")).toThrow();
     expect(() => render(dispatched, { ...DISPATCHED, phone: "+380" }, "uk")).toThrow();
     expect(() => render(dispatched, { ...DISPATCHED, total: -1 }, "uk")).toThrow();
   });
@@ -260,13 +294,13 @@ describe("order.cancelled and order.expired for cash on delivery", () => {
     for (const [locale, closed, forbidden] of [
       [
         "uk",
-        "посилку було відправлено, але оплату при отриманні за неї не отримано",
-        /звільнено|поверн/,
+        "посилку було відправлено, але Shop не отримав оплату при отриманні за неї. Сплачувати за це замовлення нічого не потрібно.",
+        /звільнено|поверн|не стягнуто/,
       ],
       [
         "en",
-        "the parcel was dispatched, but no payment on delivery was collected",
-        /released|refund|restock/,
+        "the parcel was dispatched, but Shop received no payment on delivery for it. You do not need to pay anything for this order.",
+        /released|refund|restock|collected|no money was taken/,
       ],
     ] as const) {
       const mail = render(
@@ -276,6 +310,49 @@ describe("order.cancelled and order.expired for cash on delivery", () => {
       );
       expect(mail.text).toContain(closed);
       expect(mail.all).not.toMatch(forbidden);
+      expectNoPlaceholder(mail.all);
+    }
+  });
+
+  it("after the waybill came back before dispatch: 'the parcel came back', never 'cancelled before dispatch' or 'did not dispatch' (step 5 review)", () => {
+    for (const [entry, locale, came, forbidden] of [
+      [
+        cancelled,
+        "uk",
+        "Замовлення 7K3M-9QX2 у Shop скасовано: посилка повернулася до того, як її було відправлено вам. Сплачувати нічого не потрібно.",
+        "скасовано до відправлення",
+      ],
+      [
+        cancelled,
+        "en",
+        "Order 7K3M-9QX2 at Shop was cancelled: the parcel came back before it was dispatched to you. You do not need to pay anything.",
+        "cancelled before dispatch",
+      ],
+      [
+        expired,
+        "uk",
+        "Замовлення 7K3M-9QX2 у Shop втратило чинність: посилка повернулася до того, як її було відправлено вам. Сплачувати нічого не потрібно.",
+        "не відправив",
+      ],
+      [
+        expired,
+        "en",
+        "Order 7K3M-9QX2 at Shop expired: the parcel came back before it was dispatched to you. You do not need to pay anything.",
+        "did not dispatch",
+      ],
+    ] as const) {
+      const mail = render(
+        entry,
+        {
+          orderNumber: "7K3M-9QX2",
+          paymentMethod: "cod",
+          codDispatched: false,
+          codParcelReturned: true,
+        },
+        locale,
+      );
+      expect(mail.text).toContain(came);
+      expect(mail.all).not.toContain(forbidden);
       expectNoPlaceholder(mail.all);
     }
   });
@@ -300,13 +377,20 @@ describe("order.cancelled and order.expired for cash on delivery", () => {
     }
   });
 
-  it("codDispatched changes nothing for an online order", () => {
+  it("codDispatched and codParcelReturned change nothing for an online order", () => {
     for (const entry of [cancelled, expired]) {
       const before = render(entry, { orderNumber: "7K3M-9QX2", paymentMethod: "liqpay" }, "en");
       expect(
         render(
           entry,
           { orderNumber: "7K3M-9QX2", paymentMethod: "liqpay", codDispatched: true },
+          "en",
+        ),
+      ).toEqual(before);
+      expect(
+        render(
+          entry,
+          { orderNumber: "7K3M-9QX2", paymentMethod: "liqpay", codParcelReturned: true },
           "en",
         ),
       ).toEqual(before);

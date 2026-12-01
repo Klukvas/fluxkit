@@ -268,6 +268,7 @@ describe("EmailTemplateRegistry (discovery in the application)", () => {
         "total",
         "carrierTitle",
         "trackingNumber",
+        "shipmentStatus",
       ],
       "order.cod_settled": ["orderNumber", "currency", "total"],
       "order.expired": ["orderNumber"],
