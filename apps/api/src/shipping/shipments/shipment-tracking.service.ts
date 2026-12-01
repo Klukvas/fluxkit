@@ -93,7 +93,8 @@ function isUpdate(value: unknown, requested: ReadonlySet<string>): value is Trac
  * admin refresh (actor `admin`). The carrier is asked OUTSIDE any transaction (`poll`); each answer is then applied to one
  * shipment in its own short transaction (`applyAnswer`, `applyFailure`) that locks only that shipment row, except for a
  * COD shipment (ADR 0063 §6): its order is locked first, then the shipment, both re-read (`CodShipmentsService`
- * decides what a carrier cancellation, a movement during an open cancel and a return before dispatch mean for it).
+ * decides what a carrier cancellation, a movement during an open cancel and a return mean for it; a COD `returned` that
+ * skipped `returning` passes through an implied `returning`, a non-COD one is ignored as ADR 0029 says).
  * Tracking never fulfils an order: dispatch stays an admin action.
  */
 @Injectable()

@@ -304,6 +304,93 @@ describe("COD shipments: tracking (job 8; ADR 0063 §6)", () => {
     });
   });
 
+  describe("returned reported without returning first, no claim open (step 5 review)", () => {
+    /** Moves the due COD shipment to `status` through one poll, then makes it due again. */
+    async function reach(
+      shipmentId: string,
+      trackingNumber: string,
+      status: "in_transit" | "arrived",
+    ) {
+      world.provider().setTracking(trackingNumber, { status, carrierStatusCode: "T1" });
+      expect(await run()).toMatchObject({ changed: 1, failures: [] });
+      expect((await cod.shipment(shipmentId)).status).toBe(status);
+      await due(shipmentId);
+    }
+
+    async function expectReturnedThroughReturning(shipmentId: string, from: string) {
+      expect(await cod.shipment(shipmentId)).toMatchObject({ status: "returned", operation: null });
+      expect((await world.journal(shipmentId)).slice(-2)).toMatchObject([
+        {
+          from_status: from,
+          to_status: "returning",
+          actor_type: "system",
+          carrier_status_code: null,
+        },
+        {
+          from_status: "returning",
+          to_status: "returned",
+          actor_type: "system",
+          carrier_status_code: "R2",
+        },
+      ]);
+    }
+
+    for (const from of ["created", "in_transit"] as const) {
+      it(`before dispatch, from ${from}: through returning, the holds clear and waybill_returned_before_dispatch is raised`, async () => {
+        const { order, shipment, trackingNumber } = await dueCod();
+        if (from !== "created") await reach(shipment.id, trackingNumber, from);
+        world
+          .provider()
+          .setTracking(trackingNumber, { status: "returned", carrierStatusCode: "R2" });
+        expect(await run()).toMatchObject({ changed: 1, ignored: 0, failures: [] });
+        await expectReturnedThroughReturning(shipment.id, from);
+        expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
+        expect(await cod.orderStatus(order.id)).toBe("awaiting_payment");
+        expect(await cod.attention(order.id)).toEqual([
+          { code: "waybill_returned_before_dispatch", shipment_id: shipment.id, resolved_at: null },
+        ]);
+      });
+    }
+
+    it("before dispatch and past the deadline, the order expires and its stock is released", async () => {
+      const { order, shipment, trackingNumber } = await dueCod();
+      await cod.passDeadline(order.id);
+      world.provider().setTracking(trackingNumber, { status: "returned", carrierStatusCode: "R2" });
+      expect(await run()).toMatchObject({ changed: 1, failures: [] });
+      await expectReturnedThroughReturning(shipment.id, "created");
+      expect(await cod.orderStatus(order.id)).toBe("expired");
+      expect(await cod.reservations(order.id)).toEqual([{ status: "released", held: false }]);
+    });
+
+    for (const from of ["in_transit", "arrived"] as const) {
+      it(`after dispatch, from ${from}: through returning; the order stays fulfilled_unpaid and raises nothing`, async () => {
+        const { order, shipment, trackingNumber } = await dueCod();
+        await cod.dispatch(order.id, shipment.id);
+        await reach(shipment.id, trackingNumber, from);
+        world
+          .provider()
+          .setTracking(trackingNumber, { status: "returned", carrierStatusCode: "R2" });
+        expect(await run()).toMatchObject({ changed: 1, ignored: 0, failures: [] });
+        await expectReturnedThroughReturning(shipment.id, from);
+        expect(await cod.orderStatus(order.id)).toBe("fulfilled_unpaid");
+        expect(await cod.attention(order.id)).toEqual([]);
+      });
+    }
+
+    it("a non-COD shipment keeps ADR 0029: returned straight from in_transit is ignored", async () => {
+      const order = await world.paid();
+      const shipment = await world.created(order.id);
+      await due(shipment.id);
+      await reach(shipment.id, shipment.trackingNumber ?? "", "in_transit");
+      world.provider().setTracking(shipment.trackingNumber ?? "", {
+        status: "returned",
+        carrierStatusCode: "R2",
+      });
+      expect(await run()).toMatchObject({ changed: 0, ignored: 1, failures: [] });
+      expect((await cod.shipment(shipment.id)).status).toBe("in_transit");
+    });
+  });
+
   it("job 8 locks the COD order before the shipment: while the order is locked it waits without holding the shipment row", async () => {
     const { order, shipment, trackingNumber } = await dueCod();
     world.provider().setTracking(trackingNumber, { status: "in_transit", carrierStatusCode: "T1" });

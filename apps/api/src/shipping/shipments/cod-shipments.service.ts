@@ -105,6 +105,21 @@ const MOVEMENT_STATUSES: ReadonlySet<ShipmentStatus> = new Set([
 ]);
 
 /**
+ * Statuses from which a carrier's `returned` is reached through an implied `returning` step: the carrier skipped it between
+ * two polls, and core's machine only has `returning -> returned` (step 5 review). COD shipments only.
+ */
+const RETURNING_SKIPPABLE_FROM: ReadonlySet<ShipmentStatus> = new Set([
+  "created",
+  "in_transit",
+  "arrived",
+]);
+
+/** The implied step before `returned`, or none when the shipment already reads `returning` (or cannot return). */
+function impliedReturningStep(row: ShipmentRow): { readonly via?: ShipmentStatus } {
+  return RETURNING_SKIPPABLE_FROM.has(shipmentStatusOf(row.status)) ? { via: "returning" } : {};
+}
+
+/**
  * The cash-on-delivery side of shipments (ADR 0063 §5, §6, §8); non-COD shipments never come here (ADR 0029 unchanged).
  *
  * - Lock order everywhere: `sales_order -> shipment -> inventory`. Carrier I/O stays outside transactions (the callers in
@@ -348,6 +363,9 @@ export class CodShipmentsService {
    *   through `returning` (see `returnedDuringCancel`), and before dispatch it then closes the carrier work as below.
    * - `returned` before dispatch closes the carrier work of the order: the holds clear (the order expires when its
    *   deadline passed) and `waybill_returned_before_dispatch` is raised; the order may be cancelled or get a new label.
+   * - `returned` from `created`, `in_transit` or `arrived` (the carrier skipped `returning` between two polls) passes
+   *   through an implied `returning`, before and after dispatch alike; after dispatch the order is untouched and its
+   *   closure can then use `returned` (step 5 review).
    * Everything else is applied as for any shipment (`default`); a status the machine refuses is `ignored`.
    */
   async applyCarrierStatus(
@@ -368,8 +386,10 @@ export class CodShipmentsService {
         ? this.movedDuringCancel(tx, row, to, apply)
         : this.ignoredDuringCancel(row, to);
     }
-    if (to === "returned" && order.status === "awaiting_payment") {
-      return this.returnedBeforeDispatch(tx, order, row, apply);
+    if (to === "returned") {
+      return order.status === "awaiting_payment"
+        ? this.returnedBeforeDispatch(tx, order, row, apply)
+        : this.returnedAfterDispatch(apply, row);
     }
     return { kind: "default" };
   }
@@ -427,8 +447,13 @@ export class CodShipmentsService {
     row: ShipmentRow,
     apply: CarrierStatusApply,
   ): Promise<CodTrackingOutcome> {
-    const via = shipmentStatusOf(row.status) === "returning" ? undefined : "returning";
-    const outcome = await this.movedDuringCancel(tx, row, "returned", apply, via);
+    const outcome = await this.movedDuringCancel(
+      tx,
+      row,
+      "returned",
+      apply,
+      impliedReturningStep(row).via,
+    );
     if (outcome.kind === "changed" && order.status === "awaiting_payment") {
       await this.closeReturnedBeforeDispatch(tx, order, row.id);
     }
@@ -446,10 +471,19 @@ export class CodShipmentsService {
     row: ShipmentRow,
     apply: CarrierStatusApply,
   ): Promise<CodTrackingOutcome> {
-    const returned = await apply({});
+    const returned = await apply({}, impliedReturningStep(row));
     if (returned === undefined) return { kind: "ignored" };
     await this.closeReturnedBeforeDispatch(tx, order, row.id);
     return { kind: "changed", row: returned };
+  }
+
+  /** `returned` after dispatch: only the shipment moves (through `returning` when skipped); the order is not touched. */
+  private async returnedAfterDispatch(
+    apply: CarrierStatusApply,
+    row: ShipmentRow,
+  ): Promise<CodTrackingOutcome> {
+    const returned = await apply({}, impliedReturningStep(row));
+    return returned === undefined ? { kind: "ignored" } : { kind: "changed", row: returned };
   }
 
   /** A returned waybill of an undispatched order: its holds clear (the order may expire) and staff are told. */
