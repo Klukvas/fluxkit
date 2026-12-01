@@ -87,6 +87,10 @@ export interface StartAppOptions {
   orderPaymentTtlMinutes?: number;
   /** `ORDER_GUEST_ACCESS_DAYS`; defaults to 90. */
   orderGuestAccessDays?: number;
+  /** `ORDER_COD_DISPATCH_TTL_HOURS`; defaults to 72. */
+  orderCodDispatchTtlHours?: number;
+  /** `PAYMENT_COD_ENABLED` and `PAYMENT_COD_MAX_AMOUNT`; defaults to COD off. */
+  cashOnDelivery?: { enabled: boolean; maxAmount: number | null };
   /**
    * `MAX_OPEN_ORDERS`; defaults to a huge number here, NOT to 3: many specs place more than 3 orders for one email in one
    * app. The specs of the limit itself (`checkout-open-orders.spec.ts`) pass the number they test.
@@ -153,6 +157,8 @@ export async function startApp(options: StartAppOptions = {}): Promise<RunningAp
       cartTtlDays: options.cartTtlDays,
       orderPaymentTtlMinutes: options.orderPaymentTtlMinutes,
       orderGuestAccessDays: options.orderGuestAccessDays,
+      orderCodDispatchTtlHours: options.orderCodDispatchTtlHours,
+      cashOnDelivery: options.cashOnDelivery,
       orderTokenSecret: options.orderTokenSecret ?? TEST_ORDER_TOKEN_SECRET,
       secretsKeyRing: options.secretsKeyRing ?? null,
       emailProviderDelegated: options.emailRouteDelegated ?? false,

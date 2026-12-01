@@ -1,3 +1,4 @@
+import type { CashOnDeliveryEnv } from "@fluxkit/config";
 import { PAYMENT_PROVIDER_TIMEOUT_MS } from "@fluxkit/core";
 
 export const PAYMENTS_CONFIG = Symbol("fluxkit:payments-config");
@@ -8,11 +9,17 @@ export interface PaymentsConfig {
   readonly storefrontPublicUrl: string | null;
   /** The time the API gives one provider call (decision 3: 10 s); specs pass less. */
   readonly providerTimeoutMs: number;
+  /**
+   * `PAYMENT_COD_ENABLED` and `PAYMENT_COD_MAX_AMOUNT` (ADR 0063 §1, §7): read only by checkout discovery and placement, so
+   * switching COD off refuses NEW COD checkouts while existing COD orders drain.
+   */
+  readonly cashOnDelivery: CashOnDeliveryEnv;
 }
 
 export const DEFAULT_PAYMENTS_CONFIG: PaymentsConfig = Object.freeze({
   storefrontPublicUrl: null,
   providerTimeoutMs: PAYMENT_PROVIDER_TIMEOUT_MS,
+  cashOnDelivery: Object.freeze({ enabled: false, maxAmount: null }),
 });
 
 /**
