@@ -10746,7 +10746,13 @@
                               "provider_unavailable",
                               "currency_not_supported",
                               "public_url_unavailable",
-                              "label_unavailable"
+                              "label_unavailable",
+                              "no_shipping_method",
+                              "shipping_not_cod",
+                              "carrier_no_cod",
+                              "store_pickup",
+                              "backorder_lines",
+                              "cod_amount_limit"
                             ]
                           }
                         },
@@ -20719,7 +20725,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -22559,7 +22566,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -24425,7 +24433,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -26257,7 +26266,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -28139,7 +28149,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -29998,7 +30009,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -31858,7 +31870,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -32089,7 +32102,8 @@
                               "payout_after_closure",
                               "cod_amount_unconfirmed",
                               "waybill_cancelled_after_dispatch",
-                              "stale_carrier_answer"
+                              "stale_carrier_answer",
+                              "waybill_returned_before_dispatch"
                             ]
                           },
                           "shipmentId": {
@@ -32480,6 +32494,10 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1000000
+                  },
+                  "codEnabled": {
+                    "type": "boolean",
+                    "description": "Offer cash on delivery with this method (ADR 0063 §7). `true` only for a method whose provider is enabled and collects cash on delivery in the shop currency, never store pickup (409 `rule_violation` `carrier_no_cod`, `currency_not_supported` or `store_pickup`). Checkout also needs `PAYMENT_COD_ENABLED`."
                   }
                 },
                 "required": ["code", "title", "kind", "pricing", "countryCodes"],
@@ -32631,6 +32649,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "codEnabled": {
+                      "type": "boolean",
+                      "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -32655,6 +32677,7 @@
                     "countryCodes",
                     "isActive",
                     "position",
+                    "codEnabled",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -32892,6 +32915,10 @@
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
                           },
+                          "codEnabled": {
+                            "type": "boolean",
+                            "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -32916,6 +32943,7 @@
                           "countryCodes",
                           "isActive",
                           "position",
+                          "codEnabled",
                           "createdAt",
                           "updatedAt"
                         ],
@@ -33148,6 +33176,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "codEnabled": {
+                      "type": "boolean",
+                      "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -33172,6 +33204,7 @@
                     "countryCodes",
                     "isActive",
                     "position",
+                    "codEnabled",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -33420,6 +33453,10 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1000000
+                  },
+                  "codEnabled": {
+                    "type": "boolean",
+                    "description": "Offer cash on delivery with this method (ADR 0063 §7). `true` only for a method whose provider is enabled and collects cash on delivery in the shop currency, never store pickup (409 `rule_violation` `carrier_no_cod`, `currency_not_supported` or `store_pickup`). Checkout also needs `PAYMENT_COD_ENABLED`."
                   }
                 },
                 "additionalProperties": false
@@ -33570,6 +33607,10 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "codEnabled": {
+                      "type": "boolean",
+                      "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -33594,6 +33635,7 @@
                     "countryCodes",
                     "isActive",
                     "position",
+                    "codEnabled",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -35866,7 +35908,7 @@
     },
     "/admin/orders/{id}/shipments/{shipmentId}/confirm-absent": {
       "post": {
-        "description": "Cash on delivery only (ADR 0063 §6): for a COD shipment of an order awaiting dispatch whose create or cancel claim is open (a lost or uncertain carrier answer). No carrier call: the operator confirms the absence with a mandatory reason, kept in the shipment journal with the acting admin, and audited (`shipment.confirmed_absent`, ids and codes only). An open create claim settles the shipment `failed` (a new label may be prepared), an open cancel claim `cancelled`; the claim and the order's stock holds clear, and the order expires in the same transaction when its dispatch deadline has passed. A later carrier answer for that claim is stale and raises the COD attention item `stale_carrier_answer`.",
+        "description": "Cash on delivery only (ADR 0063 §6): for a COD shipment of an order awaiting dispatch whose create or cancel claim is open (a lost or uncertain carrier answer). No carrier call: the operator confirms the absence with a mandatory reason, kept in the shipment journal with the acting admin, and audited (`shipment.confirmed_absent`, ids and codes only). An open create claim settles the shipment `failed` (a new label may be prepared), an open cancel claim `cancelled`; the claim and the order's stock holds clear, and the order expires in the same transaction when its dispatch deadline has passed. A later carrier answer for that claim is stale and raises the COD attention item `stale_carrier_answer`. A claim younger than the carrier call timeout and the 15-minute overdue threshold, whichever is longer, is refused (409 `claim_too_recent` with `Retry-After`): its own answer may still arrive.",
         "operationId": "ShipmentsController_confirmAbsent",
         "parameters": [
           {
