@@ -84,6 +84,8 @@ describe("template contract constants", () => {
       "shipment.created",
       "admin.test",
       "integration.security_alert",
+      "order.cod_dispatched",
+      "order.cod_settled",
     ]);
     for (const key of EMAIL_TEMPLATE_KEYS) {
       expect(isEmailTemplateKey(key), key).toBe(true);
