@@ -1,6 +1,7 @@
 import type { AdminShippingMethod } from "@fluxkit/api-client";
 import { describe, expect, it } from "vitest";
 import {
+  codEnabledToSave,
   emptyMethodForm,
   kindUsesProvider,
   methodCreateBody,
@@ -281,5 +282,51 @@ describe("a method priced in another currency", () => {
     expect(methodPatchBody(form, typed, context, { pricingShown: false })).toEqual({
       pricing: { type: "flat", amount: 1234 },
     });
+  });
+});
+
+describe("the cash-on-delivery switch (codEnabled, ADR 0063 §7)", () => {
+  it("reads the stored switch and sends it on create only when on, with a carrier", () => {
+    expect(methodFormFrom(stored({ codEnabled: true }), context.locales, 2, "UAH").codEnabled).toBe(
+      true,
+    );
+    expect(emptyMethodForm(context.locales).codEnabled).toBe(false);
+    expect(
+      methodCreateBody(filled({ providerCode: "fake", codEnabled: true }), context),
+    ).toMatchObject({ codEnabled: true });
+    expect(methodCreateBody(filled({ providerCode: "fake" }), context)).not.toHaveProperty(
+      "codEnabled",
+    );
+    // No carrier, or store pickup: never sent on (the API refuses `carrier_no_cod` and `store_pickup`).
+    expect(methodCreateBody(filled({ codEnabled: true }), context)).not.toHaveProperty(
+      "codEnabled",
+    );
+    expect(
+      codEnabledToSave(filled({ kind: "store_pickup", providerCode: "fake", codEnabled: true })),
+    ).toBe(false);
+  });
+
+  it("patches the switch only when it changes, and turns it off with the carrier", () => {
+    const on = methodFormFrom(stored({ codEnabled: true }), context.locales, 2, "UAH");
+    const off = methodFormFrom(stored(), context.locales, 2, "UAH");
+    expect(
+      methodPatchBody(off, { ...off, codEnabled: true }, context, { pricingShown: true }),
+    ).toEqual({
+      codEnabled: true,
+    });
+    expect(
+      methodPatchBody(on, { ...on, codEnabled: false }, context, { pricingShown: true }),
+    ).toEqual({
+      codEnabled: false,
+    });
+    expect(
+      methodPatchBody(on, { ...on, providerCode: "" }, context, { pricingShown: true }),
+    ).toEqual({
+      providerCode: null,
+      codEnabled: false,
+    });
+    expect(
+      methodPatchBody(on, { ...on, kind: "store_pickup" }, context, { pricingShown: true }),
+    ).toMatchObject({ kind: "store_pickup", codEnabled: false });
   });
 });
