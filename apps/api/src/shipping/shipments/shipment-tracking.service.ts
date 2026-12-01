@@ -5,6 +5,7 @@ import {
   isTrackedShipmentStatus,
   SHIPPING_LIMITS,
   type CarrierReportedShipmentStatus,
+  type ShipmentStatus,
   type ShippingProviderPort,
   type TrackingUpdate,
 } from "@fluxkit/core";
@@ -21,7 +22,7 @@ import {
   SHIPMENT_CALL_TIMEOUTS,
   type ShipmentCallTimeouts,
 } from "../registry/provider-timeouts.js";
-import { CodShipmentsService } from "./cod-shipments.service.js";
+import { CodShipmentsService, type CarrierStatusApply } from "./cod-shipments.service.js";
 import { callProvider, type ProviderCallOutcome } from "./provider-call.js";
 import { ShipmentChanges, type ShipmentActorRef } from "./shipment-changes.js";
 import { shipmentStatusOf } from "./shipment-view.js";
@@ -216,9 +217,26 @@ export class ShipmentTrackingService {
     },
   ): Promise<ShipmentRow | undefined> {
     const { order, row, reported, actor, now, poll } = input;
-    const transition = async (extra: ShipmentUpdate): Promise<ShipmentRow | undefined> => {
-      const changed = await this.changes.transition(tx, row, reported.status, actor, {
-        now,
+    const step = async (
+      current: ShipmentRow,
+      to: ShipmentStatus,
+      options: { readonly carrierStatusCode: string | null; readonly columns: ShipmentUpdate },
+    ): Promise<ShipmentRow | undefined> => {
+      const changed = await this.changes.transition(tx, current, to, actor, { now, ...options });
+      if (changed.ok) return changed.row;
+      this.logger.warn(
+        `Shipment ${row.id}: the carrier reported ${reported.status} (code ${reported.carrierStatusCode}); ${current.status} -> ${to} is not allowed (${changed.reason}); ignored`,
+      );
+      return undefined;
+    };
+    const transition: CarrierStatusApply = async (extra, options = {}) => {
+      // The intermediate status is implied, not reported: its journal row carries no carrier code.
+      const current =
+        options.via === undefined
+          ? row
+          : await step(row, options.via, { carrierStatusCode: null, columns: {} });
+      if (current === undefined) return undefined;
+      const reached = await step(current, reported.status, {
         carrierStatusCode: reported.carrierStatusCode,
         columns: {
           ...carrierColumnsOf(reported),
@@ -227,11 +245,13 @@ export class ShipmentTrackingService {
           nextTrackAt: nextTrackAtOf(poll),
         },
       });
-      if (changed.ok) return changed.row;
-      this.logger.warn(
-        `Shipment ${row.id}: the carrier reported ${reported.status} (code ${reported.carrierStatusCode}) from ${row.status}, which is not allowed (${changed.reason}); ignored`,
-      );
-      return undefined;
+      if (reached === undefined && options.via !== undefined) {
+        // The intermediate step is already written: never leave it half applied (the transaction rolls back).
+        throw new Error(
+          `Shipment ${row.id}: ${options.via} -> ${reported.status} refused after the intermediate step`,
+        );
+      }
+      return reached;
     };
     if (order === undefined) {
       return transition({});

@@ -73,6 +73,16 @@ export type CodTrackingOutcome =
   /** Not a COD concern: apply the status as for any shipment. */
   | { readonly kind: "default" };
 
+/**
+ * Applies the carrier-reported status to the locked shipment with extra columns (tracking's journal, event and poll
+ * schedule); `undefined` when the machine refuses it. `via` first moves the shipment through a status the carrier skipped
+ * between two polls (`created -> returning -> returned`), in the same transaction.
+ */
+export type CarrierStatusApply = (
+  columns: ShipmentUpdate,
+  options?: { readonly via?: ShipmentStatus },
+) => Promise<ShipmentRow | undefined>;
+
 const NO_CLAIM = Object.freeze({
   operation: null,
   operationToken: null,
@@ -83,8 +93,9 @@ const DISPATCHED_STATUSES: ReadonlySet<string> = new Set(["fulfilled_unpaid", "f
 
 /**
  * Carrier statuses that prove a parcel moved: reported while a cancel claim is open, they prove the cancel did not happen
- * (orchestrator decision 2026-12-01, step 3 review). `created -> returned` is not a transition, so `returned` never
- * arrives while a cancel claim (only taken on a `created` shipment) is open.
+ * (orchestrator decision 2026-12-01, step 3 review). `returned` proves it too; it is handled on its own
+ * (`returnedDuringCancel`) because a cancel claim is only taken on a `created` shipment and the machine has no
+ * `created -> returned`.
  */
 const MOVEMENT_STATUSES: ReadonlySet<ShipmentStatus> = new Set([
   "in_transit",
@@ -333,7 +344,8 @@ export class CodShipmentsService {
    * - `cancelled` before dispatch is a confirmed cancellation (claim and holds clear); after dispatch it never changes
    *   anything but raises `waybill_cancelled_after_dispatch`, once per order and shipment (`carrierCancelled`).
    * - A movement status while a cancel claim is open proves the cancel did not happen: the claim clears (as for a
-   *   definitive refusal), the status applies and `stale_carrier_answer` is raised.
+   *   definitive refusal), the status applies and `stale_carrier_answer` is raised. `returned` proves it too: likewise,
+   *   through `returning` (see `returnedDuringCancel`), and before dispatch it then closes the carrier work as below.
    * - `returned` before dispatch closes the carrier work of the order: the holds clear (the order expires when its
    *   deadline passed) and `waybill_returned_before_dispatch` is raised; the order may be cancelled or get a new label.
    * Everything else is applied as for any shipment (`default`); a status the machine refuses is `ignored`.
@@ -343,12 +355,15 @@ export class CodShipmentsService {
     order: OrderRow,
     row: ShipmentRow,
     to: ShipmentStatus,
-    apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
+    apply: CarrierStatusApply,
   ): Promise<CodTrackingOutcome> {
     if (to === "cancelled") {
       return this.carrierCancelled(tx, order, row, apply);
     }
     if (row.operation === "cancel") {
+      if (to === "returned") {
+        return this.returnedDuringCancel(tx, order, row, apply);
+      }
       return MOVEMENT_STATUSES.has(to)
         ? this.movedDuringCancel(tx, row, to, apply)
         : this.ignoredDuringCancel(row, to);
@@ -363,7 +378,7 @@ export class CodShipmentsService {
     tx: Transaction,
     order: OrderRow,
     row: ShipmentRow,
-    apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
+    apply: CarrierStatusApply,
   ): Promise<CodTrackingOutcome> {
     if (order.fulfilledAt !== null) {
       await raiseCodShipmentAttentionOnce(tx, {
@@ -384,9 +399,10 @@ export class CodShipmentsService {
     tx: Transaction,
     row: ShipmentRow,
     to: ShipmentStatus,
-    apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
+    apply: CarrierStatusApply,
+    via?: ShipmentStatus,
   ): Promise<CodTrackingOutcome> {
-    const moved = await apply(NO_CLAIM);
+    const moved = await apply(NO_CLAIM, via === undefined ? {} : { via });
     if (moved === undefined) return { kind: "ignored" };
     await raiseCodShipmentAttention(tx, {
       orderId: row.orderId,
@@ -399,6 +415,26 @@ export class CodShipmentsService {
     return { kind: "changed", row: moved };
   }
 
+  /**
+   * `returned` during an open cancel claim (review finding): the parcel went out and came back, so the cancel did not
+   * happen and confirm-absent must not record `cancelled`. As for a movement status, plus, before dispatch, the
+   * returned-before-dispatch closing, all in this one transaction. The claim's shipment is `created`, so it passes through
+   * `returning` (the carrier skipped it between two polls).
+   */
+  private async returnedDuringCancel(
+    tx: Transaction,
+    order: OrderRow,
+    row: ShipmentRow,
+    apply: CarrierStatusApply,
+  ): Promise<CodTrackingOutcome> {
+    const via = shipmentStatusOf(row.status) === "returning" ? undefined : "returning";
+    const outcome = await this.movedDuringCancel(tx, row, "returned", apply, via);
+    if (outcome.kind === "changed" && order.status === "awaiting_payment") {
+      await this.closeReturnedBeforeDispatch(tx, order, row.id);
+    }
+    return outcome;
+  }
+
   private ignoredDuringCancel(row: ShipmentRow, to: ShipmentStatus): CodTrackingOutcome {
     this.logger.warn(`Shipment ${row.id}: carrier status ${to} not applied while a cancel is open`);
     return { kind: "ignored" };
@@ -408,18 +444,27 @@ export class CodShipmentsService {
     tx: Transaction,
     order: OrderRow,
     row: ShipmentRow,
-    apply: (columns: ShipmentUpdate) => Promise<ShipmentRow | undefined>,
+    apply: CarrierStatusApply,
   ): Promise<CodTrackingOutcome> {
     const returned = await apply({});
     if (returned === undefined) return { kind: "ignored" };
+    await this.closeReturnedBeforeDispatch(tx, order, row.id);
+    return { kind: "changed", row: returned };
+  }
+
+  /** A returned waybill of an undispatched order: its holds clear (the order may expire) and staff are told. */
+  private async closeReturnedBeforeDispatch(
+    tx: Transaction,
+    order: OrderRow,
+    shipmentId: string,
+  ): Promise<void> {
     await this.releaseHolds(tx, order, this.clock.now());
     await raiseCodShipmentAttention(tx, {
       orderId: order.id,
-      shipmentId: row.id,
+      shipmentId,
       code: "waybill_returned_before_dispatch",
     });
-    this.logger.warn(`Shipment ${row.id}: a COD waybill came back before dispatch`);
-    return { kind: "changed", row: returned };
+    this.logger.warn(`Shipment ${shipmentId}: a COD waybill came back before dispatch`);
   }
 
   /** The order row, then the shipment row, both locked; the shipment must be one of THAT order. */

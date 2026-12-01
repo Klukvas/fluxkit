@@ -165,6 +165,68 @@ describe("COD shipments: tracking (job 8; ADR 0063 §6)", () => {
     }
   });
 
+  describe("returned while a cancel claim is open proves the cancel did not happen (step 3 review)", () => {
+    /** A COD order whose cancel answer was lost (claim open, still `created`) and whose waybill the carrier now reports `returned`. */
+    async function returnedDuringCancel() {
+      const placed = await dueCod();
+      const { order, shipment, trackingNumber } = placed;
+      world.provider().failWaybill("cancelWaybill", { hang: true });
+      expect((await world.action(order.id, shipment.id, "cancel")).status).toBe(503);
+      expect(await cod.shipment(shipment.id)).toMatchObject({
+        status: "created",
+        operation: "cancel",
+      });
+      world.provider().setTracking(trackingNumber, { status: "returned", carrierStatusCode: "R2" });
+      return placed;
+    }
+
+    const attentionCodes = async (orderId: string) =>
+      (await cod.attention(orderId)).map((item) => item.code).sort();
+
+    it("the claim clears, the shipment ends returned through returning, the holds clear, stale_carrier_answer and waybill_returned_before_dispatch; confirm-absent then has nothing to confirm", async () => {
+      const { order, shipment } = await returnedDuringCancel();
+      const refreshed = await world.action(order.id, shipment.id, "refresh");
+      expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
+      expect(await cod.shipment(shipment.id)).toMatchObject({
+        status: "returned",
+        operation: null,
+        operation_token: null,
+      });
+      expect((await world.journal(shipment.id)).slice(-2)).toMatchObject([
+        { from_status: "created", to_status: "returning", carrier_status_code: null },
+        { from_status: "returning", to_status: "returned", carrier_status_code: "R2" },
+      ]);
+      expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
+      expect(await cod.orderStatus(order.id)).toBe("awaiting_payment");
+      expect(await attentionCodes(order.id)).toEqual([
+        "stale_carrier_answer",
+        "waybill_returned_before_dispatch",
+      ]);
+
+      world.clock.advanceMinutes(20);
+      const absent = await cod.confirmAbsent(order.id, shipment.id);
+      expect(absent.status).toBe(409);
+      expect(absent.body.rule).toBe("no_open_operation");
+      expect((await cod.shipment(shipment.id)).status).toBe("returned");
+    });
+
+    it("past the dispatch deadline the job expires the order and releases its stock in the same transaction", async () => {
+      const { order, shipment } = await returnedDuringCancel();
+      await cod.passDeadline(order.id);
+      expect(await run()).toMatchObject({ changed: 1, failures: [] });
+      expect(await cod.shipment(shipment.id)).toMatchObject({
+        status: "returned",
+        operation: null,
+      });
+      expect(await cod.orderStatus(order.id)).toBe("expired");
+      expect(await cod.reservations(order.id)).toEqual([{ status: "released", held: false }]);
+      expect(await attentionCodes(order.id)).toEqual([
+        "stale_carrier_answer",
+        "waybill_returned_before_dispatch",
+      ]);
+    });
+  });
+
   it("the carrier's cancellation settles an open cancel claim", async () => {
     const { order, shipment, trackingNumber } = await dueCod();
     world.provider().failWaybill("cancelWaybill", { hang: true });
