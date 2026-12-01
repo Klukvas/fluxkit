@@ -284,6 +284,35 @@ describe("the COD dialogs", () => {
     expect(html).toContain("§order.cod.settle.retryHint");
   });
 
+  it("the payout dialog after a lost answer: edited values warn that this is a new payout, not the retry", () => {
+    const dialog = (retryEdited: boolean) =>
+      renderInRouter(
+        <SettleCodDialog
+          t={sentinel}
+          open
+          orderNumber="7K3M-9QX2"
+          totalText="UAH 39.98"
+          currency="UAH"
+          values={{ reference: "PAY-2", gross: "39.98", net: "" }}
+          onChange={noop}
+          issues={{}}
+          grossDiffers={false}
+          retrying
+          retryEdited={retryEdited}
+          error={null}
+          busy={false}
+          onSubmit={noop}
+          onClose={noop}
+        />,
+      );
+    const edited = dialog(true);
+    expect(edited).toContain("§order.cod.settle.retryEdited");
+    expect(edited).not.toContain("§order.cod.settle.retryHint");
+    const same = dialog(false);
+    expect(same).toContain("§order.cod.settle.retryHint");
+    expect(same).not.toContain("§order.cod.settle.retryEdited");
+  });
+
   it("the closure dialog: disposition, reason, evidence and the manual-return checklist with the double-adjust warning; no restock control", () => {
     const html = renderInRouter(
       <CloseCodDialog

@@ -405,6 +405,7 @@
   "order.cod.settle.submit": "Confirm payout",
   "order.cod.settle.irreversible": "A recorded payout is final: it cannot be edited or removed. Record it only with the payout in hand.",
   "order.cod.settle.retryHint": "The values are the ones sent before, whose answer was lost. Sending the same payout again records it once.",
+  "order.cod.settle.retryEdited": "You changed the values sent before, so this is a new payout, not a retry of that one. If the earlier payout was recorded, this one is refused.",
   "order.cod.settle.reference": "Payout reference",
   "order.cod.settle.referenceHint": "The carrier's or the bank's reference of the payout, up to {max} characters: letters, digits, punctuation, symbols and spaces. One reference may cover several waybills.",
   "order.cod.settle.gross": "Collected from the recipient ({currency})",

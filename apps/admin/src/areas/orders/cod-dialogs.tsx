@@ -128,6 +128,7 @@ export function SettleCodDialog({
   issues,
   grossDiffers,
   retrying,
+  retryEdited = false,
   error,
   errorRef,
   busy,
@@ -143,6 +144,8 @@ export function SettleCodDialog({
   grossDiffers: boolean;
   /** After a lost answer: the values are the ones sent (the identical payout again is safe). */
   retrying: boolean;
+  /** While retrying: the values are no longer the ones sent, so sending them is a new payout, not that retry. */
+  retryEdited?: boolean;
   onSubmit: () => void;
 }) {
   return (
@@ -171,7 +174,11 @@ export function SettleCodDialog({
       >
         <DialogError t={t} descriptor={error} innerRef={errorRef} />
         <Alert variant="warning">{t("order.cod.settle.irreversible")}</Alert>
-        {retrying ? <Alert variant="info">{t("order.cod.settle.retryHint")}</Alert> : null}
+        {retrying && retryEdited ? (
+          <Alert variant="warning">{t("order.cod.settle.retryEdited")}</Alert>
+        ) : retrying ? (
+          <Alert variant="info">{t("order.cod.settle.retryHint")}</Alert>
+        ) : null}
         <Field
           id="order-cod-reference"
           label={t("order.cod.settle.reference")}

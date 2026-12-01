@@ -596,6 +596,11 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
           dialog.kind === "settleCod" && grossDiffersFromTotal(dialog.values, order, exponent)
         }
         retrying={lastSettleAttempt !== null}
+        retryEdited={
+          dialog.kind === "settleCod" &&
+          lastSettleAttempt !== null &&
+          isSettleDirty(dialog.values, settleValuesForRetry(lastSettleAttempt, exponent))
+        }
         error={dialog.kind === "settleCod" ? topError : null}
         errorRef={errorRef}
         busy={busy}
