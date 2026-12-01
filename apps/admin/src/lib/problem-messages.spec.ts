@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createTranslator, locales } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
+import { SHIPPING_AREA_REASON_CODES } from "../areas/shipping/shipping-reasons";
 import { LAZY_FILE_LOADERS, eagerMessages } from "../messages";
 import {
   KNOWN_PROBLEM_CODES,
@@ -84,7 +85,6 @@ const NOT_ERROR_CODES = new Set([
   "zero_total",
   "no_methods_configured",
   "provider_unavailable",
-  "currency_not_supported",
   "public_url_unavailable",
   "label_unavailable",
   // The discount snapshot table and a discount type of the order views (docs/api/orders.md), not codes.
@@ -107,6 +107,12 @@ const NOT_ERROR_CODES = new Set([
   "cod_amount_unconfirmed",
   "waybill_cancelled_after_dispatch",
   "stale_carrier_answer",
+  // Cash-on-delivery discovery reasons of checkout (docs/api/orders.md, ADR 0063 §7): states of a payment method, not
+  // problem answers. `store_pickup`, `carrier_no_cod` and `currency_not_supported` are also real shipping-method rules.
+  "cod_amount_limit",
+  "backorder_lines",
+  "no_shipping_method",
+  "shipping_not_cod",
 ]);
 
 function documentedWords(): Set<string> {
@@ -141,7 +147,7 @@ describe("problem code map", () => {
   });
 
   it("has an eager message in every locale for every code, reason and transport error not of the orders area", () => {
-    const orderArea = new Set<string>(ORDER_AREA_REASON_CODES);
+    const orderArea = new Set<string>([...ORDER_AREA_REASON_CODES, ...SHIPPING_AREA_REASON_CODES]);
     const keys = [
       ...KNOWN_PROBLEM_CODES.map((code) => describeProblem(400, { code }).key),
       ...KNOWN_REASON_CODES.filter((code) => !orderArea.has(code)).map(
@@ -172,6 +178,23 @@ describe("problem code map", () => {
         const key = describeFieldError(code).key;
         expect(describeProblem(409, { code: "rule_violation", rule: code })).toEqual({ key });
         expect(orders[key], `${locale} ${key}`).toBeTruthy();
+        expect(eagerMessages[locale][key], `${locale} ${key} is eager`).toBeUndefined();
+      }
+    }
+  });
+});
+
+describe("shipping-area reasons", () => {
+  it("has the message of every shipping-area reason in the lazy shipping file of every locale, and not in the eager files", async () => {
+    expect(SHIPPING_AREA_REASON_CODES.every((code) => KNOWN_REASON_CODES.includes(code))).toBe(
+      true,
+    );
+    for (const locale of locales) {
+      const shipping = await LAZY_FILE_LOADERS.shipping[locale]();
+      for (const code of SHIPPING_AREA_REASON_CODES) {
+        const key = describeFieldError(code).key;
+        expect(describeProblem(409, { code: "rule_violation", rule: code })).toEqual({ key });
+        expect(shipping[key], `${locale} ${key}`).toBeTruthy();
         expect(eagerMessages[locale][key], `${locale} ${key} is eager`).toBeUndefined();
       }
     }

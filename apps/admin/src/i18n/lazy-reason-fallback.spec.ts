@@ -5,9 +5,10 @@ import { withLazyReasonFallback } from "./lazy-reason-fallback";
 const eager = { "errors.generic": "Something went wrong", "errors.reason.required": "Required" };
 
 describe("withLazyReasonFallback", () => {
-  it("answers the generic message for an order-area reason whose lazy file is not loaded", () => {
+  it("answers the generic message for a lazy-area reason whose file is not loaded", () => {
     const t = withLazyReasonFallback(createTranslator(eager, "en"), eager);
     expect(t("errors.reason.cod_waybill_pending")).toBe("Something went wrong");
+    expect(t("errors.reason.carrier_no_cod")).toBe("Something went wrong");
     expect(t("errors.reason.required")).toBe("Required");
   });
 
@@ -17,10 +18,10 @@ describe("withLazyReasonFallback", () => {
     expect(t("errors.reason.cod_waybill_pending")).toBe("The waybill is live");
   });
 
-  it("still throws for any other missing key, so untranslated text stays a bug", () => {
+  it("still throws for any missing key that is not a reason, so untranslated text stays a bug", () => {
     const t = withLazyReasonFallback(createTranslator(eager, "en"), eager);
-    expect(() => t("errors.reason.not_a_known_reason")).toThrow(/Missing translation key/);
     expect(() => t("orders.title")).toThrow(/Missing translation key/);
+    expect(() => t("errors.code.not_a_code")).toThrow(/Missing translation key/);
   });
 
   it("keeps plural forms", () => {

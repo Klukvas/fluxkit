@@ -183,6 +183,11 @@ export const KNOWN_REASON_CODES = [
   "subtotal_out_of_range",
   // cash on delivery (ADR 0063, `docs/api/orders.md`): messages in the lazy `orders` file, see ORDER_AREA_REASON_CODES
   ...ORDER_AREA_REASON_CODES,
+  // shipping methods (`docs/api/shipping.md`): the COD switch; messages in the lazy `shipping` file only
+  // (`areas/shipping/shipping-reasons.ts`, kept out of the entry chunk)
+  "store_pickup",
+  "carrier_no_cod",
+  "currency_not_supported",
   // home banners (`docs/api/banners.md`): the i18n text codes not listed above, the link, layout, window, picture locales,
   // reorder and the 50 cap
   "locale_not_allowed",

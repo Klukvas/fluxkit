@@ -344,6 +344,23 @@ describe("message keys used in the source", () => {
     expect(calls).toBeGreaterThan(5);
   });
 
+  // Likewise the shipping-area reasons (`SHIPPING_AREA_REASON_CODES`, the COD switch of a method) live in the lazy
+  // `shipping` file only.
+  it("calls the shipping-method writes only from areas that load the shipping file", () => {
+    const call = /\.(createShippingMethod|updateShippingMethod)\(/g;
+    let calls = 0;
+    for (const file of sourceFiles(sourceRoot)) {
+      for (const match of readFileSync(file, "utf8").matchAll(call)) {
+        calls += 1;
+        const area = areaOf(file);
+        const where = `${relative(sourceRoot, file)} calls ${match[1]}`;
+        expect(area, where).not.toBeNull();
+        expect(AREA_FOLDERS[area as string], where).toContain("shipping");
+      }
+    }
+    expect(calls).toBeGreaterThanOrEqual(2);
+  });
+
   it("an area that imports another area's code loads that area's files too", () => {
     for (const file of sourceFiles(sourceRoot)) {
       const area = areaOf(file);

@@ -150,5 +150,8 @@
   "ship.check.reason.not_supported": "This carrier does not support the connection check.",
   "ship.check.codes": "Carrier codes:",
   "ship.check.unknownTitle": "The result is unknown",
-  "ship.check.unknownBody": "The server did not answer. The check changes nothing, so you can run it again."
+  "ship.check.unknownBody": "The server did not answer. The check changes nothing, so you can run it again.",
+  "errors.reason.store_pickup": "Store pickup cannot be paid on delivery.",
+  "errors.reason.carrier_no_cod": "This carrier does not collect cash on delivery, or it is not enabled.",
+  "errors.reason.currency_not_supported": "This carrier does not collect cash on delivery in the shop currency."
 }
