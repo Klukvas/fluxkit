@@ -216,8 +216,9 @@ See `docs/files/storefront.md` for one line per file. In short:
 ### Feature slices (blog plan PR 4a, `docs/plans/2026-11-13-blog.md` E5 to E7)
 
 An optional feature (`FEATURES_ENABLED`, AGENTS.md 2.1) brings its storefront part as ONE folder, `src/app/[locale]/(feature-<name>)/`,
-deleted with the feature. None ships upstream yet; the mechanism is proven by the fixture slice `src/features/fixtures/app/[locale]/(feature-notebook)/`
-(never routed). Contract: `docs/contracts/README.md`, "Feature extension points".
+deleted with the feature: the blog's (pages) and the coupons' (control-only). The mechanism is also proven by the fixture slices
+`src/features/fixtures/app/[locale]/(feature-notebook)/` (pages) and `(feature-stamp)/` (control-only), never routed. Contract:
+`docs/contracts/README.md`, "Feature extension points"; control mounts: `docs/contracts/slots.md`, "Feature control mounts".
 
 - **Run tests and the type check through the package scripts** (`pnpm --filter @fluxkit/storefront test`, `... typecheck`, or the root
   `pnpm test` / `pnpm typecheck`): their pre-scripts write the registry. Calling `vitest` or `tsc` directly needs
@@ -236,7 +237,17 @@ deleted with the feature. None ships upstream yet; the mechanism is proven by th
   enabled slices' links to the header (after `navigation.links`) and the footer (into the shop pages group, else a group of their own);
   `/sitemap.xml` asks each enabled slice for its pages. With no enabled feature the header and footer markup is unchanged.
 - **Texts.** `_feature/messages/<locale>.json`, keys `features.<name>.` only, merged after the area files and before the fork's extras
-  and overrides; server only.
+  and overrides; server only, except an enabled control's own texts (below).
+- **Controls (discounts plan 4.1, PR 4).** A slice may supply client controls for the named mounts `cart.code` (cart summary) and
+  `checkout.code` (checkout summary, outside the form): `_feature/controls.tsx` exports `controls`, the manifest names the mounts in
+  `controls`, and a slice may be control-only (no layout, no page). The generator also writes `src/features/controls.generated.tsx`
+  (git-ignored): one dynamic `import()` per slice with controls, the only other module allowed to import a slice. The cart and checkout
+  routes pass `pageControls(locale)` (`features/controls.server.ts`: the enabled slices with controls and their texts, read like the header's
+  links) to their islands; `FeatureControls` (`features/controls.tsx`) renders each enabled control lazily at its mount, with no element of
+  its own and nothing at all without one, so the page and its script are unchanged while no such feature is on. A control writes the cart
+  through the shared store's `writeExtension` (numbered with the page's other cart requests; the checkout waits and re-reads the delivery
+  options on a code change) and calls `confirmEnabled` after a 404: the host reads the config and the cart again and removes the control
+  of a feature switched off meanwhile. The coupons' promo code field is the first (`packages/features/coupons/README.md`).
 - **Data.** A slice reads its API through `featureData(name).read(...)`: cached like the catalog under tag `feature:<name>`, but never
   served from the last-good copy (content the shop took back must not survive an outage); an outage shows the error view.
 

@@ -62,13 +62,15 @@ module.exports = {
       name: "storefront-reaches-slices-only-through-the-registry",
       comment:
         "A storefront feature slice (app/[locale]/(feature-<name>)/, plan 2026-11-13-blog.md E5 and E6) is deleted with its " +
-        "feature, so no app code imports it except the one generated registry module (features/registry.generated.ts); " +
-        "Next routes its pages itself. A slice may import the app (feature -> core direction).",
+        "feature, so no app code imports it except the two generated modules: the registry (features/registry.generated.ts, " +
+        "the manifests) and the controls entry (features/controls.generated.tsx, lazy imports of _feature/controls.tsx; " +
+        "discounts plan 4.1). Next routes its pages itself. A slice may import the app (feature -> core direction). " +
+        "apps/storefront/src/features/slice-imports.spec.ts runs this rule on a scratch tree.",
       severity: "error",
       from: {
         path: "^apps/storefront/src/",
         pathNot:
-          "^apps/storefront/src/(app/\\[locale\\]/\\(feature-[^/]+\\)/|features/registry\\.generated\\.ts$)",
+          "^apps/storefront/src/(app/\\[locale\\]/\\(feature-[^/]+\\)/|features/registry\\.generated\\.ts$|features/controls\\.generated\\.tsx$)",
       },
       to: { path: "^apps/storefront/src/app/\\[locale\\]/\\(feature-[^/]+\\)/" },
     },

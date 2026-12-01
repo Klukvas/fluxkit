@@ -39,6 +39,7 @@
   "checkout.blocked.notPurchasable": "Some items in your cart cannot be ordered. Fix them in the cart to continue.",
   "checkout.blocked.confirmTotal": "Your cart has changed. Check the items and the new total, then confirm.",
   "checkout.blocked.loading": "The cart is still loading.",
+  "checkout.blocked.cartUpdating": "Updating your cart. Please wait.",
   "checkout.confirm.title": "Your cart has changed",
   "checkout.confirm.total": "New total: {total}",
   "checkout.confirm.button": "Confirm the new total",

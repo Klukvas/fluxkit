@@ -13,9 +13,10 @@
 #           `drizzle.__drizzle_migrations_feature_coupons` after the migration and after the API ran (no DB side effects)
 #   deleted first (before any file is removed) build the discounted history: the coupons' historical fixture runs ON then OFF on
 #           one disposable database it keeps, and writes a manifest (DISCOUNT_HISTORY_MANIFEST); then remove the feature
-#           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files
-#           and the coupons' host specs (apps/api/src/test/feature-coupons) (each feature README's removal steps), reinstall,
-#           generate the storefront registry again (it must name no feature), then lint, typecheck, boundaries and tests (which
+#           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files,
+#           the coupons' storefront slice and e2e files and its host specs (apps/api/src/test/feature-coupons) (each feature
+#           README's removal steps), reinstall, generate the storefront registry and controls entry again (they must name no
+#           feature), then lint, typecheck, boundaries and tests (which
 #           build every app) must pass; then the coupons' down script (README removal step 2; copied to the temporary
 #           directory before the package is deleted) runs on the kept database; last, the core history check
 #           (apps/api/vitest.history.config.ts) asserts the coupon tables are gone and their migrations table records nothing,
@@ -344,10 +345,13 @@ case "$mode" in
     coupons_down="${history_dir}/0000_coupons.down.sql"
     cp packages/features/coupons/drizzle/0000_coupons.down.sql "$coupons_down"
     # Each feature README's removal steps: the blog's package, its storefront and admin slices and their e2e files; the
-    # coupons' package and its host specs (no storefront or admin slice yet). Nothing else of the template may need them.
+    # coupons' package, its storefront slice (control-only) and e2e files and its host specs (no admin slice yet). Nothing
+    # else of the template may need them.
     rm -rf packages/features/_example packages/features/blog packages/features/coupons \
       "apps/storefront/src/app/[locale]/(feature-blog)" apps/admin/src/features/blog \
       apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts \
+      "apps/storefront/src/app/[locale]/(feature-coupons)" \
+      apps/storefront/e2e/tests/coupons.e2e.ts apps/storefront/e2e/tests/coupons-off.e2e.ts \
       apps/api/src/test/feature-coupons
     pnpm install --no-frozen-lockfile
     # The storefront's registry comes from the slices on disk (its prebuild, pretypecheck and pretest below run this too).
@@ -359,6 +363,11 @@ case "$mode" in
       || { echo "the generated storefront registry still names the blog" >&2; cat apps/storefront/src/features/registry.generated.ts >&2; exit 1; }
     ! grep -qi "coupon" apps/storefront/src/features/registry.generated.ts \
       || { echo "the generated storefront registry still names the coupons" >&2; exit 1; }
+    # The controls entry (discounts plan 4.1) is written next to it: present, and without any slice's import.
+    grep -q "generatedControls" apps/storefront/src/features/controls.generated.tsx \
+      || { echo "the storefront controls entry was not generated" >&2; exit 1; }
+    ! grep -q "import(" apps/storefront/src/features/controls.generated.tsx \
+      || { echo "the generated storefront controls entry still imports a slice" >&2; cat apps/storefront/src/features/controls.generated.tsx >&2; exit 1; }
     pnpm lint
     pnpm typecheck
     pnpm check:boundaries

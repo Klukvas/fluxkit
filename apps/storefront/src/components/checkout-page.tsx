@@ -41,7 +41,9 @@ import {
   stockProblemLines,
   stockProblems,
 } from "../lib/cart-model";
-import type { CartState } from "../lib/cart-store";
+import { EXTENSION_BUSY_KEY, type CartState } from "../lib/cart-store";
+import { FeatureControls } from "../features/controls";
+import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
 import {
   createAttemptManager,
   sessionAttemptStorage,
@@ -125,6 +127,7 @@ const ADDRESS_AUTOCOMPLETE: Record<AddressFieldName, string> = {
 
 const BLOCK_KEYS: Record<Exclude<CheckoutBlock, "empty">, string> = {
   loading: "checkout.blocked.loading",
+  cartUpdating: "checkout.blocked.cartUpdating",
   notPurchasable: "checkout.blocked.notPurchasable",
   pricesChanged: "checkout.blocked.pricesChanged",
   confirmTotal: "checkout.blocked.confirmTotal",
@@ -325,6 +328,11 @@ export interface CheckoutPageViewProps {
    */
   summaryOpen?: boolean | undefined;
   onSummaryOpenChange?: (open: boolean) => void;
+  /**
+   * The `checkout.code` mount (discounts plan 4.1): the enabled features' code control, in the summary under the totals,
+   * outside the checkout form. `FeatureControls` renders nothing without one, so the summary keeps exactly its markup.
+   */
+  codeControl?: ReactNode;
 }
 
 /**
@@ -383,7 +391,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   const mode = deliveryMode(cart, shipping, methodCode);
   const paymentContext = checkoutPaymentContext(cart, shipping, values, config);
   const block =
-    checkoutBlock(cart, checkout, plan) ??
+    checkoutBlock(cart, checkout, plan, cartState.busy.includes(EXTENSION_BUSY_KEY)) ??
     (props.paymentMethods !== undefined &&
     !paymentMethodsReady(props.paymentMethods, paymentContext?.key ?? null)
       ? "paymentMethod"
@@ -604,6 +612,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
               money={money}
               t={t}
             />
+            {props.codeControl}
             <Link
               href={localizedHref(locale, "/cart")}
               className={`self-start underline underline-offset-4 ${focusRing}`}
@@ -798,10 +807,13 @@ export function CheckoutPage({
   exponent,
   onlinePayment = false,
   demoNotice = false,
+  controls = NO_CONTROLS,
 }: {
   exponent: number;
   onlinePayment?: boolean;
   demoNotice?: boolean;
+  /** The enabled feature controls (`pageControls` of `features/controls.server.ts`); none by default. */
+  controls?: EnabledControls;
 }) {
   const { locale, t } = useI18n();
   const client = useStoreClient();
@@ -902,6 +914,7 @@ export function CheckoutPage({
     checkout.prepare();
     // Opened by navigation, the cart may be old: read it again (a direct load's first read is still in flight).
     if (cartStore.getState().status !== "loading") void cartStore.refresh();
+    return () => checkout.dispose();
   }, [checkout, cartStore]);
 
   // The delivery options depend on the destination the shopper typed and on the pickup point they chose (for the carrier's
@@ -962,6 +975,13 @@ export function CheckoutPage({
       values={values}
       failure={form.failure}
       pending={form.pending || checkoutState.pending}
+      codeControl={
+        <FeatureControls
+          mount="checkout.code"
+          controls={controls}
+          disabled={form.pending || checkoutState.pending}
+        />
+      }
       summaryRef={form.summaryRef}
       ordersHref={ordersHref}
       signInHref={loginHref(locale, `/${locale}/checkout`)}

@@ -28,8 +28,11 @@ import { createSessionStores, type SessionStores } from "../lib/session-stores";
  * The stores talk to the API from the browser, same origin (`baseUrl ""`): the cookies have `Path=/store`.
  */
 
-/** Every browser call has a time limit (review M1): a hung request must free its form and say "try again". */
-const browserFetch = withTimeout((url, init) => globalThis.fetch(url, init));
+/**
+ * Every browser call has a time limit (review M1): a hung request must free its form and say "try again". Also the fetch of
+ * the feature controls' own routes (`features/controls.tsx`).
+ */
+export const browserFetch = withTimeout((url, init) => globalThis.fetch(url, init));
 
 export const CartStoreContext = createContext<CartStore | null>(null);
 /** The page's one store client, for islands that make calls outside the two stores (the checkout, the order pages). */

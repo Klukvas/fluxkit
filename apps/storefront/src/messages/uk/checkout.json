@@ -39,6 +39,7 @@
   "checkout.blocked.notPurchasable": "Деякі товари з кошика не можна замовити. Виправте це в кошику, щоб продовжити.",
   "checkout.blocked.confirmTotal": "Ваш кошик змінився. Перевірте товари й нову суму, потім підтвердьте.",
   "checkout.blocked.loading": "Кошик ще завантажується.",
+  "checkout.blocked.cartUpdating": "Оновлюємо кошик. Зачекайте.",
   "checkout.confirm.title": "Ваш кошик змінився",
   "checkout.confirm.total": "Нова сума: {total}",
   "checkout.confirm.button": "Підтвердити нову суму",

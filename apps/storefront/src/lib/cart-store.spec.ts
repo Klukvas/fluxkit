@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_LINE_QUANTITY, MIN_LINE_QUANTITY } from "./add-to-cart";
-import { createCartStore, cartReducer, initialCartState, type CartState } from "./cart-store";
+import type { Cart } from "@fluxkit/api-client";
+import {
+  EXTENSION_BUSY_KEY,
+  createCartStore,
+  cartReducer,
+  initialCartState,
+  type CartState,
+} from "./cart-store";
 import { CART_CHANGED_EVENT, publishCartChange, subscribeToCartChanges } from "./cart-events";
 import { cartLine, cartOf } from "./test-fixtures";
 import { immediateClient, json, problem, settle, stagedClient } from "./test-fetch";
@@ -580,5 +587,120 @@ describe("cart store: applyCart (a cart that arrived outside the store, the 409 
     calls[0]?.answer(json(cartOne));
     await settle();
     expect(store.getState().cart).toBe(cartThree);
+  });
+});
+
+describe("cart store: a feature's cart write (writeExtension, discounts plan 4.1 and 11)", () => {
+  /** A feature's own cart route, as the coupons slice sends it (`PUT /store/cart/coupon`). */
+  const PUT_CODE = {
+    method: "PUT",
+    path: "/store/cart/coupon",
+    successStatuses: [200],
+    query: ["locale"],
+  } as const;
+  const withCode = (cart: Cart, code: string): Cart => ({
+    ...cart,
+    discount: { source: "coupons", code, status: "applied" },
+  });
+
+  it("sends the feature's request with the page's locale, uncached; busy while it runs; applies and publishes the answer without an announcement", async () => {
+    const { client, send, calls } = stagedClient();
+    const { store, published } = storeWith(client);
+    const pending = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "save10" }, options: call }),
+    );
+    expect(store.getState().busy).toEqual([EXTENSION_BUSY_KEY]);
+    expect(calls[0]?.method).toBe("PUT");
+    expect(calls[0]?.url).toBe("/store/cart/coupon?locale=uk");
+    expect(calls[0]?.init.cache).toBe("no-store");
+    expect(calls[0]?.headers.get("X-Fluxkit-CSRF")).toBe("1");
+    expect(calls[0]?.body).toEqual({ code: "save10" });
+    calls[0]?.answer(json(withCode(cartTwo, "SAVE10")));
+    expect(await pending).toEqual({ status: "ok", cart: withCode(cartTwo, "SAVE10") });
+    expect(store.getState()).toMatchObject({
+      cart: withCode(cartTwo, "SAVE10"),
+      busy: [],
+      announcement: null,
+      failure: null,
+    });
+    expect(published).toEqual([2]);
+  });
+
+  it("returns a refusal to the caller and keeps the shared cart and its alert as they were (a failed replacement keeps the old code)", async () => {
+    const { client, send, calls } = stagedClient();
+    const { store } = storeWith(client);
+    store.applyCart(withCode(cartOne, "OLD10"));
+    const pending = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "NOPE10" }, options: call }),
+    );
+    calls[0]?.answer(problem(409, "discount_unavailable"));
+    expect(await pending).toMatchObject({
+      status: "failed",
+      failure: { status: 409, code: "discount_unavailable" },
+    });
+    expect(store.getState()).toMatchObject({
+      cart: withCode(cartOne, "OLD10"),
+      failure: null,
+      busy: [],
+    });
+  });
+
+  it("returns a 429 with its wait and a network failure as translated failures, releasing the busy mark", async () => {
+    const { client, send, calls } = stagedClient();
+    const { store } = storeWith(client);
+    const limited = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: {}, options: call }),
+    );
+    calls[0]?.answer(problem(429, "too_many_requests", {}, { "Retry-After": "42" }));
+    expect(await limited).toMatchObject({
+      status: "failed",
+      failure: { status: 429, retryAfterSeconds: 42 },
+    });
+    const offline = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: {}, options: call }),
+    );
+    calls[1]?.fail(new TypeError("fetch failed"));
+    expect(await offline).toMatchObject({
+      status: "failed",
+      failure: { status: null, messageKey: "errors.network" },
+    });
+    expect(store.getState().busy).toEqual([]);
+  });
+
+  it("drops a stale quantity answer that arrives after the code's newer answer (the code stays shown)", async () => {
+    const { client, send, calls } = stagedClient();
+    const { store, published } = storeWith(client);
+    const quantity = store.setQuantity("v1", 2);
+    const code = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "SAVE10" }, options: call }),
+    );
+    calls[1]?.answer(json(withCode(cartThree, "SAVE10")));
+    await code;
+    calls[0]?.answer(json(cartTwo));
+    await quantity;
+    expect(store.getState().cart).toEqual(withCode(cartThree, "SAVE10"));
+    expect(published).toEqual([3]);
+    // Nothing was superseded by the code's answer: no extra read.
+    expect(calls).toHaveLength(2);
+  });
+
+  it("drops its own answer when a newer request answered first, then reads the cart again so the shown cart is the server's", async () => {
+    const { client, send, calls } = stagedClient();
+    const { store } = storeWith(client);
+    const code = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "SAVE10" }, options: call }),
+    );
+    const quantity = store.setQuantity("v1", 3);
+    calls[1]?.answer(json(cartThree));
+    await quantity;
+    calls[0]?.answer(json(withCode(cartTwo, "SAVE10")));
+    await code;
+    // The newer quantity answer stays until the read that follows answers.
+    expect(store.getState().cart).toEqual(cartThree);
+    expect(calls).toHaveLength(3);
+    expect(calls[2]?.method).toBe("GET");
+    calls[2]?.answer(json(withCode(cartThree, "SAVE10")));
+    await settle();
+    expect(store.getState().cart).toEqual(withCode(cartThree, "SAVE10"));
   });
 });

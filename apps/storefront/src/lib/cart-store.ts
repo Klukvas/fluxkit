@@ -35,6 +35,8 @@ export interface CartState {
 
 export const CART_BUSY_KEY = "cart";
 export const LOAD_BUSY_KEY = "load";
+/** A feature's cart write (`writeExtension`: a promo code applied or removed) is in flight. */
+export const EXTENSION_BUSY_KEY = "extension";
 /** Never in `busy`: `applyCart` marks nothing as busy, it only needs a key for the reducer. */
 const APPLY_KEY = "apply";
 
@@ -117,6 +119,12 @@ type CartClient = Pick<
   | "acknowledgeCart"
 >;
 
+/** What a feature's cart request must send: the page's locale (as a query) and no cache. */
+export interface CartWriteCall {
+  locale: string;
+  fetchOptions: { cache: "no-store" };
+}
+
 export interface CartStoreOptions {
   client: CartClient;
   /** The page's locale, so the texts in the cart answer (titles, option names) match the page. */
@@ -148,6 +156,17 @@ export interface CartStore {
   /** `DELETE /store/cart`, then a read: the empty cart (with its currency) is the server's, never built here. */
   clear(): Promise<CartOutcome>;
   acknowledge(): Promise<CartOutcome>;
+  /**
+   * A cart write of an enabled feature's own route (`PUT`/`DELETE /store/cart/coupon`, discounts plan 4.1 and 11): numbered
+   * with every other request of the store and applied by the same rules (only the newest answer shows; a `409` with a cart
+   * replaces it), so a slow quantity answer cannot undo a code and the reverse. A failure is returned to the caller (the
+   * control shows it next to its field), never kept in the shared state; nothing is announced (the control announces).
+   * `busy` holds `EXTENSION_BUSY_KEY` while it runs. An answer dropped because a newer one was applied is followed by a read,
+   * so the shown cart ends up as the server's (the newer answer may have been priced before this write committed).
+   */
+  writeExtension(
+    request: (call: CartWriteCall) => Promise<StoreResult<Cart>>,
+  ): Promise<CartOutcome>;
   /**
    * A cart the API sent in another answer (the `cart` of a checkout's `409 cart_changed`): it replaces the state like the
    * answer of a new request (so an older read still in flight cannot undo it) and is published.
@@ -303,6 +322,16 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         true,
       ),
     acknowledge: () => run(CART_BUSY_KEY, "acknowledged", () => client.acknowledgeCart(call), true),
+    async writeExtension(request) {
+      const outcome = await run(
+        EXTENSION_BUSY_KEY,
+        null,
+        () => request({ locale, fetchOptions: NO_STORE }),
+        false,
+      );
+      if (outcome.status === "ok" && state.cart !== outcome.cart) void store.refresh();
+      return outcome;
+    },
     applyCart(cart) {
       const seq = (lastSeq += 1);
       dispatch({ type: "applied", seq, key: APPLY_KEY, cart, announcement: null, failure: null });

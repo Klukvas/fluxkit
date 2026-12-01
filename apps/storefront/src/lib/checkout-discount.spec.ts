@@ -71,7 +71,7 @@ async function sentCheckouts(calls: PendingCall[], count: number): Promise<Pendi
 }
 
 async function setup(cart: Cart, options: ShippingOptions) {
-  const { client, calls } = stagedClient();
+  const { client, calls, send } = stagedClient();
   const carts = createCartStore({ client, locale: "uk", events: new EventTarget() });
   const shipping = createShippingStore({ client, cart: carts, locale: "uk" });
   const storage = memoryStorage();
@@ -90,7 +90,7 @@ async function setup(cart: Cart, options: ShippingOptions) {
   await settle();
   optionCalls(calls)[0]?.answer(json(options));
   await settle();
-  return { calls, carts, shipping, checkout };
+  return { calls, carts, shipping, checkout, send };
 }
 
 const NO_METHODS = shippingOptionsOf([], UAH(2000));
@@ -210,5 +210,92 @@ describe("discountConsent", () => {
       code: "SAVE10",
       expectedDiscountTotal: UAH(-245),
     });
+  });
+});
+
+describe("checkout and a promo code control (discounts plan 4.1 and 6.3, PR 4)", () => {
+  const PUT_CODE = {
+    method: "PUT",
+    path: "/store/cart/coupon",
+    successStatuses: [200],
+    query: ["locale"],
+  } as const;
+  const courierChoice = () => values({ "shipping.methodCode": "courier" });
+  const replaced: Cart = {
+    ...discounted,
+    total: UAH(1500),
+    discount: { source: "coupons", code: "MORE25", status: "applied" },
+    discountTotal: UAH(-500),
+  };
+
+  it("blocks the submit while the code is being changed (no request), then sends the NEW code and the fresh option's totals", async () => {
+    const { calls, carts, checkout, send } = await setup(discounted, NO_METHODS);
+    const write = carts.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "MORE25" }, options: call }),
+    );
+    expect(await checkout.submit(values(), { signedIn: false })).toEqual({
+      kind: "blocked",
+      reason: "cartUpdating",
+    });
+    expect(checkoutCalls(calls)).toHaveLength(0);
+    calls.find((call) => call.url.startsWith("/store/cart/coupon"))?.answer(json(replaced));
+    await write;
+    await settle();
+    // The options follow the new cart; with no method in the shop the cart's own totals are the consent.
+    optionCalls(calls).at(-1)?.answer(json(NO_METHODS));
+    await settle();
+    void checkout.submit(values(), { signedIn: false });
+    const [sent] = await sentCheckouts(calls, 1);
+    expect(sent?.body).toMatchObject({
+      expectedTotal: UAH(1500),
+      discountCode: "MORE25",
+      expectedDiscountTotal: UAH(-500),
+    });
+  });
+
+  it("a code change invalidates the selected quote and the shipping consent together: options re-read, consent forgotten", async () => {
+    const { calls, carts, checkout, shipping, send } = await setup(
+      discounted,
+      shippingOptionsOf([COURIER], UAH(2000)),
+    );
+    checkout.prepare();
+    const first = checkout.submit(courierChoice(), { signedIn: false });
+    (await sentCheckouts(calls, 1))[0]?.answer(
+      problem(409, "shipping_changed", { shipping: { ...COURIER, total: UAH(7000) } }),
+    );
+    await first;
+    expect(checkout.getState().shippingConsent).not.toBeNull();
+    const readsBefore = optionCalls(calls).length;
+    const write = carts.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "MORE25" }, options: call }),
+    );
+    calls.find((call) => call.url.startsWith("/store/cart/coupon"))?.answer(json(replaced));
+    await write;
+    expect(checkout.getState().shippingConsent).toBeNull();
+    expect(optionCalls(calls).length).toBe(readsBefore + 1);
+    expect(shipping.getState().pending).toBe(true);
+    // The quote is being read again: nothing is sent on the old one.
+    expect(await checkout.submit(courierChoice(), { signedIn: false })).toEqual({
+      kind: "blocked",
+      reason: "shippingLoading",
+    });
+  });
+
+  it("a cart answer with the same code keeps the shipping consent; dispose() stops following the cart", async () => {
+    const { calls, carts, checkout } = await setup(
+      discounted,
+      shippingOptionsOf([COURIER], UAH(2000)),
+    );
+    checkout.prepare();
+    const first = checkout.submit(courierChoice(), { signedIn: false });
+    (await sentCheckouts(calls, 1))[0]?.answer(
+      problem(409, "shipping_changed", { shipping: { ...COURIER, total: UAH(7000) } }),
+    );
+    await first;
+    carts.applyCart({ ...discounted, total: UAH(1802) });
+    expect(checkout.getState().shippingConsent).not.toBeNull();
+    checkout.dispose();
+    carts.applyCart(replaced);
+    expect(checkout.getState().shippingConsent).not.toBeNull();
   });
 });
