@@ -310,6 +310,9 @@ must not run against COD orders.
 - COD tracking (step 5 review): a COD shipment that reports `returned` straight from `created`, `in_transit` or `arrived` passes through an implied `returning`
   step in the same transaction, before and after dispatch; non-COD shipments keep the core transitions unchanged (see Open items).
 
+- UI placement (step 6): there is no separate admin guide; the manual-return checklist lives in `docs/api/orders.md` "Cash on delivery" and in the closure
+  dialog. The COD attention list is a section on the admin orders list page, not its own route (a route needs eager strings in the initial bundle).
+
 ## Open items (core shipping, outside COD; raised with the owner 2026-12-01)
 
 - The core shipment machine has no transition from `created`, `in_transit` or `arrived` straight to `returned`. A carrier that skips `returning` between two
