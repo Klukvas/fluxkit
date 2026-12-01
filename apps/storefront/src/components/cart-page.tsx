@@ -18,8 +18,18 @@ import {
 } from "@fluxkit/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { MAX_LINE_QUANTITY, MIN_LINE_QUANTITY } from "../lib/add-to-cart";
+import { FeatureControls } from "../features/controls";
+import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
 import { cartPageHandlers } from "../lib/cart-handlers";
 import { CheckoutSteps } from "./checkout-steps";
 import { StoreTrustBar } from "./trust-bar";
@@ -83,6 +93,11 @@ export interface CartPageViewProps {
   /** A quantity change sent after the shopper left the cart page was refused (shown when they come back). */
   leftFailure?: Failure | null;
   onDismissLeftFailure?: () => void;
+  /**
+   * The `cart.code` mount (discounts plan 4.1): the enabled features' code control, under the totals. `FeatureControls`
+   * renders nothing without one, so the summary keeps exactly its markup.
+   */
+  codeControl?: ReactNode;
 }
 
 /** The page heading; the focus lands here when the last line was removed (UX round 2, batch 3A item 5). */
@@ -392,6 +407,7 @@ export function CartPageView({
   leaving = false,
   leftFailure = null,
   onDismissLeftFailure = () => {},
+  codeControl = null,
 }: CartPageViewProps) {
   const { cart, failure } = state;
   const announcement =
@@ -528,6 +544,7 @@ export function CartPageView({
               />
             </dl>
             <DiscountNoteView note={discountStatusNote(t, cart)} />
+            {codeControl}
             {/* As wide as the summary list above, not the page; renders nothing (no gap) without a threshold. */}
             <FreeShippingProgress
               freeShipping={cart.freeShipping}
@@ -635,9 +652,12 @@ export function CartPageView({
 export function CartPage({
   exponent,
   imageHosts,
+  controls = NO_CONTROLS,
 }: {
   exponent: number;
   imageHosts: readonly string[];
+  /** The enabled feature controls (`pageControls` of `features/controls.server.ts`); none by default. */
+  controls?: EnabledControls;
 }) {
   const { locale, t } = useI18n();
   const { state, store } = useCart();
@@ -716,6 +736,7 @@ export function CartPage({
       leaving={leaving}
       leftFailure={leftFailure}
       onDismissLeftFailure={() => setLeftFailure(null)}
+      codeControl={<FeatureControls mount="cart.code" controls={controls} />}
       onCheckout={(event) => {
         // Nothing waits: an ordinary link. A quantity still saving: wait for it, so the checkout starts from it.
         if (!registry.pending() && !leaving) return;

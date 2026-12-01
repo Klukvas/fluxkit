@@ -1,0 +1,19 @@
+{
+  "features.coupons.label": "Promo code",
+  "features.coupons.hint": "One code per order. A new code replaces the current one.",
+  "features.coupons.apply": "Apply",
+  "features.coupons.applying": "Applying…",
+  "features.coupons.applied": "Code {code}",
+  "features.coupons.remove": "Remove",
+  "features.coupons.removeLabel": "Remove code {code}",
+  "features.coupons.removing": "Removing…",
+  "features.coupons.retry": "Try again",
+  "features.coupons.announce.applied": "Promo code {code} applied.",
+  "features.coupons.announce.removed": "Promo code removed.",
+  "features.coupons.error.required": "Enter a promo code.",
+  "features.coupons.error.format": "Check the code: 3 to 32 letters, digits, hyphens or underscores.",
+  "features.coupons.error.unavailable": "This code cannot be used for this cart.",
+  "features.coupons.error.tooMany": "Too many attempts with promo codes.",
+  "features.coupons.error.network": "Could not reach the shop. Check your connection.",
+  "features.coupons.error.noCart": "Your cart was not found. Reload the page and try again."
+}

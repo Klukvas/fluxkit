@@ -24,8 +24,10 @@
     (`closePool`, pinned by `src/test/database.spec.ts`).
 
 - `coupons/` - feature `coupons` (`@fluxkit/feature-coupons`, plan `docs/plans/2026-11-27-discounts.md` PR 3, routes
-  `docs/api/features-coupons.md`). Off by default; not to be enabled before discounts PR 4. Reaches the API through `@fluxkit/api-kit` and core only; must
-  not import `apps/*` or another feature. Its host-level specs live in `apps/api/src/test/feature-coupons/` (deleted with it).
+  `docs/api/features-coupons.md`; storefront control slice `apps/storefront/src/app/[locale]/(feature-coupons)/`, PR 4). Off by default; the owner
+  decides when to enable it (only test runs do: the coupon e2e run, the matrix `on` mode and deploy-smoke). Reaches the API through
+  `@fluxkit/api-kit` and core only; must not import `apps/*` or another feature. Its host-level specs live in
+  `apps/api/src/test/feature-coupons/` (deleted with it).
   - `src/index.ts` - entry: `featureModule` (the store and admin controllers, the price adjuster declared directly, the repository and the two
     admin services) and `personalDataInventory`.
   - `src/schema.ts` - the Drizzle tables `coupon`, `coupon_currency`, `coupon_category`, `coupon_product`, `coupon_variant` (row CHECKs

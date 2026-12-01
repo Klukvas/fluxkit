@@ -4,12 +4,13 @@ Purpose: optional promo codes. A shopper applies one code to the cart; the check
 the order. Types: percentage, fixed amount per currency, free shop-charged shipping. Targets: the whole order, categories (with their
 descendants), products or variants. Plan: `docs/plans/2026-11-27-discounts.md` (this package is PR 3; part C1: tables, rules, price
 adjuster and store routes; part C2: the admin routes and permission `discounts.manage`; part C3: the demo seed command, the feature
-matrix, the discounted-history fixture and the production-image smoke). The storefront control (PR 4) and the admin screens (PR 5) come
-later.
+matrix, the discounted-history fixture and the production-image smoke). The storefront control is PR 4 (the slice below); the admin
+screens (PR 5) come later.
 
-**Do not enable before PR 4** (owner rule): the flag stays off in every production config, seed and demo until the storefront control
-ships. Write definitions through the admin routes only: SQL written around them bypasses the definition rules (the adjuster then refuses
-the definition and logs it at placement).
+**Off by default** (owner rule): the flag stays off in every production config, seed and demo; the owner decides when to enable it. Only
+test runs enable it: the explicit coupon e2e run, the matrix `on` mode and deploy-smoke (`scripts/deploy-smoke-rollout.sh`: on, a
+discounted order, then off with its history readable). Write definitions through the admin routes only: SQL written around them bypasses the definition rules (the
+adjuster then refuses the definition and logs it at placement).
 
 - Flag: `coupons` in `FEATURES_ENABLED` (off by default). Off: no route (`PUT`/`DELETE /store/cart/coupon` and every `/admin/coupons`
   route answer `404` like an unknown path), no price adjuster (a stored `coupons` selection on a cart is ignored and kept: no discount, zero fields), no migration, no read or
@@ -128,6 +129,30 @@ excluded. Feature-owned: the root seed runners (`pnpm seed`, `pnpm seed:test`) s
 - Idempotent: a coupon with the normalized code `DEMO10` (live or deleted: codes are reserved for ever) is left exactly as it is, also when
   an admin edited, activated or deleted it. It prints `created` or `exists already; left unchanged`. Any other error fails loudly (exit 1).
 
+## Storefront slice (discounts PR 4, plan sections 4.1 and 11)
+
+`apps/storefront/src/app/[locale]/(feature-coupons)/`, CONTROL-ONLY (no layout, no page, no link, no sitemap entry; contract
+`docs/contracts/slots.md`, "Feature control mounts"):
+
+- `_feature/feature.ts` - the manifest: `controls: ["cart.code", "checkout.code"]` and the `features.coupons.` texts (`_feature/messages/`,
+  uk and en). The storefront sends those texts to a page only while `coupons` is enabled, with the control.
+- `_feature/controls.tsx` - the client module, loaded lazily by the generated `features/controls.generated.tsx` only when a page renders an
+  enabled mount: the promo code control at the cart page's summary and the checkout summary (outside the checkout form).
+- The control (`_feature/code-control.tsx`, decisions in `_feature/code-control-model.ts`): a labelled "Promo code" field with its own
+  Apply button (Enter applies; a group, never a nested form), the applied code with Remove; one code per cart, a new one replaces it and a
+  refused one keeps the old (the server's rule). It sends `PUT`/`DELETE /store/cart/coupon` through the browser's transport (CSRF header,
+  cart cookie, time limits) and the SHARED cart store's `writeExtension`, so a slow answer is dropped after a newer cart answer (quantity,
+  code), an answer started before a sign-in or sign-out is never shown, and an older write's answer dropped after the code's is followed
+  by a read. The checkout re-reads the delivery options on a code change and forgets a pending shipping consent only when the code changed
+  with this page's own successful write; a code changed elsewhere (another tab, a background read) keeps the consent and asks the shopper
+  to confirm the total. The submit waits while a code is being changed. Errors stay inline with the focus on the field and are announced: the generic `discount_unavailable`, a bad format
+  (400), a missing cart (404), 429 with the wait from `Retry-After` (its action stays disabled until the wait ends), no answer with Try
+  again. A 404 from a feature switched off after the
+  page rendered makes the host read the config and the cart again and remove the control. No browser money arithmetic; the code is never
+  stored in the browser or put in a URL. The cart drawer has no control (it shows the generic savings).
+- Specs: `_feature/*.spec.ts(x)` (manifest, state machine, view markup); e2e `apps/storefront/e2e/tests/coupons.e2e.ts` (run with
+  `E2E_FEATURES=coupons`) and `coupons-off.e2e.ts` (default run).
+
 ## Tests
 
 - In this package (`pnpm --filter @fluxkit/feature-coupons test`; the database specs need `DATABASE_URL` naming a `_test` database and
@@ -158,9 +183,14 @@ excluded. Feature-owned: the root seed runners (`pnpm seed`, `pnpm seed:test`) s
 1. Switch it off: remove `coupons` from `FEATURES_ENABLED` and restart the API. Order history stays (core tables).
 2. Run `drizzle/0000_coupons.down.sql` by hand against the database (as an authorized operator), BEFORE any core down migration. It drops
    the definitions only (every code is lost); core snapshots, allocations and adjustments stay.
-3. Delete `packages/features/coupons/` and `apps/api/src/test/feature-coupons/`, run `pnpm install` (lockfile).
+3. Delete `packages/features/coupons/`, `apps/api/src/test/feature-coupons/`, the storefront slice
+   `apps/storefront/src/app/[locale]/(feature-coupons)/`, its e2e files `apps/storefront/e2e/tests/coupons.e2e.ts` and
+   `coupons-off.e2e.ts` and their helper `apps/storefront/e2e/support/extra-stack.ts` (no other spec uses it), and the coupon helpers in
+   the shared `apps/storefront/e2e/support/api.ts` (`StoreApi.applyCoupon` and `checkoutWithCode`, `AdminApi.createCoupon` and
+   `updateCoupon`; left in place they only call the API), run `pnpm install` (lockfile). The storefront's generated registry and controls entry follow on its next `dev`,
+   `build`, `typecheck` or `test`.
    The admin permission `discounts.manage` stays: it grants nothing without a discount feature and stays a contract name
    (`docs/contracts/api.md`).
-4. `scripts/feature-matrix.sh` (mode `deleted`) removes both folders and checks the rest of the template still builds and tests; then it
-   runs step 2 on the database its history fixture kept (a copy of the down script taken before the folders went) and reads the
-   discounted history there. Later parts add their own folders to this list (admin and storefront slices, their e2e files).
+4. `scripts/feature-matrix.sh` (mode `deleted`) removes these folders and whole files (not the helpers inside `support/api.ts`) and checks the rest of the template still builds and tests
+   (the generated controls entry imports no slice); then it runs step 2 on the database its history fixture kept (a copy of the down
+   script taken before the folders went) and reads the discounted history there. PR 5 adds the admin slice and its e2e files to this list.

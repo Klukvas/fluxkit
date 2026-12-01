@@ -3,11 +3,14 @@
 // `apps/storefront/src/app/[locale]/(feature-<name>)/_feature/feature.ts`. Next 16 with Turbopack has no glob import, so the one
 // module that imports the slices is generated. Without a slice the registry is empty. Run by the storefront's `predev`,
 // `prebuild`, `pretypecheck` and `pretest` scripts, so also inside the Docker build and after a feature's folders are deleted.
+// It also writes the client entry of the slices' controls (discounts plan 4.1, contract docs/contracts/slots.md, "Feature
+// control mounts"): `apps/storefront/src/features/controls.generated.tsx`, git-ignored, one lazy `import()` of
+// `_feature/controls.tsx` per slice that has one (so each is a chunk of its own, loaded only while its feature is enabled).
 //
-// Usage: node scripts/generate-feature-registry.mjs [--app <dir>] [--out <file>]
-// --app: the app router folder holding `[locale]` (default apps/storefront/src/app); --out: the file to write (default
-// apps/storefront/src/features/registry.generated.ts). The file is rewritten only when its content changes. No dependency;
-// plain Node 22.
+// Usage: node scripts/generate-feature-registry.mjs [--app <dir>] [--out <file>] [--controls-out <file>]
+// --app: the app router folder holding `[locale]` (default apps/storefront/src/app); --out: the registry to write (default
+// apps/storefront/src/features/registry.generated.ts); --controls-out: the controls entry to write (default
+// controls.generated.tsx next to --out). A file is rewritten only when its content changes. No dependency; plain Node 22.
 import {
   existsSync,
   mkdirSync,
@@ -21,7 +24,8 @@ import {
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const usage = "Usage: node scripts/generate-feature-registry.mjs [--app <dir>] [--out <file>]";
+const usage =
+  "Usage: node scripts/generate-feature-registry.mjs [--app <dir>] [--out <file>] [--controls-out <file>]";
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The route group of a slice; the name follows `FEATURES_ENABLED` (packages/config/src/features.ts), at most 32 characters. */
@@ -88,7 +92,13 @@ function findSlices(appDir) {
     if (!existsSync(manifest)) {
       throw new Error(`${join(localeDir, entry)} has no manifest _feature/feature.ts.`);
     }
-    slices.push({ name, manifest, segments: pageSegments(join(localeDir, entry)) });
+    const controls = join(localeDir, entry, "_feature", "controls.tsx");
+    slices.push({
+      name,
+      manifest,
+      controls: existsSync(controls) ? controls : null,
+      segments: pageSegments(join(localeDir, entry)),
+    });
   }
   const owners = new Map();
   for (const slice of slices) {
@@ -105,6 +115,15 @@ function findSlices(appDir) {
   return slices;
 }
 
+/** The module specifier of `file` from `outFile`'s folder, without its extension. */
+function specifierOf(outFile, file) {
+  const path = relative(dirname(outFile), file)
+    .split(sep)
+    .join("/")
+    .replace(/\.tsx?$/, "");
+  return path.startsWith(".") ? path : `./${path}`;
+}
+
 /** The registry's source: one import per slice, in name order. Formatted as Prettier would (the file is lint-checked). */
 function registrySource(slices, outFile) {
   const header = [
@@ -112,26 +131,72 @@ function registrySource(slices, outFile) {
     "// (src/app/[locale]/(feature-<name>)/_feature/feature.ts). Do not edit; not committed (.gitignore).",
     'import type { RegisteredFeature } from "./types";',
   ];
-  const imports = slices.map((slice, index) => {
-    const path = relative(dirname(outFile), slice.manifest)
-      .split(sep)
-      .join("/")
-      .replace(/\.ts$/, "");
-    const specifier = path.startsWith(".") ? path : `./${path}`;
-    return `import { feature as feature${index} } from ${JSON.stringify(specifier)};`;
-  });
+  const imports = slices.map(
+    (slice, index) =>
+      `import { feature as feature${index} } from ${JSON.stringify(specifierOf(outFile, slice.manifest))};`,
+  );
   const list =
     slices.length === 0
       ? "export const generatedFeatures: readonly RegisteredFeature[] = [];"
       : [
           "export const generatedFeatures: readonly RegisteredFeature[] = [",
-          ...slices.map(
-            (slice, index) =>
-              `  { folder: ${JSON.stringify(slice.name)}, segments: ${JSON.stringify(slice.segments)}, feature: feature${index} },`,
-          ),
+          ...slices.flatMap((slice, index) => [
+            "  {",
+            `    folder: ${JSON.stringify(slice.name)},`,
+            `    segments: ${JSON.stringify(slice.segments)},`,
+            `    hasControls: ${String(slice.controls !== null)},`,
+            `    feature: feature${index},`,
+            "  },",
+          ]),
           "];",
         ].join("\n");
   return `${[...header, ...imports].join("\n")}\n\n${list}\n`;
+}
+
+/**
+ * The controls entry's source: one lazy loader per slice with `_feature/controls.tsx`, in name order. Only a dynamic `import()`:
+ * a static import would put every slice's controls into every page that has a mount. A client module (the host that renders the
+ * mounts is one). Formatted as Prettier would.
+ */
+function controlsSource(slices, outFile) {
+  const withControls = slices.filter((slice) => slice.controls !== null);
+  const header = [
+    '"use client";',
+    "",
+    "// GENERATED by scripts/generate-feature-registry.mjs from the feature slices on disk",
+    "// (src/app/[locale]/(feature-<name>)/_feature/controls.tsx). Do not edit; not committed (.gitignore).",
+    'import type { GeneratedControlEntry } from "./control-types";',
+  ];
+  const list =
+    withControls.length === 0
+      ? "export const generatedControls: readonly GeneratedControlEntry[] = [];"
+      : [
+          "export const generatedControls: readonly GeneratedControlEntry[] = [",
+          ...withControls.flatMap((slice) => [
+            "  {",
+            `    folder: ${JSON.stringify(slice.name)},`,
+            `    load: () => import(${JSON.stringify(specifierOf(outFile, slice.controls))}),`,
+            "  },",
+          ]),
+          "];",
+        ].join("\n");
+  return `${header.join("\n")}\n\n${list}\n`;
+}
+
+/** Writes `source` to `file` unless it already holds exactly that; true when it wrote. */
+function writeIfChanged(file, source) {
+  if (existsSync(file) && readFileSync(file, "utf8") === source) return false;
+  mkdirSync(dirname(file), { recursive: true });
+  // Written next to the target and renamed over it: turbo may run two storefront tasks (build and typecheck) at once, and
+  // neither may read a half-written file.
+  const temporary = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temporary, source);
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+  return true;
 }
 
 function main() {
@@ -139,22 +204,16 @@ function main() {
   const outFile =
     option("--out") ??
     join(repositoryRoot, "apps", "storefront", "src", "features", "registry.generated.ts");
+  const controlsOut = option("--controls-out") ?? join(dirname(outFile), "controls.generated.tsx");
   const slices = findSlices(appDir);
-  const source = registrySource(slices, outFile);
-  if (existsSync(outFile) && readFileSync(outFile, "utf8") === source) return;
-  mkdirSync(dirname(outFile), { recursive: true });
-  // Written next to the target and renamed over it: turbo may run two storefront tasks (build and typecheck) at once, and
-  // neither may read a half-written registry.
-  const temporary = `${outFile}.${process.pid}.tmp`;
-  try {
-    writeFileSync(temporary, source);
-    renameSync(temporary, outFile);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-  const names = slices.map((slice) => slice.name);
+  const wroteRegistry = writeIfChanged(outFile, registrySource(slices, outFile));
+  const wroteControls = writeIfChanged(controlsOut, controlsSource(slices, controlsOut));
+  if (!wroteRegistry && !wroteControls) return;
+  const names = slices.map((slice) =>
+    slice.controls === null ? slice.name : `${slice.name} (controls)`,
+  );
   console.log(
-    `feature registry: ${names.length === 0 ? "no feature slices" : names.join(", ")} -> ${relative(process.cwd(), outFile)}`,
+    `feature registry: ${names.length === 0 ? "no feature slices" : names.join(", ")} -> ${relative(process.cwd(), outFile)}, ${relative(process.cwd(), controlsOut)}`,
   );
 }
 

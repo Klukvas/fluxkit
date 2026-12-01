@@ -6,6 +6,7 @@ import { imageHosts } from "../../../../lib/image-hosts.server";
 import { privateMetadata } from "../../../../lib/page-metadata";
 import { routeLocale } from "../../../../lib/route-locale";
 import { messagesByLocale } from "../../../../messages";
+import { pageControls } from "../../../../features/controls.server";
 
 interface CartRouteProps {
   params: Promise<{ locale: string }>;
@@ -18,9 +19,16 @@ export async function generateMetadata({ params }: CartRouteProps): Promise<Meta
 
 /**
  * Shell only. The cart itself is read in the browser (`CartPage`): its cookie has `Path=/store`, so the Next server never
- * sees it. The server contributes what the browser cannot know: the shop's currency digits and the image host allow-list.
+ * sees it. The server contributes what the browser cannot know: the shop's currency digits, the image host allow-list and the
+ * enabled feature controls (the promo code field of an enabled `coupons`, with its texts).
  */
 export default async function CartRoute({ params }: CartRouteProps) {
-  await routeLocale(params);
-  return <CartPage exponent={await getShopExponent()} imageHosts={imageHosts()} />;
+  const locale = await routeLocale(params);
+  return (
+    <CartPage
+      exponent={await getShopExponent()}
+      imageHosts={imageHosts()}
+      controls={await pageControls(locale)}
+    />
+  );
 }

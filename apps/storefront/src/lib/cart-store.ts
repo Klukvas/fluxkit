@@ -15,6 +15,8 @@ import { clientFailure, failureFromResult, failureFromThrown, type Failure } fro
  * - Requests are numbered when they START. An answer replaces the state only when its number is higher than the last
  *   applied one, so a slow older answer cannot undo a newer one ("last request wins").
  * - A failed write (429, network, a refused rule) keeps the previous cart and shows a translated message.
+ * - An identity refresh (`refreshIdentity`: sign-in with its merge, registration, sign-out) drops every answer of a request
+ *   that started before it, even one arriving before its own read: that answer is the previous identity's cart.
  */
 
 export type CartAnnouncement = "updated" | "removed" | "cleared" | "acknowledged";
@@ -31,10 +33,18 @@ export interface CartState {
   announcement: CartAnnouncement | null;
   /** The number of the newest request whose answer was applied. */
   appliedSeq: number;
+  /**
+   * The applied cart is the success answer of this page's own feature write (`writeExtension`); false after any other
+   * applied answer (a read, another write, `applyCart`). The checkout uses it to tell a code the shopper changed here from
+   * one changed elsewhere.
+   */
+  extensionWriteApplied: boolean;
 }
 
 export const CART_BUSY_KEY = "cart";
 export const LOAD_BUSY_KEY = "load";
+/** A feature's cart write (`writeExtension`: a promo code applied or removed) is in flight. */
+export const EXTENSION_BUSY_KEY = "extension";
 /** Never in `busy`: `applyCart` marks nothing as busy, it only needs a key for the reducer. */
 const APPLY_KEY = "apply";
 
@@ -45,6 +55,7 @@ export const initialCartState: CartState = {
   busy: [],
   announcement: null,
   appliedSeq: 0,
+  extensionWriteApplied: false,
 };
 
 export type CartAction =
@@ -56,6 +67,8 @@ export type CartAction =
       cart: Cart;
       announcement: CartAnnouncement | null;
       failure: Failure | null;
+      /** The success answer of `writeExtension` (absent: false). */
+      extensionWrite?: boolean;
     }
   | { type: "failed"; seq: number; key: string | null; failure: Failure }
   | { type: "released"; key: string }
@@ -89,6 +102,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
         announcement: action.announcement,
         busy,
         appliedSeq: action.seq,
+        extensionWriteApplied: action.extensionWrite ?? false,
       };
     }
     case "failed": {
@@ -117,6 +131,12 @@ type CartClient = Pick<
   | "acknowledgeCart"
 >;
 
+/** What a feature's cart request must send: the page's locale (as a query) and no cache. */
+export interface CartWriteCall {
+  locale: string;
+  fetchOptions: { cache: "no-store" };
+}
+
 export interface CartStoreOptions {
   client: CartClient;
   /** The page's locale, so the texts in the cart answer (titles, option names) match the page. */
@@ -133,6 +153,12 @@ export interface CartStore {
   /** Stops following events. A request in flight still finishes and applies. */
   stop(): void;
   refresh(): Promise<CartOutcome>;
+  /**
+   * The session changed (sign-in, which merges the guest cart, registration, sign-out): reads the cart of the new identity.
+   * Every request that started before it belongs to the previous identity: its answer is dropped (released, never shown or
+   * published), whichever answer arrives first. A feature write dropped this way is followed by a read (`writeExtension`).
+   */
+  refreshIdentity(): Promise<CartOutcome>;
   /** Failure of the call is returned, not kept in the shared state: the product page shows it itself. */
   add(variantId: string, quantity: number): Promise<CartOutcome>;
   /**
@@ -148,6 +174,19 @@ export interface CartStore {
   /** `DELETE /store/cart`, then a read: the empty cart (with its currency) is the server's, never built here. */
   clear(): Promise<CartOutcome>;
   acknowledge(): Promise<CartOutcome>;
+  /**
+   * A cart write of an enabled feature's own route (`PUT`/`DELETE /store/cart/coupon`, discounts plan 4.1 and 11): numbered
+   * with every other request of the store and applied by the same rules (only the newest answer shows; a `409` with a cart
+   * replaces it), so a slow quantity answer cannot undo a code and the reverse. A failure is returned to the caller (the
+   * control shows it next to its field), never kept in the shared state; nothing is announced (the control announces).
+   * `busy` holds `EXTENSION_BUSY_KEY` while it runs. An answer dropped because a newer one was applied is followed by a read,
+   * so the shown cart ends up as the server's (the newer answer may have been priced before this write committed). The same
+   * holds the other way round: a write that started before this one and answers after this one's answer was applied is
+   * dropped, then the cart is read again (this answer may have been priced before that write committed).
+   */
+  writeExtension(
+    request: (call: CartWriteCall) => Promise<StoreResult<Cart>>,
+  ): Promise<CartOutcome>;
   /**
    * A cart the API sent in another answer (the `cart` of a checkout's `409 cart_changed`): it replaces the state like the
    * answer of a new request (so an older read still in flight cannot undo it) and is published.
@@ -169,6 +208,10 @@ export function createCartStore(options: CartStoreOptions): CartStore {
   const call = { locale, fetchOptions: NO_STORE };
   let state = initialCartState;
   let lastSeq = 0;
+  /** Requests numbered below it belong to the previous identity (`refreshIdentity`). */
+  let identitySeq = 0;
+  /** The number of the newest applied `writeExtension` answer. */
+  let appliedExtensionSeq = 0;
   let started = false;
   let stopListening: (() => void) | null = null;
   let publishing = false;
@@ -214,13 +257,21 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         dispatch({ type: "released", key });
         throw unexpected;
       }
-      if (reportFailure) dispatch({ type: "failed", seq, key, failure });
+      if (reportFailure && !ofPreviousIdentity(seq))
+        dispatch({ type: "failed", seq, key, failure });
       else dispatch({ type: "released", key });
       return { status: "failed", failure };
     }
     if (result.ok || result.problem.cart !== undefined) {
       const cart = result.ok ? result.data : (result.problem.cart as Cart);
       const failure = result.ok ? null : failureFromResult(result);
+      const outcome: CartOutcome = result.ok
+        ? { status: "ok", cart }
+        : { status: "failed", failure: failure as Failure };
+      if (ofPreviousIdentity(seq)) {
+        dispatch({ type: "released", key });
+        return outcome;
+      }
       dispatch({
         type: "applied",
         seq,
@@ -229,14 +280,33 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         announcement: result.ok ? announcement : null,
         // A 409 with a fresh cart is both: the cart replaces the state and the reason is still shown.
         failure: reportFailure ? failure : null,
+        extensionWrite: key === EXTENSION_BUSY_KEY && result.ok,
       });
-      if (state.appliedSeq === seq) publish(cart);
-      return result.ok ? { status: "ok", cart } : { status: "failed", failure: failure as Failure };
+      if (state.appliedSeq === seq) {
+        if (key === EXTENSION_BUSY_KEY) appliedExtensionSeq = seq;
+        publish(cart);
+      } else if (supersededByExtensionWrite(key, seq)) {
+        void store.refresh();
+      }
+      return outcome;
     }
     const failure = failureFromResult(result);
-    if (reportFailure) dispatch({ type: "failed", seq, key, failure });
+    if (reportFailure && !ofPreviousIdentity(seq)) dispatch({ type: "failed", seq, key, failure });
     else dispatch({ type: "released", key });
     return { status: "failed", failure };
+  }
+
+  function ofPreviousIdentity(seq: number): boolean {
+    return seq < identitySeq;
+  }
+
+  /**
+   * A dropped answer of a write (not a read: a read changed nothing) that started before an applied feature write: that
+   * write's answer may have been priced before this one committed, so the shown cart may lack it. A feature write's own
+   * dropped answer is handled by `writeExtension`.
+   */
+  function supersededByExtensionWrite(key: string, seq: number): boolean {
+    return key !== LOAD_BUSY_KEY && key !== EXTENSION_BUSY_KEY && seq < appliedExtensionSeq;
   }
 
   function refuse(failure: Failure, reportFailure: boolean): CartOutcome {
@@ -271,6 +341,10 @@ export function createCartStore(options: CartStoreOptions): CartStore {
       stopListening = null;
     },
     refresh: () => run(LOAD_BUSY_KEY, null, () => client.getCart(call), true),
+    refreshIdentity() {
+      identitySeq = lastSeq + 1;
+      return store.refresh();
+    },
     add(variantId, quantity) {
       if (!validQuantity(quantity)) return Promise.resolve(refuse(invalidQuantity(), false));
       return run(
@@ -303,6 +377,16 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         true,
       ),
     acknowledge: () => run(CART_BUSY_KEY, "acknowledged", () => client.acknowledgeCart(call), true),
+    async writeExtension(request) {
+      const outcome = await run(
+        EXTENSION_BUSY_KEY,
+        null,
+        () => request({ locale, fetchOptions: NO_STORE }),
+        false,
+      );
+      if (outcome.status === "ok" && state.cart !== outcome.cart) void store.refresh();
+      return outcome;
+    },
     applyCart(cart) {
       const seq = (lastSeq += 1);
       dispatch({ type: "applied", seq, key: APPLY_KEY, cart, announcement: null, failure: null });

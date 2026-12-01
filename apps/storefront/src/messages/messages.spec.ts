@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { messagePlaceholders } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
 import { LEGAL_PLACEHOLDER_MARKER, withoutLegalMarker } from "../config/legal";
+import { FEATURE_CONTROL_MOUNTS } from "../features/control-mounts";
 import { SLOT_NAMES } from "../lib/slots";
 import { messagesByLocale } from "./index";
 
@@ -130,7 +131,8 @@ describe("message keys used in the source", () => {
     `["'](((?:${namespaces.join("|")})\\.[A-Za-z0-9_.]*[A-Za-z0-9_]))["']`,
     "g",
   );
-  const slotNames: ReadonlySet<string> = new Set(SLOT_NAMES);
+  // The UI slot names and the feature control mounts (`features/control-mounts.ts`, `cart.code`) look like keys; they are not.
+  const slotNames: ReadonlySet<string> = new Set([...SLOT_NAMES, ...FEATURE_CONTROL_MOUNTS]);
 
   it("exist in both files (a literal that looks like a key must be a key; plural groups count)", () => {
     const used: [string, string][] = [];
