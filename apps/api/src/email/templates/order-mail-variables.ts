@@ -82,7 +82,10 @@ export const orderPlacedVariablesSchema = z
     discountLines: discountLinesSchema.optional(),
     total: minorUnitsSchema,
     delivery: deliverySchema,
-    /** `expires_at` (ISO 8601 UTC) while the order awaits payment, else `null`. */
+    /**
+     * `expires_at` (ISO 8601 UTC) while an online or manual order awaits payment, else `null`. Always `null` for cash on
+     * delivery: its `expires_at` is a dispatch deadline, not a payment one (ADR 0063 §5); a COD mail never prints it.
+     */
     payBefore: z.iso.datetime().nullable(),
   })
   .strict();
@@ -100,15 +103,48 @@ export const orderClosedVariablesSchema = z
   .object({
     orderNumber: orderNumberSchema,
     paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
+    /**
+     * Cash on delivery only (ADR 0063 step 5): whether the order had been dispatched (its stock sold) before it was closed.
+     * Optional: mails queued before it, and every non-COD order, have none.
+     */
+    codDispatched: z.boolean().optional(),
   })
   .strict();
+
+/** A tracking number a mail may print (the carrier's waybill number). */
+export const ORDER_MAIL_TRACKING_NUMBER_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+const trackingNumberSchema = z.string().regex(ORDER_MAIL_TRACKING_NUMBER_PATTERN);
 
 export const shipmentCreatedVariablesSchema = z
   .object({
     orderNumber: orderNumberSchema,
     /** The shipping method's title of the order snapshot (the carrier's name as the shop shows it), or `null`. */
     carrierTitle: textSchema.nullable(),
-    trackingNumber: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+    trackingNumber: trackingNumberSchema,
+    /** Optional (ADR 0063 step 5): the order's method; `cod` turns "on its way" into "label prepared". */
+    paymentMethod: z.string().regex(PAYMENT_METHOD_CODE_PATTERN).nullable().optional(),
+  })
+  .strict();
+
+/** `order.cod_dispatched` (ADR 0063 step 5): the amount to pay on delivery and the pinned waybill, when it has a number. */
+export const orderCodDispatchedVariablesSchema = z
+  .object({
+    orderNumber: orderNumberSchema,
+    currency: currencySchema,
+    /** The order total: what the carrier collects on delivery (minor units). */
+    total: minorUnitsSchema,
+    carrierTitle: textSchema.nullable(),
+    trackingNumber: trackingNumberSchema.nullable(),
+  })
+  .strict();
+
+/** `order.cod_settled` (ADR 0063 step 5): the collected total. */
+export const orderCodSettledVariablesSchema = z
+  .object({
+    orderNumber: orderNumberSchema,
+    currency: currencySchema,
+    total: minorUnitsSchema,
   })
   .strict();
 
@@ -116,6 +152,8 @@ export type OrderPlacedVariables = z.infer<typeof orderPlacedVariablesSchema>;
 export type OrderPaidVariables = z.infer<typeof orderPaidVariablesSchema>;
 export type OrderClosedVariables = z.infer<typeof orderClosedVariablesSchema>;
 export type ShipmentCreatedVariables = z.infer<typeof shipmentCreatedVariablesSchema>;
+export type OrderCodDispatchedVariables = z.infer<typeof orderCodDispatchedVariablesSchema>;
+export type OrderCodSettledVariables = z.infer<typeof orderCodSettledVariablesSchema>;
 
 /** `text` cut to `ORDER_MAIL_TEXT_MAX_CODE_POINTS` code points (never inside a surrogate pair), `…` marking the cut. */
 export function boundedOrderMailText(text: string): string {

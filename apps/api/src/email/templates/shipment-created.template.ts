@@ -3,6 +3,7 @@ import {
   EMAIL_TEMPLATE_METADATA,
   emailTemplateMetadata,
   html,
+  isCodPaymentMethod,
   type EmailRenderContext,
   type EmailRenderOutput,
   type EmailTemplate,
@@ -26,11 +27,14 @@ function render(
   const { messages } = context;
   const shop = shopNameOf(context);
   const number = variables.orderNumber;
-  const heading = formatMessage(messages, `${KEY}.heading`);
+  // Cash on delivery (ADR 0063 step 5): a waybill is only a prepared label; the parcel leaves with the dispatch, which
+  // has its own mail (`order.cod_dispatched`). Without `paymentMethod` (queued before it) the texts are the ones before.
+  const prefix = isCodPaymentMethod(variables.paymentMethod) ? `${KEY}.cod_` : `${KEY}.`;
+  const heading = formatMessage(messages, `${prefix}heading`);
   const body =
     variables.carrierTitle === null
-      ? formatMessage(messages, `${KEY}.body_without_carrier`, { shop, number })
-      : formatMessage(messages, `${KEY}.body`, { shop, number, carrier: variables.carrierTitle });
+      ? formatMessage(messages, `${prefix}body_without_carrier`, { shop, number })
+      : formatMessage(messages, `${prefix}body`, { shop, number, carrier: variables.carrierTitle });
   const tracking = formatMessage(messages, `${KEY}.tracking`, {
     trackingNumber: variables.trackingNumber,
   });
@@ -38,7 +42,7 @@ function render(
   const link = orderLinkParts(context, KEY);
   const note = formatMessage(messages, `${KEY}.note`, { shop });
   return {
-    subject: formatMessage(messages, `${KEY}.subject`, { number }),
+    subject: formatMessage(messages, `${prefix}subject`, { number }),
     html: html`${headingHtml(context, heading)}${paragraphHtml(context, body)}${paragraphHtml(
       context,
       tracking,
@@ -49,7 +53,8 @@ function render(
 
 /**
  * `shipment.created` (plan 6.3): the carrier accepted the waybill. The tracking number and the carrier's name as the
- * shop shows it; nothing about the recipient (the order mail has what the person already knows).
+ * shop shows it; nothing about the recipient (the order mail has what the person already knows). For cash on delivery it
+ * says "label prepared", not "on its way" (ADR 0063 step 5).
  */
 export const shipmentCreatedTemplate: EmailTemplate<ShipmentCreatedVariables> = Object.freeze({
   key: KEY,

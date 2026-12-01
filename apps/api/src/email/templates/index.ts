@@ -9,6 +9,14 @@ export {
 } from "./customer-password-reset.template.js";
 export { VerifyEmailEmailTemplate, verifyEmailTemplate } from "./customer-verify-email.template.js";
 export { OrderCancelledEmailTemplate, orderCancelledTemplate } from "./order-cancelled.template.js";
+export {
+  OrderCodDispatchedEmailTemplate,
+  orderCodDispatchedTemplate,
+} from "./order-cod-dispatched.template.js";
+export {
+  OrderCodSettledEmailTemplate,
+  orderCodSettledTemplate,
+} from "./order-cod-settled.template.js";
 export { OrderExpiredEmailTemplate, orderExpiredTemplate } from "./order-expired.template.js";
 export { OrderPaidEmailTemplate, orderPaidTemplate } from "./order-paid.template.js";
 export { OrderPlacedEmailTemplate, orderPlacedTemplate } from "./order-placed.template.js";
@@ -20,7 +28,10 @@ export { formatOrderMoney } from "./order-mail-money.js";
 export {
   boundedOrderMailText,
   ORDER_MAIL_MAX_LINES,
+  ORDER_MAIL_TRACKING_NUMBER_PATTERN,
   type OrderClosedVariables,
+  type OrderCodDispatchedVariables,
+  type OrderCodSettledVariables,
   type OrderPaidVariables,
   type OrderPlacedVariables,
   type ShipmentCreatedVariables,

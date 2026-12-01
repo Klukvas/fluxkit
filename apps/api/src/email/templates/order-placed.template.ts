@@ -3,6 +3,7 @@ import {
   EMAIL_TEMPLATE_METADATA,
   emailTemplateMetadata,
   html,
+  isCodPaymentMethod,
   type EmailRenderContext,
   type EmailRenderOutput,
   type EmailTemplate,
@@ -20,6 +21,7 @@ import {
   totalsText,
   type TotalRow,
 } from "./order-mail-parts.js";
+import { formatOrderMoney } from "./order-mail-money.js";
 import { formatUtcDateTime } from "./order-mail-time.js";
 import {
   ORDER_PLACED_SAMPLE,
@@ -93,6 +95,30 @@ function discountRows(context: EmailRenderContext, variables: OrderPlacedVariabl
   ];
 }
 
+/**
+ * What the shopper does about the payment. Cash on delivery (ADR 0063 step 5): pay the total on delivery, plus the carrier's
+ * transfer fee note; never an online deadline, whatever `payBefore` holds (a COD `expires_at` is a dispatch deadline and is
+ * not printed: a carrier hold may keep the order past it). Otherwise the payment deadline while it applies (as before).
+ */
+function paymentLines(context: EmailRenderContext, variables: OrderPlacedVariables): string[] {
+  const { messages } = context;
+  if (isCodPaymentMethod(variables.paymentMethod)) {
+    return [
+      formatMessage(messages, `${KEY}.cod_payment_notice`, {
+        total: formatOrderMoney(variables.total, variables.currency),
+      }),
+      formatMessage(messages, `${KEY}.cod_fee_note`),
+    ];
+  }
+  return variables.payBefore === null
+    ? []
+    : [
+        formatMessage(messages, `${KEY}.payment_notice`, {
+          deadline: formatUtcDateTime(variables.payBefore),
+        }),
+      ];
+}
+
 function render(variables: OrderPlacedVariables, context: EmailRenderContext): EmailRenderOutput {
   const method = paymentMethodParts(context, KEY, variables.paymentMethod);
   const { messages } = context;
@@ -109,12 +135,7 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
   ];
   const delivery = deliveryLines(context, variables);
   const deliveryHeading = formatMessage(messages, `${KEY}.delivery_heading`);
-  const payment =
-    variables.payBefore === null
-      ? null
-      : formatMessage(messages, `${KEY}.payment_notice`, {
-          deadline: formatUtcDateTime(variables.payBefore),
-        });
+  const payment = paymentLines(context, variables);
   const link = orderLinkParts(context, KEY);
   return {
     subject: formatMessage(messages, `${KEY}.subject`, { shop, number }),
@@ -131,7 +152,7 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
         : html`${paragraphHtml(context, deliveryHeading)}${delivery.map((line) =>
             paragraphHtml(context, line),
           )}`
-    }${payment === null ? html`` : paragraphHtml(context, payment)}${link.html}${noteHtml(
+    }${payment.map((line) => paragraphHtml(context, line))}${link.html}${noteHtml(
       context,
       formatMessage(messages, `${KEY}.note`, { shop }),
     )}`,
@@ -146,7 +167,7 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
       "",
       ...totalsText(rows, variables.currency),
       ...(delivery.length === 0 ? [] : ["", deliveryHeading, ...delivery]),
-      ...(payment === null ? [] : ["", payment]),
+      ...(payment.length === 0 ? [] : ["", ...payment]),
       ...link.text,
       "",
       formatMessage(messages, `${KEY}.note`, { shop }),
@@ -156,8 +177,9 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
 
 /**
  * `order.placed` (ADR 0031 decision 14, plan 6.3): the confirmation with the lines, totals, delivery and, while the
- * order awaits payment, the payment deadline. The link to the order is `context.links.action` (a guest's link carries the
- * derived token in the fragment; a customer's goes to the account page).
+ * order awaits payment, the payment deadline; for cash on delivery the pay-on-delivery notice instead (ADR 0063 step 5).
+ * The link to the order is `context.links.action` (a guest's link carries the derived token in the fragment; a customer's
+ * goes to the account page).
  */
 export const orderPlacedTemplate: EmailTemplate<OrderPlacedVariables> = Object.freeze({
   key: KEY,

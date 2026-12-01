@@ -16,18 +16,26 @@ import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { EmailOutbox } from "../outbox/index.js";
 import {
   orderClosedVariables,
+  orderCodDispatchedVariables,
+  orderCodSettledVariables,
   orderPaidVariables,
   orderPlacedVariables,
   shipmentCreatedVariables,
 } from "./order-mail-variables.js";
 
-/** Event type to the mail it causes (plan 6.3). `order.fulfilled` and `shipment.status_changed` send nothing in v1. */
+/**
+ * Event type to the mail it causes (plan 6.3). `order.fulfilled` and `shipment.status_changed` send nothing in v1. The
+ * cash-on-delivery events are subscribed explicitly (ADR 0063 step 5): a COD order never emits `order.paid` or
+ * `order.fulfilled`, so its dispatch and settlement have mails of their own.
+ */
 const MAIL_OF_EVENT = Object.freeze({
   "order.placed": "order.placed",
   "order.paid": "order.paid",
   "order.cancelled": "order.cancelled",
   "order.expired": "order.expired",
   "shipment.created": "shipment.created",
+  "order.cod_dispatched": "order.cod_dispatched",
+  "order.cod_settled": "order.cod_settled",
 } as const);
 
 type HandledEventType = keyof typeof MAIL_OF_EVENT;
@@ -128,6 +136,10 @@ export class OrderMailHandler implements DomainEventHandler {
       case "order.cancelled":
       case "order.expired":
         return orderClosedVariables(view);
+      case "order.cod_dispatched":
+        return orderCodDispatchedVariables(view, this.locale.defaultLocale);
+      case "order.cod_settled":
+        return orderCodSettledVariables(view);
       case "shipment.created": {
         const { shipmentId } = shipmentPayload.parse(event.payload);
         return shipmentCreatedVariables(view, shipmentId, this.locale.defaultLocale);
