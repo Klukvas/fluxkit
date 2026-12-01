@@ -106,6 +106,7 @@ const NOT_ERROR_CODES = new Set([
   "payout_after_closure",
   "cod_amount_unconfirmed",
   "waybill_cancelled_after_dispatch",
+  "waybill_returned_before_dispatch",
   "stale_carrier_answer",
   // Cash-on-delivery discovery reasons of checkout (docs/api/orders.md, ADR 0063 §7): states of a payment method, not
   // problem answers. `store_pickup`, `carrier_no_cod` and `currency_not_supported` are also real shipping-method rules.
