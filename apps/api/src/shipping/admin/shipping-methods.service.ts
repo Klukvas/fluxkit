@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  offersCashOnDelivery,
   TEXT_LIMITS,
   validateShippingPricing,
   type ShippingMethodKind,
@@ -37,6 +38,7 @@ interface MethodState {
   kind: ShippingMethodKind;
   providerCode: string | null;
   providerService: string | null;
+  codEnabled: boolean;
 }
 
 @Injectable()
@@ -54,6 +56,7 @@ export class ShippingMethodsService {
       kind: body.kind,
       providerCode: body.providerCode ?? null,
       providerService: body.providerService ?? null,
+      codEnabled: body.codEnabled ?? false,
     };
     const errors = [
       ...this.textErrors(body),
@@ -65,6 +68,7 @@ export class ShippingMethodsService {
     if (errors.length > 0 || pricing === undefined) {
       throw validationFailed(errors);
     }
+    await this.requireCodCarrier(state);
     try {
       const row = await this.methods.insert({
         code: body.code,
@@ -79,6 +83,7 @@ export class ShippingMethodsService {
         // A new method is inactive unless the admin says otherwise: activating one tightens the checkout.
         isActive: body.isActive ?? false,
         position: body.position ?? 0,
+        codEnabled: state.codEnabled,
       });
       return toShippingMethodResponse(row);
     } catch (error) {
@@ -111,9 +116,14 @@ export class ShippingMethodsService {
         if (current === undefined) {
           throw notFound("Shipping method");
         }
-        const { changes, errors } = await this.planUpdate(current, body, tx);
+        const { changes, errors, state } = await this.planUpdate(current, body, tx);
         if (errors.length > 0) {
           throw validationFailed(errors);
+        }
+        // Switching COD on, or moving a COD method to another carrier or kind, needs a carrier that collects (ADR 0063 §7).
+        // A COD method whose provider was disabled later still takes any other edit, and switching COD off always works.
+        if (body.codEnabled === true || touchesProvider(body)) {
+          await this.requireCodCarrier(state, tx);
         }
         const row = await this.methods.update(id, changes, tx);
         if (row === undefined) {
@@ -149,23 +159,20 @@ export class ShippingMethodsService {
     current: ShippingMethodRow,
     body: UpdateShippingMethodBody,
     executor: DbExecutor,
-  ): Promise<{ changes: ShippingMethodChanges; errors: FieldError[] }> {
+  ): Promise<{ changes: ShippingMethodChanges; errors: FieldError[]; state: MethodState }> {
     const state: MethodState = {
       kind: body.kind ?? (current.kind as ShippingMethodKind),
       providerCode: body.providerCode === undefined ? current.providerCode : body.providerCode,
       providerService:
         body.providerService === undefined ? current.providerService : body.providerService,
+      codEnabled: body.codEnabled ?? current.codEnabled,
     };
-    const touchesProvider =
-      body.kind !== undefined ||
-      body.providerCode !== undefined ||
-      body.providerService !== undefined;
     const errors = [
       ...this.textErrors(body),
       ...stateErrors(state),
       // The enabled-provider check runs when the patch changes what the method points at, or switches the method on.
       // Anything else (a title, a price, switching it off) must still work after a provider was disabled.
-      ...(touchesProvider || body.isActive === true
+      ...(touchesProvider(body) || body.isActive === true
         ? await this.providerErrors(state, executor)
         : []),
     ];
@@ -178,6 +185,7 @@ export class ShippingMethodsService {
       ...(body.countryCodes === undefined ? {} : { countryCodes: body.countryCodes }),
       ...(body.isActive === undefined ? {} : { isActive: body.isActive }),
       ...(body.position === undefined ? {} : { position: body.position }),
+      ...(body.codEnabled === undefined ? {} : { codEnabled: body.codEnabled }),
     };
     if (body.pricing !== undefined) {
       const pricing = this.validPricing(body.pricing, errors);
@@ -187,7 +195,38 @@ export class ShippingMethodsService {
         changes.currency = this.pricing.shopCurrency;
       }
     }
-    return { changes, errors };
+    return { changes, errors, state };
+  }
+
+  /**
+   * ADR 0063 §7: a method offers cash on delivery only through a carrier that collects it. Refused with 409 `rule_violation`:
+   * store pickup (`store_pickup`, no carrier hands anything over), no provider, a provider that is not enabled or does not
+   * declare `cashOnDelivery` (`carrier_no_cod`), or one that does not collect in the shop currency (`currency_not_supported`).
+   * Read from memory, no carrier call. The database CHECK `shipping_method_cod_enabled_check` backs the first two.
+   */
+  private async requireCodCarrier(state: MethodState, executor?: DbExecutor): Promise<void> {
+    if (!state.codEnabled) {
+      return;
+    }
+    if (state.kind === "store_pickup") {
+      throw ruleViolation("Store pickup cannot be paid on delivery.", "store_pickup");
+    }
+    const provider =
+      state.providerCode === null
+        ? undefined
+        : await this.providers.get(state.providerCode, executor);
+    if (provider?.cashOnDelivery === undefined) {
+      throw ruleViolation(
+        "This method's carrier does not collect cash on delivery.",
+        "carrier_no_cod",
+      );
+    }
+    if (!offersCashOnDelivery(provider, this.pricing.shopCurrency)) {
+      throw ruleViolation(
+        "This method's carrier does not collect cash on delivery in the shop currency.",
+        "currency_not_supported",
+      );
+    }
   }
 
   /** Locale rules depend on configuration, so they run here with the core i18n validation. */
@@ -241,6 +280,13 @@ export class ShippingMethodsService {
     }
     return [];
   }
+}
+
+/** Whether a patch changes what the method points at (its kind, provider or service). */
+function touchesProvider(body: UpdateShippingMethodBody): boolean {
+  return (
+    body.kind !== undefined || body.providerCode !== undefined || body.providerService !== undefined
+  );
 }
 
 /** The combinations the database refuses (CHECK constraints), reported as field errors before the insert. */
