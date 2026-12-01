@@ -1,4 +1,7 @@
 import { ProblemException, type FieldError } from "@fluxkit/api-kit";
+import { COUPON_RULES } from "./admin-rules.js";
+
+export { COUPON_RULES };
 
 /*
  * The problems of the coupon admin routes (`docs/api/features-coupons.md`): the API's codes (`not_found`, `conflict`,
@@ -6,15 +9,6 @@ import { ProblemException, type FieldError } from "@fluxkit/api-kit";
  */
 
 export const COUPON_CODE_CONSTRAINT = "coupon_code_key";
-
-/** The `rule` of each `409 rule_violation` of the admin routes. */
-export const COUPON_RULES = Object.freeze({
-  revisionStale: "coupon_revision_stale",
-  codeImmutable: "coupon_code_immutable",
-  typeImmutable: "coupon_type_immutable",
-  limitBelowUses: "coupon_limit_below_uses",
-  deleted: "coupon_deleted",
-});
 
 export function couponNotFound(): ProblemException {
   return new ProblemException({ code: "not_found", detail: "Coupon was not found." });

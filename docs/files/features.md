@@ -46,7 +46,8 @@
     then `CART_EXTENSION_PORT` only. `src/inventory.ts` - `personalDataInventory` (every column `none`, not applicable).
   - `src/admin-coupons.controller.ts` - `/admin/coupons` (`orders.read` for GET, `discounts.manage` for writes; `report` before `:id`).
     `src/admin-schemas.ts` (strict request shapes), `src/admin-responses.ts` (response shapes), `src/admin-problems.ts` (`not_found`,
-    `conflict` at `code`, the `rule_violation` rules). Thin HTTP layer.
+    `conflict` at `code`, the `rule_violation` problems), `src/admin-rules.ts` (the `rule_violation` rule codes; no imports, so the
+    admin slice's spec can read it from source). Thin HTTP layer.
   - `src/admin-coupons.service.ts` - list, get, create (always inactive), PATCH (revision, immutable code and type, limits against the
     write scope's `limitFacts` under the row lock), soft delete, code suggestion; every write one host transaction (`DISCOUNT_ADMIN_WRITES`);
     lock order: targets through the scope's `lockTargets`, then the coupon key exclusive, then the coupon row `FOR UPDATE`. `src/admin-terms.ts` - pure: request and row to `CouponTerms`, rule violations and missing targets as field
