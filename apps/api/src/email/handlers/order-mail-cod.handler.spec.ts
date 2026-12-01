@@ -268,6 +268,24 @@ describe("cash-on-delivery mails (real Postgres, domain events, the outbox)", ()
     expect(text).not.toMatch(/в дорозі|Під час отримання сплатіть/);
   });
 
+  it("a dispatch mail handled after settlement uses the neutral wording even when the waybill does not read delivered (PR3a review)", async () => {
+    const { order, shipment } = await dispatchedOrder();
+    const settled = await settle(order.id, 3_000);
+    expect(settled.status, JSON.stringify(settled.body)).toBe(200);
+    const waybill = await world.pool.query<{ status: string }>(
+      "select status from shipment where id = $1",
+      [shipment.id],
+    );
+    expect(waybill.rows[0]?.status).not.toBe("delivered");
+    await tick();
+    expect((await mailOf(order.id, "order.cod_dispatched")).variables).toMatchObject({
+      shipmentStatus: "delivered",
+    });
+    const text = sentText("відправлено, оплата при отриманні");
+    expect(text).toContain("Замовлення передано перевізнику");
+    expect(text).not.toMatch(/в дорозі|Під час отримання сплатіть/);
+  });
+
   it("no dispatch mail for an order already cancelled when the event is handled; its cancellation mail still goes (step 5 review)", async () => {
     const logs = captureLogs();
     const { order } = await dispatchedOrder();

@@ -145,6 +145,8 @@ function carrierTitleOf(view: AdminOrderView, defaultLocale: string): string | n
 /**
  * `order.cod_dispatched` (ADR 0063 step 5): the total the carrier collects, the tracking number of the waybill the
  * dispatch pinned (`codShipmentId`; `null` when it carries no printable number, the mail still goes) and its status.
+ * A settled order (`fulfilled`) reads as `delivered` whatever the waybill says: the payout means the customer paid the
+ * carrier on delivery, so "on its way, pay when you receive it" would be wrong (PR3a review).
  */
 export function orderCodDispatchedVariables(
   view: AdminOrderView,
@@ -160,7 +162,11 @@ export function orderCodDispatchedVariables(
     trackingNumber:
       tracking !== null && ORDER_MAIL_TRACKING_NUMBER_PATTERN.test(tracking) ? tracking : null,
     // The state when the mail is enqueued: a late-handled event may find the parcel already delivered (step 5 review).
-    ...(pinned === undefined ? {} : { shipmentStatus: pinned.status }),
+    ...(view.status === "fulfilled"
+      ? { shipmentStatus: "delivered" as const }
+      : pinned === undefined
+        ? {}
+        : { shipmentStatus: pinned.status }),
   };
 }
 
