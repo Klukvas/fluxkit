@@ -236,6 +236,9 @@ must not run against COD orders.
 - A live or uncertain carrier operation always outranks the clock: stuck claims become visible operator work, never silent releases or double carrier writes.
 - Settlement and returns are manual in v1. Tracking codes are evidence shown to staff, not settlement (plan, "Settlement, refusal and returns").
 - COD needs every line on hand; backordered goods cannot be sold with COD in v1 (a new restriction, see Refinements).
+- Known limit (step 4 review, raised with the owner): "every line on hand" holds at placement only. A later online order that allows backorders and pays
+  commits on-hand units first, so the COD label or dispatch can then answer `awaiting_stock` (recoverable, no money taken). Changing the commit priority is
+  online stock logic (a red zone) and is out of this scope.
 - Dead end, accepted for v1: a carrier cancels the waybill after dispatch and the parcel is neither returned nor lost. The order stays `fulfilled_unpaid` with the
   attention item `waybill_cancelled_after_dispatch` until the goods come back (`returned` with evidence), a loss is confirmed (`lost`) or a payout arrives.
 - PR3a proves the races with the fake carrier only; production COD needs PR3b (Nova Post fields, bank profile) and the owner's S1 evidence.
@@ -286,6 +289,21 @@ must not run against COD orders.
 - The `cod_attention` open key includes the amount: identical retries dedupe, a second partial payout with another amount is kept.
 - `OrderReadPort` (plugin view) carries `codShipmentId`, `codClosureDisposition` and the payout line (§9); the staff-only closure evidence and attention items
   stay in the admin HTTP view only.
+
+- Checkout (step 4 review): discovery never reports `cod_disabled` (with COD off it offers no COD entry at all, so non-COD shops see unchanged answers);
+  `store_pickup` and `zero_total` are unreachable in discovery (the DB never allows `cod_enabled` on store pickup, and a zero total takes the manual fallback
+  first); the `shipping_method` row is read without a lock, as before: an admin toggling `codEnabled` during a placement can race it, which is harmless because
+  existing COD orders always drain and the carrier capability is still checked.
+
+### Step 6 work list (UI; `TODO(fluxkit): ADR 0063 step 6` marks the sites)
+
+- Admin (orders area, lazy messages): reasons `operation_in_progress`, `no_open_operation`, `not_cod_shipment`, `cod_order_not_open`,
+  `cod_dispatch_deadline_passed`, `waybill_not_found`, `claim_too_recent`, `zero_total`, `carrier_no_cod` (shipment create); labels for every `cod_attention`
+  code including `waybill_returned_before_dispatch`, with the guide line "returned means back at the carrier's branch, not on the shelf: collect the parcel
+  before selling those units"; the lazy-reason fallback passes the code to `errors.reference` like the unknown-code path; method-aware order actions (dispatch,
+  payout, closure, attention resolve, confirm absent) and the COD fields in the order and shipment views.
+- Storefront: the `cod` method name (`payment-method-name.ts`), texts for `cod_amount_limit`, `backorder_lines` and `cod_waybill_pending`, the COD choice
+  in checkout with `payment.cod.feeNote`, and the COD order page (delivery-payment instructions, no Pay button, dispatch deadline wording).
 
 ## Implementation order (PR3a)
 
