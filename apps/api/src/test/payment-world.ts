@@ -18,6 +18,7 @@ import { PaymentProviderRegistry } from "../payments/registry/index.js";
 import type { StartAppOptions, RunningApp } from "./app.js";
 import { AdminOrdersWorld, type PlaceLine, type PlacedForAdmin } from "./admin-orders-world.js";
 import { FakeClock } from "./fake-clock.js";
+import type { TestFeatureMigrations } from "./migrate.js";
 import {
   TEST_PAYMENT_PROVIDER_CODE,
   testPaymentProviders,
@@ -84,14 +85,20 @@ export class PaymentWorld {
     readonly clock: FakeClock,
   ) {}
 
-  static async start(options: StartAppOptions = {}): Promise<PaymentWorld> {
+  static async start(
+    options: StartAppOptions = {},
+    featureMigrations: readonly TestFeatureMigrations[] = [],
+  ): Promise<PaymentWorld> {
     const clock = new FakeClock(new Date());
-    const orders = await AdminOrdersWorld.start({
-      clock,
-      extraPaymentProviders: testPaymentProviders(),
-      paymentCallTimeoutMs: 500,
-      ...options,
-    });
+    const orders = await AdminOrdersWorld.start(
+      {
+        clock,
+        extraPaymentProviders: testPaymentProviders(),
+        paymentCallTimeoutMs: 500,
+        ...options,
+      },
+      featureMigrations,
+    );
     return new PaymentWorld(orders, clock);
   }
 

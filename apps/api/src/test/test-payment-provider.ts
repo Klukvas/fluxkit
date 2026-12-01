@@ -226,11 +226,16 @@ export class TestPaymentProvider implements PaymentProviderPort {
    * www.liqpay.ua form (the only allow-listed handoff host). Specs that exercise ADR 0059 turn this on.
    */
   formHandoff = false;
+  /**
+   * When false, the provider takes one refund per payment, like LiqPay (`@fluxkit/provider-liqpay`: partial refunds yes,
+   * multiple no); core `decideRefund` then refuses a second one while the first is active (`refund_not_allowed`).
+   */
+  multipleRefunds = true;
   get capabilities() {
     return Object.freeze({
       currencies: Object.freeze([...CURRENCY_CODES]),
       partialRefunds: true,
-      multipleRefunds: true,
+      multipleRefunds: this.multipleRefunds,
       invalidateUnpaid: true,
       webhooks: true,
       formHandoff: this.formHandoff,
@@ -301,6 +306,7 @@ export class TestPaymentProvider implements PaymentProviderPort {
     this.gates.clear();
     this.refundMode = "succeeded";
     this.formHandoff = false;
+    this.multipleRefunds = true;
     this.tick = 0;
     this.runId = randomBytes(4).toString("hex");
   }

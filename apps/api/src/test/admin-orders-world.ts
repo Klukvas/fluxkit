@@ -12,7 +12,7 @@ import { CartCatalog } from "./cart-fixtures.js";
 import { requireTestDatabaseUrl } from "./env.js";
 import { http, type HttpResult } from "./http.js";
 import { insertAdminUserRow } from "./inventory-fixtures.js";
-import { ensureMigrated } from "./migrate.js";
+import { ensureMigrated, type TestFeatureMigrations } from "./migrate.js";
 import { PlacedOrders } from "./order-fixtures.js";
 import { checkoutAs, checkoutBody, orderRow } from "./order-http.js";
 import { Shopper } from "./shopper.js";
@@ -73,9 +73,13 @@ export class AdminOrdersWorld {
   private readonly adminIds: string[] = [];
   private counter = 0;
 
-  static async start(options: StartAppOptions = {}): Promise<AdminOrdersWorld> {
+  /** `featureMigrations`: the migrations of the features `options.enabledFeatures` loads (a feature-owned spec). */
+  static async start(
+    options: StartAppOptions = {},
+    featureMigrations: readonly TestFeatureMigrations[] = [],
+  ): Promise<AdminOrdersWorld> {
     const world = new AdminOrdersWorld();
-    await ensureMigrated();
+    await ensureMigrated(featureMigrations);
     const shared: StartAppOptions = {
       rateLimits: { checkout: { maxAttempts: 100_000, windowMinutes: 10 } },
       ...options,

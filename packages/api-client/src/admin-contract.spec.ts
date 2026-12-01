@@ -506,6 +506,7 @@ const KNOWN_PERMISSIONS: readonly AdminOperationPermission[] = [
   "payments.refund",
   "privacy.manage",
   "integrations.manage",
+  "discounts.manage",
   "authenticated",
   "public",
   "denied",

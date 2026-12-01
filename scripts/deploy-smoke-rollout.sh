@@ -52,6 +52,102 @@ expect_status 200 "GET /sitemap.xml with the blog on"
 grep -q "<loc>https://${DOMAIN}/uk/blog</loc>" "$BODY" || fail "/sitemap.xml does not list /uk/blog"
 pass "the storefront image's generated registry has the blog: /uk/blog renders with its link, the sitemap lists it"
 
+# --- the coupons feature on the production images: on, a discounted order, then off with its history readable ---
+# (docs/deployment.md, "Optional features"; discounts plan 13, PR 3). Never enabled on a real shop before discounts PR 4.
+# set_features NAMES: rewrites the one FEATURES_ENABLED line of the env file in place (same file, so its owner and mode stay).
+set_features() {
+  local rest
+  rest=$(grep -v '^FEATURES_ENABLED=' "$WORK/production.env" || true)
+  printf '%s\nFEATURES_ENABLED=%s\n' "$rest" "$1" >"$WORK/production.env"
+}
+COUPON_JAR="$WORK/coupon-cart.txt"
+store_json() { request "$1" "$2" -b "$COUPON_JAR" -c "$COUPON_JAR" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' "${@:3}"; }
+
+store_json PUT /store/cart/coupon --data '{"code":"SMOKE10"}'
+expect_status 404 "PUT /store/cart/coupon with coupons off"
+request GET /admin/coupons -b "$JAR"
+expect_status 404 "GET /admin/coupons with coupons off"
+pass "coupons are off by default: the store and admin coupon routes answer 404"
+
+set_features blog,coupons
+COUPON_MIGRATE_LOG=$(compose run --rm --no-deps -T migrate 2>&1) || fail "migrate with coupons: $COUPON_MIGRATE_LOG"
+[[ "$COUPON_MIGRATE_LOG" == *'Feature "coupons": applied 1 migration'* ]] ||
+  fail "migrate did not apply the coupons' migration: $COUPON_MIGRATE_LOG"
+compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
+request GET /store/config
+expect_status 200 "GET /store/config with coupons on"
+jq -e '.features == ["blog","coupons"]' "$BODY" >/dev/null || fail "GET /store/config features: $(jq -c .features "$BODY")"
+
+# An admin coupon through the edge (the owner has discounts.manage), activated.
+request POST /admin/coupons -b "$JAR" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
+  --data '{"code":"SMOKE10","type":"percentage","basisPoints":1000,"scope":"order"}'
+expect_status 201 "POST /admin/coupons"
+COUPON_ID=$(jq -r .id "$BODY")
+COUPON_REVISION=$(jq -r .revision "$BODY")
+request PATCH "/admin/coupons/${COUPON_ID}" -b "$JAR" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
+  --data "{\"revision\":${COUPON_REVISION},\"active\":true}"
+expect_status 200 "activate the coupon"
+pass "migrate step and API restart with coupons: the migration ran; an admin coupon is created and activated through the edge"
+
+# A digital product written straight into the catalog (the smoke has no catalog), then a guest discounted order.
+COUPON_VARIANT=$(db_owner_sql <<'SQL'
+WITH t AS (
+  INSERT INTO product_type (code, name, requires_shipping) VALUES ('smoke_coupon_digital', '{"uk":"Цифровий","en":"Digital"}', false)
+  RETURNING id
+), p AS (
+  INSERT INTO product (product_type_id, slug, title, status, published_at)
+  SELECT id, 'smoke-coupon-product', '{"uk":"Товар","en":"Product"}', 'active', now() FROM t RETURNING id
+), v AS (
+  INSERT INTO variant (product_id, sku, option_signature, is_default, is_active, track_inventory, allow_backorder, position)
+  SELECT id, 'SMOKE-COUPON-1', '', true, true, false, false, 0 FROM p RETURNING id
+)
+INSERT INTO price (variant_id, currency, amount) SELECT id, 'UAH', 1000 FROM v RETURNING variant_id;
+SQL
+) || fail "could not write the smoke product"
+store_json POST /store/cart/items --data "{\"variantId\":\"${COUPON_VARIANT}\",\"quantity\":1}"
+expect_status 200 "add the smoke product to a cart"
+store_json PUT /store/cart/coupon --data '{"code":" smoke10 "}'
+expect_status 200 "apply the coupon"
+jq -e '.discount.code == "SMOKE10" and .discountTotal.amount == -100 and .total.amount == 900' "$BODY" >/dev/null ||
+  fail "the coupon's cart: $(jq -c '{discount, discountTotal, total}' "$BODY")"
+store_json POST /store/checkout -H "Idempotency-Key: $(python3 -c 'import uuid; print(uuid.uuid4())')" \
+  --data '{"email":"smoke-coupon@example.test","firstName":"Smoke","lastName":"Test","phone":"+380501234567","discountCode":"SMOKE10","expectedDiscountTotal":{"amount":-100,"currency":"UAH"},"expectedTotal":{"amount":900,"currency":"UAH"}}'
+expect_status 201 "a discounted checkout"
+# Gross lines and subtotal, ONE discount: a double subtraction (a net line or subtotal minus the discount again) fails here.
+DISCOUNTED_ORDER='.subtotal.amount == 1000 and .items[0].lineTotal.amount == 1000 and .items[0].discountAmount.amount == 100
+  and .items[0].paidLineTotal.amount == 900 and .discountTotal.amount == -100 and .total.amount == 900'
+jq -e ".order | ${DISCOUNTED_ORDER}" "$BODY" >/dev/null ||
+  fail "the discounted order: $(jq -c '.order | {subtotal, discountTotal, total, items: [.items[] | {lineTotal, discountAmount, paidLineTotal}]}' "$BODY")"
+COUPON_ORDER=$(jq -r .order.number "$BODY")
+COUPON_TOKEN=$(jq -r .accessToken "$BODY")
+[[ "$(db_owner_sql <<<"SELECT d.merchandise_amount FROM order_discount d JOIN sales_order o ON o.id = d.order_id WHERE o.number = '${COUPON_ORDER}';")" == 100 ]] ||
+  fail "the order's discount snapshot does not hold merchandise_amount 100"
+pass "a guest order with the coupon through the edge: subtotal 1000, item discount 100 (snapshot 100), total 900"
+
+# Coupons off on the same database: the order's history stays readable; the coupon rows stay in their tables.
+set_features blog
+compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
+request GET /store/config
+jq -e '.features == ["blog"]' "$BODY" >/dev/null || fail "GET /store/config features after coupons off: $(jq -c .features "$BODY")"
+store_json PUT /store/cart/coupon --data '{"code":"SMOKE10"}'
+expect_status 404 "PUT /store/cart/coupon after coupons off"
+request POST /store/orders/lookup -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
+  --data "{\"number\":\"${COUPON_ORDER}\",\"accessToken\":\"${COUPON_TOKEN}\"}"
+expect_status 200 "guest order lookup after coupons off"
+jq -e ".discounts[0].code == \"SMOKE10\" and ${DISCOUNTED_ORDER}" "$BODY" >/dev/null ||
+  fail "the guest view after coupons off: $(jq -c '{discounts, subtotal, discountTotal, total, items: [.items[] | {lineTotal, discountAmount, paidLineTotal}]}' "$BODY")"
+request GET "/admin/orders?q=${COUPON_ORDER}" -b "$JAR"
+expect_status 200 "admin order list after coupons off"
+COUPON_ORDER_ID=$(jq -r '.items[0].id' "$BODY")
+request GET "/admin/orders/${COUPON_ORDER_ID}" -b "$JAR"
+expect_status 200 "admin order detail after coupons off"
+jq -e --arg id "$COUPON_ID" '.discounts[0].code == "SMOKE10" and .discounts[0].sourceId == $id and .discountTotal.amount == -100' \
+  "$BODY" >/dev/null || fail "the admin view after coupons off: $(jq -c '{discounts, discountTotal}' "$BODY")"
+[[ "$(db_owner_sql <<<"SELECT count(*) FROM coupon WHERE code = 'SMOKE10';")" == 1 ]] || fail "the coupon row is gone after coupons off"
+request GET /admin/coupons -b "$JAR"
+expect_status 404 "GET /admin/coupons after coupons off"
+pass "coupons off on the same database: the discounted order reads the same (guest and admin), the coupon row stays"
+
 # --- a recreated API is found again without restarting the edge (resolver + upstream resolve) ---
 compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
 request GET /store/config

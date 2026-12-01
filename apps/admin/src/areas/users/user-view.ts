@@ -29,6 +29,7 @@ export const USER_ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPer
     "payments.refund",
     "privacy.manage",
     "integrations.manage",
+    "discounts.manage",
   ],
   manager: [
     "catalog.read",
@@ -41,6 +42,7 @@ export const USER_ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPer
     "shipping.manage",
     "email.manage",
     "payments.refund",
+    "discounts.manage",
   ],
   viewer: ["catalog.read"],
 };

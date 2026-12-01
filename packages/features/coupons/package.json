@@ -1,0 +1,41 @@
+{
+  "name": "@fluxkit/feature-coupons",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional coupons feature: promo code definitions and their price adjuster (plan docs/plans/2026-11-27-discounts.md).",
+  "fluxkit": {
+    "feature": "coupons"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "seed": "node --env-file-if-exists=../../../.env dist/seed-command.js",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@fluxkit/api-kit": "workspace:*",
+    "@fluxkit/core": "workspace:*",
+    "@nestjs/common": "12.4.2",
+    "drizzle-orm": "0.45.4",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/core": "12.4.2",
+    "@nestjs/platform-express": "12.4.2",
+    "@nestjs/testing": "12.4.2",
+    "@swc/core": "1.16.20",
+    "@types/node": "26.6.5",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
+    "pg": "8.23.1",
+    "typescript": "6.0.3",
+    "unplugin-swc": "2.0.0",
+    "vitest": "5.0.5"
+  }
+}

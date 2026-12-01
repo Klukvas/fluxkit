@@ -121,6 +121,7 @@ describe("logout, me and change-password", () => {
           "shipping.manage",
           "email.manage",
           "payments.refund",
+          "discounts.manage",
         ],
       });
       await db.update(adminUser).set({ isActive: false }).where(eq(adminUser.id, user.id));
