@@ -295,7 +295,7 @@ must not run against COD orders.
   first); the `shipping_method` row is read without a lock, as before: an admin toggling `codEnabled` during a placement can race it, which is harmless because
   existing COD orders always drain and the carrier capability is still checked.
 
-### Step 6 work list (UI; `TODO(fluxkit): ADR 0063 step 6` marks the sites)
+### Step 6 work list (UI; step 6 resolves every site listed here, marked or not)
 
 - Admin (orders area, lazy messages): reasons `operation_in_progress`, `no_open_operation`, `not_cod_shipment`, `cod_order_not_open`,
   `cod_dispatch_deadline_passed`, `waybill_not_found`, `claim_too_recent`, `zero_total`, `carrier_no_cod` (shipment create); labels for every `cod_attention`
@@ -304,6 +304,11 @@ must not run against COD orders.
   payout, closure, attention resolve, confirm absent) and the COD fields in the order and shipment views.
 - Storefront: the `cod` method name (`payment-method-name.ts`), texts for `cod_amount_limit`, `backorder_lines` and `cod_waybill_pending`, the COD choice
   in checkout with `payment.cod.feeNote`, and the COD order page (delivery-payment instructions, no Pay button, dispatch deadline wording).
+
+- PR3b / S1 note (step 5 review): the COD mails and checkout keep the plan's fee line ("the money-transfer fee is paid separately at the carrier's
+  rates"). Who pays the transfer fee is a carrier or contract setting, so PR3b makes that line conditional on the carrier's COD profile.
+- COD tracking (step 5 review): a COD shipment that reports `returned` straight from `created`, `in_transit` or `arrived` passes through an implied `returning`
+  step in the same transaction, before and after dispatch; non-COD shipments keep the core transitions unchanged (see Open items).
 
 ## Open items (core shipping, outside COD; raised with the owner 2026-12-01)
 
