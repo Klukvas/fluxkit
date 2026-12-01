@@ -61,6 +61,11 @@ export type CodeEvent =
   | { type: "started"; action: CodeAction }
   | { type: "succeeded"; action: CodeAction; code: string | null }
   | { type: "failed"; action: CodeAction; error: CodeError }
+  /**
+   * The answer was dropped because the session changed meanwhile (`CartOutcome.previousIdentity`): it was the previous
+   * identity's cart, so nothing is announced; what was typed stays.
+   */
+  | { type: "dropped"; action: CodeAction }
   | { type: "waitEnded"; wait: CodeWait | null };
 
 /** The error is the message of the running wait (the 429 with its `Retry-After`). */
@@ -94,6 +99,8 @@ export function codeControlReducer(state: CodeControlState, event: CodeEvent): C
             : { kind: "removed" },
         wait: state.wait,
       };
+    case "dropped":
+      return { ...state, busy: null, error: null, retry: null, announcement: null };
     case "failed":
       return {
         ...state,
@@ -146,6 +153,13 @@ export function codeErrorOf(failure: Failure): CodeError {
   const unreadable = failure.messageKey === "errors.invalidResponse";
   return plain(failure.messageKey, serverFailed || unreadable);
 }
+
+/** The message of an action that threw (a bug, reported to the caller): the control must not stay busy. */
+export const UNEXPECTED_ERROR: CodeError = {
+  messageKey: "errors.generic",
+  retryAfterSeconds: null,
+  retryable: false,
+};
 
 /** What is wrong with the typed code before any request: blank, or longer than the route takes. */
 export function draftProblem(draft: string): CodeError | null {

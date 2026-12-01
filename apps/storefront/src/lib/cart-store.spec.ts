@@ -792,8 +792,8 @@ describe("cart store: an identity refresh (sign-in, sign-out, merge)", () => {
       const { calls, code, cart, published } = await codeWriteThenIdentityChange(entry);
       calls[0]?.answer(json(guestWithCode));
       await code;
-      // Never shown, never published: it is the previous identity's cart.
-      expect(cart.getState().cart).toEqual(cartOne);
+      // Never shown, never published: it is the previous identity's cart (and the previous cart is no longer shown either).
+      expect(cart.getState().cart).toBeNull();
       expect(published).toEqual([]);
       calls[2]?.answer(json(identityCart));
       await settle();
@@ -816,4 +816,91 @@ describe("cart store: an identity refresh (sign-in, sign-out, merge)", () => {
       expect(published).toEqual([identityCart.itemCount]);
     },
   );
+});
+
+describe("cart store: refreshIdentity called directly (PR 4 re-check N1, N2)", () => {
+  const PUT_CODE = {
+    method: "PUT",
+    path: "/store/cart/coupon",
+    successStatuses: [200],
+    query: ["locale"],
+  } as const;
+  const previousWithCode: Cart = {
+    ...cartOne,
+    discount: { source: "coupons", code: "SAVE10", status: "applied" },
+  };
+
+  /** A store showing the previous identity's cart with a code write in flight, then `refreshIdentity`. */
+  function writeThenRefresh() {
+    const { client, send, calls } = stagedClient();
+    const { store, published } = storeWith(client);
+    store.applyCart(cartOne);
+    published.length = 0;
+    const code = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "SAVE10" }, options: call }),
+    );
+    const identity = store.refreshIdentity();
+    expect(calls[1]).toMatchObject({ method: "GET", url: "/store/cart?locale=uk" });
+    return { store, calls, code, identity, published };
+  }
+
+  it("(a) drops an answer started earlier that arrives BEFORE the identity read's answer", async () => {
+    const { store, calls, code, identity, published } = writeThenRefresh();
+    calls[0]?.answer(json(previousWithCode));
+    expect(await code).toMatchObject({ status: "ok", previousIdentity: true });
+    expect(store.getState().cart).toBeNull();
+    expect(published).toEqual([]);
+    calls[1]?.answer(json(cartThree));
+    await identity;
+    await settle();
+    expect(store.getState()).toMatchObject({ status: "ready", cart: cartThree });
+    expect(store.getState().busy).not.toContain(EXTENSION_BUSY_KEY);
+    expect(published).toEqual([cartThree.itemCount]);
+  });
+
+  it("(b) drops an answer started earlier that arrives AFTER the identity read's answer", async () => {
+    const { store, calls, code, identity, published } = writeThenRefresh();
+    calls[1]?.answer(json(cartThree));
+    await identity;
+    calls[0]?.answer(json(previousWithCode));
+    expect(await code).toMatchObject({ status: "ok", previousIdentity: true });
+    await settle();
+    expect(store.getState().cart).toEqual(cartThree);
+    expect(store.getState().busy).not.toContain(EXTENSION_BUSY_KEY);
+    expect(published).toEqual([cartThree.itemCount]);
+  });
+
+  it("(c) applies a request started AFTER the identity change normally", async () => {
+    const { client, calls } = stagedClient();
+    const { store, published } = storeWith(client);
+    store.applyCart(cartOne);
+    published.length = 0;
+    const identity = store.refreshIdentity();
+    const quantity = store.setQuantity("v1", 2);
+    calls[0]?.answer(json(cartOne));
+    await identity;
+    calls[1]?.answer(json(cartTwo));
+    const outcome = await quantity;
+    expect(outcome).toEqual({ status: "ok", cart: cartTwo });
+    expect(store.getState()).toMatchObject({ status: "ready", cart: cartTwo });
+    expect(store.getState().announcement).toBe("updated");
+    expect(published).toEqual([cartOne.itemCount, cartTwo.itemCount]);
+  });
+
+  it("(N2) shows no cart of the previous identity while the new identity's cart is read, nor after that read fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { client, calls } = stagedClient();
+    const { store } = storeWith(client);
+    store.applyCart(cartOne);
+    const identity = store.refreshIdentity();
+    // Sign-out: the previous customer's cart is gone at once, the store loads again.
+    expect(store.getState()).toMatchObject({ status: "loading", cart: null });
+    calls[0]?.answer(problem(503, "service_unavailable"));
+    await identity;
+    expect(store.getState()).toMatchObject({
+      status: "error",
+      cart: null,
+      failure: { messageKey: "errors.service_unavailable" },
+    });
+  });
 });

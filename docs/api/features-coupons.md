@@ -1,6 +1,6 @@
 # API: coupons feature
 
-Optional feature `coupons` (`FEATURES_ENABLED`, off by default; the storefront control is the slice of discounts PR 4, `packages/features/coupons/README.md`). Plan
+Optional feature `coupons` (`FEATURES_ENABLED`, off by default; the storefront control is the slice of discounts PR 4 and the admin screens the slice of PR 5, `packages/features/coupons/README.md`; the admin formats the report's integer strings from their digits and sends dates as UTC instants). Plan
 `docs/plans/2026-11-27-discounts.md` (sections 6, 9 and 10), package `packages/features/coupons` (README: tables, evaluation, removal).
 With the flag off none of these routes exists: `404` like an unknown path. Not part of `docs/api/openapi.json`, which lists core routes
 only; the feature's own spec (`packages/features/coupons/src/permissions.spec.ts`) checks that this table lists exactly the routes the
