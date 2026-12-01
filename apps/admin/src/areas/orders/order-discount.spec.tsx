@@ -3,6 +3,7 @@ import { createTranslator, type Translator } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
 import { messagesForArea, renderInRouter } from "../../test-helpers";
 import { MESSAGE_FILES } from "./index";
+import type { DiscountSourceLink } from "../../features/discount-sources";
 import { OrderDetailView } from "./order-detail-view";
 import { StatusLine } from "./order-parts";
 import { orderLineRows, orderTotalRows } from "./order-view";
@@ -138,10 +139,15 @@ const legacy = order({
   shippingDiscountTotal: null,
 });
 
-function detail(t: Translator, value: AdminOrder): string {
+function detail(
+  t: Translator,
+  value: AdminOrder,
+  discountLink: DiscountSourceLink | null = null,
+): string {
   return plain(
     renderInRouter(
       <OrderDetailView
+        discountLink={discountLink}
         t={t}
         uiLocale="en"
         order={value}
@@ -226,6 +232,22 @@ describe("admin order detail with discounts", () => {
       expect(html).toContain(text);
     }
     expect(html).toMatch(/Revision<\/dt>\s*<dd[^>]*>3<\/dd>/);
+  });
+
+  it("links the definition id through the feature registry's link (PR 5), and keeps plain text without one", async () => {
+    const t = await english();
+    const id = "9c1d2e3f-4a5b-4c6d-8e7f-001122334455";
+    // The label is the feature's own message (loaded with the enabled feature); a sentinel text stands in for it here.
+    const linked = detail(t, percentage, {
+      href: `/features/coupons/${id}`,
+      labelKey: "order.discount.sourceId",
+    });
+    expect(linked).toContain(`href="/admin-ui/features/coupons/${id}"`);
+    expect(linked).toMatch(new RegExp(`<a[^>]*>${id}</a>`));
+    // The feature off or deleted: the panel is exactly as before, the id as text.
+    const plainId = detail(t, percentage);
+    expect(plainId).not.toContain("/features/coupons/");
+    expect(plainId).toContain(`<span class="break-all">${id}</span>`);
   });
 
   it("free shipping: the gross shipping, a negative shipping line and the type", async () => {

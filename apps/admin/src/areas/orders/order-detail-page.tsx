@@ -6,6 +6,7 @@ import type {
 } from "@fluxkit/api-client";
 import { Alert, type Translator } from "@fluxkit/ui";
 import { useEffect, useRef, useState } from "react";
+import { useDiscountSourceLink } from "../../features/discount-sources";
 import { useParams } from "react-router";
 import { useI18n } from "../../i18n/i18n-context";
 import { adminClient } from "../../lib/api";
@@ -99,6 +100,8 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
     (signal) => adminClient.getOrder(orderId, { signal }),
     [orderId],
   );
+  // An enabled feature's screen of the discount's definition (extension point, `features/discount-sources.ts`).
+  const discountLink = useDiscountSourceLink(resource.data?.discounts[0]);
   const emails = useAdminEmails(wantsAdminEmails(permissions));
   const [flight] = useState(createSingleFlight);
   const [busy, setBusy] = useState(false);
@@ -303,6 +306,7 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
         actions={offeredActions(order.status, permissions)}
         onAction={open}
         busy={busy || resource.refreshing}
+        discountLink={discountLink}
         payments={
           <PaymentSection
             key={order.id}

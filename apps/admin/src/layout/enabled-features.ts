@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useState } from "react";
 import { featureMessageFile } from "../features/manifest";
 import { FeatureSliceError } from "../features/manifest-rules";
 import { ADMIN_FEATURES } from "../features/registry";
@@ -23,9 +23,18 @@ export function enabledSlices(apiFeatures: readonly string[], slices: readonly s
 }
 
 /** The names a navigation may show: only once known (never while loading or after a failure). */
+const NONE: readonly string[] = [];
+
 export function shownFeatures(state: EnabledFeatures): readonly string[] {
-  return state.status === "ready" ? state.names : [];
+  // One empty list, so the context below keeps its value while the read runs.
+  return state.status === "ready" ? state.names : NONE;
 }
+
+/**
+ * The enabled features the shell knows (`shownFeatures`), for core screens that offer a feature's link through the registry
+ * (the order detail's discount source, `features/discount-sources.ts`). Empty while unknown and outside the shell.
+ */
+export const EnabledFeatureNamesContext = createContext<readonly string[]>([]);
 
 /** What the shell shows for a route of a feature slice; `null` for a core route (its own permission gate decides). */
 export type FeatureRouteGate = "loading" | "failed" | "notFound" | "open";

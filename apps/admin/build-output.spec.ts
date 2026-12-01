@@ -48,8 +48,14 @@ const dist = join(import.meta.dirname, "dist");
  * list and its uk and en `errors` messages: +220 bytes, 465 859 raw alone), each raised from 465 639 raw; merged: 466 077
  * raw, 139 350 gzip (Node 22, gzip level 9; 3 chunks), 277 bytes over the raw cap; raw moves to 470 800 (about measured
  * size plus 1 %; ONE orchestrator decision of 2026-11-30 covering both increments), gzip is unchanged.
+ * Discounts PR 5 (the coupons' manifest, like the blog's, and the order detail's discount-source extension point: the
+ * enabled-features context of the shell and the manifest's optional `discountSources`; the coupon screens and messages are
+ * lazy chunks): 466 077 raw, 139 357 gzip before and 468 005 raw, 139 798 to 139 818 gzip after across builds of the
+ * same code (Node 22, gzip level 9; 3 chunks: the lazy chunks' hashed names in the entry change its gzip size by a few
+ * bytes), at or above the cap, so gzip moves to 141 200 (about measured size plus 1 %, the orchestrator decision of
+ * 2026-12-01 for this PR); raw is unchanged.
  */
-const INITIAL_JS_BUDGET = { raw: 470_800, gzip: 139_800 };
+const INITIAL_JS_BUDGET = { raw: 470_800, gzip: 141_200 };
 
 /** Every lazily loaded area module of the route table. */
 const AREA_MODULES = [

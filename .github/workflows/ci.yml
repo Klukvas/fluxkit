@@ -211,7 +211,8 @@ jobs:
         run: pnpm --filter @fluxkit/storefront exec playwright install --with-deps chromium
       # The storefront suite, then the admin suite; the first failure stops the step and pnpm names the failing package.
       # The default run is the template's (no feature): it also checks the blog and the coupons switched off (blog-off.e2e.ts,
-      # coupons-off.e2e.ts; blog.e2e.ts and coupons.e2e.ts skip themselves).
+      # coupons-off.e2e.ts; blog.e2e.ts and coupons.e2e.ts skip themselves; the admin's blog.e2e.ts and coupons.e2e.ts check
+      # their feature off).
       - run: pnpm test:e2e
       # The optional blog (ADR 0049) switched on: each suite again with its API on FEATURES_ENABLED=blog (and the blog's
       # migration), its blog files only (the other files are written for the template without a feature link in the header).
@@ -231,6 +232,13 @@ jobs:
         env:
           E2E_FEATURES: coupons
         run: pnpm --filter @fluxkit/storefront test:e2e coupons
+      # The coupons' admin slice (discounts plan 13, PR 5): the admin suite again with its API on FEATURES_ENABLED=coupons,
+      # its coupon file only (coupons.e2e.ts; its default-run part checks the feature off in the default run above). One
+      # scenario seeds 9 101 discounted orders by SQL for the report above 2^53 (e2e/support/coupons.ts).
+      - name: Admin coupon scenarios (ADMIN_E2E_FEATURES=coupons)
+        env:
+          ADMIN_E2E_FEATURES: coupons
+        run: pnpm --filter @fluxkit/admin test:e2e coupons
       - name: Upload the Playwright report and traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
