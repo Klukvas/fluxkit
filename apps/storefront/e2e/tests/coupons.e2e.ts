@@ -288,7 +288,7 @@ test("an expired code is refused with the generic text; a code switched off afte
   await expect(control(page).getByRole("button", { name: `Remove code ${live}` })).toBeVisible();
 });
 
-test("after the apply limit the field says to wait (429 with Retry-After); a network failure offers Try again", async ({
+test("a network failure offers Try again; after the apply limit the field says to wait (429 with Retry-After) and Apply stays disabled", async ({
   page,
   shopper,
   admin,
@@ -296,18 +296,10 @@ test("after the apply limit the field says to wait (429 with Retry-After); a net
   const save = codeOf("WAIT10", testInfo.retry);
   await admin.createCoupon(percentage(save, 1000));
   await addScrewdriver(shopper);
-  // The cart owner's apply window (10 per 10 minutes) spent through the API with the page's own cookies and address.
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    expect((await shopper.applyCoupon(`MISS-${String(attempt)}`)).status).toBe(409);
-  }
   await page.goto("/en/cart");
   await waitForHydration(page);
   const group = control(page);
-  await applyCode(group, save);
-  await expect(
-    group.getByText(/^Too many attempts with promo codes\. Try again in \d+ seconds?\.$/).first(),
-  ).toBeVisible();
-  await expect(group.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  const apply = group.getByRole("button", { name: "Apply" });
 
   // No answer at all: the field says so and offers the same request again.
   await page.route("**/store/cart/coupon**", (route) => route.abort("internetdisconnected"));
@@ -318,8 +310,21 @@ test("after the apply limit the field says to wait (429 with Retry-After); a net
   const retry = group.getByRole("button", { name: "Try again" });
   await expect(retry).toBeVisible();
   await page.unroute("**/store/cart/coupon**");
+
+  // The cart owner's apply window (10 per 10 minutes) spent through the API with the page's own cookies and address.
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    expect((await shopper.applyCoupon(`MISS-${String(attempt)}`)).status).toBe(409);
+  }
+  // The retry is the same apply, now over the cart's window.
   await retry.click();
-  // The retry is the same apply, still over the cart's window.
+  await expect(
+    group.getByText(/^Too many attempts with promo codes\. Try again in \d+ seconds?\.$/).first(),
+  ).toBeVisible();
+  await expect(group.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  // Apply waits for the Retry-After time, also after typing (the wait's message stays).
+  await expect(apply).toBeDisabled();
+  await group.getByRole("textbox").fill(`${save}X`);
+  await expect(apply).toBeDisabled();
   await expect(group.getByText(/^Too many attempts with promo codes\./).first()).toBeVisible();
 });
 

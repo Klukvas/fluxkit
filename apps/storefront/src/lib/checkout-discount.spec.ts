@@ -1,6 +1,7 @@
 import type { Cart, ShippingOptions } from "@fluxkit/api-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
+import { publishCartChange } from "./cart-events";
 import { createCartStore } from "./cart-store";
 import { createAttemptManager, webAttemptCrypto, type AttemptStorage } from "./checkout-attempt";
 import { initialCheckoutValues, type CheckoutValues } from "./checkout-form";
@@ -72,7 +73,8 @@ async function sentCheckouts(calls: PendingCall[], count: number): Promise<Pendi
 
 async function setup(cart: Cart, options: ShippingOptions) {
   const { client, calls, send } = stagedClient();
-  const carts = createCartStore({ client, locale: "uk", events: new EventTarget() });
+  const events = new EventTarget();
+  const carts = createCartStore({ client, locale: "uk", events });
   const shipping = createShippingStore({ client, cart: carts, locale: "uk" });
   const storage = memoryStorage();
   const checkout = createCheckoutStore({
@@ -90,7 +92,7 @@ async function setup(cart: Cart, options: ShippingOptions) {
   await settle();
   optionCalls(calls)[0]?.answer(json(options));
   await settle();
-  return { calls, carts, shipping, checkout, send };
+  return { calls, carts, shipping, checkout, send, events };
 }
 
 const NO_METHODS = shippingOptionsOf([], UAH(2000));
@@ -279,6 +281,95 @@ describe("checkout and a promo code control (discounts plan 4.1 and 6.3, PR 4)",
       kind: "blocked",
       reason: "shippingLoading",
     });
+  });
+
+  type Ready = Awaited<ReturnType<typeof setup>>;
+
+  /** A checkout waiting for the shopper to agree to a new delivery price (`409 shipping_changed`). */
+  async function withShippingConsent() {
+    const ready = await setup(discounted, shippingOptionsOf([COURIER], UAH(2000)));
+    ready.checkout.prepare();
+    const first = ready.checkout.submit(courierChoice(), { signedIn: false });
+    (await sentCheckouts(ready.calls, 1))[0]?.answer(
+      problem(409, "shipping_changed", { shipping: { ...COURIER, total: UAH(7000) } }),
+    );
+    await first;
+    expect(ready.checkout.getState().shippingConsent).not.toBeNull();
+    return ready;
+  }
+
+  const cartReadAt = (calls: PendingCall[], from: number) =>
+    calls.slice(from).find((call) => call.method === "GET" && call.url.startsWith("/store/cart"));
+
+  it.each([
+    {
+      source: "another tab (cart-changed event)",
+      trigger: ({ events }: Pick<Ready, "events">) => publishCartChange({ itemCount: 7 }, events),
+    },
+    {
+      source: "a background re-read",
+      trigger: ({ carts }: Pick<Ready, "carts">) => void carts.refresh(),
+    },
+  ])(
+    "a code changed elsewhere ($source) keeps the pending shipping consent and asks to confirm the total",
+    async ({ trigger }) => {
+      const ready = await withShippingConsent();
+      const { calls, carts, checkout } = ready;
+      const before = calls.length;
+      trigger(ready);
+      cartReadAt(calls, before)?.answer(json(replaced));
+      await settle();
+      expect(carts.getState().cart).toEqual(replaced);
+      expect(checkout.getState().shippingConsent).not.toBeNull();
+      expect(checkout.getState().needsConfirmation).toBe(true);
+      // The options follow the new cart; then the shopper confirms the total, and the delivery price is still asked for.
+      optionCalls(calls)
+        .at(-1)
+        ?.answer(json(shippingOptionsOf([{ ...COURIER, total: UAH(6255) }], UAH(1500))));
+      await settle();
+      expect(await checkout.submit(courierChoice(), { signedIn: false })).toEqual({
+        kind: "blocked",
+        reason: "confirmTotal",
+      });
+      checkout.confirmTotal();
+      expect(await checkout.submit(courierChoice(), { signedIn: false })).toEqual({
+        kind: "blocked",
+        reason: "confirmShipping",
+      });
+      expect(checkoutCalls(calls)).toHaveLength(1);
+    },
+  );
+
+  it("a code that arrives with the read following this page's DROPPED write is not this page's success: consent kept, total to confirm", async () => {
+    const { calls, carts, checkout, send } = await withShippingConsent();
+    const write = carts.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "MORE25" }, options: call }),
+    );
+    const before = calls.length;
+    const quantity = carts.setQuantity("a", 2);
+    calls[before]?.answer(json({ ...discounted, total: UAH(3602) }));
+    await quantity;
+    calls.find((call) => call.url.startsWith("/store/cart/coupon"))?.answer(json(replaced));
+    await write;
+    expect(checkout.getState().shippingConsent).not.toBeNull();
+    cartReadAt(calls, before + 1)?.answer(json(replaced));
+    await settle();
+    expect(carts.getState().cart).toEqual(replaced);
+    expect(checkout.getState().shippingConsent).not.toBeNull();
+    expect(checkout.getState().needsConfirmation).toBe(true);
+  });
+
+  it("a failed write of this page changes no consent", async () => {
+    const { calls, carts, checkout, send } = await withShippingConsent();
+    const write = carts.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "NOPE10" }, options: call }),
+    );
+    calls
+      .find((call) => call.url.startsWith("/store/cart/coupon"))
+      ?.answer(problem(409, "discount_unavailable"));
+    await write;
+    expect(checkout.getState().shippingConsent).not.toBeNull();
+    expect(checkout.getState().needsConfirmation).toBe(false);
   });
 
   it("a cart answer with the same code keeps the shipping consent; dispose() stops following the cart", async () => {

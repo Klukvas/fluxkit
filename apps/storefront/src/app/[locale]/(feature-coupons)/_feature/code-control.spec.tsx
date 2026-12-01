@@ -101,6 +101,29 @@ describe("promo code control view", () => {
     expect(html.match(/§features.coupons.error.tooMany/g)).toHaveLength(2);
   });
 
+  it("disables Apply during a 429's Retry-After wait, also after typing, and enables it when the wait ends", () => {
+    const limited = codeControlReducer(initialCodeControlState, {
+      type: "failed",
+      action: { kind: "apply", code: "SAVE10" },
+      error: {
+        messageKey: "features.coupons.error.tooMany",
+        retryAfterSeconds: 42,
+        retryable: false,
+      },
+    });
+    const retyped = codeControlReducer(limited, { type: "edited", draft: "SAVE20" });
+    expect(view({ state: retyped })).toMatch(
+      /<button[^>]*disabled=""[^>]*>§features.coupons.apply</,
+    );
+    expect(view({ state: retyped })).toContain(
+      "§features.coupons.error.tooMany §errors.retryAfter:42",
+    );
+    const ended = codeControlReducer(retyped, { type: "waitEnded", wait: retyped.wait });
+    expect(view({ state: ended })).not.toMatch(
+      /<button[^>]*disabled=""[^>]*>§features.coupons.apply</,
+    );
+  });
+
   it("offers Try again after a network failure", () => {
     const html = view({ state: failed(initialCodeControlState, true), cart: withCode });
     expect(html).toContain("§features.coupons.error.network");

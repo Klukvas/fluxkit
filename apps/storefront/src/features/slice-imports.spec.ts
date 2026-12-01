@@ -5,10 +5,11 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /**
- * The module boundary of the storefront's feature slices (`.dependency-cruiser.cjs`, rule
- * `storefront-reaches-slices-only-through-the-registry`; discounts plan 4.1): exactly two app modules may import a slice, the
- * generated registry (manifests) and the generated controls entry (lazy controls). The REAL rule file runs over a scratch tree
- * with the same paths, so a rule edit that lets another module through (or blocks one of the two) fails here.
+ * The module boundary of the storefront's feature slices (`.dependency-cruiser.cjs`, the `storefront-*slice*` and
+ * `storefront-*-entry-*` rules; discounts plan 4.1): exactly two app modules may import a slice, each only one file of it. The
+ * generated registry reaches only `_feature/feature.ts` (the manifest); the generated controls entry reaches only
+ * `_feature/controls.tsx`, and only through a dynamic `import()` (the lazy chunk). The REAL rule file runs over a scratch tree
+ * with the same paths, so a rule edit that lets another module or file through (or blocks an allowed one) fails here.
  */
 const repositoryRoot = join(import.meta.dirname, "..", "..", "..", "..");
 const cruiser = join(
@@ -21,15 +22,31 @@ const cruiser = join(
 const SLICE = "apps/storefront/src/app/[locale]/(feature-alpha)/_feature";
 const OTHER_SLICE = "apps/storefront/src/app/[locale]/(feature-beta)/_feature";
 
+const REGISTRY = "apps/storefront/src/features/registry.generated.ts";
+const CONTROLS_ENTRY = "apps/storefront/src/features/controls.generated.tsx";
+
 /** The scratch files: path -> source. */
 const files: Record<string, string> = {
   [`${SLICE}/feature.ts`]: "export const feature = { name: 'alpha' };\n",
   [`${SLICE}/controls.tsx`]: "export const controls = {};\n",
-  // Allowed: the two generated entries.
-  "apps/storefront/src/features/registry.generated.ts":
-    'import { feature } from "../app/[locale]/(feature-alpha)/_feature/feature";\nexport const all = [feature];\n',
-  "apps/storefront/src/features/controls.generated.tsx":
-    'export const all = [{ load: () => import("../app/[locale]/(feature-alpha)/_feature/controls") }];\n',
+  [`${SLICE}/helpers.ts`]: "export const helper = 1;\n",
+  // The two generated entries: each imports its one allowed file of a slice, and (refused) other files and import kinds.
+  [REGISTRY]: [
+    'import { feature } from "../app/[locale]/(feature-alpha)/_feature/feature";',
+    'import { helper } from "../app/[locale]/(feature-alpha)/_feature/helpers";',
+    'import { controls } from "../app/[locale]/(feature-alpha)/_feature/controls";',
+    "export const all = [feature, helper, controls];",
+    "",
+  ].join("\n"),
+  [CONTROLS_ENTRY]: [
+    'import { controls } from "../app/[locale]/(feature-beta)/_feature/controls";',
+    "export const all = [",
+    '  { load: () => import("../app/[locale]/(feature-alpha)/_feature/controls") },',
+    '  { load: () => import("../app/[locale]/(feature-alpha)/_feature/helpers") },',
+    "  controls,",
+    "];",
+    "",
+  ].join("\n"),
   // Refused: any other module, static or dynamic, a look-alike name in another folder, and another slice.
   "apps/storefront/src/features/controls.tsx":
     'import { controls } from "../app/[locale]/(feature-alpha)/_feature/controls";\nexport const all = controls;\n',
@@ -81,22 +98,42 @@ afterAll(() => {
   if (scratch !== "") rmSync(scratch, { recursive: true, force: true });
 });
 
+const lines = () =>
+  violations.map((violation) => `${violation.rule}: ${violation.from} -> ${violation.to}`).sort();
+
 describe("storefront slice imports (dependency-cruiser)", () => {
-  it("lets the generated registry and the generated controls entry import a slice", () => {
+  it("lets the registry import a slice's manifest and the controls entry import a slice's controls lazily", () => {
     const allowed = [
-      "apps/storefront/src/features/registry.generated.ts",
-      "apps/storefront/src/features/controls.generated.tsx",
+      `${REGISTRY} -> ${SLICE}/feature.ts`,
+      `${CONTROLS_ENTRY} -> ${SLICE}/controls.tsx`,
     ];
-    expect(violations.filter((violation) => allowed.includes(violation.from))).toEqual([]);
+    expect(
+      violations.filter((violation) => allowed.includes(`${violation.from} -> ${violation.to}`)),
+    ).toEqual([]);
   });
 
-  it("refuses every other import of a slice, static or dynamic, and a slice importing another", () => {
-    expect(violations.map((violation) => `${violation.rule}: ${violation.from}`).sort()).toEqual(
+  it("refuses any other file of a slice from the two entries, and a static import of controls", () => {
+    expect(lines().filter((line) => line.includes(": apps/storefront/src/features/"))).toEqual(
+      expect.arrayContaining([
+        `storefront-registry-reaches-only-slice-manifests: ${REGISTRY} -> ${SLICE}/helpers.ts`,
+        `storefront-registry-reaches-only-slice-manifests: ${REGISTRY} -> ${SLICE}/controls.tsx`,
+        `storefront-controls-entry-reaches-only-slice-controls: ${CONTROLS_ENTRY} -> ${SLICE}/helpers.ts`,
+        `storefront-controls-entry-imports-slice-controls-lazily: ${CONTROLS_ENTRY} -> ${OTHER_SLICE}/controls.tsx`,
+      ]),
+    );
+  });
+
+  it("refuses every other import of a slice, static or dynamic, and a slice importing another (the complete list)", () => {
+    expect(lines()).toEqual(
       [
-        "storefront-reaches-slices-only-through-the-registry: apps/storefront/src/components/cart-page.tsx",
-        "storefront-reaches-slices-only-through-the-registry: apps/storefront/src/features/controls.tsx",
-        "storefront-reaches-slices-only-through-the-registry: apps/storefront/src/features/extra/controls.generated.tsx",
-        `storefront-slices-must-not-import-each-other: ${OTHER_SLICE}/controls.tsx`,
+        `storefront-controls-entry-imports-slice-controls-lazily: ${CONTROLS_ENTRY} -> ${OTHER_SLICE}/controls.tsx`,
+        `storefront-controls-entry-reaches-only-slice-controls: ${CONTROLS_ENTRY} -> ${SLICE}/helpers.ts`,
+        `storefront-reaches-slices-only-through-the-registry: apps/storefront/src/components/cart-page.tsx -> ${SLICE}/controls.tsx`,
+        `storefront-reaches-slices-only-through-the-registry: apps/storefront/src/features/controls.tsx -> ${SLICE}/controls.tsx`,
+        `storefront-reaches-slices-only-through-the-registry: apps/storefront/src/features/extra/controls.generated.tsx -> ${SLICE}/controls.tsx`,
+        `storefront-registry-reaches-only-slice-manifests: ${REGISTRY} -> ${SLICE}/controls.tsx`,
+        `storefront-registry-reaches-only-slice-manifests: ${REGISTRY} -> ${SLICE}/helpers.ts`,
+        `storefront-slices-must-not-import-each-other: ${OTHER_SLICE}/controls.tsx -> ${SLICE}/controls.tsx`,
       ].sort(),
     );
   });

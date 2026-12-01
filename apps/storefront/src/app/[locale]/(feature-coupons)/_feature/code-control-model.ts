@@ -25,6 +25,15 @@ export interface CodeError {
 
 export type CodeAnnouncement = { kind: "applied"; code: string } | { kind: "removed" };
 
+/**
+ * The wait a `429` asked for (`Retry-After`), per action: apply and remove have separate request windows
+ * (`docs/api/features-coupons.md`). The control's timer ends it (`waitEnded` with this same object).
+ */
+export interface CodeWait {
+  kind: CodeAction["kind"];
+  seconds: number;
+}
+
 export interface CodeControlState {
   /** What the shopper typed (kept after a refusal, so a typo can be fixed). */
   draft: string;
@@ -34,6 +43,8 @@ export interface CodeControlState {
   retry: CodeAction | null;
   /** What the polite live region says after a success. */
   announcement: CodeAnnouncement | null;
+  /** The running wait of a `429`: its action stays disabled until it ends. */
+  wait: CodeWait | null;
 }
 
 export const initialCodeControlState: CodeControlState = {
@@ -42,18 +53,31 @@ export const initialCodeControlState: CodeControlState = {
   error: null,
   retry: null,
   announcement: null,
+  wait: null,
 };
 
 export type CodeEvent =
   | { type: "edited"; draft: string }
   | { type: "started"; action: CodeAction }
   | { type: "succeeded"; action: CodeAction; code: string | null }
-  | { type: "failed"; action: CodeAction; error: CodeError };
+  | { type: "failed"; action: CodeAction; error: CodeError }
+  | { type: "waitEnded"; wait: CodeWait | null };
+
+/** The error is the message of the running wait (the 429 with its `Retry-After`). */
+function isWaitMessage(state: CodeControlState): boolean {
+  return state.wait !== null && state.error !== null && state.error.retryAfterSeconds !== null;
+}
 
 export function codeControlReducer(state: CodeControlState, event: CodeEvent): CodeControlState {
   switch (event.type) {
     case "edited":
-      return { ...state, draft: event.draft, error: null, retry: null };
+      // Typing ends an old message, except the wait's: it says why Apply stays disabled.
+      return {
+        ...state,
+        draft: event.draft,
+        error: isWaitMessage(state) ? state.error : null,
+        retry: null,
+      };
     case "started":
       // One action at a time: a second press while one is in flight changes nothing.
       if (state.busy !== null) return state;
@@ -68,6 +92,7 @@ export function codeControlReducer(state: CodeControlState, event: CodeEvent): C
           event.action.kind === "apply" && event.code !== null
             ? { kind: "applied", code: event.code }
             : { kind: "removed" },
+        wait: state.wait,
       };
     case "failed":
       return {
@@ -76,7 +101,15 @@ export function codeControlReducer(state: CodeControlState, event: CodeEvent): C
         error: event.error,
         retry: event.error.retryable ? event.action : null,
         announcement: null,
+        wait:
+          event.error.retryAfterSeconds === null
+            ? state.wait
+            : { kind: event.action.kind, seconds: event.error.retryAfterSeconds },
       };
+    case "waitEnded":
+      // A timer of an older wait (a newer 429 replaced it) ends nothing.
+      if (event.wait === null || state.wait !== event.wait) return state;
+      return { ...state, wait: null, error: isWaitMessage(state) ? null : state.error };
   }
 }
 
@@ -138,14 +171,20 @@ function hasLines(cart: Cart | null): cart is Cart {
 }
 
 /**
- * Apply may be pressed with lines in the cart, nothing in flight and the page not locked (`locked`: the checkout is being
- * sent). A blank field is answered inline on press, so the button stays reachable and says why.
+ * Apply may be pressed with lines in the cart, nothing in flight, no wait of a refused apply running and the page not locked
+ * (`locked`: the checkout is being sent). A blank field is answered inline on press, so the button stays reachable and says why.
  */
 export function canApply(state: CodeControlState, cart: Cart | null, locked: boolean): boolean {
-  return !locked && state.busy === null && hasLines(cart);
+  return !locked && state.busy === null && state.wait?.kind !== "apply" && hasLines(cart);
 }
 
-/** Remove needs an applied code (of any status), nothing in flight and the page not locked. */
+/** Remove needs an applied code (of any status), nothing in flight, no wait of a refused removal and the page not locked. */
 export function canRemove(state: CodeControlState, cart: Cart | null, locked: boolean): boolean {
-  return !locked && state.busy === null && cart !== null && cart.discount !== null;
+  return (
+    !locked &&
+    state.busy === null &&
+    state.wait?.kind !== "remove" &&
+    cart !== null &&
+    cart.discount !== null
+  );
 }

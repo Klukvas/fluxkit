@@ -9,7 +9,9 @@ import {
   type CartState,
 } from "./cart-store";
 import { CART_CHANGED_EVENT, publishCartChange, subscribeToCartChanges } from "./cart-events";
-import { cartLine, cartOf } from "./test-fixtures";
+import type { AccountStore } from "./account-store";
+import { createSessionStores } from "./session-stores";
+import { cartLine, cartOf, customer } from "./test-fixtures";
 import { immediateClient, json, problem, settle, stagedClient } from "./test-fetch";
 
 afterEach(() => vi.restoreAllMocks());
@@ -667,7 +669,7 @@ describe("cart store: a feature's cart write (writeExtension, discounts plan 4.1
     expect(store.getState().busy).toEqual([]);
   });
 
-  it("drops a stale quantity answer that arrives after the code's newer answer (the code stays shown)", async () => {
+  it("drops a quantity answer that started before the code's write and arrived after it, then reads the cart again", async () => {
     const { client, send, calls } = stagedClient();
     const { store, published } = storeWith(client);
     const quantity = store.setQuantity("v1", 2);
@@ -678,9 +680,44 @@ describe("cart store: a feature's cart write (writeExtension, discounts plan 4.1
     await code;
     calls[0]?.answer(json(cartTwo));
     await quantity;
+    // The code stays shown: the older quantity answer is dropped.
     expect(store.getState().cart).toEqual(withCode(cartThree, "SAVE10"));
     expect(published).toEqual([3]);
-    // Nothing was superseded by the code's answer: no extra read.
+    // The code's answer may have been priced before the quantity committed: the cart is read again.
+    expect(calls).toHaveLength(3);
+    expect(calls[2]?.method).toBe("GET");
+    calls[2]?.answer(json(withCode(cartTwo, "SAVE10")));
+    await settle();
+    expect(store.getState().cart).toEqual(withCode(cartTwo, "SAVE10"));
+  });
+
+  it("reads nothing again for a dropped READ older than the code's answer (a read changed nothing on the server)", async () => {
+    const { client, send, calls } = stagedClient();
+    const { store } = storeWith(client);
+    const read = store.refresh();
+    const code = store.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "SAVE10" }, options: call }),
+    );
+    calls[1]?.answer(json(withCode(cartOne, "SAVE10")));
+    await code;
+    calls[0]?.answer(json(cartOne));
+    await read;
+    await settle();
+    expect(store.getState().cart).toEqual(withCode(cartOne, "SAVE10"));
+    expect(calls).toHaveLength(2);
+  });
+
+  it("reads nothing again for an answer dropped by a newer one when no code write is involved (last request wins as before)", async () => {
+    const { client, calls } = stagedClient();
+    const { store } = storeWith(client);
+    const older = store.setQuantity("v1", 2);
+    const newer = store.setQuantity("v1", 3);
+    calls[1]?.answer(json(cartThree));
+    await newer;
+    calls[0]?.answer(json(cartTwo));
+    await older;
+    await settle();
+    expect(store.getState().cart).toEqual(cartThree);
     expect(calls).toHaveLength(2);
   });
 
@@ -703,4 +740,80 @@ describe("cart store: a feature's cart write (writeExtension, discounts plan 4.1
     await settle();
     expect(store.getState().cart).toEqual(withCode(cartThree, "SAVE10"));
   });
+});
+
+describe("cart store: an identity refresh (sign-in, sign-out, merge)", () => {
+  const PUT_CODE = {
+    method: "PUT",
+    path: "/store/cart/coupon",
+    successStatuses: [200],
+    query: ["locale"],
+  } as const;
+  const guestWithCode: Cart = {
+    ...cartOne,
+    discount: { source: "coupons", code: "SAVE10", status: "applied" },
+  };
+  /** The cart of the new identity: the account's (merged) cart after a sign-in, the empty one after a sign-out. */
+  const identityCart = cartThree;
+  const signIn = (account: AccountStore) =>
+    account.login({ email: "shopper@example.test", password: "correct horse battery" });
+  const signOut = (account: AccountStore) => account.logout();
+  const identityChanges = [
+    {
+      name: "sign-in (the guest cart merged)",
+      change: signIn,
+      answer: () => json({ customer: customer(), cartNotices: [] }),
+    },
+    { name: "sign-out", change: signOut, answer: () => new Response(null, { status: 204 }) },
+  ];
+
+  async function codeWriteThenIdentityChange(entry: (typeof identityChanges)[number]) {
+    const { client, send, calls } = stagedClient();
+    const events = new EventTarget();
+    const published: number[] = [];
+    subscribeToCartChanges((change) => published.push(change.itemCount), events);
+    const stores = createSessionStores({ client, locale: "uk", events });
+    stores.cart.applyCart(cartOne);
+    published.length = 0;
+    const code = stores.cart.writeExtension((call) =>
+      send<Cart>(PUT_CODE, { body: { code: "SAVE10" }, options: call }),
+    );
+    const changed = entry.change(stores.account);
+    calls[1]?.answer(entry.answer());
+    await changed;
+    // The session changed: the cart is read again for the new identity.
+    expect(calls[2]).toMatchObject({ method: "GET", url: "/store/cart?locale=uk" });
+    return { calls, code, cart: stores.cart, published };
+  }
+
+  it.each(identityChanges)(
+    "a code answer started before an identity refresh ($name) is dropped, even when it arrives before the identity read's",
+    async (entry) => {
+      const { calls, code, cart, published } = await codeWriteThenIdentityChange(entry);
+      calls[0]?.answer(json(guestWithCode));
+      await code;
+      // Never shown, never published: it is the previous identity's cart.
+      expect(cart.getState().cart).toEqual(cartOne);
+      expect(published).toEqual([]);
+      calls[2]?.answer(json(identityCart));
+      await settle();
+      expect(cart.getState().cart).toEqual(identityCart);
+      expect(published).toEqual([identityCart.itemCount]);
+    },
+  );
+
+  it.each(identityChanges)(
+    "a code answer started before an identity refresh ($name) is dropped when it arrives after the identity read's",
+    async (entry) => {
+      const { calls, code, cart, published } = await codeWriteThenIdentityChange(entry);
+      calls[2]?.answer(json(identityCart));
+      await settle();
+      calls[0]?.answer(json(guestWithCode));
+      await code;
+      await settle();
+      expect(cart.getState().cart).toEqual(identityCart);
+      expect(cart.getState().busy).not.toContain(EXTENSION_BUSY_KEY);
+      expect(published).toEqual([identityCart.itemCount]);
+    },
+  );
 });

@@ -246,7 +246,7 @@ deleted with the feature: the blog's (pages) and the coupons' (control-only). Th
   links) to their islands; `FeatureControls` (`features/controls.tsx`) renders each enabled control lazily at its mount, with no element of
   its own and nothing at all without one, so the page and its script are unchanged while no such feature is on. A control writes the cart
   through the shared store's `writeExtension` (numbered with the page's other cart requests; the checkout waits and re-reads the delivery
-  options on a code change) and calls `confirmEnabled` after a 404: the host reads the config and the cart again and removes the control
+  options on a code change; a code changed elsewhere keeps a pending shipping consent and asks to confirm the total) and calls `confirmEnabled` after a 404: the host reads the config and the cart again and removes the control
   of a feature switched off meanwhile. The coupons' promo code field is the first (`packages/features/coupons/README.md`).
 - **Data.** A slice reads its API through `featureData(name).read(...)`: cached like the catalog under tag `feature:<name>`, but never
   served from the last-good copy (content the shop took back must not survive an outage); an outage shows the error view.

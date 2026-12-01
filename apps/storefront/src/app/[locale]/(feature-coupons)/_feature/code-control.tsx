@@ -2,7 +2,7 @@
 
 import type { Cart } from "@fluxkit/api-client";
 import { Button, Input, LiveRegion, type Translator } from "@fluxkit/ui";
-import { useId, useReducer, useRef, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useId, useReducer, useRef, type KeyboardEvent, type Ref } from "react";
 import { useCart } from "../../../../components/session-provider";
 import type { FeatureControlProps } from "../../../../features/control-types";
 import { APPLY_CODE, REMOVE_CODE } from "./coupon-api";
@@ -10,13 +10,12 @@ import {
   canApply,
   canRemove,
   codeControlReducer,
-  codeErrorOf,
-  draftProblem,
   initialCodeControlState,
   type CodeAction,
   type CodeControlState,
   type CodeError,
 } from "./code-control-model";
+import { runCodeAction } from "./code-control-run";
 
 /** The text of a control error: its message and, for a 429, the wait (core `errors.retryAfter`). */
 export function codeErrorText(t: Translator, error: CodeError): string {
@@ -173,34 +172,29 @@ export function CodeControl({ mount, t, send, disabled, confirmEnabled }: Featur
   const inFlight = useRef(false);
   const idBase = `${mount.replace(".", "-")}-${useId().replace(/:/g, "")}`;
 
+  // A 429's wait keeps its action disabled; the timer ends exactly that wait (a newer 429 starts its own).
+  const wait = state.wait;
+  useEffect(() => {
+    if (wait === null) return undefined;
+    const timer = setTimeout(() => dispatch({ type: "waitEnded", wait }), wait.seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
   async function run(action: CodeAction): Promise<void> {
     if (inFlight.current) return;
-    if (action.kind === "apply") {
-      const problem = draftProblem(action.code);
-      if (problem !== null) {
-        dispatch({ type: "failed", action, error: problem });
-        inputRef.current?.focus();
-        return;
-      }
-    }
     inFlight.current = true;
-    dispatch({ type: "started", action });
     try {
-      const outcome = await store.writeExtension((call) =>
-        action.kind === "apply"
-          ? send<Cart>(APPLY_CODE, { body: { code: action.code.trim() }, options: call })
-          : send<Cart>(REMOVE_CODE, { options: call }),
-      );
-      if (outcome.status === "ok") {
-        dispatch({ type: "succeeded", action, code: outcome.cart.discount?.code ?? null });
-        // The Remove button is gone with the code: the field takes the focus instead of the page body.
-        if (action.kind === "remove") inputRef.current?.focus();
-        return;
-      }
-      // A 404: no live cart, or the feature was switched off after the page rendered (the host then removes the control).
-      if (outcome.failure.status === 404 && !(await confirmEnabled())) return;
-      dispatch({ type: "failed", action, error: codeErrorOf(outcome.failure) });
-      inputRef.current?.focus();
+      await runCodeAction(action, {
+        write: (sent) =>
+          store.writeExtension((call) =>
+            sent.kind === "apply"
+              ? send<Cart>(APPLY_CODE, { body: { code: sent.code.trim() }, options: call })
+              : send<Cart>(REMOVE_CODE, { options: call }),
+          ),
+        confirmEnabled,
+        dispatch,
+        focusField: () => inputRef.current?.focus(),
+      });
     } finally {
       inFlight.current = false;
     }

@@ -156,8 +156,11 @@ export interface CheckoutStore {
   subscribe(listener: () => void): () => void;
   /**
    * Creates the attempt manager when the page opens (browser only), so a missing secure context is shown before a submit, and
-   * starts following the cart's discount code: a new code (applied, replaced or removed) forgets the shipping consent, while
-   * the shipping store reads the options again for the new cart (the quote and the consent are invalidated together).
+   * starts following the cart's discount code (the shipping store reads the options again for the new cart). A pending
+   * shipping consent is forgotten only when the code changed with the success answer of THIS page's own feature write
+   * (`writeExtension`: the shopper changed it here, the quote and the consent are invalidated together). A code changed
+   * elsewhere (another tab, a background re-read, the read after a dropped write) keeps the consent and asks the shopper to
+   * confirm the total (`needsConfirmation`), so an explicit confirm step is never removed silently.
    */
   prepare(): void;
   /** Stops following the cart (the page left). */
@@ -209,10 +212,13 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
     if (stopFollowing !== null) return;
     let code = codeOf(cart.getState().cart);
     stopFollowing = cart.subscribe(() => {
-      const current = codeOf(cart.getState().cart);
+      const cartState = cart.getState();
+      const current = codeOf(cartState.cart);
       if (current === code) return;
       code = current;
-      if (state.shippingConsent !== null) set({ shippingConsent: null });
+      if (state.shippingConsent === null) return;
+      if (cartState.extensionWriteApplied) set({ shippingConsent: null });
+      else if (!state.needsConfirmation) set({ needsConfirmation: true });
     });
   }
 

@@ -108,6 +108,7 @@ describe("promo code control: the state machine", () => {
       error: null,
       retry: null,
       announcement: { kind: "applied", code: "SAVE10" },
+      wait: null,
     });
   });
 
@@ -171,6 +172,61 @@ describe("promo code control: the state machine", () => {
     expect(
       canRemove(codeControlReducer(typed, { type: "started", action: apply }), withCode, false),
     ).toBe(false);
+  });
+
+  it("keeps Apply disabled for the Retry-After wait of a 429 (typing does not end it) and enables it when the wait ends", () => {
+    const typed = codeControlReducer(initialCodeControlState, { type: "edited", draft: "SAVE10" });
+    const started = codeControlReducer(typed, { type: "started", action: apply });
+    const limited = codeControlReducer(started, {
+      type: "failed",
+      action: apply,
+      error: codeErrorOf(failure(429, "too_many_requests", { retryAfterSeconds: 42 })),
+    });
+    expect(limited.wait).toEqual({ kind: "apply", seconds: 42 });
+    expect(canApply(limited, withLines, false)).toBe(false);
+    // Remove has its own window: a wait of Apply does not block it.
+    expect(canRemove(limited, withCode, false)).toBe(true);
+    const retyped = codeControlReducer(limited, { type: "edited", draft: "SAVE20" });
+    expect(retyped).toMatchObject({
+      draft: "SAVE20",
+      wait: { kind: "apply", seconds: 42 },
+      error: { messageKey: "features.coupons.error.tooMany", retryAfterSeconds: 42 },
+    });
+    expect(canApply(retyped, withLines, false)).toBe(false);
+    const ended = codeControlReducer(retyped, { type: "waitEnded", wait: retyped.wait });
+    expect(ended).toMatchObject({ draft: "SAVE20", wait: null, error: null });
+    expect(canApply(ended, withLines, false)).toBe(true);
+  });
+
+  it("a timer of an older wait does not end a newer one; a 429 without Retry-After starts no wait", () => {
+    const first = codeControlReducer(initialCodeControlState, {
+      type: "failed",
+      action: apply,
+      error: codeErrorOf(failure(429, "too_many_requests", { retryAfterSeconds: 5 })),
+    });
+    const second = codeControlReducer(first, {
+      type: "failed",
+      action: apply,
+      error: codeErrorOf(failure(429, "too_many_requests", { retryAfterSeconds: 30 })),
+    });
+    expect(codeControlReducer(second, { type: "waitEnded", wait: first.wait })).toBe(second);
+    const noHeader = codeControlReducer(initialCodeControlState, {
+      type: "failed",
+      action: apply,
+      error: codeErrorOf(failure(429, "too_many_requests")),
+    });
+    expect(noHeader.wait).toBeNull();
+    expect(canApply(noHeader, withLines, false)).toBe(true);
+  });
+
+  it("keeps Remove disabled for the wait of a refused removal", () => {
+    const limited = codeControlReducer(initialCodeControlState, {
+      type: "failed",
+      action: remove,
+      error: codeErrorOf(failure(429, "too_many_requests", { retryAfterSeconds: 9 })),
+    });
+    expect(canRemove(limited, withCode, false)).toBe(false);
+    expect(canApply(limited, withLines, false)).toBe(true);
   });
 
   it("the client failure of a blank field is not mistaken for a network failure", () => {
