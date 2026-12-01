@@ -49,7 +49,7 @@ export class BackInStockTemplate {
 
 An override of `customer.password_reset` or `customer.verify_email` must print `context.links.action` (the page the token is for) and must not print `tokenId`. `admin.test` declares `providerCode` displayable; the `customer.*` templates declare nothing.
 
-The integration security alert has uk/en catalogs and uses configured `DEFAULT_LOCALE`. All five operational variables are allowlisted in `displayVariables`. Its recipient is an active owner read from the existing admin records (`recipientKind: admin`, `adminUserId`), never a request address. Dedupe derives from the inserted audit-row ID returned by `AdminAuditWriter.record` and owner ID, giving each owner one message. Email off creates no row; lookup/render/enqueue failure logs only `integration_alert_failed`, leaves the successful mutation unchanged and may lose the mail. Audit remains durable. No provider response, secret, merchant identity or actor address is a variable. There are ten built-in keys including this alert. The dotted alert key requires no email constraint change; migration 0022 never touches `email_message`.
+The integration security alert has uk/en catalogs and uses configured `DEFAULT_LOCALE`. All five operational variables are allowlisted in `displayVariables`. Its recipient is an active owner read from the existing admin records (`recipientKind: admin`, `adminUserId`), never a request address. Dedupe derives from the inserted audit-row ID returned by `AdminAuditWriter.record` and owner ID, giving each owner one message. Email off creates no row; lookup/render/enqueue failure logs only `integration_alert_failed`, leaves the successful mutation unchanged and may lose the mail. Audit remains durable. No provider response, secret, merchant identity or actor address is a variable. There are twelve built-in keys including this alert and the two cash-on-delivery mails. The dotted alert key requires no email constraint change; migration 0022 never touches `email_message`.
 
 ### Order and shipment mails (email plan step 8)
 
@@ -57,15 +57,17 @@ Category `order`. The variables are frozen when the mail is enqueued: ids, the o
 
 | Key | Variables | Link (`context.links.action`) | Sent when |
 |---|---|---|---|
-| `order.placed` | `orderNumber`, `currency`, `lines` (at most 12 of `{title, variantTitle, quantity, lineTotal}`), `moreLines`, `subtotal`, `shipping`, `discount` (the amount taken off, 0 when none), optional `discountLines` `{code, merchandise, shipping}` (an order with a discount snapshot: the normalized code and the positive savings on the lines and the shipping; absent for a code-free or legacy order and in mails queued before it), `total`, `delivery` `{methodTitle, pickupPoint {number, city, description}, city}`, `payBefore` (ISO instant while the order awaits payment, else `null`) | guest: `{STOREFRONT_PUBLIC_URL}/{locale}/order/{number}#t=<token>`, the token derived at render time from `ORDER_TOKEN_SECRET`, the order id and the order's stored idempotency key (ADR 0023; never stored in the outbox); customer: `{STOREFRONT_PUBLIC_URL}/{locale}/account/orders/{number}`; `null` for an order whose account was deleted | domain event `order.placed` |
+| `order.placed` | `orderNumber`, `currency`, `lines` (at most 12 of `{title, variantTitle, quantity, lineTotal}`), `moreLines`, `subtotal`, `shipping`, `discount` (the amount taken off, 0 when none), optional `discountLines` `{code, merchandise, shipping}` (an order with a discount snapshot: the normalized code and the positive savings on the lines and the shipping; absent for a code-free or legacy order and in mails queued before it), `total`, `delivery` `{methodTitle, pickupPoint {number, city, description}, city}`, `payBefore` (ISO instant while an online or manual order awaits payment, else `null`; always `null` for cash on delivery) | guest: `{STOREFRONT_PUBLIC_URL}/{locale}/order/{number}#t=<token>`, the token derived at render time from `ORDER_TOKEN_SECRET`, the order id and the order's stored idempotency key (ADR 0023; never stored in the outbox); customer: `{STOREFRONT_PUBLIC_URL}/{locale}/account/orders/{number}`; `null` for an order whose account was deleted | domain event `order.placed` |
 | `order.paid` | `orderNumber`, `currency`, `total` | as `order.placed` | `order.paid` |
-| `order.cancelled` | `orderNumber` | none | `order.cancelled` |
-| `order.expired` | `orderNumber` | none | `order.expired` |
-| `shipment.created` | `orderNumber`, `carrierTitle` (the shipping method's title of the order snapshot, or `null`), `trackingNumber` | as `order.placed` | `shipment.created` (the carrier accepted the waybill) |
+| `order.cancelled` | `orderNumber`, optional `codDispatched` (below) | none | `order.cancelled` |
+| `order.expired` | `orderNumber`, optional `codDispatched` (below) | none | `order.expired` |
+| `shipment.created` | `orderNumber`, `carrierTitle` (the shipping method's title of the order snapshot, or `null`), `trackingNumber`, optional nullable `paymentMethod` (below) | as `order.placed` | `shipment.created` (the carrier accepted the waybill) |
+| `order.cod_dispatched` | `orderNumber`, `currency`, `total` (what the carrier collects), `carrierTitle` (as `shipment.created`), `trackingNumber` (of the waybill the dispatch pinned, or `null`) | as `order.placed` | `order.cod_dispatched` (a cash-on-delivery order was dispatched) |
+| `order.cod_settled` | `orderNumber`, `currency`, `total` | as `order.placed` | `order.cod_settled` (the carrier's payout of a COD order was confirmed) |
 
 Rules for all of them:
 - **Outbox display:** each declares every member of its variables in `displayVariables` (the number, amounts and texts the order already shows; no token or link is stored).
-- **One row per event and template:** `dedupe_key = <eventId>:<template key>`, so a redelivered event makes no second mail. `order.fulfilled`, `shipment.status_changed` and `shipment.cancelled` send nothing in v1.
+- **One row per event and template:** `dedupe_key = <eventId>:<template key>`, so a redelivered event makes no second mail. `order.fulfilled`, `shipment.status_changed` and `shipment.cancelled` send nothing in v1. A cash-on-delivery order never emits `order.paid` or `order.fulfilled`; `order.cod_dispatched` and `order.cod_settled` are subscribed explicitly and send their own mails.
 - **Recipient** is the order's contact email (a guest's or a customer's; an order of a deactivated or deleted account still gets its mails), `recipient_kind` is `guest` when the order has a guest token and `customer` otherwise, the locale is the order's. An order without an address, an address no mail header can carry (non-ASCII) and `EMAIL_PROVIDER=none` enqueue nothing (a code-only log).
 - **Guest link:** the API derives it while rendering and checks that the derived token's hash equals the order's stored hash; a mismatch (the secret changed since checkout) fails the mail `render_failed` instead of sending a link that opens nothing. A temporary database failure while reading the order retries the mail (it is not recorded `failed`).
 - An override of an order template must print `context.links.action` when it is not `null` and must not print any variable the schema does not list.
@@ -76,4 +78,21 @@ The outbox (`email_message`), the sender, the jobs and the provider port are int
 
 ### Optional order payment intent (PR1)
 
-`order.placed`, `order.paid`, `order.cancelled`, `order.expired` v1 variables additionally accept optional nullable `paymentMethod` (bounded method code). Omitted/null values preserve queued legacy rendering. New variables carry stored intent separately from invoice evidence. API email dictionaries keep uk/en names under each template's `payment_method.<code>` keys; known methods render a localized name, never a raw-code fallback. Names remain after provider removal; fake/fixture names say test only. PR1 adds online intent only; COD-specific operational instructions arrive with PR3.
+`order.placed`, `order.paid`, `order.cancelled`, `order.expired` v1 variables additionally accept optional nullable `paymentMethod` (bounded method code). Omitted/null values preserve queued legacy rendering. New variables carry stored intent separately from invoice evidence. API email dictionaries keep uk/en names under each template's `payment_method.<code>` keys; known methods render a localized name, never a raw-code fallback. Names remain after provider removal; fake/fixture names say test only. PR1 adds online intent only; the COD wording is in "Cash on delivery" below.
+
+### Cash on delivery (ADR 0063 step 5)
+
+The order mails are method-aware for `paymentMethod: "cod"` (core `isCodPaymentMethod`). Wording rules, which an override keeps:
+
+| Mail | COD wording |
+|---|---|
+| `order.placed` | pay the total on delivery (to the courier or at the carrier's branch), the order is prepared for dispatch, and the carrier's money-transfer fee is paid separately at the carrier's rates (no fee is computed). Never an online payment deadline: the COD `expires_at` is a dispatch deadline, `payBefore` is `null` and even a stored one is not printed |
+| `shipment.created` | "shipping label prepared", never "on its way": the parcel leaves with the dispatch, which has its own mail |
+| `order.cod_dispatched` | on its way; pay the total on delivery; the fee note; the tracking number when there is one |
+| `order.cod_settled` | the payment was received and nothing more is due; never "we are preparing your order" (`order.paid`'s text) |
+| `order.cancelled` | `codDispatched: false` (or absent): cancelled before dispatch, reserved items released, nothing to pay. `codDispatched: true` (closed after dispatch: refused, returned or lost): nothing to pay, and neither released stock nor a refund is promised (the stock was sold; no money was taken) |
+| `order.expired` | the order was not dispatched before its deadline (not "payment not received"), reserved items released, nothing to pay |
+
+- `codDispatched` is set by the API only for a COD order (`fulfilledAt` set: the dispatch sold the stock); `shipment.created` gains `paymentMethod` like the other order mails. Both are optional: a mail queued without them renders exactly as before.
+- All v1 templates keep `version: 1`. Their output changes only for variables no earlier build could queue (COD placement ships with this change); `order-mail-legacy.spec.ts` pins golden digests of every legacy variable shape in uk and en, with and without a link.
+- `order.cod_dispatched` and `order.cod_settled` carry the order link like `order.placed`; `displayVariables` lists every member. The optional `paymentMethod` and `codDispatched` of the older templates are not in their `displayVariables` (their samples do not carry them; as PR1).
