@@ -3,6 +3,15 @@ import { COD_PAYMENT_METHOD, PAYMENT_PLUGIN_CODE_PATTERN } from "@fluxkit/core";
 import { ProblemException, ruleViolation } from "../common/problem.js";
 import type { DbExecutor, Transaction } from "../common/transaction.js";
 import { IntegrationUnavailableError } from "../integrations/installed-integrations.js";
+import {
+  COD_METHOD_VIEW,
+  codEligibility,
+  NOT_A_CHECKOUT,
+  requireCodPlacement,
+  type CheckoutTotal,
+  type CodCheckoutFacts,
+  type CodDiscoveryReason,
+} from "./cod-checkout.js";
 import { PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
 import { PaymentProviders, type ActivePaymentProvider } from "./registry/payment-providers.js";
 import en from "./messages/en.json" with { type: "json" };
@@ -14,7 +23,8 @@ export type PaymentEligibilityReason =
   | "provider_unavailable"
   | "currency_not_supported"
   | "public_url_unavailable"
-  | "label_unavailable";
+  | "label_unavailable"
+  | CodDiscoveryReason;
 export interface PaymentMethodsView {
   readonly methods: { code: string; kind: "online" | "cod"; labelKey: string }[];
   readonly manualFallback: boolean;
@@ -81,41 +91,69 @@ export class PaymentMethodsService {
     return { configured, providers: eligible, reasons };
   }
 
+  /**
+   * The methods of a checkout: the effective online ones in registry order, then `cod` LAST when the shop offers COD and
+   * this order is eligible (ADR 0063 §7), else `cod` with its reason. `manualFallback` only when nothing is configured
+   * (no online provider and COD off) or the total is 0.
+   */
   async discover(
-    total: { amount: number; currency: string },
+    total: CheckoutTotal,
     db: DbExecutor,
+    cod: CodCheckoutFacts,
   ): Promise<PaymentMethodsView> {
     if (total.amount === 0)
       return { methods: [], manualFallback: true, reasons: [{ code: null, reason: "zero_total" }] };
     const effective = await this.effective(total.currency, db);
+    const codDecision = codEligibility(this.config, total, cod);
+    const nothingConfigured = effective.configured.length === 0 && codDecision === null;
+    const online = effective.providers.map(({ code }) => ({
+      code,
+      kind: "online" as const,
+      labelKey: `payment.method.${code}`,
+    }));
+    if (nothingConfigured)
+      return {
+        methods: [],
+        manualFallback: true,
+        reasons: [{ code: null, reason: "no_methods_configured" }],
+      };
     return {
-      methods: effective.providers.map(({ code }) => ({
-        code,
-        kind: "online",
-        labelKey: `payment.method.${code}`,
-      })),
-      manualFallback: effective.configured.length === 0,
+      methods: codDecision?.eligible === true ? [...online, { ...COD_METHOD_VIEW }] : online,
+      manualFallback: false,
       reasons:
-        effective.configured.length === 0
-          ? [{ code: null, reason: "no_methods_configured" }]
-          : effective.reasons,
+        codDecision === null || codDecision.eligible
+          ? effective.reasons
+          : [...effective.reasons, { code: COD_PAYMENT_METHOD, reason: codDecision.reason }],
     };
   }
 
-  /** Authoritative placement check after totals/shipping, before any reservation or order insert. No network. */
+  /**
+   * Authoritative placement check after totals/shipping, before any reservation or order insert. No network. An explicit
+   * `cod` is checked with the discovery predicate (`requireCodPlacement`); the backordered-line check is repeated under the
+   * level lock at the reservation (`CheckoutOrderWriter`).
+   */
   async placement(
     method: string | undefined,
-    total: { amount: number; currency: string },
+    total: CheckoutTotal,
     tx: Transaction,
+    cod?: CodCheckoutFacts,
   ): Promise<string | null> {
     if (total.amount === 0) return null;
+    if (method === COD_PAYMENT_METHOD) {
+      // Under the checkout locks, from the facts read there and memory: no carrier call (ADR 0063 §7). Without facts
+      // (a caller that is not a checkout) COD is never available.
+      requireCodPlacement(this.config, total, cod ?? NOT_A_CHECKOUT);
+      return COD_PAYMENT_METHOD;
+    }
     const effective = await this.effective(total.currency, tx);
-    if (method === undefined && effective.configured.length === 0) return null;
+    // A COD-only shop is configured: an old client's omission is `payment_method_required`, never the manual fallback.
+    const codOffered = this.config.cashOnDelivery.enabled;
+    if (method === undefined && effective.configured.length === 0 && !codOffered) return null;
     const candidates =
       method === undefined
         ? effective.providers
         : effective.providers.filter((provider) => provider.code === method);
-    if (method === COD_PAYMENT_METHOD || candidates.length === 0)
+    if (candidates.length === 0)
       throw ruleViolation(
         "Choose an available payment method.",
         method === undefined ? "payment_method_required" : "payment_method_unavailable",

@@ -11,6 +11,7 @@ import { referenceTestPaymentProviders } from "../../test/reference-provider.js"
 import type { LoadedPaymentProvider } from "./payment-provider-loader.js";
 import { PaymentProviderRegistry } from "./payment-provider-registry.js";
 import { PaymentProviders } from "./payment-providers.js";
+import { NOT_A_CHECKOUT } from "../cod-checkout.js";
 
 /**
  * The gate is keyed by the provider code, not by the package (ADR 0062 §7), so a TEST ONLY provider registered as
@@ -57,7 +58,7 @@ describe("stub-only WayForPay in env mode (ADR 0062 section 7; real app, real Po
   it("is unavailable at checkout and never turns into the manual fallback", async () => {
     const methods = alone.app.get(PaymentMethodsService);
     const db = alone.app.get<Database>(DRIZZLE);
-    expect(await methods.discover(TOTAL, db)).toEqual({
+    expect(await methods.discover(TOTAL, db, NOT_A_CHECKOUT)).toEqual({
       methods: [],
       manualFallback: false,
       reasons: [{ code: "wayforpay", reason: "provider_unavailable" }],
@@ -86,7 +87,7 @@ describe("stub-only WayForPay in env mode (ADR 0062 section 7; real app, real Po
     expect(await providers.configuredCodes()).toEqual(["fake", "wayforpay"]);
     expect((await providers.active()).map((entry) => entry.code)).toEqual(["fake"]);
     const db = beside.app.get<Database>(DRIZZLE);
-    const view = await beside.app.get(PaymentMethodsService).discover(TOTAL, db);
+    const view = await beside.app.get(PaymentMethodsService).discover(TOTAL, db, NOT_A_CHECKOUT);
     expect(view.methods.map((method) => method.code)).toEqual(["fake"]);
     expect(view.manualFallback).toBe(false);
     expect(view.reasons).toEqual([{ code: "wayforpay", reason: "provider_unavailable" }]);

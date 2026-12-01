@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  codDispatchDeadline,
+  COD_PAYMENT_METHOD,
   formatOrderNumber,
+  isLineOnHand,
   guestAccessExpiresAt,
   orderExpiresAt,
   reservationExpiresAt,
@@ -16,6 +19,8 @@ import { isUniqueViolation } from "../common/postgres-errors.js";
 import { checkoutRefused, idempotencyKeyReused } from "../common/problem.js";
 import type { Transaction } from "../common/transaction.js";
 import { ReservationsService } from "../inventory/reservations/reservations.service.js";
+import type { ReservedLine } from "../inventory/reservations/reservations.types.js";
+import { codBackorderRefusal } from "../payments/cod-checkout.js";
 import { ShippingCheckoutService } from "../shipping/store/shipping-checkout.service.js";
 import { deriveAccessToken, type IssuedAccessToken } from "./access-token.js";
 import { CheckoutDiscounts } from "./checkout-discount.js";
@@ -97,8 +102,8 @@ export class CheckoutOrderWriter {
     placement: Placement,
     numberBytes: () => Uint8Array,
   ): Promise<CheckoutOutcome> {
-    const { owner, priced, placedAt, idempotencyKey } = placement;
-    const expiresAt = orderExpiresAt(placedAt, this.config.paymentTtlMinutes);
+    const { owner, priced, idempotencyKey } = placement;
+    const expiresAt = this.expiryOf(placement);
     // The id is drawn here, not by the database, because the guest token is derived from it (ADR 0023).
     const orderId = randomUUID();
     const guestToken =
@@ -131,6 +136,17 @@ export class CheckoutOrderWriter {
       response:
         guestToken === undefined ? { order: view } : { order: view, accessToken: guestToken.token },
     };
+  }
+
+  /**
+   * The order's `expires_at`: a cash-on-delivery order gets its dispatch deadline (ADR 0063 §5: `ORDER_COD_DISPATCH_TTL_HOURS`,
+   * never the payment TTL, so no invoice margin or expiry deferral applies); every other order the payment TTL. The
+   * reservations add core's grace to it either way (`writeLines`).
+   */
+  private expiryOf(placement: Placement): Date {
+    return placement.paymentMethod === COD_PAYMENT_METHOD
+      ? codDispatchDeadline(placement.placedAt, this.config.codDispatchTtlHours)
+      : orderExpiresAt(placement.placedAt, this.config.paymentTtlMinutes);
   }
 
   /** The order row of a placement, without its number (drawn per insert attempt). */
@@ -182,20 +198,8 @@ export class CheckoutOrderWriter {
     placement: Placement,
     expiresAt: Date,
   ): Promise<void> {
-    const { stored, lines, priced } = placement;
-    const reserved = await this.reservations.reserveMany(
-      tx,
-      stored.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
-      { expiresAt: reservationExpiresAt(expiresAt), reference: order.number },
-    );
-    if (!reserved.ok) {
-      throw checkoutRefused(
-        reserved.refusals.map((refusal) => ({
-          path: `lines.${String(stored.findIndex((line) => line.variantId === refusal.variantId))}`,
-          code: refusal.reason,
-        })),
-      );
-    }
+    const { lines, priced } = placement;
+    const reserved = await this.reserve(tx, order, placement, expiresAt);
     const itemRows = await this.orders.insertItems(
       tx,
       lines.map((line, position) => ({
@@ -223,7 +227,7 @@ export class CheckoutOrderWriter {
     const itemByPosition = new Map(itemRows.map((row) => [row.position, row.id]));
     await this.orders.insertReservationLinks(
       tx,
-      reserved.lines.flatMap((entry, position) => {
+      reserved.flatMap((entry, position) => {
         const orderItemId = itemByPosition.get(position);
         if (orderItemId === undefined) {
           throw new Error(`Order line ${String(position)} was not inserted`);
@@ -233,6 +237,59 @@ export class CheckoutOrderWriter {
           : [];
       }),
     );
+  }
+
+  /**
+   * The holds of every line, all or nothing. A cash-on-delivery order also needs every hold covered by stock on hand: the
+   * placement check read the levels before their locks, this is the same rule under them (ADR 0063 §7), and the refusal
+   * rolls the whole placement back, the holds included.
+   */
+  private async reserve(
+    tx: Transaction,
+    order: OrderRow,
+    placement: Placement,
+    expiresAt: Date,
+  ): Promise<readonly ReservedLine[]> {
+    const { stored } = placement;
+    const reserved = await this.reservations.reserveMany(
+      tx,
+      stored.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
+      { expiresAt: reservationExpiresAt(expiresAt), reference: order.number },
+    );
+    if (!reserved.ok) {
+      throw checkoutRefused(
+        reserved.refusals.map((refusal) => ({
+          path: `lines.${String(stored.findIndex((line) => line.variantId === refusal.variantId))}`,
+          code: refusal.reason,
+        })),
+      );
+    }
+    if (placement.paymentMethod === COD_PAYMENT_METHOD) {
+      await this.requireHoldsOnHand(tx, reserved.lines);
+    }
+    return reserved.lines;
+  }
+
+  /**
+   * Under the level locks `reserveMany` still holds: each hold must fit the units on hand nobody held before it (core
+   * `isLineOnHand` on the level minus this hold), else the order would wait for a backorder (`backorder_lines`).
+   */
+  private async requireHoldsOnHand(tx: Transaction, lines: readonly ReservedLine[]): Promise<void> {
+    const ids = lines.flatMap((line) => (line.kind === "reserved" ? [line.reservation.id] : []));
+    const levels = await this.orders.levelsOfReservations(tx, ids);
+    if (levels.length !== ids.length) {
+      throw new Error("A reservation of the placement has no level row.");
+    }
+    const covered = levels.every((level) =>
+      isLineOnHand(
+        { trackInventory: true, allowBackorder: true },
+        { onHand: level.onHand, reserved: level.reserved - level.quantity },
+        level.quantity,
+      ),
+    );
+    if (!covered) {
+      throw codBackorderRefusal();
+    }
   }
 
   /** The cart is empty from now on: its lines and its selection go, the row stays (the cookie and the replay use it). */

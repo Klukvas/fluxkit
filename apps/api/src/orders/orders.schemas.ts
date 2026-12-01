@@ -129,6 +129,13 @@ export const paymentMethodsResponseSchema = z.object({
         "currency_not_supported",
         "public_url_unavailable",
         "label_unavailable",
+        // Cash on delivery (`code: "cod"`, ADR 0063 §7), in the order core checks them; only while PAYMENT_COD_ENABLED is true.
+        "no_shipping_method",
+        "shipping_not_cod",
+        "carrier_no_cod",
+        "store_pickup",
+        "backorder_lines",
+        "cod_amount_limit",
       ]),
     }),
   ),

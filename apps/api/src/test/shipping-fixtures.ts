@@ -18,6 +18,8 @@ export interface TestMethodOptions {
   description?: Record<string, string> | null;
   currency?: string;
   position?: number;
+  /** `cod_enabled` (ADR 0063 §7); the database refuses it without a provider or for store pickup. */
+  codEnabled?: boolean;
 }
 
 export interface TestMethod {
@@ -38,8 +40,8 @@ export class ShippingMethods {
     const kind = options.kind ?? "address";
     const result = await this.pool.query<{ id: string }>(
       `insert into shipping_method (code, title, description, kind, provider_code, provider_service, pricing,
-                                    currency, country_codes, is_active, position)
-       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb, $8, $9::text[], $10, $11) returning id`,
+                                    currency, country_codes, is_active, position, cod_enabled)
+       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb, $8, $9::text[], $10, $11, $12) returning id`,
       [
         code,
         JSON.stringify(options.title ?? { uk: "Кур'єр", en: "Courier" }),
@@ -58,6 +60,7 @@ export class ShippingMethods {
         options.countryCodes ?? ["UA"],
         options.isActive ?? true,
         options.position ?? this.counter,
+        options.codEnabled ?? false,
       ],
     );
     const id = result.rows[0]?.id;
