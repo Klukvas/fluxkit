@@ -1,6 +1,6 @@
 # 0064. Versioned carrier bank profiles for cash on delivery
 
-The owner chose C on 2026-12-01: land the restricted store in a separate prerequisite PR. The storage and API design below is proposed for review.
+The owner chose C on 2026-12-01: land the restricted store in a separate prerequisite PR. Design by the architect role, reviewed by the orchestrator and by a separate QA review (2026-12-01).
 
 ## Context
 

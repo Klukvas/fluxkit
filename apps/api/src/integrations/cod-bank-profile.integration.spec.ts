@@ -54,17 +54,20 @@ const bodyFor = (expectedVersion: number): PutCodBankProfileBody => ({
   currentPassword: PASSWORD,
 });
 
-/** Nest evaluates a function message before printing it, so a lazy message is formatted by its result. */
+const INSPECT_ALL = { depth: null, maxArrayLength: null, maxStringLength: null } as const;
+
+/**
+ * Renders a logger argument every way it could reach a log: a lazy message (a function Nest calls first) by its result,
+ * a class by its name, and an object both through its own `inspect.custom` and without it, so neither can hide a value.
+ */
 function formatLogArgument(arg: unknown): string {
-  if (typeof arg === "function") return formatLogArgument((arg as () => unknown)());
-  return typeof arg === "string"
-    ? arg
-    : inspect(arg, {
-        depth: null,
-        maxArrayLength: null,
-        maxStringLength: null,
-        customInspect: false,
-      });
+  if (typeof arg === "function") {
+    return /^class[\s{]/.test(Function.prototype.toString.call(arg))
+      ? arg.name
+      : formatLogArgument((arg as () => unknown)());
+  }
+  if (typeof arg === "string") return arg;
+  return `${inspect(arg, { ...INSPECT_ALL, customInspect: false })} ${inspect(arg, { ...INSPECT_ALL, customInspect: true })}`;
 }
 
 function captureProfileLogs() {
@@ -79,9 +82,17 @@ it("captures nested values from static, instance and lazy logger calls", () => {
       context: { profile: { value: "synthetic-instance-log-marker" } },
     });
     Logger.log(() => ({ profile: { value: "synthetic-lazy-log-marker" } }));
+    Logger.log(() => ({ [inspect.custom]: () => "synthetic-custom-inspect-marker" }));
+    Logger.log(
+      class SyntheticLogClass {
+        readonly kind = "fixture";
+      },
+    );
     expect(logs.text()).toContain("synthetic-static-log-marker");
     expect(logs.text()).toContain("synthetic-instance-log-marker");
     expect(logs.text()).toContain("synthetic-lazy-log-marker");
+    expect(logs.text()).toContain("synthetic-custom-inspect-marker");
+    expect(logs.text()).toContain("SyntheticLogClass");
   } finally {
     logs.stop();
   }

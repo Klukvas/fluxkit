@@ -147,11 +147,15 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
   });
 
   it("installs and removes its objects in public even with another schema first in search_path", async () => {
-    const shadow = "cod_bank_profile_shadow";
+    // A fresh name per run: the cleanup below may only drop a schema this case created.
+    const shadow = `cod_bank_profile_shadow_${randomUUID().replaceAll("-", "")}`;
     await pool.query(down);
     const client = await pool.connect();
+    let createdShadow = false;
+    let releaseError: Error | undefined;
     try {
       await client.query(`create schema ${shadow}`);
+      createdShadow = true;
       await client.query(`set search_path = ${shadow}, public`);
       await migrate(drizzle(client), { migrationsFolder });
       const placed = await client.query<{ name: string; schema: string }>(
@@ -171,10 +175,20 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
       await client.query(down);
       expect(await schemaState()).toMatchObject({ columns: [], triggers: [] });
     } finally {
-      await client.query(`drop schema if exists ${shadow} cascade`);
-      await client.query("reset search_path");
-      client.release();
+      try {
+        // The down script runs its own transaction; a failure inside it leaves this connection aborted.
+        await client.query("rollback");
+        if (createdShadow) await client.query(`drop schema ${shadow} cascade`);
+        await client.query("reset search_path");
+      } catch (cleanupError) {
+        // Discard the connection instead of returning a broken one to the pool; the test's own error stays primary.
+        releaseError =
+          cleanupError instanceof Error ? cleanupError : new Error(String(cleanupError));
+      } finally {
+        client.release(releaseError);
+      }
     }
+    if (releaseError !== undefined) throw releaseError;
     await migrate(drizzle(pool), { migrationsFolder });
     assertAppliedSchema(await schemaState());
   });
