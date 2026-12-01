@@ -1,4 +1,4 @@
-CREATE TABLE "cod_bank_profile_version" (
+CREATE TABLE "public"."cod_bank_profile_version" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"provider_code" text NOT NULL,
 	"version" integer NOT NULL,
@@ -17,10 +17,10 @@ CREATE TABLE "cod_bank_profile_version" (
 	CONSTRAINT "cod_bank_profile_version_currency_check" CHECK ("cod_bank_profile_version"."currency" = 'UAH')
 );
 --> statement-breakpoint
-ALTER TABLE "cod_bank_profile_version" ADD CONSTRAINT "cod_bank_profile_version_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."admin_user"("id") ON DELETE set null ON UPDATE no action;
+ALTER TABLE "public"."cod_bank_profile_version" ADD CONSTRAINT "cod_bank_profile_version_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."admin_user"("id") ON DELETE set null ON UPDATE no action;
 --> statement-breakpoint
 -- Keep the highest generation per carrier. Only the staff FK's referential action may clear the creator.
-CREATE FUNCTION "cod_bank_profile_version_immutable"() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION "public"."cod_bank_profile_version_immutable"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF pg_trigger_depth() > 1 AND OLD.created_by IS NOT NULL AND NEW.created_by IS NULL
@@ -37,5 +37,5 @@ BEGIN
   RAISE EXCEPTION 'COD bank profile version is protected' USING ERRCODE = 'restrict_violation';
 END;
 $$;--> statement-breakpoint
-CREATE TRIGGER "cod_bank_profile_version_immutable" BEFORE UPDATE OR DELETE ON "cod_bank_profile_version" FOR EACH ROW EXECUTE FUNCTION "cod_bank_profile_version_immutable"();--> statement-breakpoint
-CREATE TRIGGER "cod_bank_profile_version_no_truncate" BEFORE TRUNCATE ON "cod_bank_profile_version" FOR EACH STATEMENT EXECUTE FUNCTION "append_only_refuse_truncate"();
+CREATE TRIGGER "cod_bank_profile_version_immutable" BEFORE UPDATE OR DELETE ON "public"."cod_bank_profile_version" FOR EACH ROW EXECUTE FUNCTION "public"."cod_bank_profile_version_immutable"();--> statement-breakpoint
+CREATE TRIGGER "cod_bank_profile_version_no_truncate" BEFORE TRUNCATE ON "public"."cod_bank_profile_version" FOR EACH STATEMENT EXECUTE FUNCTION "public"."append_only_refuse_truncate"();

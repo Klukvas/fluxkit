@@ -146,6 +146,39 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
     await migrate(drizzle(pool), { migrationsFolder });
   });
 
+  it("installs and removes its objects in public even with another schema first in search_path", async () => {
+    const shadow = "cod_bank_profile_shadow";
+    await pool.query(down);
+    const client = await pool.connect();
+    try {
+      await client.query(`create schema ${shadow}`);
+      await client.query(`set search_path = ${shadow}, public`);
+      await migrate(drizzle(client), { migrationsFolder });
+      const placed = await client.query<{ name: string; schema: string }>(
+        `select relname as name, nspname as schema from pg_class
+         join pg_namespace on pg_namespace.oid = relnamespace
+         where relname = $1 and relkind = 'r'
+         union all
+         select proname, nspname from pg_proc join pg_namespace on pg_namespace.oid = pronamespace
+         where proname = 'cod_bank_profile_version_immutable'
+         order by 1`,
+        [table],
+      );
+      expect(placed.rows).toEqual([
+        { name: table, schema: "public" },
+        { name: "cod_bank_profile_version_immutable", schema: "public" },
+      ]);
+      await client.query(down);
+      expect(await schemaState()).toMatchObject({ columns: [], triggers: [] });
+    } finally {
+      await client.query(`drop schema if exists ${shadow} cascade`);
+      await client.query("reset search_path");
+      client.release();
+    }
+    await migrate(drizzle(pool), { migrationsFolder });
+    assertAppliedSchema(await schemaState());
+  });
+
   function assertAppliedSchema(state: Awaited<ReturnType<typeof schemaState>>) {
     expect(state.columns).toEqual(
       [

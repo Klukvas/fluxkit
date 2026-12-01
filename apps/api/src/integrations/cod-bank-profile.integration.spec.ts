@@ -54,28 +54,34 @@ const bodyFor = (expectedVersion: number): PutCodBankProfileBody => ({
   currentPassword: PASSWORD,
 });
 
-function captureProfileLogs() {
-  return captureLogs((arg) =>
-    typeof arg === "string"
-      ? arg
-      : inspect(arg, {
-          depth: null,
-          maxArrayLength: null,
-          maxStringLength: null,
-          customInspect: false,
-        }),
-  );
+/** Nest evaluates a function message before printing it, so a lazy message is formatted by its result. */
+function formatLogArgument(arg: unknown): string {
+  if (typeof arg === "function") return formatLogArgument((arg as () => unknown)());
+  return typeof arg === "string"
+    ? arg
+    : inspect(arg, {
+        depth: null,
+        maxArrayLength: null,
+        maxStringLength: null,
+        customInspect: false,
+      });
 }
 
-it("captures nested values from static and instance logger calls", () => {
+function captureProfileLogs() {
+  return captureLogs(formatLogArgument);
+}
+
+it("captures nested values from static, instance and lazy logger calls", () => {
   const logs = captureProfileLogs();
   try {
     Logger.warn({ context: { profile: { value: "synthetic-static-log-marker" } } });
     new Logger("CodBankProfileFixture").error("Fixture error", {
       context: { profile: { value: "synthetic-instance-log-marker" } },
     });
+    Logger.log(() => ({ profile: { value: "synthetic-lazy-log-marker" } }));
     expect(logs.text()).toContain("synthetic-static-log-marker");
     expect(logs.text()).toContain("synthetic-instance-log-marker");
+    expect(logs.text()).toContain("synthetic-lazy-log-marker");
   } finally {
     logs.stop();
   }
