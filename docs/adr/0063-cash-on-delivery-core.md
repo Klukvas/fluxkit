@@ -272,6 +272,21 @@ must not run against COD orders.
   step, never an update of the settlement record. The DB also refuses a payout whose gross, currency or shipment differ from the order's total, currency and
   pinned shipment, and refuses changing an order's `payment_method` or `cod_shipment_id` while a payout exists (defence in depth, step 2 review).
 
+- Orchestrator decisions (2026-12-01, step 3 review; owner away, agent-council rule, reported to the owner):
+  - A waybill that reaches `returned` before dispatch closes the carrier work of an `awaiting_payment` COD order: holds clear in the tracking result
+    transaction, an attention item is raised, cancel and expiry release the reservations normally, and the order may get a new label (a COD shipment in
+    `returned` is not active). `returning` stays live.
+  - While a cancel claim is open, a reported movement status (`in_transit`, `arrived`, `delivered`, `returning`) proves the cancel did not happen: the claim
+    clears as for a definitive refusal, the status applies and `stale_carrier_answer` is raised; ignored answers still store the carrier status code and time.
+    Confirm-absent refuses a claim younger than the carrier timeout or the 15-minute overdue threshold.
+  - `cod_payout` refuses DELETE as well as UPDATE and TRUNCATE; test fixtures isolate data without deleting payout lines.
+- Interpretations accepted in the step 3 review: a carrier cancel after dispatch leaves the shipment status unchanged and raises
+  `waybill_cancelled_after_dispatch` once per order, shipment and code (never again after an admin resolved it); a definitive carrier refusal of a cancel clears
+  the cancel claim (nothing happened at the carrier); the COD create dry run uses `ReservationsService.checkCommitManyIn` because no waybill exists yet.
+- The `cod_attention` open key includes the amount: identical retries dedupe, a second partial payout with another amount is kept.
+- `OrderReadPort` (plugin view) carries `codShipmentId`, `codClosureDisposition` and the payout line (§9); the staff-only closure evidence and attention items
+  stay in the admin HTTP view only.
+
 ## Implementation order (PR3a)
 
 Steps (each reviewed separately; `TODO(fluxkit): ADR 0063 step N` comments refer to these numbers):
