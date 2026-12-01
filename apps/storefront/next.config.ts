@@ -399,6 +399,11 @@ export default function config(phase: string): NextConfig {
     images: {
       remotePatterns: imageHosts.map((hostname) => ({ protocol: "https" as const, hostname })),
     },
+    // Upgrade reminders of `next dev` and `next build` for versions with a published security advisory (the default,
+    // written down by `next upgrade --agent=security`); `false` turns them off. It never upgrades anything by itself.
+    experimental: {
+      agentUpgrade: "security",
+    },
     async redirects() {
       return [{ source: "/", destination: `/${DEFAULT_LOCALE}`, permanent: false }];
     },
