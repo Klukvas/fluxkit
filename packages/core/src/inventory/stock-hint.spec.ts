@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartLineStockHint, decideReserve } from "./index.js";
+import { cartLineStockHint, decideReserve, isLineOnHand } from "./index.js";
 import type { StockFlags, StockLevel } from "./index.js";
 
 const tracked: StockFlags = { trackInventory: true, allowBackorder: false };
@@ -84,5 +84,39 @@ describe("cartLineStockHint (cart plan 2026-11-02: what the checkout would say, 
     expect(() => cartLineStockHint(tracked, level(1), 0, 5)).toThrow(RangeError);
     expect(() => cartLineStockHint(tracked, level(1), 1.5, 5)).toThrow(RangeError);
     expect(() => cartLineStockHint(tracked, level(1), 1, -1)).toThrow(RangeError);
+  });
+});
+
+describe("isLineOnHand (ADR 0063 §7: a cash-on-delivery order has no backordered line)", () => {
+  const backorder: StockFlags = { trackInventory: true, allowBackorder: true };
+  const untracked: StockFlags = { trackInventory: false, allowBackorder: false };
+
+  it.each<[string, StockFlags, StockLevel | null, number, boolean]>([
+    ["enough unreserved stock", tracked, level(10, 2), 7, true],
+    ["exactly the unreserved stock", tracked, level(10, 2), 8, true],
+    ["one more than the unreserved stock", tracked, level(10, 2), 9, false],
+    ["a backorder variant within stock", backorder, level(5), 5, true],
+    ["a backorder variant beyond stock", backorder, level(5), 6, false],
+    ["a backorder variant already oversold", backorder, level(2, 4), 1, false],
+    ["a backorder variant without a level row", backorder, null, 1, false],
+    ["a tracked variant without a level row", tracked, null, 1, false],
+    ["an untracked variant: nothing to hold", untracked, null, 1_000, true],
+  ])("%s", (_name, flags, stock, quantity, expected) => {
+    expect(isLineOnHand(flags, stock, quantity)).toBe(expected);
+  });
+
+  it("agrees with decideReserve without backorder on the same facts", () => {
+    for (const quantity of [1, 2, 3, 4]) {
+      const decision = decideReserve(level(5, 2), tracked, quantity);
+      expect(isLineOnHand({ ...tracked, allowBackorder: true }, level(5, 2), quantity)).toBe(
+        decision.ok,
+      );
+    }
+  });
+
+  it("throws on corrupt facts, like the other stock decisions", () => {
+    expect(() => isLineOnHand(tracked, level(-1), 1)).toThrow(RangeError);
+    expect(() => isLineOnHand(tracked, level(1), 0)).toThrow(RangeError);
+    expect(() => isLineOnHand(tracked, level(1), 1.5)).toThrow(RangeError);
   });
 });
