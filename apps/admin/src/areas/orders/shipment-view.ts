@@ -68,7 +68,13 @@ export function activeShipment(shipments: readonly AdminShipment[]): AdminShipme
 /** A pending shipment older than this is left by a crash and can be settled with the carrier (the API: 2 minutes). */
 export const STALE_PENDING_MS = 2 * 60_000;
 
-export const SHIPMENT_ACTIONS = ["refresh", "cancel", "label", "reconcile"] as const;
+export const SHIPMENT_ACTIONS = [
+  "refresh",
+  "cancel",
+  "label",
+  "reconcile",
+  "confirmAbsent",
+] as const;
 export type ShipmentAction = (typeof SHIPMENT_ACTIONS)[number];
 
 /** The operation behind each action: its permission decides whether the session is offered it. */
@@ -77,6 +83,7 @@ export const SHIPMENT_ACTION_OPERATIONS = {
   cancel: "cancelShipment",
   label: "getShipmentLabel",
   reconcile: "reconcileShipment",
+  confirmAbsent: "confirmShipmentAbsent",
 } as const;
 
 /** The statuses that have a waybill at the carrier and are not over: tracking can still change them. */
@@ -91,20 +98,29 @@ const HAS_WAYBILL: readonly ShipmentStatus[] = [
   "returned",
 ];
 
-/** The actions to offer for one shipment, in display order. `now` is the clock, passed in so the rule is testable. */
+/**
+ * The actions to offer for one shipment, in display order. `now` is the clock, passed in so the rule is testable;
+ * `orderStatus` is the order's, for the cash-on-delivery rules (ADR 0063 §6): a COD waybill is cancelled only before the
+ * dispatch and while no other carrier operation is open (`cod_dispatched`, `operation_in_progress`), and an open operation
+ * of an order awaiting dispatch can be confirmed absent by a person.
+ */
 export function offeredShipmentActions(
-  shipment: Pick<AdminShipment, "status" | "createdAt">,
+  shipment: Pick<AdminShipment, "status" | "createdAt" | "cod" | "operation">,
   permissions: readonly string[] | null,
   now: Date,
+  orderStatus: AdminOrder["status"],
 ): ShipmentAction[] {
   const stalePending =
     shipment.status === "pending" &&
     now.getTime() - new Date(shipment.createdAt).getTime() >= STALE_PENDING_MS;
+  const cod = shipment.cod !== null;
+  const codOpen = cod && orderStatus === "awaiting_payment";
   const wanted: Record<ShipmentAction, boolean> = {
     reconcile: shipment.status === "unknown" || stalePending,
     label: HAS_WAYBILL.includes(shipment.status),
     refresh: TRACKED.includes(shipment.status),
-    cancel: shipment.status === "created",
+    cancel: shipment.status === "created" && (!cod || (codOpen && shipment.operation === null)),
+    confirmAbsent: codOpen && shipment.operation !== null,
   };
   return SHIPMENT_ACTIONS.filter(
     (action) => wanted[action] && canRun(permissions, SHIPMENT_ACTION_OPERATIONS[action]),
@@ -116,7 +132,8 @@ export function offeredShipmentActions(
  * - `hidden`: the session may not write orders (it only reads);
  * - `no_carrier`: the order has no carrier delivery (no snapshot, or a method without a provider);
  * - `exists`: an active shipment already exists (an `unknown` one included: never a second create);
- * - `not_paid`: the form is shown but off until the order is paid (only a `paid` order ships);
+ * - `not_paid`: the form is shown but off until the order is paid (only a `paid` order ships; a cash-on-delivery order
+ *   ships while it awaits dispatch, `awaiting_payment`, ADR 0063 §6, and the label is prepared before any payment);
  * - `ready`: the form is on.
  */
 export type CreateGate =
@@ -127,7 +144,7 @@ export type CreateGate =
   | { kind: "ready" };
 
 export function createGate(
-  order: Pick<AdminOrder, "status" | "shipping" | "shipments">,
+  order: Pick<AdminOrder, "status" | "shipping" | "shipments" | "paymentMethod">,
   permissions: readonly string[] | null,
 ): CreateGate {
   if (!canRun(permissions, "createShipment")) return { kind: "hidden" };
@@ -135,7 +152,8 @@ export function createGate(
     return { kind: "no_carrier" };
   const active = activeShipment(order.shipments);
   if (active !== null) return { kind: "exists", shipment: active };
-  if (order.status !== "paid") return { kind: "not_paid", status: order.status };
+  const shippable = order.paymentMethod === "cod" ? "awaiting_payment" : "paid";
+  if (order.status !== shippable) return { kind: "not_paid", status: order.status };
   return { kind: "ready" };
 }
 

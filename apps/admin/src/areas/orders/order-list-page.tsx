@@ -18,6 +18,7 @@ import {
   type OrderFilterChange,
   type OrderListQuery,
 } from "./order-list-query";
+import { CodAttentionSection } from "./cod-attention-section";
 import { OrderListView, OrderResultsView } from "./order-list-view";
 import { useOrderConfig } from "./order-parts";
 import { moneyText } from "./order-view";
@@ -107,6 +108,7 @@ export function OrderListPage() {
     <OrderListView
       t={t}
       uiLocale={locale}
+      attention={<CodAttentionSection />}
       query={query}
       rangeError={request.ok ? null : { field: request.field, reason: request.reason }}
       results={

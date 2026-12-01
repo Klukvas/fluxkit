@@ -47,6 +47,8 @@ function hasFilters(query: OrderListQuery): boolean {
 
 export interface OrderListViewProps {
   t: Translator;
+  /** The cash-on-delivery attention section (a slot with its own read; it renders nothing without COD work). */
+  attention?: ReactNode;
   query: OrderListQuery;
   /** Why the date range is not sent (nothing is requested then), or `null`. */
   rangeError: { field: "from" | "to"; reason: DayRangeFailure } | null;
@@ -84,6 +86,7 @@ export function OrderListView({
   onToChange,
   hrefWithoutCustomer,
   uiLocale,
+  attention,
 }: OrderListViewProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,6 +99,7 @@ export function OrderListView({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("page.orders.title")} />
+      {attention}
       <FilterBar label={t("order.list.filtersLabel")} onSubmit={submit}>
         <div className="min-w-64">
           <Field

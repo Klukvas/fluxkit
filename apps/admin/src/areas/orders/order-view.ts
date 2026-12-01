@@ -47,6 +47,8 @@ export function orderPaymentMethodLabelKey(method: string | null | undefined): s
       return "order.paymentMethod.wayforpay";
     case "fake":
       return "order.paymentMethod.fake";
+    case "cod":
+      return "order.paymentMethod.cod";
     case null:
     case undefined:
       return "order.paymentMethod.unspecified";

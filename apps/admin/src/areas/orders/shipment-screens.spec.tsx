@@ -133,7 +133,7 @@ function panel(
       order={value}
       money={money}
       shipments={value.shipments}
-      actionsFor={(entry) => offeredShipmentActions(entry, permissions, NOW)}
+      actionsFor={(entry) => offeredShipmentActions(entry, permissions, NOW, value.status)}
       onAction={noop}
       busy={extra.busy ?? false}
       meId={ME}

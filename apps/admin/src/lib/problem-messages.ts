@@ -58,6 +58,15 @@ export const ORDER_AREA_REASON_CODES = [
   "cod_evidence_required",
   "currency_mismatch",
   "already_resolved",
+  // the COD shipment routes (`docs/api/shipping.md`, "Cash on delivery"): label, cancel, reconcile and confirm-absent
+  "operation_in_progress",
+  "no_open_operation",
+  "not_cod_shipment",
+  "cod_order_not_open",
+  "cod_dispatch_deadline_passed",
+  "waybill_not_found",
+  "claim_too_recent",
+  "zero_total",
 ] as const;
 
 /**

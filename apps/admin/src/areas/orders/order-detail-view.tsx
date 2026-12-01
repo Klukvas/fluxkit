@@ -124,6 +124,8 @@ export interface OrderDetailViewProps {
   delivery?: ReactNode;
   /** The payment section (a slot, like `delivery`): attempts, refunds, attention; omitted in the read-only previews. */
   payments?: ReactNode;
+  /** The cash-on-delivery section (a slot): only for a COD order; omitted otherwise. */
+  cashOnDelivery?: ReactNode;
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -143,6 +145,9 @@ const ACTION_BUTTON: Record<
 > = {
   markPaid: { key: "order.action.markPaid", variant: "primary" },
   markFulfilled: { key: "order.action.markFulfilled", variant: "primary" },
+  dispatchCod: { key: "order.action.dispatchCod", variant: "primary" },
+  settleCod: { key: "order.action.settleCod", variant: "primary" },
+  closeCod: { key: "order.action.closeCod", variant: "danger" },
   cancel: { key: "order.action.cancel", variant: "danger" },
 };
 
@@ -158,6 +163,7 @@ export function OrderDetailView({
   statusLine,
   delivery,
   payments,
+  cashOnDelivery,
 }: OrderDetailViewProps) {
   const lines: LineRow[] = orderLineRows(order, { ...money, orderLocale: order.locale });
   // An erased contact (privacy plan, ADR 0033) has no names, email or phone: say so instead of showing empty cells.
@@ -192,7 +198,10 @@ export function OrderDetailView({
   if (order.status === "awaiting_payment") {
     summary.push({
       id: "expires",
-      term: t("order.detail.expiresAt"),
+      // A COD order's deadline is the dispatch deadline, not a payment deadline (ADR 0063 §5).
+      term: t(
+        order.paymentMethod === "cod" ? "order.detail.dispatchDeadline" : "order.detail.expiresAt",
+      ),
       description: formatDateTime(order.expiresAt, uiLocale),
     });
   }
@@ -386,6 +395,7 @@ export function OrderDetailView({
     description: row.id === "total" ? <strong>{row.text}</strong> : row.text,
   }));
   const discount = orderDiscountPanel(order, t, money);
+  const promoted = actions.find((action) => ACTION_BUTTON[action].variant === "primary");
 
   const historyColumns: DataTableColumn<HistoryRow>[] = [
     { id: "at", header: t("order.history.at"), cell: (row) => formatDateTime(row.at, uiLocale) },
@@ -446,7 +456,8 @@ export function OrderDetailView({
                   <Button
                     key={action}
                     variant={
-                      action === "markFulfilled" && actions.includes("markPaid")
+                      // One promotion per header: a later primary action steps down to secondary.
+                      ACTION_BUTTON[action].variant === "primary" && action !== promoted
                         ? "secondary"
                         : ACTION_BUTTON[action].variant
                     }
@@ -490,6 +501,7 @@ export function OrderDetailView({
         </Section>
       </div>
       {payments}
+      {cashOnDelivery}
       {delivery}
       <Section id="order-lines" title={t("order.detail.lines")}>
         <DataTable

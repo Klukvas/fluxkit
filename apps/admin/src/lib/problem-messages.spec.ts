@@ -81,8 +81,8 @@ const NOT_ERROR_CODES = new Set([
   "text_pattern_ops",
   "unknown_account",
   "wrong_password",
-  // Checkout method discovery states, not problem-answer or field-error codes.
-  "zero_total",
+  // Checkout method discovery states, not problem-answer or field-error codes (`zero_total` is also a COD waybill rule:
+  // it has a message, ORDER_AREA_REASON_CODES).
   "no_methods_configured",
   "provider_unavailable",
   "public_url_unavailable",

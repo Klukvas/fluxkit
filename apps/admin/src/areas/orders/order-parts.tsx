@@ -70,6 +70,10 @@ export const ORDER_FIELD_ISSUES = [
   "too_small",
   "invalid_characters",
   "confirmation_required",
+  // the COD payout (`docs/api/orders.md`, `cod-settlement`)
+  "invalid_payout_reference",
+  "not_positive",
+  "net_above_gross",
 ] as const;
 
 export function describeOrderFieldIssue(code: string): MessageDescriptor {
@@ -78,9 +82,12 @@ export function describeOrderFieldIssue(code: string): MessageDescriptor {
     : describeFieldError(code);
 }
 
-/** The `errors[]` entry of a `400` on one field of the body, if any. */
+/** The `errors[]` entry of a `400` on one field of the body (or a member of it, `gross.amount`), if any. */
 export function fieldIssueFromProblem(problem: ProblemDetails, field: string): string | null {
-  return problem.errors?.find((entry) => entry.path === field)?.code ?? null;
+  return (
+    problem.errors?.find((entry) => entry.path === field || entry.path.startsWith(`${field}.`))
+      ?.code ?? null
+  );
 }
 
 /**

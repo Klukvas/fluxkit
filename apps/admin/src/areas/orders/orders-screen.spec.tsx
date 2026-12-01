@@ -164,7 +164,7 @@ function detail(t: Translator, value: AdminOrder, permissions: readonly string[]
       order={value}
       money={{ locale: "en", config }}
       history={history(value, null)}
-      actions={offeredActions(value.status, permissions)}
+      actions={offeredActions(value, permissions)}
       onAction={noop}
       busy={false}
       statusLine={<StatusLine />}
@@ -627,19 +627,20 @@ describe("with the real messages", () => {
           ),
         ).toContain("R-1");
       }
-      for (const action of ["markPaid", "markFulfilled", "cancel"] as const) {
+      for (const action of [...ORDER_ACTIONS, "resolveAttention"] as const) {
         renderInRouter(<OrderNoticeView t={t} notice={{ kind: "done", action }} />);
-      }
-      for (const action of ["markFulfilled", "cancel"] as const) {
-        renderInRouter(<OrderNoticeView t={t} notice={{ kind: "unknown", action }} />);
+        if (action !== "markPaid") {
+          renderInRouter(<OrderNoticeView t={t} notice={{ kind: "unknown", action }} />);
+        }
       }
     }
   });
 });
 
 describe("order header action hierarchy", () => {
-  // Include every opaque slot subset, even both mark actions (currently mutually exclusive in offeredActions).
-  for (let mask = 0; mask < 8; mask += 1) {
+  // Include every subset of the actions, even those offeredActions never combines (both mark actions, a COD and a
+  // non-COD action).
+  for (let mask = 0; mask < 2 ** ORDER_ACTIONS.length; mask += 1) {
     const actions: OrderAction[] = ORDER_ACTIONS.filter((_, index) => (mask & (1 << index)) !== 0);
     for (const busy of [false, true]) {
       it(`keeps one promotion for ${actions.join(",") || "none"}, busy=${busy}`, () => {
@@ -658,10 +659,11 @@ describe("order header action hierarchy", () => {
         );
         const header = pageHeaderMarkup(html);
         const primary = primaryHeaderControls(header);
-        expect(primary).toHaveLength(actions.some((action) => action !== "cancel") ? 1 : 0);
-        if (actions.includes("markPaid")) expect(primary[0]).toContain("§order.action.markPaid");
-        else if (actions.includes("markFulfilled"))
-          expect(primary[0]).toContain("§order.action.markFulfilled");
+        const promoted = actions.find((action) => action !== "cancel" && action !== "closeCod");
+        expect(primary).toHaveLength(promoted === undefined ? 0 : 1);
+        if (promoted !== undefined) expect(primary[0]).toContain(`§order.action.${promoted}`);
+        if (actions.includes("closeCod"))
+          expect(header).toMatch(/<button[^>]*text-danger[^>]*>§order.action.closeCod<\/button>/);
         if (actions.includes("cancel"))
           expect(header).toMatch(/<button[^>]*text-danger[^>]*>§order.action.cancel<\/button>/);
         if (actions.length > 0) {
@@ -693,7 +695,7 @@ describe("order header action hierarchy", () => {
     ]) {
       it(`respects permission-filtered ${status} actions: ${permissions?.join(",") ?? "loading"}`, () => {
         const header = pageHeaderMarkup(detail(sentinel, order({ status }), permissions));
-        const actions = offeredActions(status, permissions);
+        const actions = offeredActions(order({ status }), permissions);
         expect(primaryHeaderControls(header)).toHaveLength(
           actions.some((action) => action !== "cancel") ? 1 : 0,
         );

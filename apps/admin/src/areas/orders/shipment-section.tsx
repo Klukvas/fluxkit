@@ -10,9 +10,11 @@ import { createSingleFlight } from "../../lib/single-flight";
 import { useFocusAfterCommit } from "../../lib/use-focus-after-commit";
 import { useUnsavedChangesGuard } from "../../router/unsaved-changes";
 import { UnsavedChangesDialog } from "../../router/unsaved-changes-dialog";
+import { NoteDialog } from "./cod-dialogs";
+import { planConfirmAbsent } from "./cod-forms";
 import { browserDownloadEnvironment, downloadBlob, labelFileName } from "./label-download";
 import { DialogError, focusClass } from "./order-parts";
-import type { MoneyContext } from "./order-view";
+import { moneyText, type MoneyContext } from "./order-view";
 import {
   SHIPMENT_FIELDS,
   isShipmentDirty,
@@ -71,6 +73,12 @@ export function ShipmentSection({
   const [flight] = useState(createSingleFlight);
   const [cancelling, setCancelling] = useState<AdminShipment | null>(null);
   const [dialogError, setDialogError] = useState<MessageDescriptor | null>(null);
+  // Confirm absent (COD, ADR 0063 §6): the shipment, the typed reason and whether its issue is shown.
+  const [absent, setAbsent] = useState<{
+    shipment: AdminShipment;
+    reason: string;
+    showIssue: boolean;
+  } | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const dialogErrorRef = useRef<HTMLDivElement>(null);
@@ -78,7 +86,9 @@ export function ShipmentSection({
 
   const gate = createGate(order, permissions);
   const blocker = useUnsavedChangesGuard(
-    gate.kind === "ready" && isShipmentDirty(values, defaults) && !busy,
+    ((gate.kind === "ready" && isShipmentDirty(values, defaults)) ||
+      (absent !== null && absent.reason !== "")) &&
+      !busy,
   );
   const now = new Date();
 
@@ -186,6 +196,9 @@ export function ShipmentSection({
     if (action === "cancel") {
       setDialogError(null);
       setCancelling(shipment);
+    } else if (action === "confirmAbsent") {
+      setDialogError(null);
+      setAbsent({ shipment, reason: "", showIssue: false });
     } else if (action === "label") {
       void downloadLabel(shipment);
     } else {
@@ -210,9 +223,37 @@ export function ShipmentSection({
     onChanged();
   }
 
+  async function submitAbsent() {
+    if (absent === null) return;
+    const plan = planConfirmAbsent(absent.reason);
+    if (!plan.ok) {
+      setAbsent({ ...absent, showIssue: true });
+      return;
+    }
+    const body = plan.body;
+    const shipmentId = absent.shipment.id;
+    const outcome = await send(() => adminClient.confirmShipmentAbsent(order.id, shipmentId, body));
+    if (outcome === null || outcome.kind === "aborted") return;
+    if (outcome.kind === "problem") {
+      // The dialog stays open with the reason (claim_too_recent says when to ask again); the order is read again.
+      setDialogError(describeShipmentProblem(outcome.status, outcome.problem, outcome.retryAfter));
+      onChanged();
+      return;
+    }
+    setAbsent(null);
+    setDialogError(null);
+    announce(
+      outcome.kind === "ok"
+        ? { kind: "confirmedAbsent" }
+        : { kind: "lost", action: "confirmAbsent" },
+    );
+    onChanged();
+  }
+
   function closeDialog() {
     if (busy || flight.pending()) return;
     setCancelling(null);
+    setAbsent(null);
     setDialogError(null);
   }
 
@@ -233,7 +274,7 @@ export function ShipmentSection({
         order={order}
         money={money}
         shipments={order.shipments}
-        actionsFor={(shipment) => offeredShipmentActions(shipment, permissions, now)}
+        actionsFor={(shipment) => offeredShipmentActions(shipment, permissions, now, order.status)}
         onAction={onAction}
         busy={busy}
         meId={meId}
@@ -245,6 +286,7 @@ export function ShipmentSection({
             t={t}
             gate={gate}
             carrier={order.shipping?.providerCode ?? null}
+            codAmountText={order.paymentMethod === "cod" ? moneyText(order.total, money) : null}
             currency={order.currency}
             exponent={exponent}
             values={values}
@@ -268,8 +310,38 @@ export function ShipmentSection({
         onClose={closeDialog}
         onConfirm={() => void confirmCancel()}
       >
-        <DialogError t={t} descriptor={dialogError} innerRef={dialogErrorRef} />
+        <DialogError
+          t={t}
+          descriptor={cancelling === null ? null : dialogError}
+          innerRef={dialogErrorRef}
+        />
       </ConfirmDialog>
+      <NoteDialog
+        t={t}
+        open={absent !== null}
+        id="shipment-confirm-absent"
+        title={t("shipment.absent.title", { tracking: absent?.shipment.trackingNumber ?? "" })}
+        description={t(
+          absent?.shipment.operation?.kind === "cancel"
+            ? "shipment.absent.bodyCancel"
+            : "shipment.absent.bodyCreate",
+        )}
+        label={t("shipment.absent.reason")}
+        submitLabel={t("shipment.absent.submit")}
+        value={absent?.reason ?? ""}
+        onChange={(reason) => (absent === null ? undefined : setAbsent({ ...absent, reason }))}
+        issue={(() => {
+          if (absent === null || !absent.showIssue) return null;
+          const plan = planConfirmAbsent(absent.reason);
+          return plan.ok ? null : plan.issue;
+        })()}
+        error={absent === null ? null : dialogError}
+        errorRef={dialogErrorRef}
+        busy={busy}
+        danger
+        onSubmit={() => void submitAbsent()}
+        onClose={closeDialog}
+      />
       <UnsavedChangesDialog blocker={blocker} />
     </>
   );
