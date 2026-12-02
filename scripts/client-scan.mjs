@@ -67,7 +67,7 @@ function hasPhone(line) {
       "",
     );
   const context =
-    /(?:^|[^\p{L}\p{N}_])(?:phone|tel|telephone|mobile|телефон|тел)(?=$|[^\p{L}\p{N}_])|(?:phone|telephone|mobile)(?:number)?(?=$|[^\p{L}\p{N}_])|[a-z]+phone(?:number)?(?=$|[^\p{L}\p{N}_])/iu.test(
+    /(?:^|[^\p{L}\p{N}_])(?:phone|tel|telephone|mobile|телефон|тел)(?=$|[^\p{L}\p{N}_])|(?:phone|telephone|mobile)(?:number)?(?=$|[^\p{L}\p{N}_])/iu.test(
       text,
     );
   return [...text.matchAll(/(?<![\w.+-])\+?\d[\d ().-]*\d(?![\w-]|\.[\w])/g)].some(([phone]) => {
