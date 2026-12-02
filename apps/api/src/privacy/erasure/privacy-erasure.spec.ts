@@ -599,7 +599,7 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       const shipmentId = shipment.rows[0]?.id;
       if (shipmentId === undefined) throw new Error("Test setup bug: no shipment");
       await world.pool.query(
-        `update sales_order set payment_method = 'cod', fulfilled_at = cancelled_at, cod_shipment_id = $2,
+        `update sales_order set payment_method = 'cod', cod_collection = 'carrier', fulfilled_at = cancelled_at, cod_shipment_id = $2,
            cod_closure_disposition = 'returned', cod_closure_evidence = 'Returned to sender, act 42'
          where id = $1`,
         [order.id, shipmentId],

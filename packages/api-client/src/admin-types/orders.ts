@@ -1,3 +1,4 @@
+import type { AdminShippingCodMode } from "./shipping.js";
 import type {
   Address,
   Money,
@@ -132,6 +133,7 @@ export interface AdminOrder extends OrderDiscountTotals {
   paymentReference: string | null;
   /** Cash on delivery (ADR 0063): the shipment the order was dispatched on; null before dispatch and for other orders. */
   codShipmentId: string | null;
+  codCollection: AdminShippingCodMode | null;
   /** A closed COD order: `returned` or `lost`; null otherwise. */
   codClosureDisposition: AdminCodClosureDisposition | null;
   /** A closed COD order: the carrier's return or loss confirmation; null otherwise and after anonymisation. */

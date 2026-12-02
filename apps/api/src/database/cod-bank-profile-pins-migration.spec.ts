@@ -18,23 +18,26 @@ type Executor = pg.Pool | pg.PoolClient;
 describe("COD bank profile pins migration 0031 (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
+  let manualDown: string;
   let times: string[];
   let sequence = 0;
 
   beforeAll(async () => {
+    manualDown = await readFile(`${migrationsFolder}/0032_manual_cod.down.sql`, "utf8");
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
     const journal = JSON.parse(
       await readFile(`${migrationsFolder}/meta/_journal.json`, "utf8"),
     ) as {
       entries: { tag: string; when: number }[];
     };
-    expect(journal.entries.at(-2)?.tag).toBe("0030_cod_bank_profile_version");
-    expect(journal.entries.at(-1)?.tag).toBe(tag);
-    times = journal.entries.map(({ when }) => String(when));
+    const index = journal.entries.findIndex((entry) => entry.tag === tag);
+    expect(journal.entries[index - 1]?.tag).toBe("0030_cod_bank_profile_version");
+    times = journal.entries.slice(0, index + 1).map(({ when }) => String(when));
   });
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(manualDown);
   });
 
   afterAll(async () => {
@@ -247,6 +250,7 @@ describe("COD bank profile pins migration 0031 (real Postgres)", () => {
     });
     for (let pass = 0; pass < 2; pass += 1) {
       await migrate(drizzle(pool), { migrationsFolder });
+      await pool.query(manualDown);
       expect(await journalTimes()).toEqual(times);
       assertApplied(await schemaState());
       if (pass === 0) await insertShipment(await insertOrder("cod"), "fake", true);

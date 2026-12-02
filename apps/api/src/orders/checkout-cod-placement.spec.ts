@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { ORDER_READ_PORT, type OrderReadPort } from "@fluxkit/core";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { expireDueOrders } from "../jobs/expire-due-orders.job.js";
 import { JobsRepository } from "../jobs/jobs.repository.js";
@@ -16,6 +17,7 @@ import {
   NOVA_POST_TEST_PROVIDER_CODE,
   testShippingProviders,
 } from "../test/test-shipping-provider.js";
+import { ShippingProviderRegistry } from "../shipping/registry/index.js";
 import { OrdersService } from "./orders.service.js";
 
 const HOUR_MS = 3_600_000;
@@ -132,6 +134,51 @@ describe("COD placement (real Postgres)", () => {
       "payment_method_required",
     );
     expect((await cart.who.get<{ itemCount: number }>("/store/cart")).body.itemCount).toBe(1);
+  });
+
+  it("offers and places manual Nova Post COD with the stub gate on; snapshots the mode and never pins a profile", async () => {
+    const running = await world.app({
+      extraShippingProviders: testShippingProviders({ novaPost: true }),
+      extraPaymentProviders: [],
+      cashOnDelivery: { enabled: true, maxAmount: COD_CAP },
+    });
+    const method = await world.shipments.methods.create({
+      providerCode: NOVA_POST_TEST_PROVIDER_CODE,
+      pricing: { type: "flat", amount: 0 },
+      codEnabled: true,
+      codMode: "manual",
+    });
+    const carrier = running.app.get(ShippingProviderRegistry).get(NOVA_POST_TEST_PROVIDER_CODE);
+    expect(carrier).toBeDefined();
+    const cart = await world.cart(undefined, running);
+    const discovery = await world.discover(cart.who, method);
+    expect(discovery.status, JSON.stringify(discovery.body)).toBe(200);
+    expect(discovery.body).toEqual({
+      methods: [{ code: "cod", kind: "cod", labelKey: "payment.method.cod" }],
+      manualFallback: false,
+      reasons: [],
+    });
+    const placed = await world.place(cart, { method, paymentMethod: "cod" });
+    expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+    expect(placed.body.order).not.toHaveProperty("codCollection");
+    const { id } = await orderRow(world.pool, placed.body.order?.number ?? "");
+    const row = await world.pool.query(
+      "select cod_collection, cod_bank_profile_version_id from sales_order where id = $1",
+      [id],
+    );
+    expect(row.rows).toEqual([{ cod_collection: "manual", cod_bank_profile_version_id: null }]);
+    await world.pool.query(
+      "update shipping_method set cod_enabled = false, cod_mode = 'carrier' where id = $1",
+      [method.id],
+    );
+    expect((await world.shipments.orders.detail(id)).body.codCollection).toBe("manual");
+    const port = running.app.get<OrderReadPort>(ORDER_READ_PORT);
+    expect((await port.getOrder(id))?.codCollection).toBe("manual");
+    const attention = await world.shipments.orders.get("/admin/cod-attention");
+    expect(attention.status).toBe(200);
+    expect(attention.body).toMatchObject({
+      blockedProfiles: expect.not.arrayContaining([expect.objectContaining({ orderId: id })]),
+    });
   });
 
   it("accepts a total equal to the cap, shipping included", async () => {

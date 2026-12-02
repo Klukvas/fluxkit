@@ -28,6 +28,7 @@ export interface AdminShipmentOperation {
  */
 export interface AdminShipment {
   id: string;
+  origin: "api" | "manual";
   status: ShipmentStatus;
   providerCode: string;
   providerService: string | null;
@@ -35,7 +36,7 @@ export interface AdminShipment {
   carrierStatusCode: string | null;
   carrierStatusAt: string | null;
   clientReference: string;
-  declaredValue: Money;
+  declaredValue: Money | null;
   /** Informational, never charged. */
   carrierCost: Money | null;
   /** Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect; null without COD. */
@@ -45,10 +46,10 @@ export interface AdminShipment {
   /** The open carrier operation claim of a COD shipment (ADR 0063 §6); null when none. */
   operation: AdminShipmentOperation | null;
   payer: ShipmentPayer;
-  weightGrams: number;
-  lengthMm: number;
-  widthMm: number;
-  heightMm: number;
+  weightGrams: number | null;
+  lengthMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
   seats: number;
   createdBy: string | null;
   createdAt: string;
@@ -75,6 +76,12 @@ export interface CreateAdminShipmentBody {
   declaredValue?: Money;
   /** Missing: `recipient` for a method paid on delivery, else `sender`. */
   payer?: ShipmentPayer;
+}
+
+/** Record the number and amount entered in the carrier cabinet for a manual COD order. */
+export interface RecordManualAdminShipmentBody {
+  trackingNumber: string;
+  codAmount: Money;
 }
 
 /** COD only (ADR 0063 §6): why the operator is sure the waybill does not exist; trimmed, 1 to 500 characters. */

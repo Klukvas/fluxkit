@@ -11,6 +11,8 @@ import {
   confirmAbsentSchema,
   createShipmentResultSchema,
   createShipmentSchema,
+  recordManualShipmentSchema,
+  type RecordManualShipmentBody,
   type ConfirmAbsentBody,
   shipmentListSchema,
   type CreateShipmentBody,
@@ -62,7 +64,7 @@ export class ShipmentsController {
   @ApiOperation({
     summary: "Create the carrier waybill of an eligible order",
     description:
-      "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Cash-on-delivery orders may create a waybill while they await dispatch. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
+      "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Carrier-collection COD orders may create a waybill while they await dispatch. Manual COD orders return 409 `cod_manual_waybill` before any carrier call. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
   })
   @ApiParam(ID_PARAM)
   @ApiZodBody(createShipmentSchema)
@@ -76,12 +78,31 @@ export class ShipmentsController {
     return this.shipments.create(id, admin.userId, body);
   }
 
+  @Post(":id/shipments/manual")
+  @HttpCode(201)
+  @ApiOperation({
+    summary: "Record a manual cash-on-delivery waybill",
+    description:
+      "For an awaiting manual COD order before its dispatch deadline. The operator re-enters the order total and currency as set for collection in the carrier cabinet. Records the waybill as created, holds stock and writes its journal and audit entry. No carrier call. The number must be unique for that carrier.",
+  })
+  @ApiParam(ID_PARAM)
+  @ApiZodBody(recordManualShipmentSchema)
+  @ApiZodResponse(201, adminShipmentSchema, "The recorded shipment.")
+  @ApiProblemResponses(400, 404, 409)
+  recordManual(
+    @Param("id", uuidParam("id")) id: string,
+    @Body(new ZodValidationPipe(recordManualShipmentSchema)) body: RecordManualShipmentBody,
+    @CurrentAdmin() admin: AdminPrincipal,
+  ): Promise<AdminShipmentView> {
+    return this.shipments.recordManual(id, admin.userId, body);
+  }
+
   @Post(":id/shipments/:shipmentId/reconcile")
   @HttpCode(200)
   @ApiOperation({
     summary: "Settle an unknown shipment with the carrier",
     description:
-      "Asks the carrier for the waybill created with our order number within an instant window (the shipment's creation minus 5 minutes to now plus 5 minutes): found makes the shipment `created`, none makes it `failed` (then a new create is allowed) once the shipment is at least 5 minutes old; a younger one stays as it is and answers 409 `reconcile_too_early` with `Retry-After`. For an `unknown` shipment, or a `pending` one older than 2 minutes (left by a crash). A carrier failure changes nothing (503 `shipping_provider_unavailable` or 409 `carrier_*`).",
+      "Asks the carrier for the waybill created with our order number within an instant window (the shipment's creation minus 5 minutes to now plus 5 minutes): found makes the shipment `created`, none makes it `failed` (then a new create is allowed) once the shipment is at least 5 minutes old; a younger one stays as it is and answers 409 `reconcile_too_early` with `Retry-After`. For an `unknown` shipment, or a `pending` one older than 2 minutes (left by a crash). A carrier failure changes nothing (503 `shipping_provider_unavailable` or 409 `carrier_*`). Manual shipments return 409 `shipment_not_unknown` without a carrier call.",
   })
   @ApiParam(ID_PARAM)
   @ApiParam(SHIPMENT_PARAM)
@@ -100,7 +121,7 @@ export class ShipmentsController {
   @ApiOperation({
     summary: "Cancel a created waybill at the carrier",
     description:
-      "Only a `created` shipment (the carrier allows it until the parcel is handed over). Never touches the order or its stock. A carrier failure changes nothing.",
+      "Only a `created` shipment. For a manual waybill, cancel it in the carrier cabinet first: this route updates local state without calling the carrier. A COD shipment can only be cancelled before dispatch. Successful COD cancellation clears stock holds and expires the order if its deadline has passed.",
   })
   @ApiParam(ID_PARAM)
   @ApiParam(SHIPMENT_PARAM)
@@ -158,7 +179,7 @@ export class ShipmentsController {
   @ApiOperation({
     summary: "Download the printable label of a waybill (PDF)",
     description:
-      "Fetched from the carrier by the API and passed on as a download (`Content-Disposition: attachment`, `no-store`, `nosniff`, at most 10 MiB, checked to be a PDF); a carrier label URL never reaches the browser. 503 when the carrier cannot be reached or answers anything but a PDF.",
+      "Fetched from the carrier by the API and passed on as a download (`Content-Disposition: attachment`, `no-store`, `nosniff`, at most 10 MiB, checked to be a PDF); a carrier label URL never reaches the browser. For a manual waybill, print it in the cabinet (409 `label_not_available`). 503 when the carrier cannot be reached or answers anything but a PDF.",
   })
   @ApiParam(ID_PARAM)
   @ApiParam(SHIPMENT_PARAM)

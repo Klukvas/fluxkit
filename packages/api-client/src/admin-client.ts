@@ -26,6 +26,7 @@ import type {
   AdminShipmentList,
   ConfirmAdminShipmentAbsentBody,
   CreateAdminShipmentBody,
+  RecordManualAdminShipmentBody,
   AdminEmailMessage,
   AdminEmailMessageDetail,
   AdminEmailMessageId,
@@ -372,6 +373,11 @@ export interface AdminClient {
     options?: CallOptions,
   ): Result<AdminShipmentCreateResult>;
   /** Settles an `unknown` shipment by asking the carrier for the waybill made with our order number. */
+  recordManualShipment(
+    id: string,
+    body: RecordManualAdminShipmentBody,
+    options?: CallOptions,
+  ): Result<AdminShipment>;
   reconcileShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   cancelShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   refreshShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
@@ -853,6 +859,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     listShipments: (id, opts) => call("listShipments", { pathParams: { id }, options: opts }),
     createShipment: (id, body, opts) =>
       call("createShipment", { pathParams: { id }, body, options: opts }),
+    recordManualShipment: (id, body, opts) =>
+      call("recordManualShipment", { pathParams: { id }, body, options: opts }),
     reconcileShipment: (id, shipmentId, opts) =>
       call("reconcileShipment", { pathParams: { id, shipmentId }, options: opts }),
     cancelShipment: (id, shipmentId, opts) =>

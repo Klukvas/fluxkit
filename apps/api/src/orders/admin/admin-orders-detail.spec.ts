@@ -425,7 +425,7 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
       );
       const shipmentId = shipment.rows[0]?.id;
       await world.pool.query(
-        `update sales_order set payment_method = 'cod', status = 'cancelled', cancelled_at = now(), fulfilled_at = now(),
+        `update sales_order set payment_method = 'cod', cod_collection = 'carrier', status = 'cancelled', cancelled_at = now(), fulfilled_at = now(),
                 cod_shipment_id = $2, cod_closure_disposition = 'returned', cod_closure_evidence = 'Return act 7'
           where id = $1`,
         [order.id, shipmentId],

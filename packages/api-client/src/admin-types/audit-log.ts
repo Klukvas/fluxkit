@@ -27,7 +27,8 @@ export type AdminAuditAction =
   | "integration.check_requested"
   | "integration.check_completed"
   | "cod_attention.resolved"
-  | "shipment.confirmed_absent";
+  | "shipment.confirmed_absent"
+  | "shipment.manual_recorded";
 
 export type AdminAuditTargetKind =
   "customer" | "order" | "admin_user" | "privacy_request" | "email_suppression" | "integration";

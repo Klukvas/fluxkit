@@ -629,3 +629,9 @@ Core, no flag. Self-contained: no other module imports it; it must NOT import th
 - `src/shipping/registry/cod-carrier-policy.ts` — effective COD capabilities for both credential modes, with the code-owned Nova Post gate. `src/shipping/admin/shipping-providers.{controller,service,schemas}.ts` and `shipping-provider-settings.repository.ts` — ID-only shipping staff readiness on both responses.
 - `src/orders/checkout-cod.ts` — checkout admission and transaction pin; `src/shipping/shipments/shipments.service.ts` — copy pin before I/O; `src/orders/cod/cod-attention.service.ts` — derive orders blocked on the pin for staff.
 - `drizzle/0031_cod_bank_profile_pins{,.down}.sql` — two nullable RESTRICT FKs with immutable, matching pins and a down guard that refuses any existing pin. `src/database/cod-bank-profile-pins-migration.spec.ts` and `src/orders/checkout-cod-bank-profile.spec.ts` cover rollback and binding against real Postgres.
+
+## Manual cash on delivery
+
+- `drizzle/0032_manual_cod{,.down}.sql` — method mode, order collection snapshot and shipment origin, plus nullable parcel columns for manual rows. Down refuses while manual rows exist.
+- `src/database/manual-cod-migration.spec.ts` — PostgreSQL backfill, constraints, round trip and guarded rollback.
+- `src/shipping/shipments/cod-shipments-manual.spec.ts` — manual waybill admission, stock holds, audit and event, tracking, cancel, dispatch, settlement and closure.

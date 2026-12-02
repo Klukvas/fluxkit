@@ -8,6 +8,7 @@ import {
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../../auth/clock.js";
 import { retryOnDeadlock } from "../../common/deadlock-retry.js";
+import { isUniqueViolation } from "../../common/postgres-errors.js";
 import { notFound } from "../../common/problem.js";
 import { withTransaction, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
@@ -28,17 +29,21 @@ import {
   raiseCodShipmentAttention,
   raiseCodShipmentAttentionOnce,
 } from "./cod-shipment-attention.js";
+import { ShippingProviders } from "../registry/shipping-providers.js";
 import type { ProviderCallOutcome } from "./provider-call.js";
 import { ShipmentChanges, type ShipmentActorRef } from "./shipment-changes.js";
 import {
+  activeShipmentExists,
   codClaimTooRecent,
   codOutcomeUnknown,
   codRefusal,
   invalidShipmentTransition,
   providerProblem,
+  trackingNumberConflict,
 } from "./shipment-problems.js";
 import { shipmentStatusOf } from "./shipment-view.js";
 import type { CheckedWaybill } from "./shipment-waybill.js";
+import type { RecordManualShipmentBody } from "./shipments.schemas.js";
 import { ShipmentsRepository, type ShipmentUpdate } from "./shipments.repository.js";
 import { nextPollAfterAnswer, nextTrackAtOf } from "./tracking-schedule.js";
 
@@ -142,6 +147,7 @@ export class CodShipmentsService {
     @Inject(ShipmentChanges) private readonly changes: ShipmentChanges,
     @Inject(ReservationsService) private readonly reservations: ReservationsService,
     @Inject(AdminAuditWriter) private readonly audit: AdminAuditWriter,
+    @Inject(ShippingProviders) private readonly providers: ShippingProviders,
     @Inject(SHIPMENT_CALL_TIMEOUTS) private readonly timeouts: ShipmentCallTimeouts,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -197,6 +203,89 @@ export class CodShipmentsService {
     }
   }
 
+  /** Record an external waybill, its first journal entry, stock holds and audit event atomically. */
+  async recordManual(
+    orderId: string,
+    adminId: string,
+    body: RecordManualShipmentBody,
+  ): Promise<ShipmentRow> {
+    try {
+      return await this.inTransaction(async (tx) => {
+        const order = await this.orders.lockById(tx, orderId);
+        if (order === undefined) throw notFound("Order");
+        if (order.paymentMethod !== "cod" || order.codCollection !== "manual") {
+          throw codRefusal("not_cod_manual");
+        }
+        if (order.status !== "awaiting_payment") throw codRefusal("cod_order_not_open");
+        const now = this.clock.now();
+        this.assertCreateWindow(order, now);
+        if ((await this.shipments.findActive(tx, orderId)) !== undefined) {
+          throw activeShipmentExists();
+        }
+        if (
+          body.codAmount.amount !== order.totalAmount ||
+          body.codAmount.currency !== order.currency
+        ) {
+          throw codRefusal("cod_amount_mismatch");
+        }
+        const row = await this.insertManual(tx, order, adminId, body.trackingNumber, now);
+        await this.holdStock(tx, order);
+        await this.audit.record(tx, adminId, {
+          action: "shipment.manual_recorded",
+          targetKind: "order",
+          targetId: orderId,
+          detail: { shipmentId: row.id },
+        });
+        return row;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error, "shipment_order_id_active_key")) throw activeShipmentExists();
+      if (isUniqueViolation(error, "shipment_provider_code_tracking_number_key")) {
+        throw trackingNumberConflict();
+      }
+      throw error;
+    }
+  }
+
+  private async insertManual(
+    tx: Transaction,
+    order: OrderRow,
+    adminId: string,
+    trackingNumber: string,
+    now: Date,
+  ): Promise<ShipmentRow> {
+    const [snapshot] = await this.orders.listShipping(tx, [order.id]);
+    if (snapshot === undefined || snapshot.providerCode === null) {
+      throw new Error(`Manual COD order ${order.id} is missing its carrier snapshot`);
+    }
+    const actor = { type: "admin", adminId } as const;
+    await this.changes.lockActor(tx, actor);
+    const versionId = await this.providers.manualTrackingBinding(tx, snapshot.providerCode);
+    return this.changes.create(
+      tx,
+      {
+        orderId: order.id,
+        origin: "manual",
+        providerCode: snapshot.providerCode,
+        providerService: snapshot.providerService,
+        integrationCredentialVersionId: versionId,
+        trackingNumber,
+        clientReference: order.number,
+        currency: order.currency,
+        payer: snapshot.payer === "recipient_on_delivery" ? "recipient" : "sender",
+        codAmount: order.totalAmount,
+        codCurrency: order.currency,
+        codConfirmedAmount: order.totalAmount,
+        codConfirmedCurrency: order.currency,
+        createdBy: adminId,
+        createdAt: now,
+        updatedAt: now,
+        nextTrackAt: nextTrackAtOf(nextPollAfterAnswer("created", now, now)),
+      },
+      actor,
+    );
+  }
+
   /** Applies a create or reconcile answer (see `CodCreateResult`) in its own transaction. */
   async settleCreate(result: CodCreateResult): Promise<ShipmentRow> {
     return this.inTransaction(async (tx) => {
@@ -232,16 +321,8 @@ export class CodShipmentsService {
   async claimCancel(orderId: string, shipmentId: string): Promise<ShipmentRow> {
     return this.inTransaction(async (tx) => {
       const { order, locked } = await this.lockPair(tx, orderId, shipmentId);
-      if (DISPATCHED_STATUSES.has(order.status) || order.codShipmentId !== null) {
-        throw codRefusal("cod_dispatched");
-      }
-      if (order.status !== "awaiting_payment") {
-        throw invalidShipmentTransition();
-      }
-      if (locked.operation !== null) {
-        throw codRefusal("operation_in_progress");
-      }
-      if (shipmentStatusOf(locked.status) !== "created" || locked.providerRef === null) {
+      assertCanCancel(order, locked);
+      if (locked.origin !== "api" || locked.providerRef === null) {
         throw invalidShipmentTransition();
       }
       const now = this.clock.now();
@@ -251,6 +332,26 @@ export class CodShipmentsService {
         operationClaimedAt: now,
         updatedAt: now,
       });
+    });
+  }
+
+  /** Staff already cancelled this waybill at the carrier. No claim or carrier call is needed. */
+  async cancelManual(
+    orderId: string,
+    shipmentId: string,
+    actor: ShipmentActorRef,
+  ): Promise<ShipmentRow> {
+    return this.inTransaction(async (tx) => {
+      const { order, locked } = await this.lockPair(tx, orderId, shipmentId);
+      assertCanCancel(order, locked);
+      if (locked.origin !== "manual") throw invalidShipmentTransition();
+      const now = this.clock.now();
+      const cancelled = await this.move(tx, locked, "cancelled", actor, {
+        now,
+        columns: { nextTrackAt: null },
+      });
+      await this.releaseHolds(tx, order, now);
+      return cancelled;
     });
   }
 
@@ -317,6 +418,7 @@ export class CodShipmentsService {
       if (locked.codAmount === null) {
         throw codRefusal("not_cod_shipment");
       }
+      if (locked.origin === "manual") throw codRefusal("no_open_operation");
       assertAwaitingDispatch(order);
       if (locked.operation === null) {
         throw codRefusal("no_open_operation");
@@ -634,6 +736,15 @@ export class CodShipmentsService {
       (message) => this.logger.warn(message),
     );
   }
+}
+
+function assertCanCancel(order: OrderRow, shipment: ShipmentRow): void {
+  if (DISPATCHED_STATUSES.has(order.status) || order.codShipmentId !== null) {
+    throw codRefusal("cod_dispatched");
+  }
+  if (order.status !== "awaiting_payment") throw invalidShipmentTransition();
+  if (shipment.operation !== null) throw codRefusal("operation_in_progress");
+  if (shipment.status !== "created") throw invalidShipmentTransition();
 }
 
 function assertAwaitingDispatch(order: OrderRow): void {

@@ -1,6 +1,10 @@
 import { MAX_AMOUNT } from "../pricing/limits.js";
-import { SHIPPING_METHOD_KINDS } from "../shipping/limits.js";
-import type { ShippingMethodKind } from "../shipping/limits.js";
+import {
+  COD_MODES,
+  SHIPPING_METHOD_KINDS,
+  type CodMode,
+  type ShippingMethodKind,
+} from "../shipping/limits.js";
 
 /*
  * Whether an order may be paid cash on delivery (ADR 0063 §7). Pure: discovery and placement read the facts (the shop's
@@ -13,6 +17,7 @@ import type { ShippingMethodKind } from "../shipping/limits.js";
 export interface CodShippingMethodFacts {
   /** `shipping_method.cod_enabled`. */
   readonly codEnabled: boolean;
+  readonly codMode: CodMode;
   readonly kind: ShippingMethodKind;
   /** The currencies the method's provider declares for COD (`cashOnDelivery.currencies`); `null` when it declares none. */
   readonly providerCodCurrencies: readonly string[] | null;
@@ -80,7 +85,14 @@ function assertInput(input: CodEligibilityInput): void {
   if (!SHIPPING_METHOD_KINDS.includes(method.kind)) {
     throw new RangeError(`Unknown shipping method kind: ${String(method.kind)}`);
   }
-  if (method.providerCodCurrencies !== null && !Array.isArray(method.providerCodCurrencies)) {
+  if (!COD_MODES.includes(method.codMode)) {
+    throw new RangeError(`Unknown COD mode: ${String(method.codMode)}`);
+  }
+  if (
+    method.codMode === "carrier" &&
+    method.providerCodCurrencies !== null &&
+    !Array.isArray(method.providerCodCurrencies)
+  ) {
     throw new RangeError("providerCodCurrencies must be a list or null");
   }
 }
@@ -91,11 +103,13 @@ function methodReason(
 ): CodIneligibleReason | null {
   if (method === null) return "no_shipping_method";
   if (method.codEnabled !== true) return "shipping_not_cod";
-  if (method.providerCodCurrencies === null) return "carrier_no_cod";
-  if (!method.providerCodCurrencies.includes(currency)) return "currency_not_supported";
+  if (method.codMode === "carrier") {
+    if (method.providerCodCurrencies === null) return "carrier_no_cod";
+    if (!method.providerCodCurrencies.includes(currency)) return "currency_not_supported";
+  }
   // Even a COD-marked method of a COD carrier: at store pickup no carrier hands the parcel over or collects the money.
   if (method.kind === "store_pickup") return "store_pickup";
-  if (method.codRouteSupported === false) return "shipping_not_cod";
+  if (method.codMode === "carrier" && method.codRouteSupported === false) return "shipping_not_cod";
   return null;
 }
 
@@ -118,9 +132,10 @@ export function decideCodEligibility(input: CodEligibilityInput): CodEligibility
   if (methodProblem !== null) return ineligible(methodProblem);
   if (!input.allLinesOnHand) return ineligible("backorder_lines");
   if (input.total === 0) return ineligible("zero_total");
-  const providerMax = input.shippingMethod?.providerCodMaxAmount;
+  const carrier = input.shippingMethod?.codMode === "carrier" ? input.shippingMethod : undefined;
+  const providerMax = carrier?.providerCodMaxAmount;
   if (input.total > input.maxAmount || (providerMax !== undefined && input.maxAmount > providerMax))
     return ineligible("cod_amount_limit");
-  if (input.shippingMethod?.bankProfileMissing === true) return ineligible("cod_profile_missing");
+  if (carrier?.bankProfileMissing === true) return ineligible("cod_profile_missing");
   return ELIGIBLE;
 }

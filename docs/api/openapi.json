@@ -2766,7 +2766,8 @@
                 "integration.check_requested",
                 "integration.check_completed",
                 "cod_attention.resolved",
-                "shipment.confirmed_absent"
+                "shipment.confirmed_absent",
+                "shipment.manual_recorded"
               ]
             }
           },
@@ -2848,7 +2849,8 @@
                               "integration.check_requested",
                               "integration.check_completed",
                               "cod_attention.resolved",
-                              "shipment.confirmed_absent"
+                              "shipment.confirmed_absent",
+                              "shipment.manual_recorded"
                             ]
                           },
                           "targetKind": {
@@ -19862,6 +19864,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -19905,6 +19911,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -19958,7 +19965,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -19997,21 +20004,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -20124,6 +20135,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -20646,6 +20658,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -20832,6 +20850,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -21703,6 +21722,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -21746,6 +21769,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -21799,7 +21823,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -21838,21 +21862,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -21965,6 +21993,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -22487,6 +22516,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -22673,6 +22708,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -23570,6 +23606,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -23613,6 +23653,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -23666,7 +23707,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -23705,21 +23746,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -23832,6 +23877,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -24354,6 +24400,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -24540,6 +24592,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -25403,6 +25456,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -25446,6 +25503,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -25499,7 +25557,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -25538,21 +25596,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -25665,6 +25727,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -26187,6 +26250,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -26373,6 +26442,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -27286,6 +27356,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -27329,6 +27403,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -27382,7 +27457,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -27421,21 +27496,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -27548,6 +27627,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -28070,6 +28150,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -28256,6 +28342,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -29146,6 +29233,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -29189,6 +29280,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -29242,7 +29334,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -29281,21 +29373,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -29408,6 +29504,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -29930,6 +30027,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -30116,6 +30219,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -31007,6 +31111,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -31050,6 +31158,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -31103,7 +31212,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -31142,21 +31251,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -31269,6 +31382,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -31791,6 +31905,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -31977,6 +32097,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -32523,7 +32644,12 @@
                   },
                   "codEnabled": {
                     "type": "boolean",
-                    "description": "Offer cash on delivery with this method (ADR 0063 §7). `true` only for a method whose provider is enabled and collects cash on delivery in the shop currency, never store pickup (409 `rule_violation` `carrier_no_cod`, `currency_not_supported` or `store_pickup`). Checkout also needs `PAYMENT_COD_ENABLED`."
+                    "description": "Offer cash on delivery with an enabled shipping provider, never for store pickup. Carrier mode also requires a provider that collects in the shop currency. Checkout also needs `PAYMENT_COD_ENABLED`."
+                  },
+                  "codMode": {
+                    "type": "string",
+                    "enum": ["carrier", "manual"],
+                    "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
                   }
                 },
                 "required": ["code", "title", "kind", "pricing", "countryCodes"],
@@ -32679,6 +32805,11 @@
                       "type": "boolean",
                       "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                     },
+                    "codMode": {
+                      "type": "string",
+                      "enum": ["carrier", "manual"],
+                      "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -32704,6 +32835,7 @@
                     "isActive",
                     "position",
                     "codEnabled",
+                    "codMode",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -32945,6 +33077,11 @@
                             "type": "boolean",
                             "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                           },
+                          "codMode": {
+                            "type": "string",
+                            "enum": ["carrier", "manual"],
+                            "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -32970,6 +33107,7 @@
                           "isActive",
                           "position",
                           "codEnabled",
+                          "codMode",
                           "createdAt",
                           "updatedAt"
                         ],
@@ -33206,6 +33344,11 @@
                       "type": "boolean",
                       "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                     },
+                    "codMode": {
+                      "type": "string",
+                      "enum": ["carrier", "manual"],
+                      "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -33231,6 +33374,7 @@
                     "isActive",
                     "position",
                     "codEnabled",
+                    "codMode",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -33482,7 +33626,12 @@
                   },
                   "codEnabled": {
                     "type": "boolean",
-                    "description": "Offer cash on delivery with this method (ADR 0063 §7). `true` only for a method whose provider is enabled and collects cash on delivery in the shop currency, never store pickup (409 `rule_violation` `carrier_no_cod`, `currency_not_supported` or `store_pickup`). Checkout also needs `PAYMENT_COD_ENABLED`."
+                    "description": "Offer cash on delivery with an enabled shipping provider, never for store pickup. Carrier mode also requires a provider that collects in the shop currency. Checkout also needs `PAYMENT_COD_ENABLED`."
+                  },
+                  "codMode": {
+                    "type": "string",
+                    "enum": ["carrier", "manual"],
+                    "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
                   }
                 },
                 "additionalProperties": false
@@ -33637,6 +33786,11 @@
                       "type": "boolean",
                       "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                     },
+                    "codMode": {
+                      "type": "string",
+                      "enum": ["carrier", "manual"],
+                      "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -33662,6 +33816,7 @@
                     "isActive",
                     "position",
                     "codEnabled",
+                    "codMode",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -34324,6 +34479,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -34367,6 +34526,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -34420,7 +34580,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -34459,21 +34619,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -34586,6 +34750,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -34679,7 +34844,7 @@
         "x-fluxkit-permission": "orders.read"
       },
       "post": {
-        "description": "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Cash-on-delivery orders may create a waybill while they await dispatch. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
+        "description": "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Carrier-collection COD orders may create a waybill while they await dispatch. Manual COD orders return 409 `cod_manual_waybill` before any carrier call. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
         "operationId": "ShipmentsController_create",
         "parameters": [
           {
@@ -34781,6 +34946,10 @@
                           "type": "string",
                           "format": "uuid"
                         },
+                        "origin": {
+                          "type": "string",
+                          "enum": ["api", "manual"]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -34824,6 +34993,7 @@
                           "description": "Our order number as sent to the carrier."
                         },
                         "declaredValue": {
+                          "nullable": true,
                           "type": "object",
                           "properties": {
                             "amount": {
@@ -34877,7 +35047,7 @@
                         },
                         "codConfirmed": {
                           "nullable": true,
-                          "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                          "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                           "type": "object",
                           "properties": {
                             "amount": {
@@ -34916,21 +35086,25 @@
                           "enum": ["sender", "recipient"]
                         },
                         "weightGrams": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "lengthMm": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "widthMm": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "heightMm": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
@@ -35043,6 +35217,7 @@
                       },
                       "required": [
                         "id",
+                        "origin",
                         "status",
                         "providerCode",
                         "providerService",
@@ -35170,26 +35345,16 @@
         "x-fluxkit-permission": "orders.write"
       }
     },
-    "/admin/orders/{id}/shipments/{shipmentId}/reconcile": {
+    "/admin/orders/{id}/shipments/manual": {
       "post": {
-        "description": "Asks the carrier for the waybill created with our order number within an instant window (the shipment's creation minus 5 minutes to now plus 5 minutes): found makes the shipment `created`, none makes it `failed` (then a new create is allowed) once the shipment is at least 5 minutes old; a younger one stays as it is and answers 409 `reconcile_too_early` with `Retry-After`. For an `unknown` shipment, or a `pending` one older than 2 minutes (left by a crash). A carrier failure changes nothing (503 `shipping_provider_unavailable` or 409 `carrier_*`).",
-        "operationId": "ShipmentsController_reconcile",
+        "description": "For an awaiting manual COD order before its dispatch deadline. The operator re-enters the order total and currency as set for collection in the carrier cabinet. Records the waybill as created, holds stock and writes its journal and audit entry. No carrier call. The number must be unique for that carrier.",
+        "operationId": "ShipmentsController_recordManual",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
             "description": "Order id.",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "name": "shipmentId",
-            "required": true,
-            "in": "path",
-            "description": "Shipment id.",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -35206,9 +35371,43 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "trackingNumber": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "codAmount": {
+                    "description": "COD amount entered in the carrier cabinet, in minor units. Must equal the order total and currency.",
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "number",
+                        "description": "Integer minor units of the order currency."
+                      },
+                      "currency": {
+                        "type": "string",
+                        "description": "ISO 4217 code; must be the order currency."
+                      }
+                    },
+                    "required": ["amount", "currency"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["trackingNumber", "codAmount"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "The settled shipment.",
+          "201": {
+            "description": "The recorded shipment.",
             "content": {
               "application/json": {
                 "schema": {
@@ -35217,6 +35416,10 @@
                     "id": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
                     },
                     "status": {
                       "type": "string",
@@ -35261,6 +35464,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35314,7 +35518,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35353,21 +35557,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -35480,6 +35688,424 @@
                   },
                   "required": [
                     "id",
+                    "origin",
+                    "status",
+                    "providerCode",
+                    "providerService",
+                    "trackingNumber",
+                    "carrierStatusCode",
+                    "carrierStatusAt",
+                    "clientReference",
+                    "declaredValue",
+                    "carrierCost",
+                    "cod",
+                    "codConfirmed",
+                    "operation",
+                    "payer",
+                    "weightGrams",
+                    "lengthMm",
+                    "widthMm",
+                    "heightMm",
+                    "seats",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt",
+                    "cancelledAt",
+                    "deliveredAt",
+                    "nextTrackAt",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the role lacks the route's permission, or the X-Fluxkit-CSRF header or JSON content type is missing on a state-changing request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Record a manual cash-on-delivery waybill",
+        "tags": ["admin-orders"],
+        "x-fluxkit-permission": "orders.write"
+      }
+    },
+    "/admin/orders/{id}/shipments/{shipmentId}/reconcile": {
+      "post": {
+        "description": "Asks the carrier for the waybill created with our order number within an instant window (the shipment's creation minus 5 minutes to now plus 5 minutes): found makes the shipment `created`, none makes it `failed` (then a new create is allowed) once the shipment is at least 5 minutes old; a younger one stays as it is and answers 409 `reconcile_too_early` with `Retry-After`. For an `unknown` shipment, or a `pending` one older than 2 minutes (left by a crash). A carrier failure changes nothing (503 `shipping_provider_unavailable` or 409 `carrier_*`). Manual shipments return 409 `shipment_not_unknown` without a carrier call.",
+        "operationId": "ShipmentsController_reconcile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Order id.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "shipmentId",
+            "required": true,
+            "in": "path",
+            "description": "Shipment id.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing admin request, the sign-in included, also for anonymous callers (CSRF defence, ADR 0009). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settled shipment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "unknown",
+                        "created",
+                        "in_transit",
+                        "arrived",
+                        "delivered",
+                        "returning",
+                        "returned",
+                        "cancelled",
+                        "failed"
+                      ]
+                    },
+                    "providerCode": {
+                      "type": "string"
+                    },
+                    "providerService": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "trackingNumber": {
+                      "nullable": true,
+                      "description": "Null until the carrier answered.",
+                      "type": "string"
+                    },
+                    "carrierStatusCode": {
+                      "nullable": true,
+                      "description": "The raw carrier code, never text.",
+                      "type": "string"
+                    },
+                    "carrierStatusAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "clientReference": {
+                      "type": "string",
+                      "description": "Our order number as sent to the carrier."
+                    },
+                    "declaredValue": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "carrierCost": {
+                      "nullable": true,
+                      "description": "The carrier's price of the waybill: informational, never charged.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "cod": {
+                      "nullable": true,
+                      "description": "Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect (the order total); null for a shipment without COD.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "codConfirmed": {
+                      "nullable": true,
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "operation": {
+                      "nullable": true,
+                      "description": "The open carrier operation claim of a COD shipment (ADR 0063 §6): a create or cancel in flight or uncertain; null when none. Overdue claims are listed by `GET /admin/cod-attention`.",
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["create", "cancel"]
+                        },
+                        "claimedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601, UTC."
+                        }
+                      },
+                      "required": ["kind", "claimedAt"],
+                      "additionalProperties": false
+                    },
+                    "payer": {
+                      "type": "string",
+                      "enum": ["sender", "recipient"]
+                    },
+                    "weightGrams": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "lengthMm": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "widthMm": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "heightMm": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "seats": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "createdBy": {
+                      "nullable": true,
+                      "description": "Null once that admin user was deleted.",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "cancelledAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "deliveredAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "nextTrackAt": {
+                      "nullable": true,
+                      "description": "When the tracking job asks the carrier next; null when it does not (no waybill yet, terminal, or given up after 30 days).",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "fromStatus": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "unknown",
+                              "created",
+                              "in_transit",
+                              "arrived",
+                              "delivered",
+                              "returning",
+                              "returned",
+                              "cancelled",
+                              "failed"
+                            ]
+                          },
+                          "toStatus": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "unknown",
+                              "created",
+                              "in_transit",
+                              "arrived",
+                              "delivered",
+                              "returning",
+                              "returned",
+                              "cancelled",
+                              "failed"
+                            ]
+                          },
+                          "carrierStatusCode": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "actorType": {
+                            "type": "string",
+                            "enum": ["admin", "system"]
+                          },
+                          "actorAdminId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": [
+                          "fromStatus",
+                          "toStatus",
+                          "carrierStatusCode",
+                          "actorType",
+                          "actorAdminId",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -35589,7 +36215,7 @@
     },
     "/admin/orders/{id}/shipments/{shipmentId}/cancel": {
       "post": {
-        "description": "Only a `created` shipment (the carrier allows it until the parcel is handed over). Never touches the order or its stock. A carrier failure changes nothing.",
+        "description": "Only a `created` shipment. For a manual waybill, cancel it in the carrier cabinet first: this route updates local state without calling the carrier. A COD shipment can only be cancelled before dispatch. Successful COD cancellation clears stock holds and expires the order if its deadline has passed.",
         "operationId": "ShipmentsController_cancel",
         "parameters": [
           {
@@ -35635,6 +36261,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -35678,6 +36308,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35731,7 +36362,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35770,21 +36401,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -35897,6 +36532,7 @@
                   },
                   "required": [
                     "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -36070,6 +36706,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -36113,6 +36753,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36166,7 +36807,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36205,21 +36846,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -36332,6 +36977,7 @@
                   },
                   "required": [
                     "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -36477,6 +37123,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -36520,6 +37170,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36573,7 +37224,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36612,21 +37263,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -36739,6 +37394,7 @@
                   },
                   "required": [
                     "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -36848,7 +37504,7 @@
     },
     "/admin/orders/{id}/shipments/{shipmentId}/label": {
       "get": {
-        "description": "Fetched from the carrier by the API and passed on as a download (`Content-Disposition: attachment`, `no-store`, `nosniff`, at most 10 MiB, checked to be a PDF); a carrier label URL never reaches the browser. 503 when the carrier cannot be reached or answers anything but a PDF.",
+        "description": "Fetched from the carrier by the API and passed on as a download (`Content-Disposition: attachment`, `no-store`, `nosniff`, at most 10 MiB, checked to be a PDF); a carrier label URL never reaches the browser. For a manual waybill, print it in the cabinet (409 `label_not_available`). 503 when the carrier cannot be reached or answers anything but a PDF.",
         "operationId": "ShipmentsController_label",
         "parameters": [
           {

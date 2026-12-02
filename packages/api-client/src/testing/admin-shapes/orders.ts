@@ -11,6 +11,7 @@ import type {
 import type { Shape } from "../shape.js";
 import { address, contact, localized, money, orderStatus, paginated } from "./common.js";
 import { payment } from "./payments.js";
+import { codMode } from "./shipping.js";
 import { shipment } from "./shipments.js";
 
 const codClosureDisposition = { enum: ["returned", "lost"] } as const;
@@ -190,6 +191,7 @@ export const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
     expiredAt: { nullable: "string" },
     cancellationReason: { nullable: "string" },
     paymentReference: { nullable: "string" },
+    codCollection: { nullable: codMode },
     codShipmentId: { nullable: "string" },
     codClosureDisposition: { nullable: codClosureDisposition },
     codClosureEvidence: { nullable: "string" },

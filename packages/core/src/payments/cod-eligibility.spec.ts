@@ -9,6 +9,7 @@ import { isCodPaymentMethod } from "./limits.js";
 
 const method = (overrides: Partial<CodShippingMethodFacts> = {}): CodShippingMethodFacts => ({
   codEnabled: true,
+  codMode: "carrier",
   kind: "pickup_point",
   providerCodCurrencies: ["UAH"],
   ...overrides,
@@ -50,6 +51,41 @@ describe("decideCodEligibility (ADR 0063 §7)", () => {
       ELIGIBLE,
     );
     expect(Object.isFrozen(decideCodEligibility(input()))).toBe(true);
+  });
+
+  describe("manual collection", () => {
+    const manual = (overrides: Partial<CodShippingMethodFacts> = {}) =>
+      method({
+        codMode: "manual",
+        providerCodCurrencies: null,
+        codRouteSupported: false,
+        providerCodMaxAmount: 1,
+        bankProfileMissing: true,
+        ...overrides,
+      });
+
+    it("does not require a COD carrier, supported currency or route, provider cap or profile", () => {
+      expect(decideCodEligibility(input({ shippingMethod: manual() }))).toEqual(ELIGIBLE);
+      expect(
+        decideCodEligibility(
+          input({ total: 1_000_000, shippingMethod: manual({ providerCodCurrencies: ["EUR"] }) }),
+        ),
+      ).toEqual(ELIGIBLE);
+    });
+
+    it.each([
+      [{ codEnabled: false, maxAmount: null }, "cod_disabled"],
+      [{ shippingMethod: null }, "no_shipping_method"],
+      [{ shippingMethod: manual({ codEnabled: false }) }, "shipping_not_cod"],
+      [{ shippingMethod: manual({ kind: "store_pickup" }) }, "store_pickup"],
+      [{ allLinesOnHand: false, total: 0 }, "backorder_lines"],
+      [{ total: 0 }, "zero_total"],
+      [{ total: 1_000_001 }, "cod_amount_limit"],
+    ] as const)("still checks order and shop eligibility for %j", (overrides, reason) => {
+      expect(decideCodEligibility(input({ shippingMethod: manual(), ...overrides }))).toEqual(
+        refused(reason),
+      );
+    });
   });
 
   it("is eligible at exactly the cap and refused one minor unit above it", () => {

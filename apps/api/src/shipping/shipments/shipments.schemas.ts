@@ -1,4 +1,10 @@
-import { createMoney, PROVIDER_FAILURE_REASONS, SHIPMENT_PAYERS, type Money } from "@fluxkit/core";
+import {
+  CARRIER_REFERENCE_PATTERN,
+  createMoney,
+  PROVIDER_FAILURE_REASONS,
+  SHIPMENT_PAYERS,
+  type Money,
+} from "@fluxkit/core";
 import { z } from "zod";
 import { trimmedText } from "../../orders/admin/admin-orders.schemas.js";
 import { adminShipmentSchema } from "../../orders/orders.schemas.js";
@@ -48,6 +54,17 @@ const side = (name: string) =>
     .min(1)
     .max(PARCEL_LIMITS.maxSideMm)
     .meta({ description: `${name} in millimetres, 1 to ${String(PARCEL_LIMITS.maxSideMm)}.` });
+
+/** `POST /admin/orders/{id}/shipments/manual`. The COD amount is re-entered, not inferred. */
+export const recordManualShipmentSchema = z.strictObject({
+  trackingNumber: z.string().trim().regex(CARRIER_REFERENCE_PATTERN),
+  codAmount: declaredValueSchema.meta({
+    description:
+      "COD amount entered in the carrier cabinet, in minor units. Must equal the order total and currency.",
+  }),
+});
+
+export type RecordManualShipmentBody = z.output<typeof recordManualShipmentSchema>;
 
 /** `POST /admin/orders/{id}/shipments`. One parcel (seats are always 1 in v1). */
 export const createShipmentSchema = z.strictObject({

@@ -1,5 +1,6 @@
 import {
   CATALOG_LIMITS,
+  COD_MODES,
   createMoney,
   EMAIL_MAX_LENGTH,
   MAX_LINE_QUANTITY,
@@ -282,6 +283,9 @@ export const adminOrderSchema = z.object({
   expiredAt: timestampSchema.nullable(),
   cancellationReason: z.string().nullable(),
   paymentReference: z.string().nullable(),
+  codCollection: z.enum(COD_MODES).nullable().meta({
+    description: "Collection mode snapshotted at checkout; null for an order without COD.",
+  }),
   codShipmentId: uuidSchema.nullable().meta({
     description:
       "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",

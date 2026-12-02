@@ -225,6 +225,13 @@
       "when": 1796173007028,
       "tag": "0031_cod_bank_profile_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796223285312,
+      "tag": "0032_manual_cod",
+      "breakpoints": true
     }
   ]
 }
