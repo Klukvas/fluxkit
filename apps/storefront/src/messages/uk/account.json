@@ -1,5 +1,7 @@
 {
   "account.modal.close": "Закрити",
+  "account.password.show": "Показати пароль",
+  "account.password.hide": "Приховати пароль",
   "account.title": "Мій акаунт",
   "account.loading": "Завантажуємо ваш акаунт",
   "account.field.email": "Електронна пошта",

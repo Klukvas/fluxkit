@@ -21,8 +21,6 @@
   "user.password.notMet": "Не виконано:",
   "user.password.ruleLength": "Від {min} до {max} символів (зараз {count})",
   "user.password.ruleNotEmail": "Не адреса електронної пошти користувача",
-  "user.password.show": "Показати пароль",
-  "user.password.hide": "Сховати пароль",
   "user.password.generate": "Згенерувати пароль",
   "user.password.generatedNote": "У полі випадковий пароль, його показано один раз. Скопіюйте його зараз: після збереження його більше не видно.",
   "user.dialog.cancel": "Скасувати",

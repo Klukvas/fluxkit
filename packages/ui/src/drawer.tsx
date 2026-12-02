@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Button } from "./button";
+import { CloseButton } from "./close-button";
 import { nativeCloseAction, openModal, type FocusableLike } from "./dialog-focus";
 import { textStyles } from "./styles";
 
@@ -68,24 +68,7 @@ export function Drawer({
           <h2 id={titleId} className={textStyles.dialogTitle}>
             {title}
           </h2>
-          <Button
-            data-autofocus
-            variant="secondary"
-            className="min-h-11 min-w-11"
-            aria-label={closeLabel}
-            onClick={onClose}
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="size-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
-          </Button>
+          <CloseButton data-autofocus label={closeLabel} onClick={onClose} />
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         {footer ? (

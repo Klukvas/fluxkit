@@ -33,7 +33,11 @@ describe("Drawer", () => {
       "aria-label": "Close cart",
     });
     expect(String(buttons[0]?.attributes.class).split(" ")).toContain("bg-scrim");
-    expect(buttons[1]?.attributes).toHaveProperty("data-autofocus");
+    expect(buttons[1]?.attributes).toMatchObject({
+      type: "button",
+      "aria-label": "Close cart",
+      "data-autofocus": "true",
+    });
   });
   it("clips content to the floating outlined panel and preserves room around the close focus ring", () => {
     const html = markup();
@@ -61,9 +65,8 @@ describe("Drawer", () => {
       );
     }
     const close = String(tags(html, "button")[1]?.attributes.class).split(" ");
-    expect(close).toEqual(
-      expect.arrayContaining(["min-h-11", "min-w-11", "focus-visible:outline-ring"]),
-    );
+    expect(close).toEqual(expect.arrayContaining(["size-11", "focus-visible:outline-ring"]));
+    expect(close).not.toContain("border-2");
     expect(html).toContain('class="min-h-0 flex-1 overflow-y-auto p-4"');
   });
   it("cancels Escape's native mutation and requests the controlled close", () => {

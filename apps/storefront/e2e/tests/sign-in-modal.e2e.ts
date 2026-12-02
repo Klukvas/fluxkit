@@ -145,10 +145,49 @@ for (const width of [320, 360, 390]) {
     const close = dialog.getByRole("button", { name: "Закрити", exact: true });
     await close.scrollIntoViewIfNeeded();
     await expect(close).toBeInViewport();
+    const closeBox = await close.boundingBox();
+    const headingBox = await dialog.getByRole("heading", { level: 1 }).boundingBox();
+    if (closeBox === null || headingBox === null) throw new Error("Missing dialog controls");
+    expect(closeBox.width).toBeGreaterThanOrEqual(44);
+    expect(closeBox.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(closeBox.y - headingBox.y)).toBeLessThan(1);
+    await expect(close).toHaveText("");
     await close.click();
     await expect(dialog).toHaveCount(0);
   });
 }
+
+test("the password eye reveals and masks the same field without submitting", async ({ page }) => {
+  await page.goto("/en/catalog");
+  const dialog = await openSignIn(page);
+  const form = dialog.locator("form");
+  await form.evaluate((element) => {
+    element.addEventListener("submit", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      element.setAttribute("data-submitted", "");
+    });
+  });
+  await dialog.getByLabel("Email", { exact: true }).fill("fixture@example.test");
+  const input = dialog.getByLabel("Password", { exact: true });
+  await input.fill(PASSWORD);
+  const show = dialog.getByRole("button", { name: "Show password", exact: true });
+  await expect(show).toHaveAttribute("aria-controls", "login-password");
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  await expect(input).toHaveAttribute("type", "password");
+  await show.click();
+  const hide = dialog.getByRole("button", { name: "Hide password", exact: true });
+  await expect(hide).toHaveAttribute("aria-pressed", "true");
+  await expect(input).toHaveAttribute("type", "text");
+  await expect(input).toHaveAttribute("autocomplete", "current-password");
+  await expect(input).toHaveValue(PASSWORD);
+  await expect(hide).toBeFocused();
+  await hide.press("Space");
+  await expect(input).toHaveAttribute("type", "password");
+  await expect(input).toHaveValue(PASSWORD);
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  expect(await form.getAttribute("data-submitted")).toBeNull();
+});
 
 test("direct visits and reload keep the canonical full page, including next", async ({ page }) => {
   for (const path of ["/uk/account/login", "/en/account/login?next=%2Fen%2Fcheckout"]) {

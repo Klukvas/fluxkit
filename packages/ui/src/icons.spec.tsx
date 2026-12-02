@@ -9,8 +9,8 @@ describe("replaceable decorative icons", () => {
     );
     expect(first(render(<icons.PlusIcon />), "svg").attributes.class).toBe("size-6 shrink-0");
   });
-  it("exports 23 distinct icons with fixed SVG and accessibility invariants", () => {
-    expect(Object.keys(icons)).toHaveLength(23);
+  it("exports 26 distinct icons with fixed SVG and accessibility invariants", () => {
+    expect(Object.keys(icons)).toHaveLength(26);
     const drawings = Object.values(icons).map((Icon) => {
       const markup = render(<Icon className="custom" />);
       expect(first(markup, "svg").attributes).toMatchObject({
@@ -25,6 +25,6 @@ describe("replaceable decorative icons", () => {
       expect(text(markup)).toBe("");
       return markup;
     });
-    expect(new Set(drawings).size).toBe(23);
+    expect(new Set(drawings).size).toBe(26);
   });
 });

@@ -4,7 +4,7 @@ import {
   Button,
   DescriptionList,
   Field,
-  Input,
+  PasswordInput,
   LiveRegion,
   type Locale,
   type Translator,
@@ -141,9 +141,10 @@ export function PasswordFormView({
               required
             >
               {(control) => (
-                <Input
+                <PasswordInput
                   {...control}
-                  type="password"
+                  showLabel={t("common.password.show")}
+                  hideLabel={t("common.password.hide")}
                   name={field.name}
                   autoComplete={field.autoComplete}
                   minLength={

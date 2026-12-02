@@ -586,9 +586,12 @@ describe("the save and remove dialog", () => {
     expect(html).toContain("§intg.refusal.rateLimitedWait");
   });
 
-  it("locks both buttons while the request runs", () => {
+  it("locks the fields, visibility toggles and form actions while the request runs", () => {
     const html = dialog({ busy: true });
-    expect(buttons(html).every((button) => isDisabled(button))).toBe(true);
+    const controls = buttons(html);
+    expect(controls).toHaveLength(4);
+    expect(controls.every(isDisabled)).toBe(true);
+    expect(html.match(/<input[^>]*\bdisabled=""/g)).toHaveLength(2);
     expect(html).toContain("§intg.dialog.enter.submitting");
   });
 

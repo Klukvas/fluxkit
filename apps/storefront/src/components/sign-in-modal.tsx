@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@fluxkit/ui";
+import { CloseButton } from "@fluxkit/ui";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, type ReactNode, type Ref } from "react";
 import { localizedHref } from "../lib/locale-path";
@@ -53,7 +53,7 @@ export function SignInModalView({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={`fk-sign-in-modal m-auto max-w-md rounded-overlay border border-border bg-background p-6 text-foreground shadow-card ${backdrop}`}
+      className={`fk-sign-in-modal fixed m-auto max-w-md rounded-overlay border border-border bg-background p-6 text-foreground shadow-card ${backdrop} [&_h1]:min-h-11 [&_h1]:content-center [&_h1]:pe-12 [&_h1]:wrap-anywhere`}
       onClickCapture={(event) => {
         if (
           event.defaultPrevented ||
@@ -98,11 +98,7 @@ export function SignInModalView({
       }}
       onClose={(event) => onNativeClose(event.currentTarget)}
     >
-      <div className="mb-4 flex justify-end">
-        <Button type="button" variant="secondary" onClick={onDismiss}>
-          {closeLabel}
-        </Button>
-      </div>
+      <CloseButton label={closeLabel} className="absolute end-6 top-6" onClick={onDismiss} />
       {children}
     </dialog>
   );
