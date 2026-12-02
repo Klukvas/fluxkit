@@ -149,10 +149,33 @@ expect_status 404 "GET /admin/coupons after coupons off"
 pass "coupons off on the same database: the discounted order reads the same (guest and admin), the coupon row stays"
 
 # --- a recreated API is found again without restarting the edge (resolver + upstream resolve) ---
+# Every replica goes away at once, as in a plain `compose up -d` recreate. Wait until the edge has failed a lookup of the
+# name, then recreate the replicas: the first request after Compose reports them healthy must reach them. A failed lookup
+# leaves a dead upstream either way: NXDOMAIN empties it until the next lookup (`valid`), SERVFAIL keeps the old addresses
+# until a retry after `resolver_timeout`. Docker's DNS has answered both in CI. With `valid=10s` or the default 30 s
+# timeout this request answered 502 (docs/deployment.md, "The edge proxy (nginx)").
+edge_lookup_failures() {
+  local logs
+  logs=$(compose logs --no-color edge 2>&1) || return 1
+  grep -cE 'api could not be resolved \((2: Server failure|3: Host not found)\)' <<<"$logs" || [[ $? == 1 ]]
+}
+LOOKUP_FAILURES_BEFORE=$(edge_lookup_failures) || fail "could not read the edge log"
+compose stop api >/dev/null
+EDGE_LOOKUP_FAILED=no
+for _ in $(seq 1 60); do
+  LOOKUP_FAILURES_NOW=$(edge_lookup_failures) || fail "could not read the edge log"
+  if ((LOOKUP_FAILURES_NOW > LOOKUP_FAILURES_BEFORE)); then
+    EDGE_LOOKUP_FAILED=yes
+    break
+  fi
+  sleep 0.5
+done
+[[ "$EDGE_LOOKUP_FAILED" == yes ]] ||
+  fail "the edge did not fail a lookup of the api name (NXDOMAIN or SERVFAIL) within 30 s of stopping every replica"
 compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
 request GET /store/config
-expect_status 200 "GET /store/config after recreating the api"
-pass "the edge reaches a recreated api container"
+expect_status 200 "GET /store/config right after recreating every api replica"
+pass "the edge reaches recreated api replicas as soon as they are healthy, after a failed lookup left a dead upstream"
 
 # An unavailable API must ask email providers to retry; payment and other upstream errors retain their status.
 compose stop api >/dev/null
