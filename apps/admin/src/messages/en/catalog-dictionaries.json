@@ -281,7 +281,7 @@
   "dict.category.treeLabel": "Category tree",
   "dict.category.subcategoriesOf": "Subcategories of {name}",
   "dict.category.addChild": "Add subcategory",
-  "dict.category.addChildLabel": "Add a subcategory to {name}",
+  "dict.category.addChildLabel": "Add subcategory to {name}",
   "dict.category.inactive": "Inactive",
   "dict.category.noChildren": "No subcategories.",
   "dict.category.childrenFailed": "The subcategories could not be loaded.",

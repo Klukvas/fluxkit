@@ -69,7 +69,7 @@ export function MethodsView({
       id: "code",
       header: t("ship.list.columnCode"),
       cell: (row) => (
-        <Link to={methodHref(row.id)} className={`${standaloneLinkClass} break-all`}>
+        <Link to={methodHref(row.id)} className={`${standaloneLinkClass} whitespace-nowrap`}>
           {row.code}
         </Link>
       ),
