@@ -35,7 +35,9 @@ RUN pnpm fetch --frozen-lockfile
 
 # --- the whole workspace, installed and built ---
 FROM fetch AS build
+ARG FLUXKIT_CLIENT=""
 COPY . .
+RUN FLUXKIT_CLIENT=${FLUXKIT_CLIENT} node scripts/client-apply.mjs && rm -rf clients
 RUN pnpm install --offline --frozen-lockfile
 # Read by `next build` for the storefront CSP (image hosts): set the SAME value at run time (docs/deployment.md).
 ARG STOREFRONT_IMAGE_HOSTS=""

@@ -1,5 +1,7 @@
 # Changelog
 
+- Client design folders (ADR 0065): build-time `FLUXKIT_CLIENT` overlay with path/base-hash checks, secrets/PII scan, per-client CI builds, Docker selection and matching client-prefixed workflow tags; empty selection preserves the template. Mechanism only, no client design included; host helper support for client deploy tags is pending scope approval.
+
 - Storefront header on phones (below `sm`): a long text logo wraps to at most two vertically centred lines instead of being cut, and when the header renders a menu the listed `language` control moves into the menu's panel like the theme switch (a navigation landmark named by `locale.switcher.label`); from `sm` nothing changes. Contract text in `docs/contracts/header-footer.md` (controls row). No API, schema, token or config change.
 - Schema and admin API (ADR 0064): migration `0030_cod_bank_profile_version` adds owner-only versioned COD bank profiles, protects the current version and creator attribution, and refuses rollback while a saved version exists.
 - Security: the storefront's `next` moves from 16.4.3 to 16.4.6 (fixes the seven moderate advisories of 16.4.5: GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, GHSA-7qx7-33qx-rqx2, GHSA-f3mh-rxg3-f5g2, GHSA-pc58-hwjq-p385, GHSA-rhh4-g77r-r9qj, GHSA-vvgp-ww4w-46vf; `pnpm audit:prod` now reports none), through `next upgrade --agent=security`; `next.config.ts` records its default reminder policy `experimental.agentUpgrade: "security"` (`false` turns the reminders off). No API, schema, token, config variable or contract change.

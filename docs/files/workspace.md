@@ -1,6 +1,9 @@
 # Workspace files
 
 ## Root
+
+- `clients/` - client design folders, discovered by manifest; `client.json` records base hashes/blob ids, `files/` is the overlay and `design/` is reference only. Absent until a client is added; never imported by template packages.
+- `scripts/client-apply.mjs` - Node-only build-time overlay: validates selection, clean tree, paths and all base hashes before copying/removing files; writes `.fluxkit-client`. `--check --all` also scans all client text for secrets/PII without printing values. Tested by `apps/storefront/src/client-apply.spec.ts` on disposable repositories.
 - `package.json` - private workspace root; scripts `build`, `typecheck`, `lint`, `format`, `format:check`, `check:boundaries`; pins pnpm and Node range; devDependencies pinned exactly (turbo, typescript 6.0.3, eslint, typescript-eslint, prettier, dependency-cruiser).
 - `pnpm-workspace.yaml` - workspace globs: `apps/*`, `packages/*`, `packages/features/*`, `packages/providers/*`, `seeds`.
 - `turbo.json` - Turborepo tasks `build` (cached, outputs `dist/**`) and `typecheck`; both depend on upstream `build`.

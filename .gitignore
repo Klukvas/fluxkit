@@ -42,3 +42,5 @@ apps/storefront/src/features/controls.generated.tsx
 # exceptions file is (apps/storefront/e2e/README.md, "Visual comparison")
 /.visual/*
 !/.visual/exceptions.json
+
+.fluxkit-client

@@ -121,6 +121,8 @@ services:
     build:
       context: ..
       target: api
+      args:
+        FLUXKIT_CLIENT: ${FLUXKIT_CLIENT:-}
     restart: "no"
     mem_limit: ${FLUXKIT_MIGRATE_MEM_LIMIT:-512m}
     command: ["node", "dist/database/migrate.js"]
@@ -182,6 +184,7 @@ services:
       context: ..
       target: storefront
       args:
+        FLUXKIT_CLIENT: ${FLUXKIT_CLIENT:-}
         # Frozen into the CSP at build time; the same value is given at run time below.
         STOREFRONT_IMAGE_HOSTS: ${STOREFRONT_IMAGE_HOSTS:-}
     environment:
@@ -206,6 +209,8 @@ services:
     build:
       context: ..
       target: edge
+      args:
+        FLUXKIT_CLIENT: ${FLUXKIT_CLIENT:-}
     environment:
       FLUXKIT_DOMAIN: ${FLUXKIT_DOMAIN:?set FLUXKIT_DOMAIN}
       STOREFRONT_IMAGE_HOSTS: ${STOREFRONT_IMAGE_HOSTS:-}

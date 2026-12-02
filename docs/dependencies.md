@@ -225,3 +225,8 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 
 - Email fallback (ADR 0056 step 2) adds no third-party dependency. All selected processors require the shared suppression guard/migration 0017 and their own authenticated webhook setup before fallback startup; migration 0018 stores operational route/cooldown/probe state and indexes retained acceptance counts. The same shared 8/s pacer applies across the chain. Safe response-based routing never uses the advisory usage meter or bypasses recipient suppression/ambiguity pins.
 - The meter reports retained accepted sends by provider across all accounts, UTC daily/monthly, with `lowerBound: true`; cleanup/erasure may reduce counts and account history is unknown. Defaults: Resend 100/day and 3,000/month; Brevo 300/day and null/month; other providers null/null, overridden by server `EMAIL_USAGE_LIMITS`. No remaining balance, credential identity or automatic local-threshold routing is inferred. TODO(fluxkit): not live-verified — provider send/quota/reset/queue behaviour; owner/legal review and authorized live checks remain open for every configured primary/fallback processor.
+
+## Client folder fonts (SIL OFL 1.1)
+
+- Owner approval 2026-12-01 covers Montserrat and Golos Text on Rubik's terms; the delegation of 2026-12-02 extends the approval to font files under `clients/*/files/` (ADR 0065).
+- Unmodified or losslessly converted to WOFF2 only, font name unchanged; OFL text stays next to the files and every shipped font is listed in the third-party notices. Not an approval for code packages. No client font files ship with the mechanism PR.

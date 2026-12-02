@@ -1,7 +1,21 @@
 # Customizing a client fork
 
 The one entry point for a fork author (plan `docs/plans/2026-11-08-design-changeability.md`, B5). It lists what exists on `main` today; planned work is
-marked **not yet available**. Rules behind it: `AGENTS.md` sections 2.2, 15 and 17. Client work happens in a fork, never in this repository.
+marked **not yet available**. Rules behind it: `AGENTS.md` sections 2.2, 15 and 17. Client folders use the mechanism below; the numbered checklist also remains the guide for separate forks.
+
+## Client folders
+
+The owner's decision of 2026-12-02 keeps client designs in this public repository (ADR 0065).
+Each `clients/<name>/` has a `client.json` (`name`, `replaces`, `removes`), an overlay under `files/` at repository-relative paths, and optional reference-only `design/`.
+Each replaced/removed path maps to `{ "sha256": "<base-byte-hash>", "blob": "<base-git-blob-id>" }`. Overlay files absent from `replaces` must be new paths.
+
+- Use a separate clean checkout/worktree: `FLUXKIT_CLIENT=<name> pnpm client:apply`, then the usual install/build/check commands below. The script is `scripts/client-apply.mjs`; it validates all paths and hashes before writing, applies one client, and writes the ignored `.fluxkit-client` marker. To switch clients or return to the template, use a fresh tree.
+- `FLUXKIT_CLIENT=<name> pnpm client:apply --check` checks without writing (no clean tree needed). `pnpm client:apply --check --all` checks every client and scans all of `clients/` for secrets, e-mails and phone numbers; only example.com/org/net contacts and the template's unassigned +380 00 phones are allowed. Never put secrets, credentials, personal data, real customers or orders in a client folder. Publishing a design needs the client's consent.
+- Allowed destinations: storefront source/public files and e2e files named client-*, admin message overrides/public files, theme source, seed source/assets, scripts named generate-* and the third-party notices script. Only removals may additionally target upstream-only specs or template storefront e2e specs. Package manifests, lockfiles, workflows, Dockerfiles, env files, API migrations, core and the apply script are refused, as are absolute/traversal paths and symlinks.
+- Drift refuses the whole apply and prints each path's base blob id. Extract that base with `git cat-file blob <base-blob> > <base-file>`; use `git merge-file <client-copy> <base-file> <current-template-file>`, review the result and update the recorded base hash/blob. Never regenerate hashes without reconciling the change.
+- Required `verify` checks every client; CI discovers folders and runs **Client build (<name>)** with build, checks, unit tests, notices and both e2e suites. Add those checks to branch protection once green on main.
+- Docker accepts `--build-arg FLUXKIT_CLIENT=<name>`, applies before building and strips the client folders. Production Compose passes the argument to all image targets; deploy passes `vars.FLUXKIT_CLIENT` (one client per environment), keeps the full-SHA image tags the host's deploy helper verifies and records the client in the image label `dev.fluxkit.client`. More clients need a GitHub environment per client (not built).
+- Empty/unset `FLUXKIT_CLIENT` leaves the template unchanged. Plain `pnpm build` never applies a client; client folders are outside packages and are linted/tested only after apply. No `.fluxkit-fork` marker is created; the existing fork mechanism below remains available.
 
 ## 0. Before you start (once per fork)
 
