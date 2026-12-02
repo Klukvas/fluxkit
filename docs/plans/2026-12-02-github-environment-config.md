@@ -10,8 +10,8 @@ The owner, 2026-12-02 (translated): "I want us to set all env variables through 
 
 Today `/etc/fluxkit/production.env` (root, 600) on the test server is edited by hand. After this change the deploy workflow renders that
 file from a GitHub Environment (secrets plus variables) and ships it with every deploy. Adding or changing a value is a GitHub settings change
-plus a redeploy. The Nova Post values and the Monobank test token were added to the host file by hand on 2026-12-02, before this path was
-live, and are migrated with the rest. No secret value appears in chat, logs, commits, command lines or
+plus a redeploy. The Nova Post values, the Monobank test token and the cash-on-delivery switches were added to the host file by hand on
+2026-12-02, before this path was live, and are migrated with the rest. No secret value appears in chat, logs, commits, command lines or
 temporary files on the runner.
 
 ## Existing functionality found
@@ -175,8 +175,9 @@ Every root command is stated with its effect before it runs. Values never leave 
    names whose values break the value rules (all printed as names only). Anything unexpected stops the migration and goes into the PR first.
    Expected among them since 2026-12-02 14:48 (added by the owner, API redeployed): `SHIPPING_PROVIDERS_ENABLED` (`nova_post`) and
    `NOVA_POST_ENVIRONMENT` (`production`) as variables, `NOVA_POST_API_KEY` as a secret; and, added the same way the same day,
-   `PAYMENT_PROVIDERS_ENABLED` (`monobank`) as a variable and `MONOBANK_TOKEN` (a Monobank test token) as a secret. The inventory must show
-   all five as `set`.
+   `PAYMENT_PROVIDERS_ENABLED` (`monobank`) as a variable and `MONOBANK_TOKEN` (a Monobank test token) as a secret; and, after manual COD
+   (PR 412) went live, `PAYMENT_COD_ENABLED` (`true`) and `PAYMENT_COD_MAX_AMOUNT` (`500000`) as variables. The inventory must show all
+   seven as `set`.
 4. Import with the new local helper `infra/deploy/import-host-env.sh` (dry run first: it prints each name and the kind it would be set as).
    For each name with a value: `ssh root@host "<print that one value without a newline>" | gh secret set NAME --env production` (or
    `gh variable set` for a variable). No echo, no temporary file, no shell history entry of a value. Blank names are collected into
