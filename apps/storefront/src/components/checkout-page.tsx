@@ -1,15 +1,10 @@
 "use client";
 
-import type { Cart, CartLine } from "@fluxkit/api-client";
 import {
   Alert,
-  Badge,
   Button,
-  Card,
   Container,
   EmptyState,
-  Field,
-  Select,
   Skeleton,
   Spinner,
   textStyles,
@@ -28,19 +23,10 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { checkoutConfig, type AddressFieldName, type CheckoutConfig } from "../config/checkout";
+import { checkoutConfig, type CheckoutConfig } from "../config/checkout";
 import { CheckoutSteps } from "./checkout-steps";
-import { StoreTrustBar } from "./trust-bar";
-import {
-  cartLineAnchor,
-  hasPriceChange,
-  lineFlags,
-  lineName,
-  noticeMoney,
-  stockHintText,
-  stockProblemLines,
-  stockProblems,
-} from "../lib/cart-model";
+import { CheckoutSummary, StockWarningsView, STOCK_WARNING_ID } from "./checkout-summary";
+import { stockProblemLines } from "../lib/cart-model";
 import { EXTENSION_BUSY_KEY, type CartState } from "../lib/cart-store";
 import { FeatureControls } from "../features/controls";
 import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
@@ -52,9 +38,6 @@ import {
 import {
   addressPath,
   checkoutFieldIds,
-  checkoutFieldOrder,
-  countryNames,
-  countryOptions,
   initialCheckoutValues,
   prefillFromCustomer,
   requiredCheckoutFields,
@@ -70,7 +53,6 @@ import {
   checkoutBlock,
   createCheckoutStore,
   initialCheckoutState,
-  sameLines,
   type CheckoutBlock,
   type CheckoutState,
 } from "../lib/checkout-store";
@@ -94,7 +76,6 @@ import {
   countryToChoose,
   isOrderable,
   methodToChoose,
-  servedCountries,
   type ShippingState,
 } from "../lib/shipping-model";
 import { checkoutPaymentContext } from "../lib/checkout-payment";
@@ -106,24 +87,23 @@ import {
 } from "../lib/payment-methods-store";
 import { CheckoutPaymentView, PAYMENT_METHOD_ERROR_ID } from "./payment-method-choice";
 import { createShippingStore } from "../lib/shipping-store";
-import { shippingPriceText } from "../lib/shipping-text";
-import { CheckoutDiscountNotes, CheckoutDiscountRows } from "./checkout-discount";
 import { DeliverySectionView, PickupPointFields } from "./delivery-section";
-import { FormErrorSummary, TextField, fieldMessage } from "./form-parts";
+import { FormErrorSummary, TextField } from "./form-parts";
 import { useI18n } from "./i18n-provider";
 import { useAccount, useCart, useStoreClient } from "./session-provider";
 import { focusRing, linkButton } from "./styles";
-import { ChevronDownIcon } from "./icons";
 import { useForm } from "./use-form";
+import {
+  checkoutSections,
+  checkoutSectionFieldOrder,
+  nextSection,
+  type CheckoutSectionId,
+} from "../lib/checkout-sections";
+import { CheckoutSection } from "./checkout-section";
+import { CheckoutAddressFields } from "./checkout-address-fields";
+import { useCheckoutSections } from "./use-checkout-sections";
 
-/** `autocomplete` token of each address field (HTML autofill), so browsers and password managers fill the right box. */
-const ADDRESS_AUTOCOMPLETE: Record<AddressFieldName, string> = {
-  region: "address-level1",
-  city: "address-level2",
-  postalCode: "postal-code",
-  line1: "address-line1",
-  line2: "address-line2",
-};
+export { StockWarningsView } from "./checkout-summary";
 
 const BLOCK_KEYS: Record<Exclude<CheckoutBlock, "empty">, string> = {
   loading: "checkout.blocked.loading",
@@ -177,117 +157,6 @@ export function phoneTypingValue(
     : next;
 }
 
-/** The part of the order summary that collapses below `lg` (lines, totals, "Change the cart"). */
-const SUMMARY_DETAILS_ID = "checkout-summary-details";
-
-/** The stock warning's sentence: the submit button names it as its description while the warning is shown. */
-const STOCK_WARNING_ID = "checkout-stock-warning";
-
-/**
- * The lines the checkout would refuse for stock (the cart's `insufficientStock`, plan 2026-11-03; review SQ-02), shown as
- * soon as the page loads, above the form, so the shopper learns it before filling the form in: each line links to itself
- * in the cart with what to do (the count only when the API gives one). The submit stays enabled: the server judges the
- * order (a refusal names the lines and reads the cart again), and a hint can be older than the stock.
- */
-export function StockWarningsView({
-  cart,
-  t,
-  locale,
-}: {
-  cart: Cart;
-  t: Translator;
-  locale: Locale;
-}) {
-  const lines = stockProblems(cart);
-  if (lines.length === 0) return null;
-  return (
-    <Alert variant="warning" title={t("checkout.stock.title")}>
-      <p id={STOCK_WARNING_ID}>{t("checkout.stock.description")}</p>
-      <ul className="mt-2 flex flex-col gap-1">
-        {lines.map(({ line, hint }) => (
-          <li key={line.variantId} className="flex flex-wrap gap-x-2">
-            <Link
-              href={localizedHref(locale, `/cart#${cartLineAnchor(line.variantId)}`)}
-              className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
-            >
-              {lineName(line)}
-            </Link>
-            <span>{stockHintText(t, hint)}</span>
-          </li>
-        ))}
-      </ul>
-    </Alert>
-  );
-}
-
-function SummaryLine({
-  line,
-  index,
-  cart,
-  refusal,
-  t,
-  locale,
-  exponent,
-}: {
-  line: CartLine;
-  index: number;
-  cart: Cart;
-  refusal: string | null;
-  t: Translator;
-  locale: Locale;
-  exponent: number;
-}) {
-  const flags = lineFlags(line);
-  const refusalId = `checkout-line-${String(index)}-refusal`;
-  return (
-    <li aria-describedby={refusal === null ? undefined : refusalId}>
-      <Card className="flex flex-col gap-1 p-3">
-        <div className="flex justify-between gap-4">
-          <h3 className={textStyles.itemTitle}>{line.title}</h3>
-          {line.lineTotal === null ? null : (
-            <p className="shrink-0 text-foreground tabular-nums">
-              {formatMoney(line.lineTotal, exponent, locale)}
-            </p>
-          )}
-        </div>
-        {line.optionValues.length === 0 ? null : (
-          <ul className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
-            {line.optionValues.map((choice) => (
-              <li key={choice.option}>
-                {t("cart.line.option", { option: choice.option, value: choice.value })}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="text-sm text-muted-foreground">
-          {t("checkout.summary.quantity", { count: line.quantity })}
-        </p>
-        {flags.priceChanged !== null && line.unitPrice !== null ? (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-            <Badge variant="warning">{t("cart.notice.priceChanged")}</Badge>
-            <span>
-              {t("cart.notice.priceChanged.detail", {
-                previous: noticeMoney(flags.priceChanged, cart.total.currency, exponent, locale),
-                current: formatMoney(line.unitPrice, exponent, locale),
-              })}
-            </span>
-          </p>
-        ) : null}
-        {flags.unavailable ? <Badge variant="danger">{t("cart.notice.unavailable")}</Badge> : null}
-        {flags.outOfStock ? (
-          <Badge variant="warning">{t("availability.out_of_stock")}</Badge>
-        ) : null}
-        {flags.outOfRange ? <Badge variant="danger">{t("cart.notice.outOfRange")}</Badge> : null}
-        {refusal === null ? null : (
-          <p id={refusalId} className="text-sm text-danger">
-            {t("checkout.line.refused", { message: refusal })}
-          </p>
-        )}
-      </Card>
-    </li>
-  );
-}
-
 export interface CheckoutPageViewProps {
   t: Translator;
   locale: Locale;
@@ -333,14 +202,16 @@ export interface CheckoutPageViewProps {
    * outside the checkout form. `FeatureControls` renders nothing without one, so the summary keeps exactly its markup.
    */
   codeControl?: ReactNode;
+  openSection?: CheckoutSectionId;
+  sectionsSettled?: boolean;
+  onOpenSection?: (section: CheckoutSectionId) => void;
+  onContinueSection?: () => void;
+  onSectionInteraction?: () => void;
+  onNavigateError?: (path: string) => void;
+  onPaymentBlocked?: () => void;
 }
 
-/**
- * The checkout page (plan step 7): contact form, the shipping address only when the cart `requiresShipping`, the order
- * summary from the cart response (formatted only, never added), the price-change and cart-changed confirmations that
- * block the submit, the payment wording (owner answer 9) and the submit with a busy state. Pure: the island passes state
- * and handlers in.
- */
+/** Pure checkout view: controlled sections and the existing summary, confirmations and submit guards. */
 export function CheckoutPageView(props: CheckoutPageViewProps) {
   const { t, locale, exponent, config, cartState, checkout, shipping, signedIn, values, failure } =
     props;
@@ -386,6 +257,25 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
     );
   }
 
+  const sections = checkoutSections({
+    cart,
+    shipping,
+    values,
+    config,
+    signedIn,
+    paymentMethods: props.paymentMethods ?? initialPaymentMethodsState,
+  });
+  const sectionProps = (id: CheckoutSectionId) => ({
+    section: sections.find((entry) => entry.id === id) as (typeof sections)[number],
+    number: sections.findIndex((entry) => entry.id === id) + 1,
+    continueTo:
+      nextSection(sections, id) === "delivery" ? ("delivery" as const) : ("payment" as const),
+    open: (props.openSection ?? "contact") === id,
+    pending: props.pending,
+    t,
+    onOpen: () => props.onOpenSection?.(id),
+    onContinue: () => props.onContinueSection?.(),
+  });
   const methodCode = values[SHIPPING_METHOD_FIELD] ?? "";
   const plan = deliveryPlan(cart, shipping, methodCode);
   const mode = deliveryMode(cart, shipping, methodCode);
@@ -401,29 +291,20 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   const deliveryOptions = shipping.answer?.options ?? [];
   // Until the first answer (or its failure) we do not know whether the shop has methods: show neither form.
   const deliveryUnknown = requiresShipping && shipping.answer === null && shipping.failure === null;
-  // The chosen option for DISPLAY, also while a newer read runs (no flicker); only the submit waits for the new price.
   const shownOption = deliveryOptions.find((option) => option.methodCode === methodCode);
   const shown = isOrderable(shownOption) ? shownOption : null;
   const money: MoneyText = (value, display) => formatMoney(value, exponent, locale, display);
-  // The total of the cart without any delivery. With delivery in the shop the order total is the option's (below).
-  const itemsTotal = deliveryActive ? cart.subtotal : cart.total;
   const labels = checkoutLabels(t, config);
   const ids: Record<string, string> = {
     ...checkoutFieldIds(config),
     paymentMethod: PAYMENT_METHOD_ERROR_ID,
   };
-  const refusals =
-    checkout.lineErrors !== null && sameLines(checkout.lineErrors.cart, cart)
-      ? checkout.lineErrors.errors
-      : [];
   const submitDisabled = props.pending || block !== null || checkout.insecure;
   const totalText = !deliveryActive
     ? money(cart.total)
     : shown === null
       ? t("checkout.summary.total.pending")
       : money(shown.total);
-  // A line the server refused is shown open, right under the alerts at the top.
-  const summaryShown = props.summaryOpen ?? refusals.length > 0;
   const field = (path: string) => ({
     id: ids[path] as string,
     name: path,
@@ -433,8 +314,6 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
     value: values[path] ?? "",
     onValueChange: (value: string) => props.onValueChange(path, value),
   });
-  const countryError =
-    fieldMessage(failure, COUNTRY_FIELD, t) ?? fieldMessage(failure, "shippingAddress", t);
 
   return (
     <Container className="flex flex-col gap-6 py-8">
@@ -448,199 +327,55 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
       {checkout.attemptPersistent ? null : (
         <Alert variant="warning">{t("checkout.warning.storage")}</Alert>
       )}
-      {signedIn ? null : (
-        <p className="text-foreground">
-          {t("checkout.signInPrompt")}{" "}
-          <Link
-            href={props.signInHref}
-            className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
-          >
-            {t("checkout.signIn")}
-          </Link>
-        </p>
-      )}
       <StockWarningsView cart={cart} t={t} locale={locale} />
 
       <div className="grid gap-8 lg:grid-cols-3">
         {/* First in the page order: above the form on phones; from `lg` placed in the right column as before. */}
-        <section
-          aria-labelledby="checkout-summary-heading"
-          className="flex flex-col gap-4 lg:col-start-3 lg:row-start-1"
-        >
-          <h2 id="checkout-summary-heading" className={`${textStyles.sectionTitle} max-lg:hidden`}>
-            {t("checkout.summary.title")}
-          </h2>
-          <h2 className="lg:hidden">
-            <button
-              type="button"
-              aria-expanded={summaryShown}
-              aria-controls={SUMMARY_DETAILS_ID}
-              onClick={() => props.onSummaryOpenChange?.(!summaryShown)}
-              className={`flex min-h-11 w-full items-center gap-3 rounded-control border-2 border-foreground bg-muted px-4 py-2 text-start text-foreground ${focusRing}`}
-            >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-semibold">{t("checkout.summary.title")}</span>
-                <span className="text-sm text-muted-foreground">
-                  {t("checkout.summary.toggleDetail", {
-                    items: t.plural("cart.count", cart.itemCount),
-                    total: totalText,
-                  })}
-                </span>
-              </span>
-              <ChevronDownIcon
-                className={`shrink-0 motion-safe:transition-transform ${summaryShown ? "rotate-180" : ""}`}
-              />
-            </button>
-          </h2>
-          {hasPriceChange(cart) ? (
-            <Alert variant="warning" title={t("cart.banner.title")}>
-              <p>{t("cart.banner.description")}</p>
-              <Button className="mt-3" onClick={props.onAcknowledge}>
-                {t("cart.banner.ok")}
-              </Button>
-            </Alert>
-          ) : null}
-          {block === "confirmTotal" ? (
-            <Alert variant="warning" title={t("checkout.confirm.title")}>
-              <p>
-                {t("checkout.confirm.total", {
-                  total: money(plan.kind === "ship" ? plan.total : itemsTotal),
-                })}
-              </p>
-              <Button className="mt-3" onClick={props.onConfirmTotal}>
-                {t("checkout.confirm.button")}
-              </Button>
-            </Alert>
-          ) : null}
-          {block === "confirmShipping" &&
-          plan.kind === "ship" &&
-          checkout.shippingConsent !== null ? (
-            <Alert variant="warning" title={t("checkout.shippingChanged.title")}>
-              <p>
-                {t("checkout.shippingChanged.body", {
-                  method: plan.option.title,
-                  price: shippingPriceText(t, plan.option, money),
-                  total: money(plan.total),
-                  previousTotal: money(checkout.shippingConsent.previousTotal),
-                })}
-              </p>
-              <Button className="mt-3" onClick={props.onConfirmShipping}>
-                {t("checkout.shippingChanged.button")}
-              </Button>
-            </Alert>
-          ) : null}
-          {checkout.shippingConsent !== null &&
-          plan.kind === "blocked" &&
-          plan.reason === "unavailable" ? (
-            <Alert variant="warning" title={t("checkout.shippingChanged.title")}>
-              <p>
-                {t("checkout.shippingChanged.unavailable", {
-                  method:
-                    deliveryOptions.find(
-                      (option) => option.methodCode === checkout.shippingConsent?.methodCode,
-                    )?.title ?? checkout.shippingConsent.methodCode,
-                })}
-              </p>
-            </Alert>
-          ) : null}
-          {block === "notPurchasable" ? (
-            <Alert variant="danger">
-              <p>{t("checkout.blocked.notPurchasable")}</p>
-            </Alert>
-          ) : null}
-          <div
-            id={SUMMARY_DETAILS_ID}
-            className={`flex flex-col gap-4${summaryShown ? "" : " max-lg:hidden"}`}
-          >
-            <ul aria-label={t("checkout.summary.lines.label")} className="flex flex-col gap-2">
-              {cart.lines.map((line, index) => {
-                const refusal = refusals.find((error) => error.index === index);
-                return (
-                  <SummaryLine
-                    key={line.variantId}
-                    line={line}
-                    index={index}
-                    cart={cart}
-                    refusal={refusal === undefined ? null : t(refusal.messageKey)}
-                    t={t}
-                    locale={locale}
-                    exponent={exponent}
-                  />
-                );
-              })}
-            </ul>
-            {/* Tabular digits: the amounts change in place when the delivery method changes, and must not jiggle. */}
-            <dl className="flex flex-col gap-1 text-foreground tabular-nums">
-              <div className="flex justify-between gap-6">
-                <dt className="text-muted-foreground">{t("cart.summary.items")}</dt>
-                <dd>{t.plural("cart.count", cart.itemCount)}</dd>
-              </div>
-              <div className="flex justify-between gap-6">
-                <dt className="text-muted-foreground">{t("cart.summary.subtotal")}</dt>
-                <dd>
-                  {money(
-                    deliveryActive && shipping.answer !== null
-                      ? shipping.answer.subtotal
-                      : cart.subtotal,
-                  )}
-                </dd>
-              </div>
-              {deliveryActive ? (
-                <div className="flex justify-between gap-6">
-                  <dt className="text-muted-foreground">{t("checkout.summary.shipping")}</dt>
-                  <dd className="text-end">
-                    {shown === null
-                      ? t("checkout.summary.shipping.notChosen")
-                      : shippingPriceText(t, shown, money)}
-                  </dd>
-                </div>
-              ) : null}
-              <CheckoutDiscountRows
-                cart={cart}
-                shown={deliveryActive ? shown : null}
-                money={money}
-                t={t}
-              />
-              <div className="flex justify-between gap-6 font-semibold">
-                <dt>{t("cart.summary.total")}</dt>
-                <dd className="text-end">{totalText}</dd>
-              </div>
-            </dl>
-            <CheckoutDiscountNotes
-              cart={cart}
-              shown={deliveryActive ? shown : null}
-              money={money}
-              t={t}
-            />
-            {props.codeControl}
-            <Link
-              href={localizedHref(locale, "/cart")}
-              className={`self-start underline underline-offset-4 ${focusRing}`}
-            >
-              {t("checkout.summary.editCart")}
-            </Link>
-            <StoreTrustBar t={t} locale={locale} />
-          </div>
-        </section>
+        <CheckoutSummary
+          {...props}
+          cart={cart}
+          methodCode={methodCode}
+          block={block}
+          totalText={totalText}
+        />
+        {/* E2E helpers and scripts wait for automatic opening here; no styling depends on this signal. */}
         <form
+          data-sections-ready={props.sectionsSettled ? "true" : undefined}
           method="post"
           onSubmit={(event) => {
             if (block === "paymentMethod") {
               event.preventDefault();
+              props.onPaymentBlocked?.();
               return;
             }
             props.onSubmit(event);
           }}
+          onFocusCapture={(event) => {
+            if (event.target.matches("input, select, textarea")) props.onSectionInteraction?.();
+          }}
+          onChangeCapture={props.onSectionInteraction}
           noValidate
           aria-busy={props.pending}
           className="flex flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-start-1"
         >
+          {signedIn ? null : (
+            <p className="text-foreground">
+              {t("checkout.signInPrompt")}{" "}
+              <Link
+                href={props.signInHref}
+                className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+              >
+                {t("checkout.signIn")}
+              </Link>
+            </p>
+          )}
           <FormErrorSummary
             failure={failure}
             t={t}
             labels={labels}
             ids={ids}
             summaryRef={props.summaryRef}
+            onNavigate={props.onNavigateError}
           />
           {props.ordersHref === null ? null : (
             <Link href={props.ordersHref} className={`self-start ${linkButton}`}>
@@ -648,115 +383,87 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
             </Link>
           )}
 
-          <fieldset className="flex flex-col gap-4">
-            <legend className={`${textStyles.sectionTitle} mb-2`}>
-              <h2>{t("checkout.contact.title")}</h2>
-            </legend>
-            <TextField
-              {...field("email")}
-              type="email"
-              inputMode="email"
-              autoComplete="email"
-              required={!signedIn}
-              {...(signedIn ? { hint: t("checkout.field.email.hintCustomer") } : {})}
-            />
-            <TextField
-              {...field("phone")}
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              hint={t("checkout.field.phone.hint")}
-              onValueChange={(value, input) =>
-                props.onValueChange(
-                  "phone",
-                  phoneTypingValue(values["phone"] ?? "", {
-                    value,
-                    selectionStart: input.selectionStart,
-                  }),
-                )
-              }
-            />
-            <TextField {...field("firstName")} autoComplete="given-name" maxLength={100} />
-            <TextField {...field("lastName")} autoComplete="family-name" maxLength={100} />
-          </fieldset>
-
-          {deliveryUnknown ? (
-            <div className="flex flex-col gap-3" aria-busy="true">
-              <h2 className={textStyles.sectionTitle}>{t("checkout.shipping.title")}</h2>
-              <Spinner label={t("checkout.shipping.loading")} />
-              <Skeleton className="h-24 w-full" />
+          <CheckoutSection {...sectionProps("contact")}>
+            <div className="flex flex-col gap-4">
+              <TextField
+                {...field("email")}
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                required={!signedIn}
+                {...(signedIn ? { hint: t("checkout.field.email.hintCustomer") } : {})}
+              />
+              <TextField
+                {...field("phone")}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                hint={t("checkout.field.phone.hint")}
+                onValueChange={(value, input) =>
+                  props.onValueChange(
+                    "phone",
+                    phoneTypingValue(values["phone"] ?? "", {
+                      value,
+                      selectionStart: input.selectionStart,
+                    }),
+                  )
+                }
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField {...field("firstName")} autoComplete="given-name" maxLength={100} />
+                <TextField {...field("lastName")} autoComplete="family-name" maxLength={100} />
+              </div>
             </div>
-          ) : null}
-          {requiresShipping && (deliveryActive || shipping.failure !== null) ? (
-            <DeliverySectionView
-              t={t}
-              locale={locale}
-              exponent={exponent}
-              shipping={shipping}
-              options={deliveryOptions}
-              methodCode={methodCode}
-              methodId={ids[SHIPPING_METHOD_FIELD] as string}
-              failure={failure}
-              onSelectMethod={props.onSelectMethod}
-              onRetry={props.onRetryShipping}
-              pickup={props.pickup}
-            />
-          ) : null}
-          {requiresShipping && !deliveryUnknown && (mode === "none" || mode === "address") ? (
-            <fieldset className="flex flex-col gap-4">
-              <legend className={`${textStyles.sectionTitle} mb-2`}>
-                <h2>{t("checkout.address.title")}</h2>
-              </legend>
-              <Field
-                id={ids[COUNTRY_FIELD] as string}
-                label={labels[COUNTRY_FIELD]}
-                required
-                {...(countryError === undefined ? {} : { error: countryError })}
-              >
-                {(control) => (
-                  <Select
-                    {...control}
-                    name={COUNTRY_FIELD}
-                    autoComplete="country"
-                    value={values[COUNTRY_FIELD] ?? ""}
-                    onChange={(event) =>
-                      props.onValueChange(COUNTRY_FIELD, event.currentTarget.value)
-                    }
-                  >
-                    {(deliveryActive
-                      ? countryNames(servedCountries(deliveryOptions), locale)
-                      : countryOptions(config, locale)
-                    ).map((country) => (
-                      <option key={country.code} value={country.code}>
-                        {country.name}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Field>
-              {config.addressFields.map((address) => (
-                <TextField
-                  key={address.name}
-                  {...field(addressPath(address.name))}
-                  autoComplete={ADDRESS_AUTOCOMPLETE[address.name]}
-                  required={address.required}
-                  maxLength={200}
+            {requiresShipping ? null : (
+              <p className="text-muted-foreground">{t("checkout.address.none")}</p>
+            )}
+          </CheckoutSection>
+
+          {requiresShipping ? (
+            <CheckoutSection {...sectionProps("delivery")}>
+              {deliveryUnknown ? (
+                <div className="flex flex-col gap-3" aria-busy="true">
+                  <Spinner label={t("checkout.shipping.loading")} />
+                  <Skeleton className="h-24 w-full" />
+                </div>
+              ) : null}
+              {requiresShipping && (deliveryActive || shipping.failure !== null) ? (
+                <DeliverySectionView
+                  inSection
+                  t={t}
+                  locale={locale}
+                  exponent={exponent}
+                  shipping={shipping}
+                  options={deliveryOptions}
+                  methodCode={methodCode}
+                  methodId={ids[SHIPPING_METHOD_FIELD] as string}
+                  failure={failure}
+                  onSelectMethod={props.onSelectMethod}
+                  onRetry={props.onRetryShipping}
+                  pickup={props.pickup}
                 />
-              ))}
-            </fieldset>
+              ) : null}
+              {requiresShipping && !deliveryUnknown && (mode === "none" || mode === "address") ? (
+                <CheckoutAddressFields
+                  {...props}
+                  ids={ids}
+                  labels={labels}
+                  deliveryActive={deliveryActive}
+                />
+              ) : null}
+            </CheckoutSection>
           ) : null}
-          {requiresShipping ? null : (
-            <p className="text-muted-foreground">{t("checkout.address.none")}</p>
-          )}
 
-          <CheckoutPaymentView
-            t={t}
-            state={props.paymentMethods ?? initialPaymentMethodsState}
-            contextReady={paymentContext !== null}
-            onSelect={props.onSelectPaymentMethod ?? (() => {})}
-            onRetry={props.onRetryPaymentMethods ?? (() => {})}
-          />
-
+          <CheckoutSection {...sectionProps("payment")}>
+            <CheckoutPaymentView
+              inSection
+              t={t}
+              state={props.paymentMethods ?? initialPaymentMethodsState}
+              contextReady={paymentContext !== null}
+              onSelect={props.onSelectPaymentMethod ?? (() => {})}
+              onRetry={props.onRetryPaymentMethods ?? (() => {})}
+            />
+          </CheckoutSection>
           <LegalNotice t={t} kind="checkout" links={noticeLinks(locale)} />
           {/* "Place order" with the total sticks to the bottom of a phone screen (review D-03): a direct child of the form,
               so it stays while any field is in view; the scroll padding keeps a focused field above it. */}
@@ -856,7 +563,6 @@ export function CheckoutPage({
   );
   const [ordersHref, setOrdersHref] = useState<string | null>(null);
   const signedIn = account.session.status === "signedIn";
-  // A new refusal opens the summary again, even after the shopper closed it for an earlier one.
   const lineErrors = checkoutState.lineErrors;
   useEffect(() => {
     if (lineErrors !== null) setSummaryOpen(undefined);
@@ -871,7 +577,7 @@ export function CheckoutPage({
   const [methodCode, setMethodCode] = useState("");
   const mode = cart === null ? "none" : deliveryMode(cart, shippingState, methodCode);
   const fieldOrder = useMemo(
-    () => [...checkoutFieldOrder(requiresShipping, checkoutConfig, mode), "paymentMethod"],
+    () => checkoutSectionFieldOrder(requiresShipping, checkoutConfig, mode),
     [requiresShipping, mode],
   );
   const form = useForm<CheckoutValues>({
@@ -890,6 +596,7 @@ export function CheckoutPage({
   }, [paymentMethods, paymentContextKey]);
   useEffect(() => () => paymentMethods.dispose(), [paymentMethods]);
   const prefilled = useRef(false);
+  const [prefillDone, setPrefillDone] = useState(false);
   const { setValues } = form;
 
   // The draft of this tab (review SQ-05): restored once after hydration (the server never sees it), then kept up to date,
@@ -951,12 +658,48 @@ export function CheckoutPage({
     setValues((current) =>
       prefillFromCustomer(current, customer, checkoutConfig.phoneDefaultCountry),
     );
+    setPrefillDone(true);
   }, [draftRestored, account.session, setValues]);
 
   const chosen = answer?.options.find((option) => option.methodCode === methodCode);
+  const sections =
+    cart === null
+      ? []
+      : checkoutSections({
+          cart,
+          values,
+          shipping: shippingState,
+          paymentMethods: paymentMethodsState,
+          signedIn,
+          config: checkoutConfig,
+        });
+  const navigation = useCheckoutSections({
+    sections,
+    failure: form.failure,
+    fieldOrder,
+    setFailure: form.setFailure,
+    pending: form.pending || checkoutState.pending,
+    ready:
+      cartState.status === "ready" &&
+      cart !== null &&
+      draftRestored &&
+      account.session.status !== "loading" &&
+      (!signedIn || prefillDone) &&
+      (!requiresShipping ||
+        (shippingState.started &&
+          !shippingState.pending &&
+          (shippingState.answer !== null || shippingState.failure !== null))),
+  });
 
   return (
     <CheckoutPageView
+      openSection={navigation.open}
+      sectionsSettled={navigation.settled}
+      onOpenSection={navigation.navigate}
+      onContinueSection={navigation.continueSection}
+      onSectionInteraction={navigation.interact}
+      onNavigateError={navigation.navigateError}
+      onPaymentBlocked={navigation.navigateIncomplete}
       summaryOpen={summaryOpen}
       onSummaryOpenChange={setSummaryOpen}
       t={t}

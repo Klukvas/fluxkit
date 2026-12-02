@@ -5,6 +5,8 @@ import {
   fillCheckoutForm,
   openLanguageMenu,
   openAccountMenu,
+  openCheckoutSection,
+  waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
 
@@ -130,12 +132,20 @@ test("switching the language keeps the checkout form, the product's variant and 
   await shopper.addToCart(screwdriver.id, 1);
   await page.goto("/uk/checkout");
   await page.waitForLoadState("networkidle");
+  await waitForCheckoutSections(page);
   const email = uniqueEmail(testInfo, "draft");
   await page.getByLabel("Електронна пошта", { exact: true }).fill(email);
   const phoneField = page.getByLabel("Телефон", { exact: true });
   await phoneField.fill("0501234567");
   const phone = await phoneField.inputValue();
   expect(phone).not.toBe("");
+  await page.getByLabel("Ім’я", { exact: true }).fill("Олена");
+  await page.getByLabel("Прізвище", { exact: true }).fill("Шевченко");
+  await page
+    .getByRole("region", { name: /^(?:\d+\. )?Контактні дані$/ })
+    .getByRole("button", { name: /^Перейти до / })
+    .click();
+  await openCheckoutSection(page, "Доставка");
   await page.getByLabel("Місто", { exact: true }).fill("Київ");
   await page.getByLabel("Вулиця і номер будинку", { exact: true }).fill("Хрещатик, 1");
   await openLanguageMenu(page);

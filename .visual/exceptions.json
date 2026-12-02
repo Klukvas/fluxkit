@@ -2954,7 +2954,7 @@
     "page": "checkout",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-payment-choice, PR1: the checkout form gains the payment method section (a radio group of the enabled methods, or a loading/none notice) above the submit, so the page grows (390: about 120 px, 1280: about 70 px) and only a whole-page mask can declare it; the section's controls are token-styled UI components and the other checkout selectors' computed styles are unchanged"
+    "reason": "docs/plans/2026-12-02-checkout-sections.md section 7: one-open checkout sections intentionally change form layout and page height; browser screenshots for every panel, error and sticky bar remain with the orchestrator (390/1280, light/dark, template/Heisenberg Ice). The page.body mask removes automated checkout layout coverage; other pages remain guarded."
   },
   {
     "page": "en-register",
@@ -3083,6 +3083,18 @@
     "selector": "header.first-link",
     "property": "letter-spacing",
     "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "checkout",
+    "selector": "main.button",
+    "property": "*",
+    "reason": "docs/plans/2026-12-02-checkout-sections.md section 7: the first visible main button is now the Contact accordion header instead of Place the order; token-styled heading control with min-h-11 and focusRing."
+  },
+  {
+    "page": "checkout",
+    "selector": "form.select",
+    "property": "presence",
+    "reason": "docs/plans/2026-12-02-checkout-sections.md section 7: Delivery starts closed for the blank checkout, so its mounted country select is hidden until Contact is complete."
   },
   {
     "page": "login",

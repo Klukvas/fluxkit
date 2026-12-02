@@ -6,7 +6,7 @@ import { fillCheckoutForm, orderNumberOnPage, tabTo, waitForHydration } from "..
 
 const FAKE_LABEL = "Test payment provider (test only)";
 const DISCOVERY = "**/store/checkout/payment-methods";
-const payment = (page: Page) => page.getByRole("region", { name: "Payment", exact: true });
+const payment = (page: Page) => page.getByRole("region", { name: /^(?:\d+\. )?Payment$/ });
 const place = (page: Page) => page.getByRole("button", { name: "Place the order", exact: true });
 
 async function addDigitalItem(shopper: StoreApi): Promise<void> {
@@ -84,7 +84,7 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
   test("discovery shows loading, then a retryable error without claiming manual fallback", async ({
     page,
     shopper,
-  }) => {
+  }, testInfo) => {
     await addDigitalItem(shopper);
     let finishLoading: () => void = () => undefined;
     const loading = new Promise<void>((resolve) => {
@@ -101,6 +101,7 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
       await refuse(route, 503, "provider_unavailable");
     });
     await openCheckout(page);
+    await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "discovery") });
     await expect(payment(page).getByRole("status")).toContainText("Loading payment methods");
     await expect(payment(page)).toHaveAttribute("aria-busy", "true");
     await expect(place(page)).toBeDisabled();

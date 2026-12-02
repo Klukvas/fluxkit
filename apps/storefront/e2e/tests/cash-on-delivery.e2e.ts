@@ -4,6 +4,7 @@ import { EXTRA_PORTS, startExtraStack, type ExtraStack } from "../support/extra-
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import {
   fillCheckoutForm,
+  openCheckoutSection,
   orderNumberOnPage,
   tabTo,
   tokenOf,
@@ -75,7 +76,7 @@ async function addVariant(
 }
 
 const paymentRegion = (page: Page, name = "Payment") =>
-  page.getByRole("region", { name, exact: true });
+  page.getByRole("region", { name: new RegExp(`^(?:\\d+\\. )?${name}$`) });
 
 test("a COD order: Pay on delivery with its fee note chosen by keyboard, placed, then the order page has no Pay button and follows the dispatch", async ({
   page,
@@ -107,9 +108,12 @@ test("a COD order: Pay on delivery with its fee note chosen by keyboard, placed,
   await withCodStack(async (stack) => {
     await page.goto(`${stack.origin}/en/checkout`);
     await waitForHydration(page);
-    await expect(page.getByRole("radio", { name: /Courier, pay on delivery/ })).toBeChecked();
+
     const email = uniqueEmail(testInfo, "cod");
     await fillCheckoutForm(page, { email });
+    await openCheckoutSection(page, "Delivery");
+    await expect(page.getByRole("radio", { name: /Courier, pay on delivery/ })).toBeChecked();
+    await openCheckoutSection(page, "Payment");
 
     // Both methods as native radios; COD carries the carrier's fee note as its description; nothing chosen yet.
     const choices = paymentRegion(page).getByRole("group", { name: "Choose a payment method" });
@@ -195,12 +199,22 @@ test("a COD order: Pay on delivery with its fee note chosen by keyboard, placed,
 
 /** The uk checkout form (labels of `src/messages/uk/checkout.json`). */
 async function fillUkCheckoutForm(page: Page, email: string): Promise<void> {
+  await openCheckoutSection(page, "Контактні дані");
   await page.getByLabel("Електронна пошта", { exact: true }).fill(email);
   await page.getByLabel("Телефон", { exact: true }).fill("+380501234567");
   await page.getByLabel("Ім’я", { exact: true }).fill("Олена");
   await page.getByLabel("Прізвище", { exact: true }).fill("Шевченко");
+  await page
+    .getByRole("region", { name: /^(?:\d+\. )?Контактні дані$/ })
+    .getByRole("button", { name: /^Перейти до / })
+    .click();
+  await openCheckoutSection(page, "Доставка");
   await page.getByLabel("Місто", { exact: true }).fill("Київ");
   await page.getByLabel("Вулиця і номер будинку", { exact: true }).fill("вул. Прикладна, 1");
+  await page
+    .getByRole("region", { name: /^(?:\d+\. )?Доставка$/ })
+    .getByRole("button", { name: /^Перейти до / })
+    .click();
 }
 
 test("uk: Оплата при отриманні is offered with its fee note; a backordered line takes it away with the reason", async ({
@@ -272,8 +286,10 @@ test("manual COD: place the order and see the usual pay-on-delivery wording", as
   await withCodStack(async (stack) => {
     await page.goto(`${stack.origin}/en/checkout`);
     await waitForHydration(page);
-    await expect(page.getByRole("radio", { name: /Courier, pay on delivery/ })).toBeChecked();
     await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "cod-manual") });
+    await openCheckoutSection(page, "Delivery");
+    await expect(page.getByRole("radio", { name: /Courier, pay on delivery/ })).toBeChecked();
+    await openCheckoutSection(page, "Payment");
 
     const cod = paymentRegion(page).getByRole("radio", { name: COD_LABEL, exact: true });
     await expect(cod).toHaveAccessibleDescription(COD_FEE_NOTE);

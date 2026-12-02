@@ -4,6 +4,7 @@ import {
   fillCheckoutForm,
   fillContactDetails,
   orderNumberOnPage,
+  openCheckoutSection,
   rowValue,
   tokenOf,
   uah,
@@ -45,7 +46,10 @@ test("a flat-rate courier order: the total on the page is the total of the order
   await shopper.addToCart(hoodie.id, 1);
   const expectedTotal = hoodie.price.amount + 5000;
 
+  const email = uniqueEmail(testInfo, "courier");
   await page.goto("/en/checkout");
+  await fillContactDetails(page, { email });
+  await openCheckoutSection(page, "Delivery");
   const delivery = page.getByRole("group", { name: "Delivery" });
   // The only method is chosen already, with its price, and the address is asked for.
   await expect(delivery.getByRole("radio", { name: /Courier/ })).toBeChecked();
@@ -57,7 +61,6 @@ test("a flat-rate courier order: the total on the page is the total of the order
   await expect(rowValue(summary, "Delivery")).toHaveText(uah(5000));
   await expect(rowValue(summary, "Total")).toHaveText(uah(expectedTotal));
 
-  const email = uniqueEmail(testInfo, "courier");
   await fillCheckoutForm(page, { email });
   const posts: Request[] = [];
   page.on("request", (request) => {
@@ -112,10 +115,10 @@ test("a pickup point of the fake provider chosen with the keyboard, an order wit
 
   const email = uniqueEmail(testInfo, "pickup");
   await page.goto("/en/checkout");
+  await fillContactDetails(page, { email });
   await expect(page.getByRole("radio", { name: /Pickup point/ })).toBeChecked();
   // A pickup point has no address.
   await expect(page.getByRole("heading", { name: "Shipping address" })).toHaveCount(0);
-  await fillContactDetails(page, { email });
 
   // City: type fast (one search after the pause, none for one character), then choose with the arrow keys and Enter.
   const city = page.getByRole("combobox", { name: "City" });
@@ -148,6 +151,10 @@ test("a pickup point of the fake provider chosen with the keyboard, an order wit
   await page.keyboard.press("Enter");
   await expect(point).toHaveValue("Parcel locker 2: Fake locker 2, Kyiv");
 
+  await page
+    .getByRole("region", { name: /^(?:\d+\. )?Delivery$/ })
+    .getByRole("button", { name: /^Continue to / })
+    .click();
   const summary = summaryOf(page);
   await expect(rowValue(summary, "Total")).toHaveText(uah(expectedTotal));
   const posts: Request[] = [];
@@ -214,6 +221,8 @@ test("a store pickup needs no address and is free; the order page says Free", as
   await shopper.addToCart(hoodie.id, 1);
 
   await page.goto("/en/checkout");
+  await fillContactDetails(page, { email: uniqueEmail(testInfo, "store") });
+  await openCheckoutSection(page, "Delivery");
   await expect(page.getByRole("radio", { name: /Pick up in the store/ })).toBeChecked();
   await expect(page.getByText("Open 9 to 18 at 1 Example Street.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Shipping address" })).toHaveCount(0);
@@ -221,7 +230,10 @@ test("a store pickup needs no address and is free; the order page says Free", as
   await expect(rowValue(summary, "Delivery")).toHaveText("Free");
   await expect(rowValue(summary, "Total")).toHaveText(uah(hoodie.price.amount));
 
-  await fillContactDetails(page, { email: uniqueEmail(testInfo, "store") });
+  await page
+    .getByRole("region", { name: /^(?:\d+\. )?Delivery$/ })
+    .getByRole("button", { name: /^Continue to / })
+    .click();
   await page.getByRole("button", { name: "Place the order" }).click();
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
@@ -267,6 +279,10 @@ test("a delivery price changed behind the shopper's back is shown and agreed to 
   await place.click();
 
   // 409 shipping_changed: the options are read again, the new price and total are shown, the submit waits for the shopper.
+  await expect(page.locator("#checkout-section-delivery-header")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await expect(page.getByText("The delivery price has changed", { exact: true })).toBeVisible();
   await expect(rowValue(summary, "Total")).toHaveText(uah(newTotal));
   await expect(rowValue(summary, "Delivery")).toHaveText(uah(6000));
