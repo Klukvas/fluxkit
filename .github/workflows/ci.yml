@@ -33,6 +33,45 @@ env:
   ORDER_TOKEN_SECRET: ci-order-token-secret-0123456789-abcdef
 
 jobs:
+  # Docs-only pull requests (every changed file is Markdown, renames counted as a deletion plus an addition) skip the jobs
+  # Markdown cannot affect: the client builds, the three light feature-matrix groups, e2e and deploy-smoke. `verify` and the
+  # `deleted` and `providers-deleted` groups always run, because unit specs read docs (docs/HANDOFF.md, docs/customization.md,
+  # docs/api/*.md, package READMEs) and those two groups rerun the specs on a tree without the features or providers. Pushes
+  # and manual runs always run everything. If this job fails or answers nothing, the gated jobs run (only `heavy=false`
+  # skips them); cancelling the workflow still cancels everything. The matrix job is gated per step, not per job: a
+  # skipped matrix job would report its unexpanded name, not the required check names.
+  changes:
+    name: Code or docs-only?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.decide.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "heavy=true" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # -z: real file names (no quoting of unusual characters); --no-renames: a file renamed to .md also counts its old path.
+          # A failing git diff yields no files, and no files means heavy=true.
+          heavy=false
+          count=0
+          while IFS= read -r -d '' file; do
+            count=$((count + 1))
+            printf '%s\n' "$file"
+            case "$file" in *.md) ;; *) heavy=true ;; esac
+          done < <(git diff --name-only --no-renames -z "origin/$BASE_REF...HEAD")
+          [ "$count" -gt 0 ] || heavy=true
+          echo "heavy=$heavy" | tee -a "$GITHUB_OUTPUT"
+
   verify:
     name: Lint, types, boundaries, tests
     runs-on: ubuntu-latest
@@ -110,8 +149,8 @@ jobs:
 
   client:
     name: Client build (${{ matrix.client }})
-    needs: clients-list
-    if: needs.clients-list.outputs.clients != '[]'
+    needs: [clients-list, changes]
+    if: ${{ !cancelled() && needs.clients-list.result == 'success' && needs.clients-list.outputs.clients != '[]' && needs.changes.outputs.heavy != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -203,6 +242,8 @@ jobs:
 
   feature-matrix:
     name: Feature matrix (${{ matrix.group }})
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # `deleted` is still the longest (~28 min); light groups run 7-8 modes sequentially with clean services before each.
     timeout-minutes: 45
@@ -210,9 +251,15 @@ jobs:
       fail-fast: false
       matrix:
         group: [core, providers-email, providers-payment-shipping, deleted, providers-deleted]
+        # These two rerun the unit specs (which read docs) on a tree without the features or providers: never skipped.
+        include:
+          - group: deleted
+            reads_docs: true
+          - group: providers-deleted
+            reads_docs: true
     services:
       postgres:
-        image: postgres:17-alpine
+        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_USER: fluxkit
           POSTGRES_PASSWORD: ci-postgres
@@ -221,26 +268,34 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U fluxkit -d fluxkit_test" --health-interval 5s --health-timeout 3s --health-retries 10
       redis:
-        image: redis:8-alpine
+        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'redis:8-alpine' || '' }}
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'getmeili/meilisearch:v1.55.0' || '' }}
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
           MEILI_NO_ANALYTICS: "true"
         ports: ["7700:7700"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Docs-only change, matrix skipped
+        if: needs.changes.outputs.heavy == 'false' && !matrix.reads_docs
+        run: echo "Only Markdown changed; this group runs on code changes and on every push to main."
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Wait for Meilisearch
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        name: Wait for Meilisearch
         run: |
           for _ in $(seq 1 60); do
             curl -fsS "$MEILI_URL/health" && exit 0
@@ -248,10 +303,13 @@ jobs:
           done
           echo "Meilisearch did not become healthy" >&2
           exit 1
-      - run: bash scripts/feature-matrix.sh group ${{ matrix.group }}
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        run: bash scripts/feature-matrix.sh group ${{ matrix.group }}
 
   e2e:
     name: End-to-end (Playwright, Chromium)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-latest
     # The default run, then the blog scenarios of both suites with the feature on.
     timeout-minutes: 45
@@ -408,6 +466,8 @@ jobs:
 
   deploy-smoke:
     name: Production images and Compose example (smoke)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

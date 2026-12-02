@@ -343,7 +343,8 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 
 ## 18. CI requirements
 
-CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge:
+CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge. A docs-only PR (every changed file is `*.md`, renames counted both ways; job `changes`) skips the client builds,
+the light feature-matrix groups (their checks still report), `e2e` and `deploy-smoke`; `verify` and the two `deleted` groups always run because unit specs read docs; pushes to `main` run everything:
 
 - `verify`: `pnpm client:apply --check --all` (all client manifests and base hashes, plus the secrets/PII scan), lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
 - `clients-list`: discovers `clients/*/client.json` as a JSON array (`[]` without clients). `client` runs one parallel **Client build (<name>)** job per client with `FLUXKIT_CLIENT`: apply, remove clients/ before build (same tree as Docker), build, lint, typecheck, boundaries, theme/storefront/admin/seeds tests, notices and both Playwright suites (same services, separate unit and `_e2e_test` databases). Skipped with zero clients. Make each client job required once green on `main`; the whole successful CI run gates deploy.
