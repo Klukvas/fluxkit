@@ -28,6 +28,8 @@ interface SnapshotInput {
   readonly merchandise?: number;
   readonly shipping?: number;
   readonly customerId?: string | null;
+  /** A fixed order number; a time-based one by default. */
+  readonly orderNumber?: string;
 }
 
 /** One order with one snapshot of `definitionId`; savings `merchandise` (percentage) or `shipping` (free shipping). */
@@ -37,6 +39,7 @@ async function snapshot(db: Queryable, input: SnapshotInput): Promise<string> {
   const savings = merchandise + shipping;
   const currency = input.currency ?? "UAH";
   const orderId = await insertOrderRow(db, {
+    ...(input.orderNumber === undefined ? {} : { number: input.orderNumber }),
     status: input.status ?? "awaiting_payment",
     paid_at: input.paidAt ?? null,
     // Migration 0029 requires a fulfilment time on a fulfilled order (ADR 0063 §2).
@@ -222,18 +225,22 @@ describe("discount history reader (real Postgres, rolled back; discounts plan 9)
       expect(result.asOf).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     });
 
+    // Own timeout: the CHECK of at most 10^12 per row sets the size (9 008 rows is the least past MAX_SAFE_INTEGER), and
+    // about 27 000 inserted rows took 1 to 7 s on CI with four API test workers, once over the default 20 s.
     it("sums above Number.MAX_SAFE_INTEGER exactly (9 100 snapshots of 10^12 and one of 1: an odd sum no double can hold)", async () => {
       const result = await inRolledBackConnection(
         pool,
         async (client, db) => {
           const definitionId = randomUUID();
           // One statement per table: orders, their discount adjustments, the snapshots (bypasses nothing: every CHECK runs).
+          // Order numbers come from the series, not from random(): 9 100 random 8-hex numbers collide in about 1 % of runs
+          // (4 of 300 local trials). The extra order below takes the next number, so it cannot hit the batch either.
           await client.query(
             `insert into sales_order (id, number, status, locale, currency, subtotal_amount, shipping_total, discount_total,
                tax_total, total_amount, contact_erased_at, idempotency_key, request_fingerprint, placed_at, expires_at, paid_at)
-             select gen_random_uuid(), upper(substr(h, 1, 4)) || '-' || upper(substr(h, 5, 4)), 'paid', 'uk', 'UAH',
+             select gen_random_uuid(), substr(h, 1, 4) || '-' || substr(h, 5, 4), 'paid', 'uk', 'UAH',
                     1000000000000, 0, -1000000000000, 0, 0, now(), gen_random_uuid(), repeat('a', 64), $1, $2, $1
-               from (select md5(random()::text || g::text) as h from generate_series(1, 9100) as g) as numbers`,
+               from (select upper(lpad(to_hex(g), 8, '0')) as h from generate_series(1, 9100) as g) as numbers`,
             [FROM, new Date(FROM.getTime() + 3_600_000)],
           );
           await client.query(
@@ -255,6 +262,7 @@ describe("discount history reader (real Postgres, rolled back; discounts plan 9)
             status: "paid",
             paidAt: PAID_AT,
             merchandise: 1,
+            orderNumber: "0000-238D",
           });
           const report = await discountReportOf(db, {
             source: SOURCE,
@@ -276,7 +284,7 @@ describe("discount history reader (real Postgres, rolled back; discounts plan 9)
         grantedSavings: expected,
         paidSavings: expected,
       });
-    });
+    }, 60_000);
 
     it("refuses an invalid or too long period before any statement", () => {
       const at = (iso: string) => new Date(iso);
