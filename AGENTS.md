@@ -353,6 +353,8 @@ CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jo
   Email routing modes: `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`.
   Cash on delivery (ADR 0063; `scripts/feature-matrix-cod.sh`, a COD-only shop with the `fake` carrier and no online provider): `payment-cod-on` (place, label with the carrier's echo, dispatch, settle; outbox events and mails),
   `payment-cod-off` (COD off refuses a new COD order; orders placed while on still get their label, dispatch, settlement or closure), `payment-cod-ineligible` (fail-closed refusals: `carrier_no_cod`, `store_pickup`, `shipping_not_cod`, `cod_amount_limit`, no manual fallback, nothing written).
+  CI runs the modes as five jobs `Feature matrix (<group>)` (`scripts/feature-matrix-group.sh`, `pnpm feature-matrix group <name>`, CI only): `core` (`on`, `off`, `search-*`, `payment-cod-*`), `providers-email`, `providers-payment-shipping`
+  (shipping and payment provider modes), `deleted`, `providers-deleted` (each destructive mode alone). Before every mode the `_test` database is recreated, Redis flushed and Meilisearch cleared; every mode runs even after a failure, the job fails at the end with a per-mode summary, and a guard fails if a mode is in no group.
 - `policy`: `pnpm check:licenses` (policy in `scripts/license-policy.json`), `pnpm audit:prod` (fails on high severity in production dependencies),
   and `pnpm notices` (uploads `THIRD_PARTY_NOTICES.md` as an artifact; ship it with client deliveries).
 - `docs` (PRs only, `scripts/check-docs.mjs`): changed controllers need `docs/api/` updates, schema/migration changes need `CHANGELOG.md`, new packages need `docs/files/`,

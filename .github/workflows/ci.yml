@@ -202,41 +202,14 @@ jobs:
           retention-days: 7
 
   feature-matrix:
-    name: Feature matrix (${{ matrix.mode }})
+    name: Feature matrix (${{ matrix.group }})
     runs-on: ubuntu-latest
-    # The `deleted` mode (history fixture, then lint, types, boundaries and the whole test suite without features) takes 27 to 28 minutes on main (2026-12-02), so 30 left no headroom.
+    # `deleted` is still the longest (~28 min); light groups run 7-8 modes sequentially with clean services before each.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        mode:
-          [
-            on,
-            off,
-            deleted,
-            providers-on,
-            providers-off,
-            providers-deleted,
-            providers-nova-post,
-            providers-email-fake,
-            providers-email-none,
-            providers-email-resend,
-            providers-email-brevo,
-            providers-email-failover,
-            providers-email-failover-exhausted,
-            providers-email-failover-pinned,
-            providers-email-suppression,
-            providers-payment-fake,
-            providers-payment-none,
-            providers-payment-monobank,
-            providers-payment-liqpay,
-            providers-payment-wayforpay,
-            payment-cod-on,
-            payment-cod-off,
-            payment-cod-ineligible,
-            search-on,
-            search-off,
-          ]
+        group: [core, providers-email, providers-payment-shipping, deleted, providers-deleted]
     services:
       postgres:
         image: postgres:17-alpine
@@ -275,7 +248,7 @@ jobs:
           done
           echo "Meilisearch did not become healthy" >&2
           exit 1
-      - run: bash scripts/feature-matrix.sh ${{ matrix.mode }}
+      - run: bash scripts/feature-matrix.sh group ${{ matrix.group }}
 
   e2e:
     name: End-to-end (Playwright, Chromium)
