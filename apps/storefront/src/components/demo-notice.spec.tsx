@@ -97,6 +97,7 @@ describe("demo notice in the page frame", () => {
       for (const key of ["demo.title", "demo.body", "demo.cta", "demo.order", "demo.explore"]) {
         expect(html).toContain(messages[key]);
       }
+      expect(html).toContain(`aria-label="${messages["demo.close"]}"`);
     }
   });
 });

@@ -5,10 +5,11 @@ import {
   Field,
   Input,
   LiveRegion,
+  PasswordInput,
   Skeleton,
   type Translator,
 } from "@fluxkit/ui";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type InputHTMLAttributes } from "react";
 import {
   PROFILE_FIELDS,
   type ProfileFeedback,
@@ -107,20 +108,28 @@ function ProfileFields({
             label={t(`intg.codProfile.${field}`)}
             error={error}
           >
-            {(control) => (
-              <Input
-                {...control}
-                type={password ? "password" : "text"}
-                inputMode={field === "merchantTaxId" ? "numeric" : undefined}
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                value={values[field]}
-                disabled={busy}
-                onChange={(event) => onChange(field, event.target.value)}
-              />
-            )}
+            {(control) => {
+              const props: InputHTMLAttributes<HTMLInputElement> = {
+                ...control,
+                inputMode: field === "merchantTaxId" ? "numeric" : undefined,
+                autoComplete: "off",
+                autoCapitalize: "off",
+                autoCorrect: "off",
+                spellCheck: false,
+                value: values[field],
+                disabled: busy,
+                onChange: (event) => onChange(field, event.target.value),
+              };
+              return password ? (
+                <PasswordInput
+                  {...props}
+                  showLabel={t("common.password.show")}
+                  hideLabel={t("common.password.hide")}
+                />
+              ) : (
+                <Input {...props} />
+              );
+            }}
           </Field>
         );
       })}

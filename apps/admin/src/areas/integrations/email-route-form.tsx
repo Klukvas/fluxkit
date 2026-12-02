@@ -1,5 +1,5 @@
 import type { AdminEmailRouteMode } from "@fluxkit/api-client";
-import { Button, Field, Input, type Translator } from "@fluxkit/ui";
+import { Button, Field, PasswordInput, type Translator } from "@fluxkit/ui";
 import { useState } from "react";
 import { adminClient } from "../../lib/api";
 import { runWrite } from "../../lib/run-write";
@@ -136,9 +136,10 @@ export function EmailRouteForm({
       </fieldset>
       <Field id={PASSWORD_ID} label={t("intg.dialog.password")} error={shown ?? undefined} required>
         {(control) => (
-          <Input
+          <PasswordInput
             {...control}
-            type="password"
+            showLabel={t("common.password.show")}
+            hideLabel={t("common.password.hide")}
             autoComplete="current-password"
             value={secrets.values.currentPassword}
             onChange={(event) => secrets.set({ currentPassword: event.target.value })}

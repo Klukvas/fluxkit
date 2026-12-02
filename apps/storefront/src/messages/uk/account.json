@@ -1,5 +1,7 @@
 {
   "account.modal.close": "Закрити",
+  "account.password.show": "Показати пароль",
+  "account.password.hide": "Приховати пароль",
   "account.title": "Мій акаунт",
   "account.loading": "Завантажуємо ваш акаунт",
   "account.field.email": "Електронна пошта",
@@ -36,6 +38,7 @@
   "account.gate.error": "Не вдалося завантажити акаунт.",
   "account.gate.retry": "Спробувати ще раз",
   "account.overview.profile": "Профіль",
+  "account.overview.noName": "Не вказано",
   "account.overview.noPhone": "Не вказано",
   "account.overview.since": "Клієнт від",
   "account.overview.edit": "Редагувати профіль",

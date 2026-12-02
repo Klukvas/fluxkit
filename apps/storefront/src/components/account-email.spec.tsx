@@ -90,6 +90,7 @@ const resetProps = (
 const loginProps = (overrides: Partial<LoginFormViewProps> = {}): LoginFormViewProps => ({
   t,
   values: { email: "", password: "" },
+  fieldIds: { email: "login-email", password: "login-password" },
   onValueChange: vi.fn(),
   onSubmit: vi.fn(),
   pending: false,

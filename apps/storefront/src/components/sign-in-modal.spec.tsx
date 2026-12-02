@@ -56,8 +56,9 @@ it("renders a closed native dialog with a named close button and no extra headin
     expect(html).toContain('<dialog aria-labelledby="form-title"');
     expect(html).toContain('<h1 id="form-title">');
     expect(html.match(/<h[12]\b/g)).toHaveLength(1);
-    expect(html).toContain('type="button"');
-    expect(html).toContain(t("account.modal.close"));
+    expect(html).toMatch(/<dialog[^>]*><button type="button" aria-label="[^"]+"[^>]*><span/);
+    expect(html).toContain(`aria-label="${t("account.modal.close")}"`);
+    expect(html).not.toContain(`>${t("account.modal.close")}<`);
     expect(html).not.toMatch(/<dialog[^>]*\bopen[=> ]/);
   }
 });
@@ -75,6 +76,7 @@ describe("existing login form inside the modal shell", () => {
         <LoginFormView
           t={t}
           values={{ email: "", password: "" }}
+          fieldIds={{ email: "login-email", password: "login-password" }}
           onValueChange={vi.fn()}
           onSubmit={vi.fn()}
           pending={false}

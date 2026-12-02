@@ -277,6 +277,13 @@ describe("header islands", () => {
       expect(signedIn).toContain(`href="${href}"`);
       expect(signedIn).toContain(key);
     }
+    const nameless = slot({
+      status: "signedIn",
+      customer: customer({ firstName: null, lastName: null }),
+    });
+    expect(nameless).toContain('aria-label="§nav.account.account"');
+    expect(nameless).toContain('href="/en/account/orders"');
+    expect(nameless).not.toContain("§nav.account.named");
     expect(signedIn).toContain("§sign-out-item");
     expect(signedIn).not.toContain('href="/en/account/login"');
     expect(slot({ status: "error" })).toContain('href="/en/account"');

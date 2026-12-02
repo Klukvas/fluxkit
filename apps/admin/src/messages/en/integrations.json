@@ -103,6 +103,8 @@
   "intg.dialog.revoke.submit": "Revoke",
   "intg.dialog.revoke.submitting": "Revoking…",
   "intg.dialog.value": "Key",
+  "intg.dialog.showKey": "Show key",
+  "intg.dialog.hideKey": "Hide key",
   "intg.dialog.valueHint": "Paste it exactly as the service shows it. Spaces around it are dropped.",
   "intg.dialog.password": "Your current password",
   "intg.dialog.passwordHint": "Asked for every change of a key.",

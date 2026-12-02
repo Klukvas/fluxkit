@@ -8,8 +8,8 @@ export const customerSummary: Shape<AdminCustomerSummary> = {
   object: {
     id: "string",
     email: "string",
-    firstName: "string",
-    lastName: "string",
+    firstName: { nullable: "string" },
+    lastName: { nullable: "string" },
     isActive: "boolean",
     lastLoginAt: { nullable: "string" },
     createdAt: "string",

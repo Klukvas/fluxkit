@@ -9,7 +9,7 @@ export interface SignInOpener {
 /** Next 16 returns the whole intercepted path; its singular slot hook returns the last segment. */
 export function isSignInModalActive(segments: readonly string[] | null): boolean {
   // Next returns null without a LayoutRouterContext (including standalone static markup renders).
-  return segments?.[0] === "(.)account" && segments[1] === "login";
+  return segments?.[0] === "(.)account" && (segments[1] === "login" || segments[1] === "register");
 }
 
 export function signInCloseAction(canGoBack: boolean | undefined): "back" | "home" {
@@ -25,17 +25,17 @@ export function isSameDocumentFragment(href: string, currentHref: string): boole
 export function isSignInOpenerLink({
   href,
   currentHref,
-  loginPath,
+  authPaths,
   insideDialog,
 }: {
   href: string;
   currentHref: string;
-  loginPath: string;
+  authPaths: readonly string[];
   insideDialog: boolean;
 }): boolean {
   if (insideDialog || isSameDocumentFragment(href, currentHref)) return false;
   const url = new URL(href, currentHref);
-  return url.origin === new URL(currentHref).origin && url.pathname === loginPath;
+  return url.origin === new URL(currentHref).origin && authPaths.includes(url.pathname);
 }
 
 interface Activation {
@@ -43,7 +43,7 @@ interface Activation {
   opener: SignInOpener;
 }
 
-/** Keep only the latest login-link activation for focus return; no history-entry bookkeeping. */
+/** Keep only the latest auth-link activation for focus return; no history-entry bookkeeping. */
 export function createSignInNavigation() {
   let latest: Activation | null = null;
   let postSignInHeading = false;
@@ -77,20 +77,19 @@ export function focusSignInDestination(
 }
 
 /**
- * Whether a protected page's gate is only the retained background of the sign-in modal. Next can commit the login pathname a
- * render before the slot's segments mark the modal active; a gate that acted on that render took the login page for its own
- * path and redirected again to a bare login address (its auth-page `next` dropped).
+ * Whether a protected page's gate is only the retained background of an account form modal. Next can commit an auth
+ * pathname a render before the slot marks the modal active. The gate must preserve its own return path in that render.
  */
 export function isAccountGateBehindSignIn({
   pathname,
-  loginPath,
+  authPaths,
   modalActive,
 }: {
   pathname: string;
-  loginPath: string;
+  authPaths: readonly string[];
   modalActive: boolean;
 }): boolean {
-  return modalActive || pathname === loginPath;
+  return modalActive || authPaths.includes(pathname);
 }
 
 export function shouldRedirectAccountGuest(status: string, modalActive: boolean): boolean {

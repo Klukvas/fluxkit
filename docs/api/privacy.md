@@ -32,7 +32,7 @@ A guest token never exports: it opens one order, not a person's data. Guests ask
 
 | Endpoint | Purpose | Request | Response | Errors |
 |---|---|---|---|---|
-| `POST /admin/privacy/lookup` | What the shop holds for an email | `{email}` (strict) | `200 {customer \| null, guestOrders: [{id, number, status, placedAt, contactErased}], mailCount, openRequests: [request]}`; `customer` is `{id, email, firstName, lastName, isActive, createdAt, orderCount}`; `guestOrders` are the orders with this email that belong to no account | `400` |
+| `POST /admin/privacy/lookup` | What the shop holds for an email | `{email}` (strict) | `200 {customer \| null, guestOrders: [{id, number, status, placedAt, contactErased}], mailCount, openRequests: [request]}`; `customer` is `{id, email, firstName, lastName, isActive, createdAt, orderCount}` with nullable names; `guestOrders` are the orders with this email that belong to no account | `400` |
 | `GET /admin/privacy/requests` | List requests: open ones first by due date, then closed ones, newest first | `?limit` (1 to 100, default 50), `?offset`, `?status` | `200 {items: [request], total, limit, offset}` | `400` |
 | `POST /admin/privacy/requests` | Record a request | `{kind: "export" \| "erasure", subject: {customerId} \| {email}, note?}` (strict; `note` 1 to 500 characters, trimmed: how the identity was checked, no personal data) | `201` request, `Location: /admin/privacy/requests/{id}` | `400`, `404` (unknown customer) |
 | `GET /admin/privacy/requests/{id}` | One request | path `id` | `200` request | `400`, `404` |

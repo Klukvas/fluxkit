@@ -8,6 +8,8 @@
   "action.retry": "Спробувати ще раз",
   "action.reload": "Перезавантажити сторінку",
   "action.goHome": "На головну сторінку",
+  "common.password.show": "Показати пароль",
+  "common.password.hide": "Приховати пароль",
   "status.loading": "Завантаження…",
   "unsaved.title": "Залишити сторінку?",
   "unsaved.description": "Незбережені зміни буде втрачено.",

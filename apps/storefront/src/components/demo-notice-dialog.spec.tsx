@@ -1,4 +1,4 @@
-import { Button, Dialog, createTranslator } from "@fluxkit/ui";
+import { Button, CloseButton, Dialog, createTranslator } from "@fluxkit/ui";
 import type { EffectCallback, ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { messagesByLocale } from "../messages";
@@ -68,7 +68,7 @@ describe("first-visit demo dialog lifecycle", () => {
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 
-  it.each(["button", "Escape", "FluxLab link"])(
+  it.each(["button", "X", "Escape", "FluxLab link"])(
     "%s closes without accessing storage and stays closed on the next visit",
     (via) => {
       const dialog = hydrate();
@@ -78,6 +78,13 @@ describe("first-visit demo dialog lifecycle", () => {
       if (via === "Escape") {
         // The shared Dialog maps native Escape/cancel to this callback (its own focus/keyboard specs cover that mapping).
         dialog.props.onClose();
+      } else if (via === "X") {
+        const [control] = findElements(
+          dialog.props.children as ReactElement,
+          (element) => element.type === CloseButton,
+        );
+        expect(control?.props.label).toBe("Close");
+        (control?.props.onClick as () => void)();
       } else {
         const footer = dialog.props.footer as ReactElement;
         const [control] = findElements(footer, (element) =>
@@ -90,6 +97,7 @@ describe("first-visit demo dialog lifecycle", () => {
           );
           expect(control?.props.target).toBe("_blank");
           expect(control?.props.rel).toBe("noopener noreferrer");
+          expect(control?.props["data-autofocus"]).toBe("");
         }
         (control?.props.onClick as () => void)();
       }

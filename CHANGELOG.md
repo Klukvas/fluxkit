@@ -1,9 +1,12 @@
 # Changelog
 
+- Registration opens in a modal and needs only email and password. Migration `0033_customer_optional_names` makes account names nullable in storefront, admin, privacy lookup and personal-data export responses (pre-1.0 minor). Names can be set or cleared in the profile. Direct registration links still open a full page.
+
 - Manual cash on delivery: checkout requires the method's provider to be enabled and snapshots `codCollection`. Staff record a cabinet waybill and re-enter the exact COD total as integer minor units via `POST /admin/orders/{id}/shipments/manual`. The ordinary create route refuses manual COD orders. Automated Nova Post collection remains stub-only.
 - Manual COD in admin: the order list tags all manual COD orders. `GET /admin/cod-attention` lists awaiting manual orders without an active waybill, oldest deadline first. The order detail hides the recording form when the dispatch deadline passes.
 - Settlement or closure stops tracking the pinned cabinet waybill without changing its status, and it no longer blocks erasure or retention. Cabinet waybills do not block sender-profile edits or activation of replacement credentials.
 - Schema and admin shipment contract: migration `0032_manual_cod` adds `shipping_method.cod_mode`, `sales_order.cod_collection` and `shipment.origin`, and backfills existing COD orders as carrier collection. The shipment view adds `origin` and makes `declaredValue`, `weightGrams`, `lengthMm`, `widthMm` and `heightMm` nullable. Stop the old API before applying 0032 (ADR 0063). Old binaries must not insert COD orders after the migration and place none with `PAYMENT_COD_ENABLED=false` (the default and the test server's current setting). Rollback refuses while any manual method, order or shipment exists.
+- Deployment can render runtime configuration from the production GitHub Environment, preview changed names, and restore the previous configuration on rollout failure.
 - Monobank: the payment page host `pay.monobank.ua` is accepted next to `pay.mbnk.biz`. A live invoice created with a test token on 2026-12-02 answered that host, and the shop refused to start the payment (`page_host_not_allowed`). No API, schema or config change.
 - Nova Post: a city search shorter than 3 characters finds no cities without a carrier call. Production refused two-letter searches with `422 textSearch`, which the storefront showed as "shipping service unavailable, retry in 30 seconds". Core keeps its 2-character minimum. No API, schema or config change.
 - Edge proxy (nginx): `resolver ... valid=1s` (was 10 s) and `resolver_timeout 2s` (was the 30 s default). After a full API recreate (a plain `docker compose up -d`), the edge no longer answers 502 for 10 to 30 s after the new replicas are healthy (an NXDOMAIN answer emptied the upstream, a SERVFAIL kept the dead addresses). The deploy smoke test now checks this case. No config or contract change; Caddy was not affected.
@@ -96,6 +99,7 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Storefront dialogs, drawers and mobile filters use a plain X to close. Storefront and admin password fields have show/hide eye buttons, including masked admin integration keys.
 - Storefront checkout groups contact, delivery and payment into one-open accordion sections with summaries, Edit and validated Continue navigation.
 
 - Deployment (review D4): add daily Postgres and published-media backups, a local pre-deploy gate at `FLUXKIT_DEPLOY_BACKUP`, timer-driven encrypted restic copies, and an isolated Postgres restore drill. On 2026-11-30, the orchestrator ran the scripts on the test host from an uninstalled temporary copy (twice, the second time the round-3 version): backup and drill exited 0, all 98 published media files were archived with no `.tmp` entry, the migration journal matched (26 rows each), all 14 core table counts matched, and no drill container or volume remained. The Bash spec passes with fake Docker and restic. Pending: the installed systemd timer, real restic and CI smoke.

@@ -110,9 +110,79 @@ export function documentedVariables(envExampleText) {
   );
 }
 
+// Keep the runtime inventory and the workflow's one secret-bearing step in lockstep.
+// Control inputs and build-derived outputs are the only other entries permitted in that step.
+function checkRuntimeManifest(documented) {
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  const production = documentedVariables(read("infra/production.env.example"));
+  const workflow = read(".github/workflows/deploy.yml");
+  if (/toJSON\s*\(\s*(?:secrets|vars)\b/i.test(workflow)) {
+    throw new Error("Deploy must map each secret and variable explicitly");
+  }
+  const expected = new Map([
+    ["DEPLOY_HOST", "vars.DEPLOY_HOST"],
+    ["DEPLOY_USER", "vars.DEPLOY_USER || 'root'"],
+    ["DEPLOY_PORT", "vars.DEPLOY_PORT || '22'"],
+    ["DEPLOY_ENV_BLANK", "vars.DEPLOY_ENV_BLANK"],
+    ["RELEASE_SHA", "needs.images.outputs.sha"],
+    ["ENV_COMMAND", "inputs.env_check && 'diff-env' || 'deploy-env'"],
+  ]);
+  const hostNames = new Map([
+    ["FLUXKIT_IMAGE_TAG", "-"],
+    ["FLUXKIT_IMAGE_PREFIX", "required"],
+    ["FLUXKIT_CERTS_DIR", "required"],
+    ["COMPOSE_PROJECT_NAME", "-"],
+  ]);
+  const names = new Set();
+  for (const [index, raw] of read("infra/deploy/runtime-env.list").split("\n").entries()) {
+    const line = raw.split("#")[0].trim();
+    if (!line) continue;
+    const match = /^([A-Z][A-Z0-9_]*)\s+(secret|variable|derived|host)\s+(required|-)$/.exec(line);
+    if (!match) throw new Error(`Invalid runtime manifest line ${index + 1}`);
+    const [, name, kind, required] = match;
+    if (names.has(name)) throw new Error(`Duplicate runtime name ${name}`);
+    if (!documented.has(name) && !production.has(name))
+      throw new Error(`Undocumented runtime name ${name}`);
+    names.add(name);
+    if (hostNames.has(name)) {
+      if (kind !== "host" || required !== hostNames.get(name))
+        throw new Error(`Invalid host classification for ${name}`);
+    } else if (name === "STOREFRONT_IMAGE_HOSTS") {
+      if (kind !== "derived") throw new Error(`Invalid build-derived classification for ${name}`);
+      expected.set(name, "needs.images.outputs.storefront_image_hosts");
+    } else if (kind === "secret" || kind === "variable") {
+      expected.set(name, `${kind === "secret" ? "secrets" : "vars"}.${name}`);
+    } else {
+      throw new Error(`Unsupported runtime source for ${name}`);
+    }
+  }
+  for (const name of production) {
+    if (!names.has(name)) throw new Error(`Missing production runtime name ${name}`);
+  }
+  const step = workflow
+    .split(/^ {6}- /m)
+    .find((text) => text.startsWith("name: Render runtime environment\n"));
+  const block = step?.match(/^ {8}env:\n((?: {10}[^\n]+\n)+) {8}run:/m)?.[1];
+  if (!block) throw new Error("Missing runtime render step env block");
+  for (const line of block.trimEnd().split("\n")) {
+    const match = /^ {10}([A-Z][A-Z0-9_]*): \$\{\{ (.+) \}\}$/.exec(line);
+    if (!match) throw new Error("Invalid render step env entry");
+    const [, name, expression] = match;
+    if (expected.get(name) !== expression)
+      throw new Error(`Unexpected render step mapping for ${name}`);
+    expected.delete(name);
+  }
+  if (expected.size)
+    throw new Error(`Missing render step mappings for ${[...expected.keys()].join(", ")}`);
+  console.log(
+    `check:env: verified ${names.size} runtime manifest names and their workflow mappings.`,
+  );
+}
+
 function main() {
   const read = collectReadVariables();
   const documented = documentedVariables(readFileSync(join(root, ".env.example"), "utf8"));
+  checkRuntimeManifest(documented);
   const missing = [...read].filter(
     ([name]) => !documented.has(name) && !NOT_IN_ENV_EXAMPLE.has(name),
   );

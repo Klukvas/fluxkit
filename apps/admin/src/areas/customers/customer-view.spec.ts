@@ -25,6 +25,9 @@ describe("customer presentation", () => {
     expect(fullName("Olena", "")).toBe("Olena");
     expect(fullName("", " Shevchenko ")).toBe("Shevchenko");
     expect(fullName("", "")).toBe("");
+    expect(fullName(null, null)).toBe("");
+    expect(fullName("Olena", null)).toBe("Olena");
+    expect(fullName(null, " Shevchenko ")).toBe("Shevchenko");
     expect(fullName("<b>Olena</b>", "x")).toBe("<b>Olena</b> x");
   });
 

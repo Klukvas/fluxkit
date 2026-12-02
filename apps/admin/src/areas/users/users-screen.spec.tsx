@@ -272,9 +272,9 @@ describe("create user form", () => {
     expect(createForm(sentinel, EMPTY_CREATE_VALUES, { visible: true })).toContain(
       'aria-pressed="true"',
     );
-    expect(createForm(sentinel)).toContain("§user.password.show");
+    expect(createForm(sentinel)).toContain("§common.password.show");
     expect(createForm(sentinel, EMPTY_CREATE_VALUES, { visible: true })).toContain(
-      "§user.password.hide",
+      "§common.password.hide",
     );
   });
 
