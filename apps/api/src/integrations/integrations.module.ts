@@ -6,6 +6,7 @@ import { MerchantBaselineCipher } from "./merchant-baseline-cipher.js";
 import { PaymentMerchantEnrollment } from "./payment-merchant-enrollment.js";
 import { Module, type DynamicModule } from "@nestjs/common";
 import { MANAGED_EMAIL_SOURCE } from "../email/registry/email-provider-registry.js";
+import { CodBankProfileService } from "./cod-bank-profile.service.js";
 import { CandidateBundleWriter } from "./candidate-bundle-writer.js";
 import { InstalledIntegrations } from "./installed-integrations.js";
 import { IntegrationAlerts } from "./integration-alerts.service.js";
@@ -19,7 +20,7 @@ import { SecretCipher } from "./secret-cipher.js";
 
 /**
  * Managed integration credentials (ADR 0058): the encrypted store and its owner-only admin API. Core, no feature flag:
- * without `SECRETS_ENCRYPTION_KEY` the routes answer and report `storage: "disabled"`, and nothing can be saved. Uses
+ * without `SECRETS_ENCRYPTION_KEY` the routes answer and report `storage: "disabled"`, and credentials cannot be saved. COD bank profiles use a separate store. Uses
  * the global auth, audit and rate-limit modules; imports no provider package statically.
  */
 @Module({})
@@ -44,6 +45,7 @@ export class IntegrationsModule {
         { provide: MANAGED_EMAIL_SOURCE, useExisting: IntegrationRuntime },
         IntegrationsService,
         IntegrationCheckService,
+        CodBankProfileService,
         IntegrationAlerts,
         CandidateBundleWriter,
       ],

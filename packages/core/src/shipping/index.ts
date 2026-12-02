@@ -11,3 +11,4 @@ export * from "./reasons.js";
 export * from "./selection.js";
 export * from "./shipment-status.js";
 export * from "./free-shipping.js";
+export * from "./cod-bank-profile.js";

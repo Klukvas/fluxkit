@@ -40,6 +40,9 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `cod_attention` | `payout_reference` | free text (F) | D14 | excluded | keep | The payout reference of a payout that could not settle the order; staff work item, cleared from view by resolution and never shown to the customer, so not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
 | `cod_attention` | `resolution_note` | free text (F) | D15 | excluded | keep | Admin free text that may name staff; admins are told not to type personal data. Staff work item, not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
 | `cod_attention` | `resolved_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
+| `cod_bank_profile_version` | `id`, `provider_code`, `version`, `currency`, `created_at` | none | D22 | not_applicable | not_applicable |  |
+| `cod_bank_profile_version` | `contract_number`, `merchant_tax_id`, `iban` | personal (P) | D22 | excluded | out_of_scope | The merchant agreement and account identify the shop and can identify a sole proprietor. Customer subject actions concern the shopper. |
+| `cod_bank_profile_version` | `created_by` | staff (S) | D22 | excluded | set_null | The creator is a staff account and its foreign key clears on staff deletion. |
 | `cod_payout` | `id`, `order_id`, `shipment_id` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `cod_payout` | `carrier`, `waybill`, `gross_amount`, `net_amount`, `currency`, `created_at` | pseudonymous (Q) | D14 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `cod_payout` | `payout_reference` | free text (F) | D14 | included | keep | The carrier's payout reference, part of the settlement line (D14, not D10): exported in orders[].codPayout and kept for accounting; its copy in sales_order.payment_reference is classed with that column. |
@@ -194,7 +197,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | D19 | Staff sign-in | Removed after expiry by the expired-session cleanup |
 | D20 | Accountability (LI) | Forever; set to NULL when the admin user is deleted |
 | D21 | Inventory journal | Forever, append-only |
-| D22 | Sending parcels (C, LI) | Until the owner changes it |
+| D22 | Sending parcels and configuring COD payouts (C, LI) | Sender profile and active COD details: until the owner changes them. Replaced COD versions remain until authorized maintenance removes superseded rows. No timed purge. PR3b will protect versions referenced by orders and shipments. Restricted database backups also contain these columns. |
 | D23 | Catalog images | Job 7 removes abandoned uploads |
 | D24 | No personal data (catalog, pricing, inventory, shipping methods, search, health) | Not applicable |
 | D25 | Accountability (L, LI) | Requests 1095 days after completion, audit events 365 days; only when `ORDER_CONTACT_RETENTION_DAYS` is set (job 12) |

@@ -51,6 +51,8 @@ describe("catalog schema (real Postgres)", () => {
     await pool.query(
       'alter table if exists "shipment" drop constraint if exists "shipment_integration_credential_version_id_fkey"',
     );
+    await pool.query('drop table if exists "cod_bank_profile_version"');
+    await pool.query('drop function if exists "cod_bank_profile_version_immutable"()');
     // Migration 0029 (ADR 0063) points sales_order at its pinned COD shipment: drop that link and the COD tables first.
     await pool.query(
       'alter table if exists "sales_order" drop constraint if exists "sales_order_cod_shipment_id_fkey"',
@@ -1512,7 +1514,7 @@ describe("catalog schema (real Postgres)", () => {
           'shipment_status_change', 'customer_auth_token', 'email_message', 'email_suppression', 'email_webhook_receipt', 'email_route_setting', 'email_provider_state', 'integration_revision', 'integration', 'integration_credential_version', 'integration_secret', 'integration_merchant_baseline', 'payment', 'payment_event',
           'payment_refund', 'privacy_request', 'admin_audit_event',
           'search_sync_queue', 'search_index_state', 'search_synonym_group', 'banner', 'banner_image',
-          'cod_payout', 'cod_attention'
+          'cod_payout', 'cod_attention', 'cod_bank_profile_version'
         )
       `);
       const unnamed = result.rows.filter(
@@ -1538,7 +1540,7 @@ describe("catalog schema (real Postgres)", () => {
           'shipment_status_change', 'customer_auth_token', 'email_message', 'email_suppression', 'email_webhook_receipt', 'email_route_setting', 'email_provider_state', 'integration_revision', 'integration', 'integration_credential_version', 'integration_secret', 'integration_merchant_baseline', 'payment', 'payment_event',
           'payment_refund', 'privacy_request', 'admin_audit_event',
           'search_sync_queue', 'search_index_state', 'search_synonym_group', 'banner', 'banner_image',
-          'cod_payout', 'cod_attention'
+          'cod_payout', 'cod_attention', 'cod_bank_profile_version'
         )
       `);
       // Indexes behind primary keys and unique constraints carry the constraint's name.

@@ -33,6 +33,7 @@ const ACTION_VERBS = {
   email_suppression: ["removed"],
   integration: [
     "secret_changed",
+    "cod_bank_profile_saved",
     "secret_retired",
     "activated",
     "disabled",

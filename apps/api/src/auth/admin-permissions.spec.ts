@@ -153,6 +153,8 @@ const INTEGRATIONS_ROUTES = [
   "POST /admin/integrations/:id/check",
   "POST /admin/integrations/:id/disable",
   "POST /admin/integrations/:id/revoke-secret",
+  "GET /admin/integrations/:id/cod-bank-profile",
+  "PUT /admin/integrations/:id/cod-bank-profile",
 ];
 
 /** The one route under /admin/products that needs an order permission: it links the orders that hold a variant's units. */

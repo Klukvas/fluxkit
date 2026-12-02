@@ -31,6 +31,15 @@ import {
 } from "./integrations.schemas.js";
 import { IntegrationsService, type IntegrationActor } from "./integrations.service.js";
 
+import {
+  getCodBankProfileResponseSchema,
+  parseCodBankProfileBody,
+  putCodBankProfileResponseSchema,
+  putCodBankProfileSchema,
+  type GetCodBankProfileResponse,
+  type PutCodBankProfileResponse,
+} from "./cod-bank-profile.schemas.js";
+import { CodBankProfileService } from "./cod-bank-profile.service.js";
 import { IntegrationCheckService } from "./integration-check.service.js";
 
 const ID_PARAM = {
@@ -58,13 +67,15 @@ function actorOf(principal: AdminPrincipal, request: Request): IntegrationActor 
 
 /**
  * Thin HTTP layer of the integration store. Every route needs `integrations.manage` (owner only); every change also
- * asks for the owner's current password. No route returns a secret. Activation makes a complete stored email/payment bundle usable in delegated mode; shipping remains unavailable.
+ * asks for the owner's current password. Credential values stay private. The dedicated COD bank profile routes return
+ * payout details to the owner.
  */
 @AdminController("integrations", INTEGRATIONS_ADMIN_PERMISSIONS)
 export class IntegrationsController {
   constructor(
     @Inject(IntegrationsService) private readonly integrations: IntegrationsService,
     @Inject(IntegrationCheckService) private readonly checks: IntegrationCheckService,
+    @Inject(CodBankProfileService) private readonly bankProfiles: CodBankProfileService,
   ) {}
 
   @Get()
@@ -102,6 +113,41 @@ export class IntegrationsController {
   @ApiProblemResponses(400, 404)
   get(@Param("id", idParam) id: string): Promise<IntegrationDetailResponse> {
     return this.integrations.get(id);
+  }
+
+  @Get(":id/cod-bank-profile")
+  @ApiOperation({
+    summary: "Read the current COD bank profile",
+    description: "Owner-only. An installed shipping integration can have a profile while disabled.",
+  })
+  @ApiParam(ID_PARAM)
+  @ApiZodResponse(200, getCodBankProfileResponseSchema, "The current payout details, or null.")
+  @ApiProblemResponses(400, 404)
+  getCodBankProfile(@Param("id", idParam) id: string): Promise<GetCodBankProfileResponse> {
+    return this.bankProfiles.get(id);
+  }
+
+  @Put(":id/cod-bank-profile")
+  @ApiOperation({
+    summary: "Save a new COD bank profile version",
+    description:
+      "Owner-only, with current password and the shared step-up limits (429 or 503 with Retry-After). Use expectedVersion 0 for an empty profile. 409 rules: cod_bank_profile_version_stale, cod_bank_profile_version_exhausted.",
+  })
+  @ApiParam(ID_PARAM)
+  @ApiZodBody(putCodBankProfileSchema)
+  @ApiZodResponse(
+    200,
+    putCodBankProfileResponseSchema,
+    "The profile version saved by this request.",
+  )
+  @ApiProblemResponses(400, 404, 409, 429, 503)
+  putCodBankProfile(
+    @Param("id", idParam) id: string,
+    @Body() body: unknown,
+    @CurrentAdmin() admin: AdminPrincipal,
+    @Req() request: Request,
+  ): Promise<PutCodBankProfileResponse> {
+    return this.bankProfiles.put(actorOf(admin, request), id, parseCodBankProfileBody(body));
   }
 
   @Put(":id/secrets/:field")

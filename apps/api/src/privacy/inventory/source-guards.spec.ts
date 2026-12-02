@@ -265,3 +265,43 @@ describe("core provider removal boundary", () => {
     ).toEqual([]);
   });
 });
+
+const COD_BANK_PROFILE_CONSUMERS = new Set([
+  "apps/api/src/database/schema/cod-bank-profile.ts",
+  "apps/api/src/database/schema/index.ts",
+  "apps/api/src/integrations/cod-bank-profile.service.ts",
+  "apps/api/src/privacy/inventory/tables-fulfilment.ts",
+]);
+
+function bankProfileOffenders(files: readonly string[], read: (path: string) => string): string[] {
+  return files.filter(
+    (path) =>
+      !COD_BANK_PROFILE_CONSUMERS.has(path) &&
+      /\bcodBankProfileVersion\b|\bcod_bank_profile_version\b|schema\/cod-bank-profile\.[jt]s\b/.test(
+        read(path),
+      ),
+  );
+}
+
+describe("COD bank data stays inside the restricted integration store (ADR 0064)", () => {
+  it("keeps all other production consumers away from the table", () => {
+    const files = ["apps/api/src", "apps/admin/src", "apps/storefront/src", "packages", "seeds/src"]
+      .flatMap((root) => sourceFiles(join(ROOT, root), /\.tsx?$/))
+      .filter((path) => !isSpec(path) && !rel(path).startsWith("apps/api/src/test/"))
+      .map(rel);
+    expect(files).toContain("apps/api/src/integrations/cod-bank-profile.service.ts");
+    expect(bankProfileOffenders(files, (path) => text(join(ROOT, path)))).toEqual([]);
+  });
+
+  it("catches an aliased table import from shipping and a raw export query", () => {
+    const sources: Record<string, string> = {
+      "apps/api/src/shipping/shipments/shipment.ts":
+        'import { codBankProfileVersion as profiles } from "../../database/schema/index.js";',
+      "apps/api/src/privacy/export/customer-export.ts":
+        'const rows = sql`select * from "cod_bank_profile_version"`;',
+    };
+    expect(bankProfileOffenders(Object.keys(sources), (path) => sources[path] ?? "")).toEqual(
+      Object.keys(sources),
+    );
+  });
+});

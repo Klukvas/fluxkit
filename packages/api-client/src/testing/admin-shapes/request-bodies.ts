@@ -183,6 +183,16 @@ export const body = {
       environment: { optional: "string" },
     },
   } satisfies Shape<Admin.PutAdminIntegrationSecretBody>,
+  putCodBankProfile: {
+    object: {
+      expectedVersion: "integer",
+      currentPassword: "string",
+      contractNumber: "string",
+      merchantTaxId: "string",
+      iban: "string",
+      currency: { enum: ["UAH"] },
+    },
+  } satisfies Shape<Admin.PutAdminCodBankProfileBody>,
   checkIntegration: {
     object: { expectedRevision: "integer", versionId: "string" },
   } satisfies Shape<Admin.CheckAdminIntegrationBody>,

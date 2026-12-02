@@ -141,3 +141,30 @@ export interface AdminIntegrationChangeBody {
   expectedRevision: number;
   currentPassword: string;
 }
+
+export interface AdminCodBankProfile {
+  id: string;
+  version: number;
+  createdAt: string;
+  contractNumber: string;
+  merchantTaxId: string;
+  iban: string;
+  currency: "UAH";
+}
+
+export interface GetAdminCodBankProfileResult {
+  profile: AdminCodBankProfile | null;
+}
+
+export interface PutAdminCodBankProfileBody {
+  expectedVersion: number;
+  currentPassword: string;
+  contractNumber: string;
+  merchantTaxId: string;
+  iban: string;
+  currency: "UAH";
+}
+
+export interface PutAdminCodBankProfileResult {
+  profile: AdminCodBankProfile;
+}

@@ -64,3 +64,10 @@ Nova Post exports `createOutboundClient` and `checkCredentials`. Its per-version
 ## Retention metadata (slice 3)
 
 The existing list/detail `versions` entries add kind-specific `dependents`: `payments`/`shipments` each `{open, total, oldestOpenAt: ISO timestamp | null}`, or `emails: {pending, total}`. Exact binding counts and terminal sets are defined in [Integrations API](../api/integrations.md#retention-review-and-operations-slice-3). Counts are advisory for review; they do not enable non-candidate retirement. Rewrap preserves all credential identities and bindings; migration 0025 permits only flagged baseline envelope updates, keeping identity/delete guards.
+
+## COD bank profile (ADR 0064)
+
+- The owner reads and appends the current carrier payout profile through `GET` and `PUT /admin/integrations/{id}/cod-bank-profile` using the UUID of an installed shipping integration that declares secrets. A disabled integration can hold a profile and the routes work in both credential modes without a master key.
+- Each shipping provider has its own immutable version stream in `cod_bank_profile_version`. PUT compares `expectedVersion` under the integration row lock after step-up and commits the new profile with an audit that contains its UUID. Stale and exhausted writes give `409`. Profile saves leave the credential revision unchanged. [Routes and error rules](../api/integrations.md#cod-bank-profile)
+- Payout fields are merchant data outside generic shipping settings and customer exports. The table stores plain columns. Migration 0030 can roll back only while the table is empty. Authorized database maintenance can remove superseded versions. [Retention and access](../privacy/README.md#2-how-long-it-is-kept)
+- PR3b will pin the exact version UUID on the order and copy it to the shipment. Both references will restrict deletion. Runtime will verify the provider and payout authority of the pinned version before carrier I/O. Saving a profile confers no live COD capability.

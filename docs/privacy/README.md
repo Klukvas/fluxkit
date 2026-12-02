@@ -12,6 +12,7 @@ Nothing here is legal advice. TODO(fluxkit): legal review of this guide, the ret
 | Cart | PostgreSQL (`cart`, `cart_item`); the cookie holds a random token only | nobody by name |
 | Orders: contact snapshot (email, phone, names), shipping and billing address, lines, totals, payments, refunds, shipments | PostgreSQL (`sales_order` and its tables) | owner and manager (Orders) |
 | Mails sent to customers: recipient address and the values filled into the template | PostgreSQL (`email_message`; no body is stored) | owner and manager (Email) |
+| Shop COD bank profile (D22): agreement number, merchant tax ID and Ukrainian IBAN | Restricted plain PostgreSQL columns and backups (`cod_bank_profile_version`) | owner only (integrations API) |
 | Staff accounts: email, role, sign-in details | PostgreSQL (`admin_user`) | owner only (Admin users) |
 | Privacy requests and the audit log: ids, codes and counts, never contact data | PostgreSQL (`privacy_request`, `admin_audit_event`) | owner only (Personal data, Audit log) |
 
@@ -22,6 +23,7 @@ Outside the database: every configured primary/fallback mail provider, the carri
 ## 2. How long it is kept
 
 - **Order contact data** is kept until you set `ORDER_CONTACT_RETENTION_DAYS` (a number of days; `docs/contracts/config.md`). Unset, which is the default, nothing is anonymised automatically and a production API warns at start. Set to a period your accountant gives you, job 12 `anonymise-orders` erases the contact data of closed orders older than that, one order at a time, and never touches an order that still has an open payment, refund or shipment. The order itself (number, lines, totals, dates, payments, shipments) is an accounting record and stays.
+- **Shop sender profile and COD payout setup** belong to the shop and can identify a sole proprietor. Sender settings are kept until changed. Changing COD payout details immediately supersedes the active version. Older rows remain until authorized database maintenance removes obsolete versions. Customer erasure and retention jobs leave them intact. There is no timed purge or public delete. PR3b will restrict deletion of versions still referenced by relevant orders or shipments. Treat database backups containing these details as restricted shop data.
 - **Privacy requests** are purged 1095 days after completion and **audit events** after 365 days, by the same job, and only when `ORDER_CONTACT_RETENTION_DAYS` is set. These two periods are proposals. TODO(fluxkit): legal review.
 - Sessions, carts, tokens and sent mails expire by their own jobs (`docs/api/jobs.md`).
 

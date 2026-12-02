@@ -60,6 +60,7 @@
   "audit.target.integration": "Інтеграція",
   "audit.action.admin_user.step_up_failed": "Неправильний пароль під час захищеної дії",
   "audit.action.integration.secret_changed": "Ключ інтеграції збережено",
+  "audit.action.integration.cod_bank_profile_saved": "Рахунок для післяплати збережено",
   "audit.action.integration.secret_retired": "Ключ інтеграції вилучено",
   "audit.action.integration.activated": "Інтеграцію ввімкнено",
   "audit.action.integration.disabled": "Інтеграцію вимкнено",

@@ -1,4 +1,4 @@
-# Integrations API (provider credentials)
+# Integrations API
 
 Core, no feature flag ([ADR 0058](../adr/0058-managed-integration-credentials.md), [ADR 0060](../adr/0060-managed-provider-runtime-contract.md); [slice 2 plan](../plans/2026-11-27-integrations-slice2-payments-shipping.md), PRs 1–3). Every route needs `integrations.manage` (owner only), the admin session, and for changes the CSRF header and JSON (`docs/api/auth.md`). Responses are `no-store`; errors are `application/problem+json`.
 
@@ -12,14 +12,16 @@ A stored credential is encrypted and never returned. Reads never call a provider
 | `POST /admin/integrations/{id}/disable` | `integrations.manage` + current password | Stops new work on this integration; bound mail/payments/shipments may finish with the draining version | `{expectedRevision, currentPassword}` | `{revision, storage, integration}` | 400, 401, 403, 404, 409, 429, 503 |
 | `POST /admin/integrations/{id}/revoke-secret` | `integrations.manage` + current password | Marks a version revoked. It cannot be activated again, and bound work cannot start further transport or local checkout signing. The envelope stays | `{expectedRevision, versionId, currentPassword}` | `{revision, storage, integration}` | 400, 401, 403, 404, 409, 429, 503 |
 | `GET /admin/integrations/{id}` | `integrations.manage` | One integration | none | `{revision, storage, integration}` | 400, 401, 403, 404 |
+| `GET /admin/integrations/{id}/cod-bank-profile` | `integrations.manage` | Current COD payout instructions for an installed shipping integration, including a disabled one | none | `{profile: CodBankProfile \| null}` | 400, 401, 403, 404, 500 |
+| `PUT /admin/integrations/{id}/cod-bank-profile` | `integrations.manage` + current password | Append a version when the expected version matches | `{expectedVersion, currentPassword, contractNumber, merchantTaxId, iban, currency}` | `{profile: CodBankProfile}` | 400, 401, 403, 404, 409, 429, 500, 503 |
 | `PUT /admin/integrations/{id}/secrets/{field}` | `integrations.manage` + current password | Encrypts a new candidate bundle for this purpose and environment; an earlier candidate of the same purpose is retired | `{expectedRevision, value, currentPassword, environment?}` | `{revision, storage, integration}` | 400, 401, 403, 404, 409, 429, 503 |
 | `POST /admin/integrations/{id}/check` | `integrations.manage`, CSRF + JSON; no password | Explicit read-only check of a complete candidate, active or draining version; no activation | `{expectedRevision, versionId}` | `{versionId, code, checkedAt, retryAfterSeconds?}` | 400, 401, 403, 404, 409, 429, 503 |
 | `POST /admin/integrations/{id}/retire-secret` | `integrations.manage` + current password | Deletes the encrypted value of a candidate version; the version stays as a tombstone. Works without `SECRETS_ENCRYPTION_KEY` | `{expectedRevision, versionId, currentPassword}` | `{revision, storage, integration}` | 400, 401, 403, 404, 409, 429, 503 |
 
 ## Shapes
 
-- `revision`: whole number, rises with every change; send it back as `expectedRevision`.
-- `storage`: `ready`, or `disabled` when the server has no `SECRETS_ENCRYPTION_KEY` (nothing can be saved).
+- `revision`: whole number, rises with every credential or email route change; send it back as `expectedRevision`.
+- `storage`: `ready`, or `disabled` when the server has no `SECRETS_ENCRYPTION_KEY` (credential saves are unavailable).
 - `emailRouteMode`: `equal` or `resend`. A missing or other stored value fails the read (`email_route_mode_invalid`), it is not treated as `equal`.
 - `Integration`: `{id, kind, providerCode, enabled, secrets: Secret[], versions: Version[], environmentSource, environment, environments?, updatedAt}`; `kind` is `email`, `payment` or `shipping`. `enabled` is true when new work uses the stored outbound credential.
 - `Version`: `{id, purpose, generation, state, environment, createdAt, fields: string[], dependents}`; at most 20 recent non-retired versions (`candidate`, `active`, `draining`, `revoked`), metadata only. `fields` contains stored field codes, never values. Older versions can be revoked by their known ID even when outside this display bound.
@@ -35,13 +37,21 @@ A stored credential is encrypted and never returned. Reads never call a provider
   - `versionState`: `candidate` (saved, not used), `active` (new mail uses it), `draining` (turned off; mail already bound may finish), `revoked` (unusable). `null` when nothing is stored.
 - `value`: 1 to 4096 printable ASCII characters without spaces, then the provider's own format rule. `currentPassword`: the signed-in owner's password. Both are `writeOnly` in OpenAPI.
 
-## Order of checks for a change
+## COD bank profile
+
+- `CodBankProfile` is `{id, version, createdAt, contractNumber, merchantTaxId, iban, currency}`. The ID is a UUID, the version is a positive signed 32-bit integer, and `createdAt` is a UTC ISO timestamp.
+- `expectedVersion` is an integer from 0 to 2147483647. Use 0 after reading `{profile: null}`. Every save appends a row and advances that provider's sequence, even if the payout details match. A stale write or lost-answer replay gives `409 rule_violation` with `cod_bank_profile_version_stale`. Read again to reconcile. At the int32 ceiling a matching write gives `cod_bank_profile_version_exhausted`.
+- `contractNumber` is 1–64 visible ASCII characters with ordinary spaces allowed inside. `merchantTaxId` is 8 or 10 ASCII digits, including leading zeroes. `iban` is a canonical 29-character Ukrainian IBAN with check digits, a six-digit institution identifier, and 19 uppercase alphanumeric account characters. `currency` is `UAH`. Invalid fields or additional keys give a sanitized `400 validation_failed`.
+- Missing, uninstalled and non-shipping integration IDs give the same `404 not_found`. The current profile is shared across credential modes and provider environments. No master key or enabled credential is required.
+- PUT requires CSRF and the current password and uses the existing 5/admin and 20/address strict step-up windows per 15 minutes. A refused password gives `403 current_password_incorrect`. The transaction rechecks the owner and live session before locking the integration, advancing the profile version and recording the audit. Limits give `429`; unavailability gives `503 step_up_unavailable`; both send `Retry-After`.
+- Only the two owner routes return the payout fields. There is no profile history or delete route. Saving a profile makes no carrier call and changes no credential, integration revision or COD eligibility.
+## Order of checks for a credential change
 
 Activation validates the candidate's environment against the installed manifest and its current server environment lock before step-up, then repeats both checks on the locked candidate inside the activation transaction before decryption or client construction. Either mismatch answers `409 integration_env_override`; revision, enabled state, active pointer, candidate, audit and owner alerts remain unchanged.
 
 1. Session, permission, CSRF, body shape.
 2. The integration and field exist; storage is on; the field is not set on the server; the value passes the format rules; the revision is current. A refusal here costs no password attempt.
-3. Shared strict limits: 5 attempts in 15 minutes per admin and 20 per client address, counted for every attempt of save and remove together, successful and refused ones alike (so a sixth credential within fifteen minutes waits). They live in Redis and fail closed.
+3. Shared strict limits: 5 attempts in 15 minutes per admin and 20 per client address, shared across credential changes, COD bank profile saves and other step-up actions. Successful and refused attempts both count. They live in Redis and fail closed.
 4. The current password. A locked account is refused like a wrong password.
 5. One transaction: the owner and the acting session are re-checked under their row locks (a session signed out meanwhile: `401`), the revision moves (compare and set), the version and envelope are written, the audit event is recorded.
 
@@ -53,7 +63,7 @@ Activation validates the candidate's environment against the installed manifest 
 - Every actual check transport starts synchronously under integration then version `FOR SHARE` locks; the transaction commits before awaiting completion. Revoked versions are terminal and cannot start another call. A call already started may finish after revocation.
 - Before decryption or the hook, `integration.check_requested` commits codes/IDs only; failure refuses the call with `503 check_unavailable`. After the check, `integration.check_completed` records the code-only outcome; there is no stored success credential or check-result history. Audit failure logs `integration_check_audit_failed` and answers `503 check_unavailable` rather than return an unaudited success.
 
-## Errors
+## Credential and connection-check errors
 
 | Status | `code` | `rule` / detail |
 |---|---|---|
@@ -67,6 +77,7 @@ Activation validates the candidate's environment against the installed manifest 
 
 ## Audit
 
+- `integration.cod_bank_profile_saved` (target `integration`): `{versionId}` only, committed with the saved profile.
 - `integration.secret_changed` (target `integration`): `kind`, `provider`, `field`, `purpose`, `generation`, `version`, `replaced`.
 - `integration.secret_retired` (target `integration`): `kind`, `provider`, `purpose`, `generation`, `version`.
 - `integration.route_changed` (target `integration`, a fixed id of the route setting): `{mode}` (`equal` or `resend`).
