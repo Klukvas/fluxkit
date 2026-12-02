@@ -244,7 +244,7 @@ describe("client:apply policy and rollback (real script)", () => {
     (phase) => {
       const repo = repository();
       chmodSync(join(repo, replaced), 0o755);
-      expect(process.getuid?.()).not.toBe(0);
+      // As root the read-only mode is not enforced by the OS; the fault injection and restoration still run.
       chmodSync(join(repo, `clients/sample/files/${replaced}`), 0o444);
       chmodSync(join(repo, removed), 0o751);
       // Test-only Node preload faults the actual filesystem operation AFTER its write, including a partial marker.

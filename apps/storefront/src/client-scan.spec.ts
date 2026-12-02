@@ -35,6 +35,10 @@ describe("client secrets/PII scan (real script)", () => {
       `+380671234567${punctuation}`,
     ]),
     ["phone number", "Телефон: 067 123 45 67"],
+    ...["shopPhone", "phoneNumber", "telephone", "mobile"].map((field) => [
+      "phone number",
+      `"${field}": "0671234567"`,
+    ]),
     ...["AKIA", "ASIA"].map((prefix) => ["AWS access key", prefix + "A1".repeat(8)]),
     ...["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"].map((prefix) => [
       "GitHub token",
