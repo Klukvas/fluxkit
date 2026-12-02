@@ -3,6 +3,7 @@ import pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { startApp, type RunningApp } from "../test/app.js";
+import { defined } from "../test/defined.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 import { dispatchDomainEvents, type DispatchEventsDeps } from "./dispatch-domain-events.job.js";
@@ -26,7 +27,7 @@ interface Row {
 
 describe("the outbox dispatcher survives a dying batch (real Postgres)", () => {
   const url = requireTestDatabaseUrl();
-  const dbName = new URL(url).pathname.slice(1);
+  const dbIdentifier = pg.escapeIdentifier(decodeURI(new URL(url).pathname.slice(1)));
   const pool = new pg.Pool({ connectionString: url });
   const ids: string[] = [];
   let running: RunningApp;
@@ -94,9 +95,12 @@ describe("the outbox dispatcher survives a dying batch (real Postgres)", () => {
   });
 
   it("a handler that runs longer than idle_in_transaction_session_timeout completes: nothing waits inside a transaction (the review probe)", async () => {
-    await pool.query(`alter database ${dbName} set idle_in_transaction_session_timeout = '1s'`);
-    const own = await startApp();
+    await pool.query(
+      `alter database ${dbIdentifier} set idle_in_transaction_session_timeout = '1s'`,
+    );
+    let own: RunningApp | undefined;
     try {
+      own = await startApp();
       const id = await insertEvent();
       behaviour = () => sleep(1_600);
       const result = await dispatchDomainEvents(
@@ -113,8 +117,13 @@ describe("the outbox dispatcher survives a dying batch (real Postgres)", () => {
       expect(await row(id)).toMatchObject({ attempts: 1 });
       expect((await row(id)).dispatched_at).not.toBeNull();
     } finally {
-      await pool.query(`alter database ${dbName} reset idle_in_transaction_session_timeout`);
-      await own.app.close();
+      try {
+        await pool.query(
+          `alter database ${dbIdentifier} reset idle_in_transaction_session_timeout`,
+        );
+      } finally {
+        await own?.app.close();
+      }
     }
   }, 30_000);
 
@@ -173,24 +182,27 @@ describe("the outbox dispatcher survives a dying batch (real Postgres)", () => {
     const holder = new pg.Client({ connectionString: url, application_name: "lease-holder-probe" });
     await holder.connect();
     holder.on("error", () => undefined);
-    const locked = await holder.query<{ locked: boolean }>(
-      "select pg_try_advisory_lock($1::int, hashtext($2)) as locked",
-      [EVENT_LEASE_CLASS, id],
-    );
-    expect(locked.rows[0]?.locked).toBe(true);
+    try {
+      const locked = await holder.query<{ locked: boolean; pid: number }>(
+        "select pg_try_advisory_lock($1::int, hashtext($2)) as locked, pg_backend_pid() as pid",
+        [EVENT_LEASE_CLASS, id],
+      );
+      expect(locked.rows[0]?.locked).toBe(true);
+      const holderPid = defined(locked.rows[0]?.pid, "event lease holder PID");
 
-    const blocked = await dispatchDomainEvents(deps(), NOW);
-    expect(blocked).toMatchObject({ scanned: 0, dispatched: 0, skipped: 1 });
-    expect(seen).toEqual([]);
-    expect(await row(id)).toMatchObject({ attempts: 0, dispatched_at: null });
+      const blocked = await dispatchDomainEvents(deps(), NOW);
+      expect(blocked).toMatchObject({ scanned: 0, dispatched: 0, skipped: 1 });
+      expect(seen).toEqual([]);
+      expect(await row(id)).toMatchObject({ attempts: 0, dispatched_at: null });
 
-    await pool.query(
-      "select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'lease-holder-probe'",
-    );
-    await sleep(100);
-    const freed = await dispatchDomainEvents(deps(), NOW);
-    expect(freed).toMatchObject({ scanned: 1, dispatched: 1, skipped: 0 });
-    expect(seen).toHaveLength(1);
+      await pool.query("select pg_terminate_backend($1)", [holderPid]);
+      await sleep(100);
+      const freed = await dispatchDomainEvents(deps(), NOW);
+      expect(freed).toMatchObject({ scanned: 1, dispatched: 1, skipped: 0 });
+      expect(seen).toHaveLength(1);
+    } finally {
+      await holder.end();
+    }
   });
 
   it("two dispatchers started together deliver a slow, old event once", async () => {
