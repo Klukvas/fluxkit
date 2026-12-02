@@ -1,5 +1,10 @@
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { orderNumberOnPage, tabTo, waitForHydration } from "../support/flows.ts";
+import {
+  orderNumberOnPage,
+  tabTo,
+  waitForCheckoutSections,
+  waitForHydration,
+} from "../support/flows.ts";
 
 test("the whole purchase works with the keyboard alone (Tab, Enter, Space and typing; no mouse)", async ({
   page,
@@ -26,6 +31,7 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   await tabTo(page, page.getByRole("link", { name: "Checkout" }));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
+  await waitForCheckoutSections(page);
 
   const field = (label: string) => page.getByLabel(label, { exact: true });
   // Contact, then Delivery: each Continue moves focus to the newly opened header.

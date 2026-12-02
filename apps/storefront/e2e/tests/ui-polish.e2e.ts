@@ -5,6 +5,7 @@ import {
   openCheckoutSection,
   openAccountMenu,
   uah,
+  waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
 
@@ -133,6 +134,7 @@ test("the checkout phone is shown in the national format, checked, and sent as E
   await shopper.addToCart(book.id, 1);
   await page.goto("/en/checkout");
   await waitForHydration(page);
+  await waitForCheckoutSections(page);
   const phone = page.getByLabel("Phone", { exact: true });
   await phone.pressSequentially("0501234567");
   await expect(phone).toHaveValue("050 123 4567");

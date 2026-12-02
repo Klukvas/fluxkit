@@ -4,6 +4,7 @@ import {
   fillCheckoutForm,
   fillContactDetails,
   openCheckoutSection,
+  waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
 
@@ -44,6 +45,7 @@ test("locked panels, Continue validation, one visible region, summaries and pres
   await shopper.addToCart(item.id, 1);
   await page.goto("/en/checkout");
   await waitForHydration(page);
+  await waitForCheckoutSections(page);
   await expect(header(page, "contact")).toHaveAttribute("aria-expanded", "true");
   await expect(header(page, "delivery")).toHaveAttribute("aria-disabled", "true");
   await expect(header(page, "delivery")).toHaveAccessibleDescription(
@@ -293,7 +295,7 @@ test("pending placement disables every header and Continue", async ({
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
 });
 
-for (const interaction of [null, "typing", "header"] as const) {
+for (const interaction of [null, "typing", "header", "continue"] as const) {
   test(`delayed shipping and session prefill: ${interaction === null ? "a returning customer starts in Delivery" : `${interaction} cancels the automatic opening`}`, async ({
     page,
     shopper,
@@ -318,16 +320,25 @@ for (const interaction of [null, "typing", "header"] as const) {
     });
     await page.goto("/en/checkout");
     await expect(header(page, "contact")).toHaveAttribute("aria-expanded", "true");
+    // These cases intentionally interact before initialization, while both responses are held.
+    await expect(page.locator("[data-sections-ready]")).toHaveCount(0);
     try {
       if (interaction === "typing") await field(page, "First name").fill("Shopper typed");
       if (interaction === "header") {
         await header(page, "contact").focus();
         await page.keyboard.press("Enter");
       }
+      if (interaction === "continue") {
+        await panel(page, "Contact details")
+          .getByRole("button", { name: /^Continue to / })
+          .click();
+      }
+      if (interaction !== null) await waitForCheckoutSections(page);
       session.release();
       await expect(field(page, "Phone")).toHaveValue("050 123 4567");
       await expect(header(page, "contact")).toHaveAttribute("aria-expanded", "true");
       shipping.release();
+      await waitForCheckoutSections(page);
       if (interaction !== null) {
         await expect(field(page, "Country")).toBeAttached();
         await expect(header(page, "contact")).toHaveAttribute("aria-expanded", "true");
@@ -358,6 +369,9 @@ test("Delivery Continue waits for a shipping re-read, preserving the chosen pane
   });
   await page.goto("/en/checkout");
   try {
+    // Focus deliberately cancels initialization before shipping settles; the normal helper waits for that choice.
+    await waitForHydration(page);
+    await field(page, "Email").focus();
     await fillContactDetails(page, { email: uniqueEmail(testInfo, "shipping-load") });
     const next = panel(page, "Delivery").getByRole("button", { name: /^Continue to / });
     await expect(next).toBeDisabled();

@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { rowValue, sortButton, tabTo, waitForHydration } from "../support/flows.ts";
+import {
+  rowValue,
+  sortButton,
+  tabTo,
+  waitForCheckoutSections,
+  waitForHydration,
+} from "../support/flows.ts";
 import { SHOP_NAME } from "../support/shop-name.ts";
 
 /**
@@ -350,6 +356,7 @@ test("on a phone the hidden step list has no focus stop of its own (review m2, W
   await page.goto("/en/checkout");
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   await expect(page.getByText("Step 2 of 3: Checkout")).toBeVisible();
+  await waitForCheckoutSections(page);
   const email = page.getByRole("textbox", { name: "Email" });
   const stops: { inSteps: boolean; width: number; height: number }[] = [];
   for (let step = 0; step < 60; step += 1) {

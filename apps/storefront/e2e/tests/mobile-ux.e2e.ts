@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { sortButton } from "../support/flows.ts";
+import { sortButton, waitForCheckoutSections } from "../support/flows.ts";
 import { SHOP_NAME } from "../support/shop-name.ts";
 
 /**
@@ -291,6 +291,7 @@ test("the checkout shows the order collapsed above the form and a sticky 'Place 
   await shopper.addToCart(tee.id, 2);
   await page.goto("/en/checkout");
   await hydrated(page);
+  await waitForCheckoutSections(page);
   for (const id of ["contact", "delivery", "payment"]) {
     const sectionHeader = page.locator(`#checkout-section-${id}-header`);
     expect((await box(sectionHeader)).height).toBeGreaterThanOrEqual(44);

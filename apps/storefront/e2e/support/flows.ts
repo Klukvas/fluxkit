@@ -18,8 +18,14 @@ export const DEFAULT_DETAILS = {
   line1: "1 Example Street",
 } as const;
 
+/** Waits for the initial automatic section choice, or its cancellation by shopper interaction. */
+export async function waitForCheckoutSections(page: Page): Promise<void> {
+  await expect(page.locator('[data-sections-ready="true"]')).toBeVisible();
+}
+
 /** Opens a checkout header by its title, preserving the fields of the section being closed. */
 export async function openCheckoutSection(page: Page, name: string): Promise<void> {
+  await waitForCheckoutSections(page);
   await waitForHydration(page);
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const header = page.getByRole("button", {

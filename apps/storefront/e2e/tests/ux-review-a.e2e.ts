@@ -5,6 +5,7 @@ import {
   fillCheckoutForm,
   openLanguageMenu,
   openCheckoutSection,
+  waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
 
@@ -130,6 +131,7 @@ test("switching the language keeps the checkout form, the product's variant and 
   await shopper.addToCart(screwdriver.id, 1);
   await page.goto("/uk/checkout");
   await page.waitForLoadState("networkidle");
+  await waitForCheckoutSections(page);
   const email = uniqueEmail(testInfo, "draft");
   await page.getByLabel("Електронна пошта", { exact: true }).fill(email);
   const phoneField = page.getByLabel("Телефон", { exact: true });

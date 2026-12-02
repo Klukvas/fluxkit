@@ -203,6 +203,7 @@ export interface CheckoutPageViewProps {
    */
   codeControl?: ReactNode;
   openSection?: CheckoutSectionId;
+  sectionsSettled?: boolean;
   onOpenSection?: (section: CheckoutSectionId) => void;
   onContinueSection?: () => void;
   onSectionInteraction?: () => void;
@@ -337,7 +338,9 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
           block={block}
           totalText={totalText}
         />
+        {/* E2E helpers and scripts wait for automatic opening here; no styling depends on this signal. */}
         <form
+          data-sections-ready={props.sectionsSettled ? "true" : undefined}
           method="post"
           onSubmit={(event) => {
             if (block === "paymentMethod") {
@@ -691,6 +694,7 @@ export function CheckoutPage({
   return (
     <CheckoutPageView
       openSection={navigation.open}
+      sectionsSettled={navigation.settled}
       onOpenSection={navigation.navigate}
       onContinueSection={navigation.continueSection}
       onSectionInteraction={navigation.interact}

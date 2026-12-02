@@ -296,3 +296,15 @@ condition. They copy the pattern, not the reference's look (tokens and `@fluxkit
 - **First and last name side by side** from the `sm` breakpoint (two columns), stacked on phones; email and phone full width.
 - Not in this PR (separate decision, touches the layout and slot contracts): a distraction-free checkout header (logo,
   "Checkout", contact, no navigation). Listed as a follow-up.
+
+## 12. Initial-choice timing fix (requested 2026-12-02, UI-only)
+
+- Existing mechanism: `use-checkout-sections.ts` opens Contact before readiness and chooses the initial section once draft,
+  session and shipping settle; its interaction guard cancels that choice. Hydration alone does not await this opening.
+- Expose a `settled` boolean from the hook through `data-sections-ready="true"` on the form, absent until initialization or
+  interaction. Continue settles before navigating; a queued failure acknowledgement preserves newer navigation.
+- `e2e/support/flows.ts` waits for this signal before opening a section. Direct field/keyboard scenarios use the same wait;
+  delayed-response cases intentionally exercising early interaction retain that path. Static markup covers signal presence.
+- No changes to request bodies, totals, pricing, stores, API, configuration or contracts.
+- Verification: storefront typecheck, ESLint, unit/fork suites, Prettier and theme tests; the full storefront Playwright suite
+  passed after the fix (297 passed, 14 skipped), where the two load-only races had failed before.

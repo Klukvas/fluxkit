@@ -32,6 +32,7 @@ export function useCheckoutSections({
     open: CheckoutSectionId;
     failure: Failure | null;
   }>({ open: "contact", failure: null });
+  const [settled, setSettled] = useState(false);
   const initialized = useRef(false);
   const focusNext = useRef<CheckoutSectionId | null>(null);
   const failureSection =
@@ -44,12 +45,16 @@ export function useCheckoutSections({
         : "contact";
   // Derive the new failure's panel above, before useForm's focus effect; retain it after acknowledging the failure.
   useEffect(() => {
-    if (failure !== navigation.failure) setNavigation({ open, failure });
-  }, [failure, navigation.failure, open]);
+    if (failure !== navigation.failure) {
+      // A queued acknowledgement must not overwrite a newer Continue or header choice.
+      setNavigation((current) => (current === navigation ? { open, failure } : current));
+    }
+  }, [failure, navigation, open]);
   useEffect(() => {
     if (!ready || initialized.current) return;
     initialized.current = true;
     setNavigation({ open: initialSection(sections), failure });
+    setSettled(true);
   }, [ready, sections, failure]);
   useEffect(() => {
     if (focusNext.current !== open) return;
@@ -60,6 +65,7 @@ export function useCheckoutSections({
   }, [open]);
   function interact(): void {
     initialized.current = true;
+    setSettled(true);
   }
   function navigate(id: CheckoutSectionId): void {
     interact();
@@ -100,5 +106,5 @@ export function useCheckoutSections({
       failure: incomplete?.failure ?? failure,
     });
   }
-  return { open, interact, navigate, continueSection, navigateError, navigateIncomplete };
+  return { open, settled, interact, navigate, continueSection, navigateError, navigateIncomplete };
 }

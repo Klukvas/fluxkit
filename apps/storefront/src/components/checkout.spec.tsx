@@ -636,6 +636,12 @@ describe("phone field while typing (national format, caret never fights the shop
 });
 
 describe("checkout accordion markup", () => {
+  it("exposes the automatic opening signal only after the section choice settles", () => {
+    expect(render()).not.toContain("data-sections-ready");
+    expect(render({ sectionsSettled: false })).not.toContain("data-sections-ready");
+    expect(render({ sectionsSettled: true })).toMatch(/<form[^>]*data-sections-ready="true"/);
+  });
+
   it("keeps exactly one panel open, with labelled regions and hidden mounted content", () => {
     const html = render();
     const headers = [

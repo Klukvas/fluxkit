@@ -286,8 +286,10 @@ test("manual COD: place the order and see the usual pay-on-delivery wording", as
   await withCodStack(async (stack) => {
     await page.goto(`${stack.origin}/en/checkout`);
     await waitForHydration(page);
-    await expect(page.getByRole("radio", { name: /Courier, pay on delivery/ })).toBeChecked();
     await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "cod-manual") });
+    await openCheckoutSection(page, "Delivery");
+    await expect(page.getByRole("radio", { name: /Courier, pay on delivery/ })).toBeChecked();
+    await openCheckoutSection(page, "Payment");
 
     const cod = paymentRegion(page).getByRole("radio", { name: COD_LABEL, exact: true });
     await expect(cod).toHaveAccessibleDescription(COD_FEE_NOTE);
