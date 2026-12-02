@@ -7,11 +7,8 @@ import type {
   RefundResolutionOutcome,
 } from "@fluxkit/api-client";
 import { REFUND_RESOLUTION_RULES } from "./refund-resolution";
-import {
-  describeFieldError,
-  describeProblem,
-  type MessageDescriptor,
-} from "../../lib/problem-messages";
+import type { MessageDescriptor } from "../../lib/problem-messages";
+import { describeOrderAreaFieldError, describeOrderAreaProblem } from "../orders/order-reasons";
 
 /**
  * How the order detail words what the payment routes answered (`docs/api/payments.md`, "Admin routes"). Pure. The API's
@@ -60,7 +57,7 @@ export function describePaymentProblem(
   if (rule !== undefined && (PAYMENT_REFUSAL_RULES as readonly string[]).includes(rule)) {
     return { key: `payment.refusal.${rule}` };
   }
-  return describeProblem(status, problem);
+  return describeOrderAreaProblem(status, problem);
 }
 
 /** Codes of a `400` on the refund body that have a message of their own (the rest go through the shell's map). */
@@ -69,7 +66,7 @@ const REFUND_FIELD_CODES = ["invalid_amount", "currency_mismatch"] as const;
 export function describeRefundFieldCode(code: string): MessageDescriptor {
   return (REFUND_FIELD_CODES as readonly string[]).includes(code)
     ? { key: `payment.fieldError.${code}` }
-    : describeFieldError(code);
+    : describeOrderAreaFieldError(code);
 }
 
 export interface RefundFieldErrors {

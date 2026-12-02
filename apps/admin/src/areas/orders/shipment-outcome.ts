@@ -1,9 +1,6 @@
 import type { AdminShipment, AdminShipmentCreateResult, ProblemDetails } from "@fluxkit/api-client";
-import {
-  describeFieldError,
-  describeProblem,
-  type MessageDescriptor,
-} from "../../lib/problem-messages";
+import type { MessageDescriptor } from "../../lib/problem-messages";
+import { describeOrderAreaFieldError, describeOrderAreaProblem } from "./order-reasons";
 import { CARRIER_REASONS, safeCarrierCodes } from "./shipment-carrier";
 
 /**
@@ -79,7 +76,7 @@ export function describeShipmentProblem(
       ? { key: `shipment.refusal.${rule}` }
       : { key: `shipment.refusal.${rule}`, code: codes.join(", ") };
   }
-  return describeProblem(status, problem);
+  return describeOrderAreaProblem(status, problem);
 }
 
 /** The fields of the create form a `400` can name (`errors[].path`), and the form field each belongs to. */
@@ -108,7 +105,7 @@ export function createFieldErrors(
   const found: Partial<Record<string, MessageDescriptor>> = {};
   const other: MessageDescriptor[] = [];
   for (const error of problem.errors ?? []) {
-    const descriptor = describeFieldError(error.code);
+    const descriptor = describeOrderAreaFieldError(error.code);
     const field = createFieldOfPath(error.path);
     if (!fields.includes(field)) other.push(descriptor);
     else if (found[field] === undefined) found[field] = descriptor;

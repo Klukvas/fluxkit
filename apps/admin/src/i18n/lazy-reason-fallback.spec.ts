@@ -1,5 +1,6 @@
 import { createTranslator } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
+import { describeOrderAreaFieldError } from "../areas/orders/order-reasons";
 import { describeFieldError } from "../lib/problem-messages";
 import { withLazyReasonFallback } from "./lazy-reason-fallback";
 
@@ -17,7 +18,7 @@ describe("withLazyReasonFallback", () => {
     );
     expect(t("errors.reason.carrier_no_cod")).toBe("Something went wrong Code: carrier_no_cod");
     for (const code of ["cod_manual_waybill", "not_cod_manual"]) {
-      const descriptor = describeFieldError(code);
+      const descriptor = describeOrderAreaFieldError(code);
       expect(t(descriptor.key)).toBe(`Something went wrong Code: ${code}`);
     }
     expect(t("errors.reason.required")).toBe("Required");

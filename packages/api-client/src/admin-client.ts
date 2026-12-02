@@ -372,12 +372,13 @@ export interface AdminClient {
     body: CreateAdminShipmentBody,
     options?: CallOptions,
   ): Result<AdminShipmentCreateResult>;
-  /** Settles an `unknown` shipment by asking the carrier for the waybill made with our order number. */
+  /** Records a waybill staff made in the carrier's cabinet for a manual cash-on-delivery order (ADR 0066). */
   recordManualShipment(
     id: string,
     body: RecordManualAdminShipmentBody,
     options?: CallOptions,
   ): Result<AdminShipment>;
+  /** Settles an `unknown` shipment by asking the carrier for the waybill made with our order number. */
   reconcileShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   cancelShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   refreshShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
