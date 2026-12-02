@@ -17,7 +17,11 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await page.goto("/en");
   await waitForHydration(page);
   // The home row is limited to eight listing cards; the older T-shirt colours are in the full catalog.
-  await page.goto("/en/catalog");
+  // The home page links the catalog (the hero's link in the template and in a client design); found by its target.
+  const catalogLink = page.getByRole("main").locator('a[href="/en/catalog"]').first();
+  await expect(catalogLink).toHaveAccessibleName(/\S/);
+  await catalogLink.click();
+  await expect(page).toHaveURL((url) => url.pathname === "/en/catalog");
   const card = page.getByRole("link", { name: "Demo T-shirt — Black", exact: true });
   await expect(card).toHaveAttribute("href", "/en/p/demo-t-shirt?opt.color=black");
   await card.click();

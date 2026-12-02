@@ -210,12 +210,15 @@ test("the header is one row of controls at 1280 in uk and en, and at 390 the con
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/${locale}`);
     await waitForHydration(page).catch(() => undefined);
-    const tops = await page.locator("header > .fk-header-row > *").evaluateAll((items) =>
-      items
-        .filter((item) => item.getBoundingClientRect().width > 0)
-        .filter((item) => item.querySelector('[role="search"]') === null)
-        .map((item) => Math.round(item.getBoundingClientRect().top)),
-    );
+    const tops = await page
+      // Every header row's items, except a filled header.top slot's (rendered before the control row).
+      .locator("header > :not(:has(~ .fk-header-row)) > *")
+      .evaluateAll((items) =>
+        items
+          .filter((item) => item.getBoundingClientRect().width > 0)
+          .filter((item) => item.querySelector('[role="search"]') === null)
+          .map((item) => Math.round(item.getBoundingClientRect().top)),
+      );
     expect(new Set(tops).size, `${String(width)} ${locale}: ${JSON.stringify(tops)}`).toBe(1);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,

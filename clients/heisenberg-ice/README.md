@@ -2,7 +2,8 @@
 
 Heisenberg Ice supplies food ice and coffee-shop consumables, mostly to cafés and HoReCa in Ukraine.
 This overlay implements direction D «Свіжо щоранку» (fresh green), from the source branch `feature/brand-fresh-green`.
-The static reference is [design/D-fresh-green.dc.html](design/D-fresh-green.dc.html); it is reference only.
+The static reference is [design/D-fresh-green.dc.html](design/D-fresh-green.dc.html), an export of the design canvas: opened alone it shows
+unresolved placeholders (it expects the canvas's `support.js`, which is not part of this repository), so the screenshots below are the visual reference.
 Reference screenshots of the applied design are in [design/screenshots/](design/screenshots/): home, category, product, cart and checkout, light and dark,
 1440 px and 375 px (`<page>-<theme>-<desktop|mobile>.png`), plus the keyboard focus ring and the phone header at 320, 375 and 414 px; taken with `next dev`
 on a fresh database seeded with the `heisenberg` dataset and demo delivery methods switched on.
@@ -51,7 +52,7 @@ token rules, not on a documented contract (see candidate core improvements).
 ## Candidate core improvements (backlog)
 
 - Touch targets: shared admin buttons are 40 px high and the side navigation links 32 px; storefront text links (trust bar, product notes, cart line title,
-  checkout steps, breadcrumbs) are 24 px high. All meet WCAG 2.5.8 (24 px) but not the 44 px the template uses for its own controls. Resizing the shared
+  checkout steps) are 24 px high. All meet WCAG 2.5.8 (24 px) but not the 44 px the template uses for its own controls. Resizing the shared
   `Button` and side navigation changes both apps, so it was left for the master.
 
 - "Eco" badge (D's cards): the card model (`ProductCardModel`) carries no product attributes, so a card cannot show a badge from an attribute
@@ -91,18 +92,7 @@ On drift, reconcile the client copy against the recorded base and current templa
 
 ## Use the design
 
-Use a separate clean checkout/worktree with this client folder available:
-
-```sh
-git worktree add ../fluxkit-heisenberg origin/main
-cd ../fluxkit-heisenberg
-FLUXKIT_CLIENT=heisenberg-ice pnpm client:apply
-pnpm install --frozen-lockfile
-pnpm build
-pnpm db:migrate
-pnpm seed -- --dataset heisenberg
-```
-
-Provision local service configuration privately before migration and seeding; the dataset needs a fresh development database.
-Apply one client per tree. For another design or the template, use a fresh checkout.
-Before release, provision real legal identity and lawyer-reviewed legal texts privately; that release mechanism is not built yet.
+The design is applied to a separate clean checkout with `FLUXKIT_CLIENT=heisenberg-ice pnpm client:apply` (`docs/customization.md`, "Client folders").
+Its demo catalog is the `heisenberg` seed dataset (`pnpm seed -- --dataset heisenberg`), written to a fresh database: the seeder does not update an
+existing `coffee` catalog's product types. Before release, the real legal identity and lawyer-reviewed legal texts are provisioned privately; that
+release mechanism is not built yet.
