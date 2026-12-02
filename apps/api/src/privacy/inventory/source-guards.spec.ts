@@ -353,19 +353,13 @@ describe("COD bank profile metadata selects only approved IDs and order numbers"
   });
 });
 
+// The Nova Post README carries the same statement; its check lives in that package so it disappears with it.
 it("documents Recipient as the fixed fixture commission payer and defers configuration", () => {
-  for (const path of ["docs/HANDOFF.md", "packages/providers/nova-post/README.md"]) {
-    const source = text(join(ROOT, path));
-    expect(source.includes("The stub fixture fixes `commissionPayer` to `Recipient`."), path).toBe(
-      true,
-    );
-    expect(
-      source.includes(
-        "The payer is not configurable and changing that needs the owner's approval.",
-      ),
-      path,
-    ).toBe(true);
-  }
+  const source = text(join(ROOT, "docs/HANDOFF.md"));
+  expect(source.includes("The stub fixture fixes `commissionPayer` to `Recipient`.")).toBe(true);
+  expect(
+    source.includes("The payer is not configurable and changing that needs the owner's approval."),
+  ).toBe(true);
 });
 
 function bankRuntimeOffenders(files: readonly string[], read: (path: string) => string): string[] {

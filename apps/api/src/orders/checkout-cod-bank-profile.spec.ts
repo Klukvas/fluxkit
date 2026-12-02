@@ -69,6 +69,8 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
   let ownerCookie: string;
   let staffCookie: string;
   let profilePath: string;
+  // Each case registers what it acquired as soon as it has it, so a failed setup still cleans up its own resources.
+  let cleanups: (() => Promise<unknown>)[] = [];
 
   function carrier(app: RunningApp, code = CARRIER) {
     const port = app.app.get(ShippingProviderRegistry).get(code);
@@ -78,10 +80,17 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
 
   // Profile history is immutable, so the missing and first-save scenarios need fresh databases.
   beforeEach(async () => {
-    fixtureDir = await createManifestFixture();
-    scratch = await createScratchDatabase("fluxkit_cod_pin");
+    cleanups = [];
+    const dir = await createManifestFixture();
+    fixtureDir = dir;
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+    const database = await createScratchDatabase("fluxkit_cod_pin");
+    scratch = database;
+    cleanups.push(() => database.drop());
     await migrateForward(scratch.url);
-    pool = new pg.Pool({ connectionString: scratch.url });
+    const casePool = new pg.Pool({ connectionString: scratch.url });
+    pool = casePool;
+    cleanups.push(() => casePool.end());
     catalog = new CartCatalog(pool);
     await catalog.init();
     // These apps use real store/admin services and DB locks with a test-only carrier boundary.
@@ -96,13 +105,19 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
       // The owner profile API needs an installed carrier manifest, not an enabled managed client.
       integrationProvidersDir: fixtureDir,
     };
-    enabled = await startApp({
-      ...options,
-      stubOnlyCodCarrierCodes: [],
-      cashOnDelivery: { enabled: true, maxAmount: 10_000 },
-    });
-    draining = await startApp({ ...options, stubOnlyCodCarrierCodes: [] });
-    gated = await startApp(options);
+    const track = (app: RunningApp) => {
+      cleanups.push(() => app.app.close());
+      return app;
+    };
+    enabled = track(
+      await startApp({
+        ...options,
+        stubOnlyCodCarrierCodes: [],
+        cashOnDelivery: { enabled: true, maxAmount: 10_000 },
+      }),
+    );
+    draining = track(await startApp({ ...options, stubOnlyCodCarrierCodes: [] }));
+    gated = track(await startApp(options));
     for (const app of [enabled, draining, gated]) {
       carrier(app).cashOnDelivery = Object.freeze({
         currencies: Object.freeze(["UAH"]),
@@ -146,12 +161,17 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
   });
 
   afterEach(async () => {
-    await enabled?.app.close();
-    await draining?.app.close();
-    await gated?.app.close();
-    await pool?.end();
-    await scratch?.drop();
-    if (fixtureDir !== undefined) await rm(fixtureDir, { recursive: true, force: true });
+    // Reverse order: apps before their pool, the pool before its database. Every step runs; failures are reported together.
+    const failures: unknown[] = [];
+    for (const cleanup of cleanups.reverse()) {
+      try {
+        await cleanup();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    cleanups = [];
+    if (failures.length > 0) throw new AggregateError(failures, "Scenario cleanup failed");
   });
 
   const shipping = (selected: TestMethod = method) => ({
