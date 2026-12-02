@@ -1,5 +1,6 @@
 # Changelog
 
+- Storefront: one shared phone field (`PhoneField`). A fixed `+380` prefix from the shop's phone country, the national number masked as it is typed (`(50) 123-45-67`), a caret that stays on its digit, Backspace over a separator deletes the digit before it, pasted or autofilled `+380 …`, `380…`, `0…` numbers normalized, and international entry after a `+`. The account profile uses it, checks the number on blur and on save, and now sends E.164 (it sent the typed text before). The checkout keeps its current field until it is wired in a follow-up. No API, schema or config change.
 - Registration opens in a modal and needs only email and password. Migration `0033_customer_optional_names` makes account names nullable in storefront, admin, privacy lookup and personal-data export responses (pre-1.0 minor). Names can be set or cleared in the profile. Direct registration links still open a full page.
 
 - Manual cash on delivery: checkout requires the method's provider to be enabled and snapshots `codCollection`. Staff record a cabinet waybill and re-enter the exact COD total as integer minor units via `POST /admin/orders/{id}/shipments/manual`. The ordinary create route refuses manual COD orders. Automated Nova Post collection remains stub-only.
