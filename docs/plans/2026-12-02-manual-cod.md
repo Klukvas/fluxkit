@@ -220,3 +220,9 @@ the cabinet, Nova Post plain delivery setup.
 2. Recording the number and "Відправлено" (dispatch) stay two buttons, as today: the number when the waybill is made, dispatch when the
    parcel is handed over. **Recommended: two buttons.** Alternative: one button that does both.
 3. The operator re-types the COD amount when recording the number, and it must equal the order total. **Recommended: yes.**
+
+## Implementation notes
+
+- D8: the order list marks manual COD orders in `awaiting_payment`. The attention section does not add a pre-deadline item for orders
+  without a waybill. Those orders expire normally and release their stock.
+- Placement rechecks the shipping method under lock for every COD order, not only Nova Post orders with a pinned payout profile.
