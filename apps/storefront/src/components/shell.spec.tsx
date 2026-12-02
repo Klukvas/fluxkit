@@ -73,9 +73,9 @@ describe("SiteShell landmarks and accessibility", () => {
   it("labels every navigation landmark", () => {
     const navs = html.match(/<nav[^>]*>/g) ?? [];
     // main TWICE (the phone menu below `xl`, the "Categories" picker from `xl`; one of them is `display: none` at every width,
-    // 2026-11-15), locale switcher, the footer's two link groups (the `columns` layout: each a navigation named by its
+    // 2026-11-15), locale switcher in the row and phone menu, the footer's two link groups (each named by its
     // visible heading)
-    expect(navs).toHaveLength(5);
+    expect(navs).toHaveLength(6);
     for (const nav of navs) expect(nav).toMatch(/aria-label="§[^"]+"|aria-labelledby="[^"]+"/);
     const mains = navs.filter((nav) => nav.includes('aria-label="§nav.main.label"'));
     expect(mains).toHaveLength(2);

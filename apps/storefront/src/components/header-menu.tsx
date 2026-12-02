@@ -36,6 +36,7 @@ export function HeaderDisclosure({
   // a name by every engine (Playwright's role tree shows it nameless), so it gets `role="button"` and the state.
   const [open, setOpen] = useState(false);
   useDismiss(ref);
+  usePhonePanelHeight(ref, open);
   // A menu opened before hydration: show its real state.
   useEffect(() => {
     if (ref.current?.open === true) setOpen(true);
@@ -65,6 +66,45 @@ export function HeaderDisclosure({
  * `@apply`), one short class because the header is in every page's first HTML (see the note there).
  */
 export const menuItem = "fk-menu-item";
+
+/** A filled header.top slot can move the phone panel down; measure the space left instead of assuming a header height. */
+function usePhonePanelHeight(ref: { current: HTMLDetailsElement | null }, open: boolean): void {
+  useEffect(() => {
+    if (!open) return;
+    const panel = ref.current?.querySelector<HTMLElement>(":scope > .fk-menu-panel");
+    if (panel === undefined || panel === null) return;
+    const phone = window.matchMedia("(width < 40rem)");
+    const viewport = window.visualViewport ?? null;
+    const update = () => {
+      if (!phone.matches) {
+        panel.style.removeProperty("max-height");
+        return;
+      }
+      // Both the rect and visual viewport bottom use layout-viewport coordinates (including a panned visual viewport).
+      const bottom = viewport === null ? window.innerHeight : viewport.offsetTop + viewport.height;
+      const available = bottom - panel.getBoundingClientRect().top;
+      panel.style.maxHeight = `max(0px, calc(${available}px - var(--fk-space-unit) - env(safe-area-inset-bottom, 0px)))`;
+    };
+    update();
+    const header = panel.closest("header");
+    const observer = new ResizeObserver(update);
+    if (header !== null) observer.observe(header);
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    phone.addEventListener("change", update);
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+      phone.removeEventListener("change", update);
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+      panel.style.removeProperty("max-height");
+    };
+  }, [ref, open]);
+}
 
 /** Closes an open `<details>` on Escape (focus back to its summary), on a pointer or focus outside, and after a navigation. */
 export function useDismiss(ref: { current: HTMLDetailsElement | null }): void {

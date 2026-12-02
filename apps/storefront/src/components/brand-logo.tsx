@@ -45,7 +45,8 @@ function LogoPicture({
 
 /**
  * The header's home link (`config/brand.ts` `logo`, plan 2026-11-08-design-changeability.md B1). The default `text` logo is the
- * shop name with a `title` (a long name is truncated on a phone). An `image` logo is the picture alone, its alternative text the
+ * shop name with a `title`: below `sm` it wraps to at most two centred lines with an ellipsis, from `sm` it truncates on one
+ * line. An `image` logo is the picture alone, its alternative text the
  * shop name and no `title`; a light/dark pair renders both pictures and `app/globals.css` (`.fk-logo-light`, `.fk-logo-dark`)
  * hides the one that does not match `<html data-theme>` (the theme comes from the cookie on the server, ADR 0045, so a
  * `<picture media>` would follow the device instead).
@@ -65,7 +66,7 @@ export function BrandLogo({
   if (logo.kind === "text") {
     return (
       <Link href={href} title={name} className="fk-logo">
-        {name}
+        <span className="max-sm:line-clamp-2 max-sm:wrap-anywhere">{name}</span>
       </Link>
     );
   }

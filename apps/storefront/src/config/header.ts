@@ -8,8 +8,9 @@
  * are in `layout/header-layout.ts`; a wrong value fails `layout/header-layout.spec.ts` (and the TypeScript build for an
  * unknown block name).
  *
- * Controls: `language`, `theme` (the Light / Dark / System menu; only while `showToggle` of `config/theme.ts` is true; below
- * `sm` it moves into the menu's panel when the header has a menu), `cart`, `account`. `navigation.display`: how the
+ * Controls: `language`, `theme` (the Light / Dark / System menu; only while `showToggle` of `config/theme.ts` is true),
+ * `cart`, `account`. Below `sm` the listed language and theme controls move into the menu's panel when the header renders
+ * a menu; from `sm`, or without a rendered menu, they stay in the row. `navigation.display`: how the
  * `navigation` block shows from `xl`, at its place in `blocks`: `row` (also when left out), the links inline, a row that
  * scrolls sideways; `picker`, a "Categories" button whose panel shows each category with its children in columns, then the
  * links. Below `xl` both use the `menu` block. Since 2026-11-15 the default reads logo, "Categories", search, controls from
