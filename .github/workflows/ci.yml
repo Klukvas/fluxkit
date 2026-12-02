@@ -204,7 +204,8 @@ jobs:
   feature-matrix:
     name: Feature matrix (${{ matrix.mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The `deleted` mode (history fixture, then lint, types, boundaries and the whole test suite without features) takes 27 to 28 minutes on main (2026-12-02), so 30 left no headroom.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
