@@ -86,8 +86,9 @@ export function toAdminShipment(
     trackingNumber: row.trackingNumber,
     carrierStatusCode: row.carrierStatusCode,
     carrierStatusAt: instant(row.carrierStatusAt),
+    origin: row.origin,
     clientReference: row.clientReference,
-    declaredValue: { amount: row.declaredValueAmount, currency: row.currency },
+    declaredValue: moneyOf(row.declaredValueAmount, row.currency),
     carrierCost:
       row.carrierCostAmount === null
         ? null

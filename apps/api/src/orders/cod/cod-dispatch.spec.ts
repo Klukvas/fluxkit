@@ -12,6 +12,7 @@ function shipment(overrides: Partial<ShipmentRow> = {}): ShipmentRow {
     integrationCredentialVersionId: null,
     providerService: null,
     status: "created",
+    origin: "api",
     carrierStatusCode: null,
     carrierStatusAt: null,
     trackingNumber: "TN1",

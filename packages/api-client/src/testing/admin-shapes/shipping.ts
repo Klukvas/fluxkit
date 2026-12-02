@@ -11,6 +11,7 @@ import type { Shape } from "../shape.js";
 import { json, localized, paginated } from "./common.js";
 
 export const shippingKind = { enum: ["address", "pickup_point", "store_pickup"] } as const;
+export const codMode = { enum: ["carrier", "manual"] } as const;
 export const shippingPricing: Shape<AdminShippingPricing> = {
   oneOf: [
     { object: { type: { enum: ["flat"] }, amount: "integer" } },
@@ -39,6 +40,7 @@ export const shippingMethod: Shape<AdminShippingMethod> = {
     isActive: "boolean",
     position: "integer",
     codEnabled: "boolean",
+    codMode,
     createdAt: "string",
     updatedAt: "string",
   },

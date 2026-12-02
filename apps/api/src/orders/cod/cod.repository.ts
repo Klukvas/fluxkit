@@ -56,6 +56,14 @@ export class CodRepository {
     return result.rows[0]?.live === true;
   }
 
+  /** The caller holds the lock on the pinned shipment. Do not invent a carrier status. */
+  async stopManualTracking(tx: Transaction, shipmentId: string): Promise<void> {
+    await tx
+      .update(shipment)
+      .set({ nextTrackAt: null })
+      .where(and(eq(shipment.id, shipmentId), eq(shipment.origin, "manual")));
+  }
+
   async findPayout(db: DbExecutor, orderId: string): Promise<CodPayoutRow | undefined> {
     const [row] = await db.select().from(codPayout).where(eq(codPayout.orderId, orderId));
     return row;

@@ -1,5 +1,6 @@
 import type { AdminShipment } from "@fluxkit/api-client";
 import {
+  CARRIER_REFERENCE_PATTERN,
   COD_PAYOUT_REFERENCE_MAX_LENGTH as CORE_MAX,
   canonicalPayoutReference,
 } from "@fluxkit/core";
@@ -7,11 +8,14 @@ import { describe, expect, it } from "vitest";
 import {
   COD_PAYOUT_REFERENCE_MAX_LENGTH,
   EMPTY_CLOSE,
+  EMPTY_MANUAL_WAYBILL,
+  MANUAL_WAYBILL_NUMBER_PATTERN,
   checkPayoutReference,
   evidenceRequired,
   grossDiffersFromTotal,
   planClosure,
   planConfirmAbsent,
+  planManualWaybill,
   planNote,
   planSettlement,
   settleDefaults,
@@ -19,6 +23,38 @@ import {
 } from "./cod-forms";
 
 const order = { total: { amount: 3998, currency: "UAH" }, currency: "UAH" };
+
+describe("planManualWaybill", () => {
+  it("starts empty and checks the number and typed amount independently", () => {
+    expect(EMPTY_MANUAL_WAYBILL).toEqual({ trackingNumber: "", codAmount: "" });
+    expect(planManualWaybill(EMPTY_MANUAL_WAYBILL, "UAH", 2)).toMatchObject({
+      ok: false,
+      issues: {
+        trackingNumber: { key: "errors.reason.required" },
+        codAmount: { key: "shipment.money.empty" },
+      },
+    });
+    expect(
+      planManualWaybill({ trackingNumber: "contains spaces", codAmount: "39.998" }, "UAH", 2),
+    ).toMatchObject({
+      ok: false,
+      issues: {
+        trackingNumber: { key: "shipment.manual.numberFormat" },
+        codAmount: { key: "shipment.money.too_many_decimals" },
+      },
+    });
+    expect(MANUAL_WAYBILL_NUMBER_PATTERN).toEqual(CARRIER_REFERENCE_PATTERN);
+  });
+
+  it("trims the number and sends the amount exactly as entered, leaving the match to the API", () => {
+    expect(
+      planManualWaybill({ trackingNumber: "  WAY-123_4 ", codAmount: "39.97" }, "UAH", 2),
+    ).toEqual({
+      ok: true,
+      body: { trackingNumber: "WAY-123_4", codAmount: { amount: 3997, currency: "UAH" } },
+    });
+  });
+});
 
 describe("checkPayoutReference (core's canonicalPayoutReference, copied)", () => {
   const samples = [

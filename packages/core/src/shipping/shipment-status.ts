@@ -80,6 +80,7 @@ function rule(
  */
 export const SHIPMENT_TRANSITIONS: readonly ShipmentTransitionRule[] = Object.freeze([
   rule(null, "pending", ["admin"]),
+  rule(null, "created", ["admin"]),
   rule("pending", "created", BOTH),
   rule("pending", "unknown", BOTH),
   rule("pending", "failed", BOTH),

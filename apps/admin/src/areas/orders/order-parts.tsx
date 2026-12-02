@@ -3,11 +3,8 @@ import { Alert, LiveRegion, type Translator } from "@fluxkit/ui";
 import type { ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import { adminClient } from "../../lib/api";
-import {
-  describeFieldError,
-  describeProblem,
-  type MessageDescriptor,
-} from "../../lib/problem-messages";
+import type { MessageDescriptor } from "../../lib/problem-messages";
+import { describeOrderAreaFieldError, describeOrderAreaProblem } from "./order-reasons";
 import { useResource, type ResourceView } from "../../lib/use-resource";
 import { standaloneLinkClass } from "../../views/links";
 
@@ -59,7 +56,7 @@ export function describeOrderProblem(status: number, problem: ProblemDetails): M
   if (rule !== undefined && (ORDER_REFUSAL_RULES as readonly string[]).includes(rule)) {
     return { key: `order.refusal.${rule}` };
   }
-  return describeProblem(status, problem);
+  return describeOrderAreaProblem(status, problem);
 }
 
 /** Field issues the orders forms know (local checks and the API's `errors[].code` for the same fields). */
@@ -79,7 +76,7 @@ export const ORDER_FIELD_ISSUES = [
 export function describeOrderFieldIssue(code: string): MessageDescriptor {
   return (ORDER_FIELD_ISSUES as readonly string[]).includes(code)
     ? { key: `order.field.${code}` }
-    : describeFieldError(code);
+    : describeOrderAreaFieldError(code);
 }
 
 /** The `errors[]` entry of a `400` on one field of the body (or a member of it, `gross.amount`), if any. */

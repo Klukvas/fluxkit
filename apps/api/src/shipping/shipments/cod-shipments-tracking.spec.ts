@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { trackShipments } from "../../jobs/track-shipments.job.js";
 import { OrdersService } from "../../orders/orders.service.js";
 import { CodShipments, COD_DEADLINE_HOURS } from "../../test/cod-shipment-world.js";
 import { requireTestDatabaseUrl } from "../../test/env.js";
-import { ShipmentWorld } from "../../test/shipment-world.js";
+import { http } from "../../test/http.js";
+import { ShipmentWorld, type ShipmentAnswer } from "../../test/shipment-world.js";
 import { ShipmentTrackingService } from "./shipment-tracking.service.js";
 
 const HOUR = 3_600_000;
@@ -73,6 +75,77 @@ describe("COD shipments: tracking (job 8; ADR 0063 §6)", () => {
     );
     return result.rows[0];
   }
+
+  it.each([
+    { reported: "cancelled", dispatched: false, status: "cancelled", attention: [] },
+    {
+      reported: "cancelled",
+      dispatched: true,
+      status: "created",
+      attention: ["waybill_cancelled_after_dispatch"],
+    },
+    {
+      reported: "returned",
+      dispatched: false,
+      status: "returned",
+      attention: ["waybill_returned_before_dispatch"],
+    },
+    { reported: "returned", dispatched: true, status: "returned", attention: [] },
+  ] as const)(
+    "job 8 processes a cabinet waybill reported $reported (dispatched: $dispatched)",
+    async ({ reported, dispatched, status, attention }) => {
+      const order = await cod.place("pickup", undefined, "manual");
+      const trackingNumber = randomUUID();
+      const recorded = await http<ShipmentAnswer>(
+        world.orders.owner.baseUrl,
+        "POST",
+        `/admin/orders/${order.id}/shipments/manual`,
+        { body: { trackingNumber, codAmount: { amount: order.total, currency: "UAH" } } },
+      );
+      expect(recorded.status, JSON.stringify(recorded.body)).toBe(201);
+      const { id } = recorded.body;
+      expect(await world.shipmentRows(order.id)).toMatchObject([{ provider_ref: null }]);
+      expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: true }]);
+      if (dispatched) expect((await world.orders.fulfil(order.id)).status).toBe(200);
+      world.provider().waybills.set(trackingNumber, {
+        created: {
+          providerRef: "cabinet-reference",
+          trackingNumber,
+          carrierCost: null,
+          estimatedDeliveryDate: null,
+        },
+        clientReference: order.number,
+        createdAt: world.clock.now(),
+        status: reported,
+        carrierStatusCode: "CABINET",
+        carrierStatusAt: null,
+        untracked: false,
+      });
+      world.clock.advanceMinutes(120);
+      const ignored = reported === "cancelled" && dispatched;
+      expect(await run()).toMatchObject({
+        scanned: 1,
+        changed: ignored ? 0 : 1,
+        ignored: ignored ? 1 : 0,
+        failures: [],
+      });
+      expect(world.provider().trackRequests.at(-1)?.trackingNumbers).toEqual([trackingNumber]);
+      expect(await cod.shipment(id)).toMatchObject({ status, operation: null });
+      expect(await cod.orderStatus(order.id)).toBe(
+        dispatched ? "fulfilled_unpaid" : "awaiting_payment",
+      );
+      expect(await cod.reservations(order.id)).toEqual([
+        { status: dispatched ? "committed" : "active", held: false },
+      ]);
+      expect((await cod.attention(order.id)).map((item) => item.code)).toEqual(attention);
+      if (reported === "returned") {
+        expect((await world.journal(id)).slice(-2)).toMatchObject([
+          { to_status: "returning", actor_type: "system" },
+          { to_status: "returned", actor_type: "system" },
+        ]);
+      }
+    },
+  );
 
   it("a carrier-reported cancellation before dispatch is a confirmed cancellation: cancelled as system, holds clear", async () => {
     const { order, shipment, trackingNumber } = await dueCod();

@@ -62,6 +62,7 @@ function wordsOnly(html: string): string {
 function shipment(overrides: Partial<AdminShipment> = {}): AdminShipment {
   return {
     id: "s1",
+    origin: "api",
     status: "delivered",
     providerCode: "fake",
     providerService: null,
@@ -117,6 +118,7 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     paymentMethod: "cod",
     shipments: [shipment()],
     codShipmentId: "s1",
+    codCollection: "carrier",
     codClosureDisposition: null,
     codClosureEvidence: null,
     codPayout: null,
@@ -125,12 +127,18 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
   } as AdminOrder;
 }
 
-function panel(value: AdminOrder, t: Translator = sentinel, mayResolve = true): string {
+function panel(
+  value: AdminOrder,
+  t: Translator = sentinel,
+  mayResolve = true,
+  dispatchDeadlinePassed = false,
+): string {
   return renderInRouter(
     <CodPanel
       t={t}
       uiLocale="en"
       order={value}
+      dispatchDeadlinePassed={dispatchDeadlinePassed}
       money={money}
       mayResolve={mayResolve}
       busy={false}
@@ -138,6 +146,17 @@ function panel(value: AdminOrder, t: Translator = sentinel, mayResolve = true): 
     />,
   );
 }
+
+it("replaces the cabinet instruction when the manual dispatch deadline passes", () => {
+  const pending = order({ status: "awaiting_payment", codCollection: "manual", shipments: [] });
+  expect(panel(pending)).toContain("§order.cod.stage.awaitingManual");
+  const expired = panel(pending, sentinel, true, true);
+  expect(expired).toContain("§order.cod.stage.manualDeadlinePassed");
+  expect(expired).not.toContain("§order.cod.stage.awaitingManual");
+  expect(panel({ ...pending, status: "expired" })).toContain(
+    "§order.cod.stage.manualDeadlinePassed",
+  );
+});
 
 const settledOrder = order({
   status: "fulfilled",
@@ -395,6 +414,7 @@ describe("the COD attention section of the order list", () => {
     limit: 20,
     offset: 0,
     pastDispatchDeadline: [],
+    manualWaybillsNeeded: [],
     overdueClaims: [],
   };
 
@@ -418,6 +438,26 @@ describe("the COD attention section of the order list", () => {
     expect(html).toContain("§order.codList.blockedProfilesTitle");
     expect(html).toContain("§order.codList.profileUnavailable");
     expect(html).toContain('href="/admin-ui/orders/blocked"');
+  });
+
+  it("shows a cabinet waybill task even with no other attention items", async () => {
+    const list: AdminCodAttentionList = {
+      ...empty,
+      manualWaybillsNeeded: [
+        { orderId: "manual", orderNumber: "COD-123", expiresAt: "2026-10-25T10:00:00.000Z" },
+      ],
+    };
+    for (const [locale, title] of [
+      ["en", "Waybills to create in the carrier cabinet"],
+      ["uk", "Накладні, які потрібно створити в кабінеті перевізника"],
+    ] as const) {
+      const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
+      const html = renderInRouter(
+        <CodAttentionView t={t} uiLocale={locale} money={money} list={list} />,
+      );
+      expect(html).toContain(title);
+      expect(html).toContain('href="/admin-ui/orders/manual"');
+    }
   });
 
   it("lists the open items, the orders past their deadline and the overdue claims, each linking to its order", () => {

@@ -12,6 +12,7 @@ import {
 import { withJobTransaction, type JobLimits } from "../../common/job-limits.js";
 import { withTransaction, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
+import { isFinishedManualCodShipment } from "../../orders/cod/closed-shipment.js";
 import {
   OrdersRepository,
   type OrderRow,
@@ -181,7 +182,11 @@ export class ShipmentTrackingService {
   ): Promise<TrackingApplyResult> {
     return this.inTransaction(limits, async (tx) => {
       const { order, row } = await this.lockForTracking(tx, shipmentId);
-      if (row === undefined || !isTrackedShipmentStatus(shipmentStatusOf(row.status))) {
+      if (
+        row === undefined ||
+        !isTrackedShipmentStatus(shipmentStatusOf(row.status)) ||
+        isFinishedManualCodShipment(order, row)
+      ) {
         return { applied: "gone", row, gaveUp: false };
       }
       const status = shipmentStatusOf(row.status);
@@ -267,8 +272,12 @@ export class ShipmentTrackingService {
   /** A failed poll of one shipment: one more try counted, the next poll by the growing delay. Never a status change. */
   applyFailure(shipmentId: string, now: Date, limits?: JobLimits): Promise<TrackingApplyResult> {
     return this.inTransaction(limits, async (tx) => {
-      const { row } = await this.lockForTracking(tx, shipmentId);
-      if (row === undefined || !isTrackedShipmentStatus(shipmentStatusOf(row.status))) {
+      const { order, row } = await this.lockForTracking(tx, shipmentId);
+      if (
+        row === undefined ||
+        !isTrackedShipmentStatus(shipmentStatusOf(row.status)) ||
+        isFinishedManualCodShipment(order, row)
+      ) {
         return { applied: "gone", row, gaveUp: false };
       }
       const attempts = row.trackingAttempts + 1;

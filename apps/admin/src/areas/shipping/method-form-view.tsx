@@ -11,14 +11,15 @@ import {
 } from "../catalog-dictionaries/form-parts";
 import { CODE_PATTERN_SOURCE, type FormIssues } from "../catalog-dictionaries/form-rules";
 import {
+  METHOD_COD_OPTIONS,
   METHOD_KINDS,
   PROVIDER_SERVICE_MAX_LENGTH,
-  codEnabledToSave,
+  codOptionToSave,
   kindUsesProvider,
   type MethodFormMode,
   type MethodFormValues,
 } from "./method-form";
-import { kindLabelKey } from "./method-view";
+import { codOptionLabelKey, kindLabelKey } from "./method-view";
 import { PricingFields } from "./pricing-fields";
 
 export interface MethodFormViewProps {
@@ -68,8 +69,8 @@ export function MethodFormView({
   const create = mode === "create";
   const usesProvider = kindUsesProvider(values.kind);
   const activeHintId = `${idPrefix}-active-hint`;
-  const codHintId = `${idPrefix}-cod-hint`;
   const hasCarrier = usesProvider && values.providerCode.trim() !== "";
+  const codOption = codOptionToSave(values);
   const kindIssue = issues["kind"];
   return (
     <form method="post" onSubmit={onSubmit} className="flex max-w-2xl flex-col gap-6" noValidate>
@@ -185,20 +186,40 @@ export function MethodFormView({
             error={issues["providerService"]}
             onChange={(providerService) => onChange({ ...values, providerService })}
           />
-          <div className="flex flex-col gap-1">
-            <Checkbox
-              id={`${idPrefix}-cod`}
-              name="codEnabled"
-              label={t("ship.form.codEnabled")}
-              checked={codEnabledToSave(values)}
-              disabled={!canManage || !hasCarrier}
-              aria-describedby={codHintId}
-              onChange={(event) => onChange({ ...values, codEnabled: event.target.checked })}
-            />
-            <p id={codHintId} className="max-w-prose text-sm text-muted-foreground">
-              {t(hasCarrier ? "ship.form.codEnabledHint" : "ship.form.codEnabledNoCarrier")}
-            </p>
-          </div>
+          <Field
+            id={`${idPrefix}-cod`}
+            label={t("ship.form.codMode")}
+            hint={
+              !hasCarrier
+                ? t("ship.form.codEnabledNoCarrier")
+                : codOption === "manual"
+                  ? t("ship.form.codManualHint")
+                  : codOption === "carrier"
+                    ? t("ship.form.codEnabledHint")
+                    : undefined
+            }
+          >
+            {(control) => (
+              <Select
+                {...control}
+                name="codMode"
+                value={codOption}
+                disabled={!canManage || !hasCarrier}
+                onChange={(event) =>
+                  onChange({
+                    ...values,
+                    codOption: event.target.value as MethodFormValues["codOption"],
+                  })
+                }
+              >
+                {METHOD_COD_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {t(codOptionLabelKey(option))}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t("ship.form.noCarrierForPickup")}</p>

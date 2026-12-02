@@ -116,13 +116,13 @@ export class CheckoutOrderWriter {
     );
     await this.writeLines(tx, order, placement, expiresAt);
     if (priced.shipping !== undefined) {
-      // After the inventory locks: the snapshot's foreign key takes its share lock on the method row last.
+      // The method is locked after inventory. A mode change since pricing rolls back the order and its COD snapshot.
       await this.shipping.write(
         tx,
         order.id,
         priced.shipping,
         this.discounts.shippingAllocation(priced.discount),
-        order.codBankProfileVersionId !== null,
+        order.codCollection !== null,
       );
     }
     await this.orderService.recordPlacement(tx, order, {
@@ -167,6 +167,7 @@ export class CheckoutOrderWriter {
       id: drawn.orderId,
       status: "awaiting_payment",
       paymentMethod: placement.paymentMethod,
+      codCollection: codCollectionOf(placement),
       codBankProfileVersionId: placement.codBankProfileVersionId,
       customerId: owner.kind === "customer" ? owner.customerId : null,
       email: input.email,
@@ -384,4 +385,11 @@ export class CheckoutOrderWriter {
       `No free order number after ${String(ORDER_NUMBER_ATTEMPTS)} attempts; the number space is damaged or exhausted.`,
     );
   }
+}
+
+function codCollectionOf(placement: Placement): NonNullable<NewOrder["codCollection"]> | null {
+  if (placement.paymentMethod !== COD_PAYMENT_METHOD) return null;
+  const method = placement.priced.shipping?.method;
+  if (method === undefined) throw new Error("Placing a COD order without an eligible method");
+  return method.codMode;
 }

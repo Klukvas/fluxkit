@@ -22,6 +22,7 @@ describe("shipment section source guards", () => {
         "confirmShipmentAbsent",
         "createShipment",
         "getShipmentLabel",
+        "recordManualShipment",
         "reconcileShipment",
         "refreshShipment",
       ].sort(),
@@ -35,6 +36,7 @@ describe("shipment section source guards", () => {
   it("never retries or repeats a write: no timer, loop or second create", () => {
     expect(section).not.toMatch(/setTimeout|setInterval|while \(|retry\(/);
     expect(section.match(/adminClient\.createShipment\(/g)).toHaveLength(1);
+    expect(section.match(/adminClient\.recordManualShipment\(/g)).toHaveLength(1);
   });
 
   it("reads the order again after every answer of a write", () => {
@@ -72,5 +74,8 @@ describe("shipment section source guards", () => {
 
   it("keeps the create form behind the gate: nothing is sent unless the order is ready", () => {
     expect(section).toMatch(/if \(gate\.kind !== "ready"\) return;/);
+    expect(section).toMatch(
+      /if \(gate\.kind !== "manual_ready" \|\| flight\.pending\(\)\) return;/,
+    );
   });
 });

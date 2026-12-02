@@ -48,11 +48,18 @@ export async function versionDependents(
       output.set(id, { payments: resourceCounts(result.rows.find((r) => r.id === id)) });
   }
   if (shipmentIds.length > 0) {
+    // Match isFinishedManualCodShipment: finished cabinet work can retain a nonterminal carrier status.
     const result = await executor.execute<Counts>(sql`
-      select integration_credential_version_id as id, count(*)::int as total,
-        count(*) filter (where status not in (${literals(closedShipments)}))::int as open,
-        min(created_at) filter (where status not in (${literals(closedShipments)})) as "oldestOpenAt"
-      from shipment where ${inArray(shipment.integrationCredentialVersionId, shipmentIds)} group by integration_credential_version_id`);
+      with resources as (select shipment.integration_credential_version_id as id, shipment.created_at,
+        (shipment.status not in (${literals(closedShipments)}) and not exists (
+          select 1 from sales_order
+          where shipment.origin = 'manual' and sales_order.id = shipment.order_id
+            and sales_order.cod_shipment_id = shipment.id and sales_order.payment_method = 'cod'
+            and (sales_order.status = 'fulfilled'
+              or (sales_order.status = 'cancelled' and sales_order.cod_closure_disposition is not null))
+        )) as open from shipment where ${inArray(shipment.integrationCredentialVersionId, shipmentIds)})
+      select id, count(*)::int as total, count(*) filter (where open)::int as open,
+        min(created_at) filter (where open) as "oldestOpenAt" from resources group by id`);
     for (const id of shipmentIds)
       output.set(id, { shipments: resourceCounts(result.rows.find((r) => r.id === id)) });
   }

@@ -74,4 +74,57 @@ describe("retention candidates of COD orders (real Postgres)", () => {
     expect(await isCandidate(recent.id)).toBe(false);
     expect(await isCandidate(old.id)).toBe(true);
   });
+
+  it.each(["settled", "closed"] as const)(
+    "anonymises %s manual COD contact when the waybill is still created, but keeps API shipments' rules",
+    async (outcome) => {
+      for (const origin of ["manual", "api"] as const) {
+        const order = await world.dispatched();
+        await world.pool.query(
+          "update shipment set origin = $2, next_track_at = $3 where id = $1",
+          [order.shipmentId, origin, now],
+        );
+        if (origin === "manual") {
+          // A cabinet number never found by tracking stays created through the final order action.
+          await world.pool.query("update sales_order set cod_collection = 'manual' where id = $1", [
+            order.id,
+          ]);
+        }
+        const finalAt = new Date(longAgo.getTime() + DAY);
+        const result =
+          outcome === "settled"
+            ? await world.settle(order.id, {
+                payoutReference: `RET-${order.number}`,
+                gross: { amount: order.total, currency: "UAH" },
+              })
+            : await world.close(order.id, {
+                disposition: "lost",
+                reason: "Lost",
+                evidenceReference: "ACT 42",
+              });
+        expect(result.status, JSON.stringify(result.body)).toBe(200);
+        await dated(order, outcome === "settled" ? { paidAt: finalAt } : { cancelledAt: finalAt });
+        expect(await isCandidate(order.id)).toBe(true);
+        const shipped = await world.pool.query(
+          "select status, next_track_at from shipment where id = $1",
+          [order.shipmentId],
+        );
+        expect(shipped.rows).toEqual([
+          { status: "created", next_track_at: origin === "manual" ? null : now },
+        ]);
+        expect(await retention.anonymiseIfDue(order.id, cutoff, now)).toBe(
+          origin === "manual" ? "anonymised" : "blocked",
+        );
+        const contact = await world.pool.query(
+          "select email, contact_erased_at from sales_order where id = $1",
+          [order.id],
+        );
+        expect(contact.rows).toEqual([
+          origin === "manual"
+            ? { email: null, contact_erased_at: now }
+            : { email: order.email, contact_erased_at: null },
+        ]);
+      }
+    },
+  );
 });

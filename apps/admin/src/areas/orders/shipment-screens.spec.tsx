@@ -3,11 +3,13 @@ import { ROLE_PERMISSIONS } from "@fluxkit/core";
 import { describe, expect, it } from "vitest";
 import { formatDateTime } from "../../lib/format";
 import { leftoverText, renderInRouter, sentinelTranslator } from "../../test-helpers";
+import { EMPTY_MANUAL_WAYBILL } from "./cod-forms";
 import { StatusLine } from "./order-parts";
 import { SHIPMENT_FIELDS, planShipment, shipmentFormDefaults } from "./shipment-form";
 import type { ShipmentNotice } from "./shipment-outcome";
 import {
   CreateWaybillForm,
+  ManualWaybillForm,
   ShipmentNoticeView,
   ShipmentPanel,
   ShippingSnapshot,
@@ -39,6 +41,7 @@ const money = { locale: "en", config };
 function shipment(overrides: Partial<AdminShipment> = {}): AdminShipment {
   return {
     id: "ship-1",
+    origin: "api",
     status: "created",
     providerCode: "fake",
     providerService: null,
@@ -265,6 +268,41 @@ describe("the shipments panel", () => {
     expect(html).toContain("§shipment.create.exists");
   });
 
+  it("labels the manual origin and operator confirmation without parcel data or label action", () => {
+    const cod = { amount: 23900, currency: "UAH" };
+    const manual = shipment({
+      origin: "manual",
+      cod,
+      codConfirmed: cod,
+      declaredValue: null,
+      weightGrams: null,
+      lengthMm: null,
+      widthMm: null,
+      heightMm: null,
+    });
+    const html = panel(
+      order({
+        status: "awaiting_payment",
+        paymentMethod: "cod",
+        codCollection: "manual",
+        shipments: [manual],
+      }),
+      MANAGER,
+    );
+    expect(html).toContain("§shipment.manual.origin");
+    expect(html).toContain("§shipment.manual.amountConfirmed");
+    expect(html).toContain("§shipment.action.cancel");
+    for (const absent of [
+      "shipment.field.parcel",
+      "shipment.field.declared",
+      "shipment.field.codConfirmed",
+      "shipment.action.label",
+      "shipment.create.title",
+    ]) {
+      expect(html).not.toContain(`§${absent}`);
+    }
+  });
+
   it("offers 'Check with the carrier' for an unknown waybill, says not to create another, and no cancel or label", () => {
     const html = panel(
       order({ shipments: [shipment({ status: "unknown", trackingNumber: null })] }),
@@ -389,6 +427,33 @@ describe("the create-waybill form", () => {
     }
     expect(html).toContain("§shipment.error.checkFields");
     expect(SHIPMENT_FIELDS).toContain("declaredValue");
+  });
+});
+
+describe("the manual waybill form", () => {
+  it("has two labelled inputs, an empty amount and no create-waybill fields", () => {
+    const html = renderInRouter(
+      <ManualWaybillForm
+        t={sentinel}
+        methodTitle="Courier & Co"
+        totalText="UAH 239.00"
+        currency="UAH"
+        exponent={2}
+        values={EMPTY_MANUAL_WAYBILL}
+        onChange={noop}
+        issues={{}}
+        summary={[]}
+        busy
+        onSubmit={noop}
+      />,
+      "/orders",
+    );
+    expect(html).toContain("§shipment.manual.intro");
+    expect(html).toContain('for="shipment-manual-number"');
+    expect(html).toContain('for="shipment-manual-amount"');
+    expect(html).toMatch(/<input[^>]*id="shipment-manual-amount"[^>]*value=""/);
+    expect(html).toMatch(/<fieldset[^>]*disabled/);
+    expect(html).not.toContain('name="shipment-weight"');
   });
 });
 

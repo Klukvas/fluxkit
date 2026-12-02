@@ -9,6 +9,7 @@ import { exponentOf } from "../../lib/currency-exponent";
 import { formatMoney } from "../../lib/format";
 import { buildPath, PATHS } from "../../router/paths";
 import { resolveLocalized } from "../catalog-dictionaries/locale-text";
+import type { MethodCodOption } from "./method-form";
 
 /**
  * How the shipping settings present what the API answered. Pure. Every amount is formatted from the integer minor units the
@@ -17,6 +18,10 @@ import { resolveLocalized } from "../catalog-dictionaries/locale-text";
 
 export function kindLabelKey(kind: AdminShippingMethodKind): string {
   return `ship.kind.${kind}`;
+}
+
+export function codOptionLabelKey(option: MethodCodOption): string {
+  return `ship.form.codOption.${option}`;
 }
 
 export const METHOD_STATUS_TONES: Record<"active" | "inactive", StatusTone> = {

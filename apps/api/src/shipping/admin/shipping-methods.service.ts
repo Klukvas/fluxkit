@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   TEXT_LIMITS,
   validateShippingPricing,
+  type CodMode,
   type ShippingMethodKind,
   type ShippingPricing,
 } from "@fluxkit/core";
@@ -39,6 +40,7 @@ interface MethodState {
   providerCode: string | null;
   providerService: string | null;
   codEnabled: boolean;
+  codMode: CodMode;
 }
 
 @Injectable()
@@ -58,6 +60,7 @@ export class ShippingMethodsService {
       providerCode: body.providerCode ?? null,
       providerService: body.providerService ?? null,
       codEnabled: body.codEnabled ?? false,
+      codMode: body.codMode ?? "carrier",
     };
     this.requireLiveCodCarrier(state);
     const errors = [
@@ -70,7 +73,7 @@ export class ShippingMethodsService {
     if (errors.length > 0 || pricing === undefined) {
       throw validationFailed(errors);
     }
-    await this.requireCodCarrier(state);
+    await this.requireCodMethod(state);
     try {
       const row = await this.methods.insert({
         code: body.code,
@@ -86,6 +89,7 @@ export class ShippingMethodsService {
         isActive: body.isActive ?? false,
         position: body.position ?? 0,
         codEnabled: state.codEnabled,
+        codMode: state.codMode,
       });
       return toShippingMethodResponse(row);
     } catch (error) {
@@ -122,10 +126,10 @@ export class ShippingMethodsService {
         if (errors.length > 0) {
           throw validationFailed(errors);
         }
-        // Enabling COD, activating its method, or changing the carrier or kind needs a carrier that collects (ADR 0063 §7).
+        // Recheck COD admission when a patch changes how it is offered, without blocking ordinary edits.
         // A COD method whose provider was disabled later still takes any other edit, and switching COD off always works.
-        if (body.codEnabled === true || body.isActive === true || touchesProvider(body)) {
-          await this.requireCodCarrier(state, tx);
+        if (checksCodAdmission(body)) {
+          await this.requireCodMethod(state, tx);
         }
         const row = await this.methods.update(id, changes, tx);
         if (row === undefined) {
@@ -168,9 +172,10 @@ export class ShippingMethodsService {
       providerService:
         body.providerService === undefined ? current.providerService : body.providerService,
       codEnabled: body.codEnabled ?? current.codEnabled,
+      codMode: body.codMode ?? current.codMode,
     };
     // A stale row may be deactivated or have COD turned off, but cannot be reactivated or kept selling COD.
-    if (body.isActive !== false || body.codEnabled === true || touchesProvider(body)) {
+    if (body.isActive !== false || checksCodAdmission(body)) {
       this.requireLiveCodCarrier(state);
     }
     const errors = [
@@ -178,7 +183,9 @@ export class ShippingMethodsService {
       ...stateErrors(state),
       // The enabled-provider check runs when the patch changes what the method points at, or switches the method on.
       // Anything else (a title, a price, switching it off) must still work after a provider was disabled.
-      ...(touchesProvider(body) || body.isActive === true
+      ...(touchesProvider(body) ||
+      body.isActive === true ||
+      (state.codEnabled && state.codMode === "manual" && checksCodAdmission(body))
         ? await this.providerErrors(state, executor)
         : []),
     ];
@@ -192,6 +199,7 @@ export class ShippingMethodsService {
       ...(body.isActive === undefined ? {} : { isActive: body.isActive }),
       ...(body.position === undefined ? {} : { position: body.position }),
       ...(body.codEnabled === undefined ? {} : { codEnabled: body.codEnabled }),
+      ...(body.codMode === undefined ? {} : { codMode: body.codMode }),
     };
     if (body.pricing !== undefined) {
       const pricing = this.validPricing(body.pricing, errors);
@@ -205,17 +213,23 @@ export class ShippingMethodsService {
   }
 
   /**
-   * ADR 0063 §7: a method offers cash on delivery only through a carrier that collects it. Refused with 409 `rule_violation`:
+   * Both modes need a delivery provider. Only carrier mode needs the carrier to collect through its API. Refusals:
    * store pickup (`store_pickup`, no carrier hands anything over), no provider, a provider that is not enabled or does not
    * declare `cashOnDelivery` (`carrier_no_cod`), or one that does not collect in the shop currency (`currency_not_supported`).
    * Read from memory, no carrier call. The database CHECK `shipping_method_cod_enabled_check` backs the first two.
    */
-  private async requireCodCarrier(state: MethodState, executor?: DbExecutor): Promise<void> {
+  private async requireCodMethod(state: MethodState, executor?: DbExecutor): Promise<void> {
     if (!state.codEnabled) {
       return;
     }
     if (state.kind === "store_pickup") {
       throw ruleViolation("Store pickup cannot be paid on delivery.", "store_pickup");
+    }
+    if (state.codMode === "manual") {
+      if (state.providerCode === null) {
+        throw ruleViolation("Manual cash on delivery needs a shipping provider.", "carrier_no_cod");
+      }
+      return;
     }
     const provider =
       state.providerCode === null
@@ -286,7 +300,11 @@ export class ShippingMethodsService {
   }
   /** Stub-only collection is refused even when the carrier is not loaded for freight. */
   private requireLiveCodCarrier(state: MethodState): void {
-    if (state.codEnabled && this.codCarrier.isStubOnly(state.providerCode)) {
+    if (
+      state.codEnabled &&
+      state.codMode === "carrier" &&
+      this.codCarrier.isStubOnly(state.providerCode)
+    ) {
       throw carrierNoCod();
     }
   }
@@ -296,6 +314,15 @@ function carrierNoCod() {
   return ruleViolation(
     "This method's carrier does not collect cash on delivery.",
     "carrier_no_cod",
+  );
+}
+
+function checksCodAdmission(body: UpdateShippingMethodBody): boolean {
+  return (
+    body.codEnabled === true ||
+    body.codMode !== undefined ||
+    body.isActive === true ||
+    touchesProvider(body)
   );
 }
 
