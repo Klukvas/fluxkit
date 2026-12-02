@@ -103,5 +103,18 @@
   "checkout.payment.noteOnline": "Після оформлення ви оплачуєте замовлення карткою на сторінці нашого платіжного провайдера. Цей сайт не приймає і не зберігає дані картки. Неоплачене замовлення зберігається обмежений час (термін — на наступній сторінці).",
   "checkout.payment.noteCod": "Після оформлення магазин готує замовлення до відправлення. Суму замовлення ви сплачуєте, коли отримуєте посилку.",
   "checkout.payment.completeDelivery": "Заповніть дані доставки, щоб побачити способи оплати.",
-  "checkout.payment.single": "Цей спосіб оплати вибрано для вашого замовлення."
+  "checkout.payment.single": "Цей спосіб оплати вибрано для вашого замовлення.",
+  "checkout.section.edit": "Змінити",
+  "checkout.section.locked": "Спершу заповніть попередній розділ",
+  "checkout.section.notFilled": "Ще не заповнено",
+  "checkout.section.attention": "Потребує вашої уваги",
+  "checkout.section.contact.summary": "{firstName} {lastName}, {phone}",
+  "checkout.section.contact.summaryGuest": "{firstName} {lastName}, {phone}, {email}",
+  "checkout.section.delivery.summary.pickup_point": "{method}, {city}, {point}",
+  "checkout.section.delivery.summary.address": "{method}, {line1}, {city}",
+  "checkout.section.delivery.summary.store_pickup": "{method}",
+  "checkout.section.delivery.summary.none": "{line1}, {city}",
+  "checkout.section.continue.delivery": "Перейти до доставки",
+  "checkout.section.continue.payment": "Перейти до оплати",
+  "checkout.section.number": "{number}."
 }

@@ -57,9 +57,9 @@ stores, the order page, the cart, the admin. No new dependency, no migration, no
 
 - Exactly one section is open. Headers are `<button type="button">` inside the section heading (`h2`), with `aria-expanded`
   and `aria-controls` pointing at the section's content (`role="region"`, `aria-labelledby` the header).
-- **Continue** (inside the open Contact and Delivery sections, not in Payment) checks the open section with the same rules as
-  the submit (required fields, phone format, the delivery plan). Invalid: the errors are shown on the fields exactly as after a
-  submit (same `Failure`, same error summary, focus on the first invalid field) and nothing else opens. Valid: the open section
+- **Continue** (inside the open Contact and Delivery sections, not in Payment) checks every section through the open one with
+  the same rules as the submit (required fields, phone format, the delivery plan). Invalid: their failures are merged, the
+  first incomplete section opens, and errors use the same `Failure`, summary and focus as submit. Valid: the open section
   closes and the **first incomplete section after it** opens; when every later section is complete, Payment opens.
 - **Locked sections.** A section opens only when every section before it is complete. Its header is then
   `aria-disabled="true"` with a visible line "Fill in the previous section first" (`aria-describedby`); clicking it does nothing.
@@ -111,11 +111,12 @@ One line, built from i18n templates and the values already on the page (never a 
   not moved into the Payment section: on a phone the sticky bar and the total stay visible, and every existing block reason
   (`checkout-blocked-reason`) keeps working.
 - The submit's guards are unchanged: the button stays `disabled` for the same blocks as today and the form still swallows a
-  submit while the block is `paymentMethod`. The one addition is navigation only: a swallowed `paymentMethod` submit opens the
-  first incomplete section (Payment when the earlier ones are complete), so the reason shown under the button points at an
-  open section. No store call, no request.
+  submit while the block is `paymentMethod`. A swallowed submit reports the merged Contact/Delivery validation failures and
+  opens the first incomplete section before focus; when both are complete it opens Payment. No store call, no request.
 - When the submit runs, `useForm`'s required/check step is unchanged. Its failure opens the section of its first failing
-  field and `focusAfterFailure` focuses that field (as today, with the section opened first).
+  field and `focusAfterFailure` focuses that field (as today, with the section opened first). Navigation and focus share one
+  page-order list: contact fields, aggregate `shippingAddress`, delivery fields, then `paymentMethod`; a digital cart omits
+  the address and delivery fields. The existing focus fallback to the summary when an element is absent is unchanged.
 - A failure from the server opens the section it belongs to, chosen by the first failing field in `fieldOrder` (plus the
   aggregate `shippingAddress` path): contact fields -> Contact; `shippingAddress`, `shippingAddress.*`, `shipping.*` ->
   Delivery; `paymentMethod` (payment unavailable, COD limits, `payment_method_required`) -> Payment. A `shipping_changed`
@@ -273,3 +274,25 @@ Answered 2026-12-02: (a), (a), (a), under the owner's delegation.
   as separate components chosen by the client overlay.
 - **Q3. Continue from an earlier section when later ones are already complete?** (a) Open the first incomplete section after
   it, else Payment. (b) Always open the next section in order. (c) Close everything after it and make the shopper re-confirm.
+
+## 11. Refinements after a reference checkout (approved 2026-12-02, UI-only)
+
+The owner pointed at a reference checkout; the orchestrating session approved these refinements under the same UI-only
+condition. They copy the pattern, not the reference's look (tokens and `@fluxkit/ui` only). Where they differ from sections
+3 and 4, this section wins.
+
+- **Numbered badges.** Each header shows a round badge with the section's number (1 Contact, 2 Delivery, 3 Payment) before a
+  large title (`textStyles.sectionTitle`), with a divider (`border-border`) under each header. A closed complete section shows a
+  check mark in the badge instead of the number, plus its summary and "Edit". Without a Delivery section the shown sections
+  are numbered consecutively (1 Contact, 2 Payment). The badge is decorative (`aria-hidden`); the number and state reach
+  screen readers through the button's name and `aria-expanded`/description.
+- **Continue names the next step**: "Continue to delivery" / "Continue to payment" (i18n, uk and en), full width, primary, at
+  the end of the open section. Its label follows the section that will actually open (3.2, Q3 (a)).
+- **Locked sections are quiet**: only the numbered header, muted (`text-muted-foreground`). No visible "Fill in the previous
+  section first"; the sentence stays as an `sr-only` element referenced by `aria-describedby`, and `aria-disabled` stays.
+- **Sign-in prompt for guests** at the top of the form, above section 1. The checkout already has one (`checkout.signInPrompt`
+  "Маєте акаунт?" + `checkout.signIn` "Увійти", a link to `loginHref` that the `@modal` intercepting route opens as the
+  existing sign-in modal); it moves from above the grid to the top of the form. No second prompt is built.
+- **First and last name side by side** from the `sm` breakpoint (two columns), stacked on phones; email and phone full width.
+- Not in this PR (separate decision, touches the layout and slot contracts): a distraction-free checkout header (logo,
+  "Checkout", contact, no navigation). Listed as a follow-up.

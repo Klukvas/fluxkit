@@ -12,6 +12,7 @@ import { formatMoney } from "../lib/money";
 import { initialShippingState, type ShippingState } from "../lib/shipping-model";
 import { cartLine, cartOf, shippingOption, shippingOptionsOf } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
+import { CheckoutSummary } from "./checkout-summary";
 import { CheckoutPageView, type CheckoutPageViewProps } from "./checkout-page";
 import { DeliverySectionView, type DeliverySectionViewProps } from "./delivery-section";
 import {
@@ -559,6 +560,7 @@ describe("checkout page with shipping methods", () => {
       (node) =>
         node.type === Button &&
         textOf(node.props.children as never) === "§checkout.shippingChanged.button",
+      [CheckoutSummary],
     );
     (agree?.props.onClick as () => void)();
     expect(onConfirmShipping).toHaveBeenCalledTimes(1);
@@ -597,7 +599,7 @@ describe("checkout page with shipping methods", () => {
     expect(submit(html)).toContain("disabled");
   });
 
-  it("is EXACTLY the checkout without shipping when the shop has no method: no delivery section, the cart's total", () => {
+  it("keeps an address-only Delivery panel and the cart total when the shop has no method", () => {
     const html = renderToStaticMarkup(
       <CheckoutPageView
         {...pageProps({
@@ -607,9 +609,11 @@ describe("checkout page with shipping methods", () => {
         })}
       />,
     );
-    // As a heading or a summary row (the trust bar's demo line "Доставка по всій країні" starts with the same word).
-    expect(html).not.toContain(`>${uk["checkout.shipping.title"]}<`);
-    expect(html).not.toContain(`>${uk["checkout.summary.shipping"]}<`);
+    expect(html).toContain('id="checkout-section-delivery-header"');
+    expect(html).not.toContain('name="shipping.methodCode"');
+    expect(html).not.toContain(
+      `<dt class="text-muted-foreground">${uk["checkout.summary.shipping"]}</dt>`,
+    );
     expect(html).toContain('name="shippingAddress.city"');
     expect(html).toContain(formatMoney(UAH(1999), 2, "uk"));
     expect(submit(html)).not.toContain("disabled");

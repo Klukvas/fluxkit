@@ -11,6 +11,8 @@ import {
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import {
   fillCheckoutForm,
+  fillContactDetails,
+  openCheckoutSection,
   orderNumberOnPage,
   rowValue,
   uah,
@@ -173,6 +175,8 @@ test("delivery states: pending in the cart, applied with a courier, no benefit w
 
   await page.goto("/en/checkout");
   await waitForHydration(page);
+  await fillContactDetails(page, { email: uniqueEmail(testInfo, "freeship") });
+  await openCheckoutSection(page, "Delivery");
   const summary = page.getByRole("region", { name: "Your order" });
   const delivery = page.getByRole("group", { name: "Delivery" });
   await delivery.getByRole("radio", { name: /^Courier/ }).check();
@@ -194,6 +198,7 @@ test("delivery states: pending in the cart, applied with a courier, no benefit w
   });
   await page.reload();
   await waitForHydration(page);
+  await openCheckoutSection(page, "Delivery");
   await page
     .getByRole("group", { name: "Delivery" })
     .getByRole("radio", { name: /^Courier/ })

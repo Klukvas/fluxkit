@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { fillCheckoutForm, orderNumberOnPage, storedAttempt, uah } from "../support/flows.ts";
+import {
+  fillCheckoutForm,
+  openCheckoutSection,
+  orderNumberOnPage,
+  storedAttempt,
+  uah,
+} from "../support/flows.ts";
 
 test("a price changed by the admin between the cart and the checkout blocks the order until it is acknowledged, then the order is placed at the new total", async ({
   page,
@@ -23,6 +29,10 @@ test("a price changed by the admin between the cart and the checkout blocks the 
   await page.getByRole("button", { name: "Place the order" }).click();
 
   // 409 cart_changed: the fresh cart replaces the shown one, the change is explained and the submit is blocked.
+  await expect(page.locator("#checkout-section-payment-header")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await expect(page.getByText("Prices have changed")).toBeVisible();
   await expect(page.getByText(`Was ${uah(oldPrice)}, now ${uah(newPrice)}`)).toBeVisible();
   await expect(
@@ -112,6 +122,7 @@ test("the last unit sold to another session refuses the checkout on its line, an
   expect(keys[1]).toBe(keys[0]);
 
   // ... and a changed request gets a new one.
+  await openCheckoutSection(page, "Delivery");
   await page.getByLabel("City", { exact: true }).fill("Lviv");
   await page.getByRole("button", { name: "Place the order" }).click();
   await expect.poll(() => keys.length).toBe(3);

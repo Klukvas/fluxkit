@@ -15,6 +15,8 @@ import { clientFailure, failureFromResult } from "../lib/failure";
 import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
 import { CheckoutPageView, phoneTypingValue, type CheckoutPageViewProps } from "./checkout-page";
+import { CheckoutSummary } from "./checkout-summary";
+import { CheckoutSection } from "./checkout-section";
 import {
   findElements,
   leftoverText,
@@ -395,6 +397,7 @@ describe("checkout page: blocks and confirmations", () => {
     const [ok] = findElements(
       element,
       (node) => node.type === Button && textOf(node.props.children as never) === "§cart.banner.ok",
+      [CheckoutSummary],
     );
     (ok?.props.onClick as () => void)();
     expect(onAcknowledge).toHaveBeenCalledTimes(1);
@@ -411,6 +414,7 @@ describe("checkout page: blocks and confirmations", () => {
       element,
       (node) =>
         node.type === Button && textOf(node.props.children as never) === "§checkout.confirm.button",
+      [CheckoutSummary],
     );
     (confirm?.props.onClick as () => void)();
     expect(onConfirmTotal).toHaveBeenCalledTimes(1);
@@ -628,5 +632,123 @@ describe("phone field while typing (national format, caret never fights the shop
     );
     expect(phoneTypingValue("050 123", { value: "050123", selectionStart: 3 })).toBe("050123");
     expect(phoneTypingValue("050 123", { value: "0590 123", selectionStart: 3 })).toBe("0590 123");
+  });
+});
+
+describe("checkout accordion markup", () => {
+  it("keeps exactly one panel open, with labelled regions and hidden mounted content", () => {
+    const html = render();
+    const headers = [
+      ...html.matchAll(
+        /<button[^>]*id="checkout-section-(contact|delivery|payment)-header"[^>]*>/g,
+      ),
+    ].map((match) => match[0]);
+    expect(headers).toHaveLength(3);
+    expect(headers.filter((header) => header.includes('aria-expanded="true"'))).toHaveLength(1);
+    for (const id of ["contact", "delivery", "payment"]) {
+      const header = headers.find((tag) => tag.includes(`checkout-section-${id}-header`));
+      expect(header).toContain(`aria-controls="checkout-section-${id}-content"`);
+      expect(html).toMatch(
+        new RegExp(
+          `<div id="checkout-section-${id}-content" role="region" aria-labelledby="checkout-section-${id}-header"[^>]*${id === "contact" ? ">" : "hidden"}`,
+        ),
+      );
+      expect(header).toContain('aria-disabled="true"'); // open Contact cannot collapse; later sections are locked
+      expect(header).toContain("min-h-11");
+    }
+    expect(tagOf(html, "checkout-shippingAddress-city")).toContain('name="shippingAddress.city"');
+    expect(html).toContain('id="checkout-section-delivery-locked" class="sr-only"');
+    expect(html).not.toContain('id="checkout-section-delivery-summary"');
+    expect(headers[1]).toContain('aria-describedby="checkout-section-delivery-locked"');
+  });
+  it("includes visible Edit in a reachable closed header's name and describes it with its summary", () => {
+    const values = {
+      ...initialCheckoutValues(checkoutConfig),
+      email: "olena@example.test",
+      phone: "0501234567",
+      firstName: "Olena",
+      lastName: "Shevchenko",
+      "shippingAddress.city": "Kyiv",
+      "shippingAddress.line1": "Street 1",
+    };
+    const html = render({
+      values,
+      openSection: "payment",
+      t: createTranslator(en, "en"),
+      locale: "en",
+    });
+    expect(html).toMatch(
+      /id="checkout-section-contact-header"[^>]*aria-describedby="checkout-section-contact-summary"[^>]*>[\s\S]*?<span[^>]*>Contact details<\/span><span[^>]*>Edit<\/span>/,
+    );
+    expect(html).toContain("Olena Shevchenko, 0501234567, olena@example.test");
+    expect(html).toContain("Street 1, Kyiv");
+    expect(html).toMatch(/id="checkout-section-payment-header" aria-expanded="true"/);
+    expect(html).not.toContain('id="checkout-section-payment-locked"');
+  });
+  it("renders loading and incomplete summaries, with attention only for entered values", () => {
+    const blank = render({ openSection: "payment" });
+    expect(blank).toContain("§checkout.section.notFilled");
+    const attention = render({
+      openSection: "payment",
+      values: { ...initialCheckoutValues(checkoutConfig), phone: "123" },
+    });
+    expect(attention).toMatch(/text-warning[^>]*>§checkout.section.attention/);
+    const loading = render({ shipping: { ...noMethods, pending: true } });
+    expect(loading).toContain("§checkout.shipping.loading");
+    expect(loading).not.toMatch(/text-warning[^>]*>§checkout.section.attention/);
+  });
+  it("numbers shown sections consecutively, checks completed badges and names the actual Continue destination", () => {
+    const values = {
+      ...initialCheckoutValues(checkoutConfig),
+      email: "shopper@example.test",
+      phone: "0501234567",
+      firstName: "Olena",
+      lastName: "Shopper",
+      "shippingAddress.city": "Kyiv",
+      "shippingAddress.line1": "Street 1",
+    };
+    const real = createTranslator(en, "en");
+    const complete = render({ values, t: real, locale: "en" });
+    expect(complete).toContain("Continue to payment"); // completed Delivery is skipped
+    expect(complete).not.toContain("Continue to delivery");
+    const digital = render({
+      values,
+      t: real,
+      locale: "en",
+      openSection: "payment",
+      cartState: ready(cartOf([cartLine("a")], { requiresShipping: false })),
+    });
+    expect(digital).toContain(
+      '<span class="sr-only">2. </span><span class="flex-1">Payment</span>',
+    );
+    expect(digital).not.toContain("checkout-section-delivery-header");
+    expect(digital).toContain('<path d="m5 12 4 4 10-10"');
+    const prompt = complete.indexOf(real("checkout.signInPrompt"));
+    expect(prompt).toBeGreaterThan(complete.indexOf("<form"));
+    expect(prompt).toBeLessThan(complete.indexOf('id="checkout-section-contact-header"'));
+    expect(complete).toContain("grid gap-4 sm:grid-cols-2");
+  });
+  it("disables headers and Continue while pending, and describes a loading Delivery Continue", () => {
+    const html = render({ pending: true });
+    expect(
+      [...html.matchAll(/<button[^>]*id="checkout-section-\w+-header"[^>]*>/g)].every((match) =>
+        match[0].includes('disabled=""'),
+      ),
+    ).toBe(true);
+    const view = CheckoutPageView(
+      props({ openSection: "delivery", shipping: { ...noMethods, pending: true } }),
+    );
+    const continues = findElements(
+      view,
+      (node) =>
+        node.type === Button &&
+        textOf(node.props.children as never).startsWith("§checkout.section.continue."),
+      [CheckoutSection],
+    );
+    const delivery = continues.find(
+      (node) => node.props["aria-describedby"] === "checkout-section-delivery-loading",
+    );
+    expect(delivery?.props.disabled).toBe(true);
+    expect(delivery?.props["aria-disabled"]).toBe(true);
   });
 });

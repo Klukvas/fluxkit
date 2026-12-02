@@ -41,6 +41,7 @@ export interface DeliverySectionViewProps {
   onRetry: () => void;
   /** The city and pickup point pickers; the island passes them because they own the lookups. */
   pickup: ReactNode;
+  inSection?: boolean;
 }
 
 /**
@@ -64,8 +65,8 @@ export function DeliverySectionView(props: DeliverySectionViewProps) {
       aria-describedby={methodError === undefined ? undefined : errorId}
       className="flex flex-col gap-4 rounded-control outline-offset-2 focus:outline-2 focus:outline-ring"
     >
-      <legend className={`${textStyles.sectionTitle} mb-2`}>
-        <h2>{t("checkout.shipping.title")}</h2>
+      <legend className={props.inSection ? "sr-only" : `${textStyles.sectionTitle} mb-2`}>
+        {props.inSection ? t("checkout.shipping.title") : <h2>{t("checkout.shipping.title")}</h2>}
       </legend>
       {shipping.failure === null ? null : (
         <Alert variant="danger" title={t("checkout.shipping.error.title")}>

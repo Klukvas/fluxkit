@@ -18,8 +18,22 @@ export const DEFAULT_DETAILS = {
   line1: "1 Example Street",
 } as const;
 
-/** Fills the contact part of the checkout form (email only when given; a prefilled field is kept). */
+/** Opens a checkout header by its title, preserving the fields of the section being closed. */
+export async function openCheckoutSection(page: Page, name: string): Promise<void> {
+  await waitForHydration(page);
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const header = page.getByRole("button", {
+    name: new RegExp(`^(?:\\d+\\. )?${escaped}(?: Edit| Змінити)?$`),
+  });
+  await expect(async () => {
+    if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
+    await expect(header).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
+/** Fills Contact (keeping prefilled values) and presses Continue; the next incomplete section is open. */
 export async function fillContactDetails(page: Page, details: CheckoutDetails): Promise<void> {
+  await openCheckoutSection(page, "Contact details");
   const merged = { ...DEFAULT_DETAILS, ...details };
   if (details.email !== undefined)
     await page.getByLabel("Email", { exact: true }).fill(details.email);
@@ -29,17 +43,34 @@ export async function fillContactDetails(page: Page, details: CheckoutDetails): 
   if ((await first.inputValue()) === "") await first.fill(merged.firstName);
   const last = page.getByLabel("Last name", { exact: true });
   if ((await last.inputValue()) === "") await last.fill(merged.lastName);
+  await page
+    .getByRole("region", { name: /^(?:\d+\. )?Contact details$/ })
+    .getByRole("button", { name: /^Continue to / })
+    .click();
 }
 
-/** Fills the checkout form by its labels. Skips the address fields when the form shows none (a digital-only cart). */
+/** Fills Contact and Delivery with Continue after each; finishes with Payment open, also for digital carts. */
 export async function fillCheckoutForm(page: Page, details: CheckoutDetails): Promise<void> {
   const merged = { ...DEFAULT_DETAILS, ...details };
   await fillContactDetails(page, details);
-  const city = page.getByLabel("City", { exact: true });
-  if ((await city.count()) > 0) {
-    await city.fill(merged.city);
-    await page.getByLabel("Street and house number", { exact: true }).fill(merged.line1);
+  const delivery = page.locator("#checkout-section-delivery-header");
+  if ((await delivery.count()) > 0) {
+    await openCheckoutSection(page, "Delivery");
+    const next = page
+      .getByRole("region", { name: /^(?:\d+\. )?Delivery$/ })
+      .getByRole("button", { name: /^Continue to / });
+    await expect(next).toBeEnabled();
+    const line1 = page.getByLabel("Street and house number", { exact: true });
+    if (await line1.isVisible()) {
+      await page.getByLabel("City", { exact: true }).fill(merged.city);
+      await line1.fill(merged.line1);
+    }
+    await next.click();
   }
+  await expect(page.locator("#checkout-section-payment-header")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
 }
 
 /** Chooses one value of each named option on a product page (the radios are visually hidden: click the visible label). */

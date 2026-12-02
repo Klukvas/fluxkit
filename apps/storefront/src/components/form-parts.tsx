@@ -14,6 +14,7 @@ export function FormErrorSummary({
   labels,
   ids,
   summaryRef,
+  onNavigate,
 }: {
   failure: Failure | null;
   t: Translator;
@@ -21,6 +22,7 @@ export function FormErrorSummary({
   labels: Readonly<Record<string, string>>;
   ids: Readonly<Record<string, string>>;
   summaryRef: Ref<HTMLDivElement>;
+  onNavigate?: (path: string) => void;
 }) {
   if (failure === null) return null;
   const listed = failure.fieldErrors.filter((error) => labels[error.path] !== undefined);
@@ -39,6 +41,7 @@ export function FormErrorSummary({
               <li key={`${error.path}-${error.code}`}>
                 <a
                   href={`#${ids[error.path]}`}
+                  onClick={onNavigate === undefined ? undefined : () => onNavigate(error.path)}
                   className={`underline underline-offset-4 ${focusRing}`}
                 >
                   {t("account.form.errorItem", {

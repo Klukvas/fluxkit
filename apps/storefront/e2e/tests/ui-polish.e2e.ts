@@ -1,6 +1,12 @@
 import type { Request } from "@playwright/test";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { fillCheckoutForm, openAccountMenu, uah, waitForHydration } from "../support/flows.ts";
+import {
+  fillCheckoutForm,
+  openCheckoutSection,
+  openAccountMenu,
+  uah,
+  waitForHydration,
+} from "../support/flows.ts";
 
 /**
  * The storefront UI polish of 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-polish.md`): the header's icons and
@@ -132,6 +138,7 @@ test("the checkout phone is shown in the national format, checked, and sent as E
   await expect(phone).toHaveValue("050 123 4567");
 
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "phone") });
+  await openCheckoutSection(page, "Contact details");
   await phone.fill("050 12");
   await page.getByRole("button", { name: "Place the order" }).click();
   await expect(phone).toBeFocused();

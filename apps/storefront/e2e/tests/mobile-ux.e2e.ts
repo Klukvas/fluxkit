@@ -291,6 +291,10 @@ test("the checkout shows the order collapsed above the form and a sticky 'Place 
   await shopper.addToCart(tee.id, 2);
   await page.goto("/en/checkout");
   await hydrated(page);
+  for (const id of ["contact", "delivery", "payment"]) {
+    const sectionHeader = page.locator(`#checkout-section-${id}-header`);
+    expect((await box(sectionHeader)).height).toBeGreaterThanOrEqual(44);
+  }
   const toggle = page.getByRole("button", { name: /^Your order/ });
   await expect(toggle).toBeInViewport();
   await expect(toggle).toContainText("2 items");

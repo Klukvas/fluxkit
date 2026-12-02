@@ -28,17 +28,23 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
 
   const field = (label: string) => page.getByLabel(label, { exact: true });
-  // Address fields replace the loading placeholder once delivery options answer;
-  // tabbing earlier tests a form that is still being built.
-  await expect(field("Country")).toBeVisible();
-
-  // Checkout form: the focus order is the reading order, every field takes typed text, the select needs no action.
+  // Contact, then Delivery: each Continue moves focus to the newly opened header.
   await tabTo(page, field("Email"));
-  const steps: [string, string | null][] = [
+  for (const [index, [label, text]] of [
     ["Email", uniqueEmail(testInfo, "keyboard")],
     ["Phone", "+380501234567"],
     ["First name", "Olena"],
     ["Last name", "Shevchenko"],
+  ].entries()) {
+    if (index > 0) await page.keyboard.press("Tab");
+    await expect(field(label as string)).toBeFocused();
+    await page.keyboard.type(text as string);
+  }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /^Continue to / })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#checkout-section-delivery-header")).toBeFocused();
+  const addressSteps: [string, string | null][] = [
     ["Country", null],
     ["Region (optional)", null],
     ["City", "Kyiv"],
@@ -46,11 +52,15 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
     ["Street and house number", "1 Example Street"],
     ["Apartment, floor, entrance (optional)", null],
   ];
-  for (const [index, [label, text]] of steps.entries()) {
-    if (index > 0) await page.keyboard.press("Tab");
+  for (const [label, text] of addressSteps) {
+    await page.keyboard.press("Tab");
     await expect(field(label), `Tab reaches "${label}" in reading order`).toBeFocused();
     if (text !== null) await page.keyboard.type(text);
   }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /^Continue to / })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#checkout-section-payment-header")).toBeFocused();
   // The information sentence above the button has two links (terms of sale, privacy policy): two more stops, in reading order.
   await page.keyboard.press("Tab");
   await expect(

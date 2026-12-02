@@ -84,13 +84,16 @@ export function CheckoutPaymentView({
   contextReady,
   onSelect,
   onRetry,
+  inSection = false,
 }: {
   t: Translator;
   state: PaymentMethodsState;
   contextReady: boolean;
+  inSection?: boolean;
   onSelect: (code: string) => void;
   onRetry: () => void;
 }) {
+  const Element = inSection ? "div" : "section";
   const answer = state.answer;
   const methods = answer?.methods ?? [];
   const codes = methods.map((method) => method.code);
@@ -104,14 +107,16 @@ export function CheckoutPaymentView({
   const codHint = codHintKey === null || codHintKey === state.messageKey ? null : t(codHintKey);
   const noteKey = paymentNoteKey(methods, state.selected);
   return (
-    <section
-      aria-labelledby="checkout-payment-heading"
+    <Element
+      aria-labelledby={inSection ? undefined : "checkout-payment-heading"}
       className="flex flex-col gap-2"
       aria-busy={state.pending}
     >
-      <h2 id="checkout-payment-heading" className={textStyles.sectionTitle}>
-        {t("checkout.payment.title")}
-      </h2>
+      {inSection ? null : (
+        <h2 id="checkout-payment-heading" className={textStyles.sectionTitle}>
+          {t("checkout.payment.title")}
+        </h2>
+      )}
       <div
         id={PAYMENT_METHOD_ERROR_ID}
         tabIndex={-1}
@@ -169,6 +174,6 @@ export function CheckoutPaymentView({
           {noteKey === null ? null : <p className="text-foreground">{t(noteKey)}</p>}
         </>
       )}
-    </section>
+    </Element>
   );
 }
