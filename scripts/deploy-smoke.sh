@@ -9,6 +9,7 @@
 # Needs: Docker with Compose and BuildKit, openssl, curl, jq, Git and Python 3. The host deploy check needs
 # flock, setsid, GNU sed and GNU coreutils (Linux), and root or passwordless sudo. Ports 18080 and 18443 on 127.0.0.1 must be free.
 # Extra arguments for every `docker build` (for example a base image with a corporate CA) go into SMOKE_BUILD_ARGS.
+# CI sets SMOKE_BUILDX_BUILDER and SMOKE_GHA_CACHE_SCOPE to cache the image layers between runs (see build_image below).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -205,11 +206,29 @@ if [[ -z "${MARKER_ENV_FILES[0]:-}" ]]; then
   printf 'FLUXKIT_SMOKE_MARKER=%s\n' "$ENV_MARKER" >"$file"
 fi
 read -r -a EXTRA_BUILD_ARGS <<<"${SMOKE_BUILD_ARGS:-}"
+# CI only: SMOKE_BUILDX_BUILDER (a docker-container builder) plus SMOKE_GHA_CACHE_SCOPE reuse the layers of earlier runs from
+# the GitHub Actions cache. Each target writes its own scope (one shared scope would keep only the last target's layers) and
+# reads all three, because the targets share the `build` stage. Unset, the plain local `docker build` runs as before.
+build_image() {
+  local target=$1
+  local tag="${PREFIX}-${target}:${TAG}"
+  # ${arr[@]+...}: bash 3.2 (macOS) treats an empty array as unset under `set -u`.
+  if [[ -n "${SMOKE_BUILDX_BUILDER:-}" && -n "${SMOKE_GHA_CACHE_SCOPE:-}" ]]; then
+    local scope="$SMOKE_GHA_CACHE_SCOPE" cached
+    local cache_args=()
+    for cached in api storefront edge; do cache_args+=(--cache-from "type=gha,scope=${scope}-${cached}"); done
+    cache_args+=(--cache-to "type=gha,scope=${scope}-${target},mode=max")
+    docker buildx build --builder "$SMOKE_BUILDX_BUILDER" --load --quiet "${cache_args[@]}" \
+      ${EXTRA_BUILD_ARGS[@]+"${EXTRA_BUILD_ARGS[@]}"} --target "$target" \
+      --build-arg "STOREFRONT_IMAGE_HOSTS=${DOMAIN}" -t "$tag" . >/dev/null
+  else
+    docker build --quiet ${EXTRA_BUILD_ARGS[@]+"${EXTRA_BUILD_ARGS[@]}"} --target "$target" \
+      --build-arg "STOREFRONT_IMAGE_HOSTS=${DOMAIN}" -t "$tag" . >/dev/null
+  fi
+}
 for target in api storefront edge; do
   echo "building $target"
-  # ${arr[@]+...}: bash 3.2 (macOS) treats an empty array as unset under `set -u`.
-  docker build --quiet ${EXTRA_BUILD_ARGS[@]+"${EXTRA_BUILD_ARGS[@]}"} --target "$target" \
-    --build-arg "STOREFRONT_IMAGE_HOSTS=${DOMAIN}" -t "${PREFIX}-${target}:${TAG}" . >/dev/null
+  build_image "$target"
   docker tag "${PREFIX}-${target}:${TAG}" "${PREFIX}-${target}:${BASE_SHA}"
   docker tag "${PREFIX}-${target}:${TAG}" "${PREFIX}-${target}:${NEXT_SHA}"
 done
