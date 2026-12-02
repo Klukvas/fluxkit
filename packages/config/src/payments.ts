@@ -17,6 +17,14 @@ export const PAYMENT_PROVIDER_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 export const TEST_ONLY_PAYMENT_PROVIDERS: readonly string[] = Object.freeze(["fake"]);
 
 /**
+ * Provider codes whose live use is blocked in code (ADR 0062 section 7, readiness `stub_only`): their package is tested
+ * only against local stubs. `loadEnv` refuses them when `NODE_ENV` is production; outside production they load (stub and
+ * matrix runs) but the API never offers them for new work, and the admin cannot activate their stored keys. There is no
+ * variable that bypasses this: removing a code needs reviewed live evidence (S1) and the owner's acceptance.
+ */
+export const STUB_ONLY_PAYMENT_PROVIDERS: readonly string[] = Object.freeze(["wayforpay"]);
+
+/**
  * Shortest `ORDER_PAYMENT_TTL_MINUTES` with a payment provider enabled. The invoice ends 3 minutes before the order
  * deadline and must leave the shopper at least 5 minutes (core `PAYMENT_INVOICE_WINDOW`: `marginMinutes` +
  * `minimumMinutes`), so with a shorter order time no order can ever be paid online. `loadEnv` refuses to start instead of

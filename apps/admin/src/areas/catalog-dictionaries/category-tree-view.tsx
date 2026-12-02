@@ -69,7 +69,8 @@ function TreeNodes({
               {mode === "browse" ? (
                 <Link
                   to={buildPath(PATHS.categoryDetail, { id: item.category.id })}
-                  className={standaloneLinkClass}
+                  // A one-letter name still gives a 24 px (44 px on touch) target next to the expand button.
+                  className={`${standaloneLinkClass} min-w-6 pointer-coarse:min-w-11`}
                 >
                   {name}
                 </Link>
@@ -83,7 +84,7 @@ function TreeNodes({
               {mode === "browse" && canWrite && item.canExpand ? (
                 <Link
                   to={`${PATHS.categoryNew}?parentId=${encodeURIComponent(item.category.id)}`}
-                  className="text-sm text-muted-foreground underline underline-offset-4"
+                  className={`${standaloneLinkClass} text-sm`}
                   aria-label={t("dict.category.addChildLabel", { name })}
                 >
                   {t("dict.category.addChild")}

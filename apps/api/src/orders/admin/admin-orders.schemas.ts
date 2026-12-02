@@ -9,12 +9,16 @@ import {
 } from "@fluxkit/core";
 import { z } from "zod";
 import { timestampSchema, uuidSchema } from "../../common/openapi-formats.js";
+import { adminCodAttentionSchema, adminCodPayoutSchema } from "./admin-cod-view.schemas.js";
 import {
   addressOutput,
+  adminOrderDiscountsSchema,
   adminOrderShippingSchema,
   adminPaymentSchema,
   adminShipmentSchema,
   moneySchema,
+  orderDiscountTotalsFields,
+  orderItemDiscountFields,
   signedMoneySchema,
   statusSchema,
 } from "../orders.schemas.js";
@@ -115,7 +119,7 @@ export const cancelOrderSchema = z.strictObject({
   }),
 });
 
-const paymentAmountSchema = z
+export const paymentAmountSchema = z
   .strictObject({
     amount: z.number().meta({ description: "Integer minor units of the order currency." }),
     currency: z.string().meta({ description: "ISO 4217 code of the order currency." }),
@@ -165,6 +169,7 @@ const textsSchema = z.record(z.string(), z.string());
 export const adminOrderSummarySchema = z.object({
   id: uuidSchema,
   number: z.string(),
+  paymentMethod: z.string().nullable(),
   status: statusSchema,
   placedAt: timestampSchema,
   expiresAt: timestampSchema,
@@ -178,6 +183,9 @@ export const adminOrderSummarySchema = z.object({
     .nullable()
     .meta({ description: "Null once the contact data of the order was erased (ADR 0033)." }),
   itemCount: z.number().int().min(0).meta({ description: "Units over all lines." }),
+  discountTotal: signedMoneySchema,
+  discounts: adminOrderDiscountsSchema,
+  ...orderDiscountTotalsFields,
 });
 
 export const adminOrderItemSchema = z.object({
@@ -193,6 +201,7 @@ export const adminOrderItemSchema = z.object({
   compareAtAmount: z.number().int().min(0).nullable(),
   quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
   lineTotal: moneySchema,
+  ...orderItemDiscountFields,
   requiresShipping: z.boolean(),
   reservations: z.array(z.object({ status: z.string(), quantity: z.number().int().min(1) })).meta({
     description: "Status and quantity only; never an id, a location or a stock figure.",
@@ -202,6 +211,7 @@ export const adminOrderItemSchema = z.object({
 export const adminOrderSchema = z.object({
   id: uuidSchema,
   number: z.string(),
+  paymentMethod: z.string().nullable(),
   status: statusSchema,
   locale: z.string(),
   currency: z.string(),
@@ -241,6 +251,8 @@ export const adminOrderSchema = z.object({
       source: z.string().nullable(),
     }),
   ),
+  discounts: adminOrderDiscountsSchema,
+  ...orderDiscountTotalsFields,
   shipping: adminOrderShippingSchema.nullable().meta({
     description:
       "The shipping snapshot of the checkout (ADR 0029); null for an order placed without a shipping method.",
@@ -270,6 +282,24 @@ export const adminOrderSchema = z.object({
   expiredAt: timestampSchema.nullable(),
   cancellationReason: z.string().nullable(),
   paymentReference: z.string().nullable(),
+  codShipmentId: uuidSchema.nullable().meta({
+    description:
+      "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
+  }),
+  codClosureDisposition: z.enum(["returned", "lost"]).nullable().meta({
+    description: "A closed COD order: `returned` or `lost`; null otherwise.",
+  }),
+  codClosureEvidence: z.string().nullable().meta({
+    description:
+      "A closed COD order: the carrier's return or loss confirmation, when given; null after anonymisation.",
+  }),
+  codPayout: adminCodPayoutSchema.nullable().meta({
+    description: "The payout line of a settled COD order; null otherwise.",
+  }),
+  codAttention: z.array(adminCodAttentionSchema).meta({
+    description:
+      "COD attention items of the order, open and resolved, oldest first (ADR 0063 §10).",
+  }),
 });
 
 export type AdminOrderSummary = z.output<typeof adminOrderSummarySchema>;

@@ -21,6 +21,29 @@ const context = (environment = "sandbox"): ManagedProviderContext => ({
 });
 afterEach(() => vi.restoreAllMocks());
 describe("managed Nova Post transport", () => {
+  it.each(["sandbox", "production"])(
+    "refuses COD before transport admission or fetch in %s",
+    async (environment) => {
+      const fetch = vi.spyOn(globalThis, "fetch");
+      const ctx = context(environment);
+      const admit = vi.spyOn(ctx.transport, "start");
+      const client = createOutboundClient({ api_key: STUB_API_KEY }, ctx);
+      expect(client.cashOnDelivery).toBeUndefined();
+      expect(
+        await client.createWaybill(
+          waybillRequest({ cod: { amount: 125_050, currency: "UAH" } }),
+          live(),
+        ),
+      ).toEqual({
+        ok: false,
+        reason: "not_supported",
+        providerCodes: ["cod_stub_only", "not_sent"],
+      });
+      expect(admit).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
   it("refuses even JWT acquisition without fetching when the gate denies", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     const client = createOutboundClient({ api_key: "invented-api-key-for-test" }, context());

@@ -47,9 +47,11 @@
     @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
   }
   /* The logo link, with the same focus ring as every other control (review A10: it showed the browser's default ring). A text
-     logo is a brand mark: it takes the display face (`--fk-font-display`) like the page titles, at no markup cost. */
+     logo takes the display face (`--fk-font-display`). Below `sm` it centres up to two lines in the touch target, clamped by
+     its inner span (the link itself does not clip there: its pill corners would cut the first letters of two lines);
+     from `sm` it keeps one-line truncation. Words wrap normally, with anywhere wrapping only for words that cannot fit. */
   .fk-logo {
-    @apply min-h-11 min-w-0 truncate rounded-control font-display text-lg leading-11 font-bold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-lg:grow max-lg:basis-0 lg:shrink-0;
+    @apply min-h-11 min-w-0 truncate rounded-control font-display text-lg leading-11 font-bold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-sm:flex max-sm:items-center max-sm:overflow-visible max-sm:text-base max-sm:leading-tight max-sm:tracking-tight max-sm:whitespace-normal max-lg:grow max-lg:basis-0 lg:shrink-0;
   }
   /* An image logo (`config/brand.ts`, `components/brand-logo.tsx`): as tall as the header's text logo line, its width from the
      picture's ratio. A light/dark pair shows the picture of the theme on `<html data-theme>` (the cookie, ADR 0045); `system`
@@ -81,6 +83,17 @@
   .fk-menu-panel {
     @apply absolute top-full z-30 mt-1 w-max min-w-48 rounded-control border border-border bg-background p-1 shadow-overlay;
   }
+  @media (width < 40rem) {
+    .fk-menu-panel {
+      @apply overflow-y-auto overscroll-contain;
+      /* No-JS cap: header control, row padding, panel gap and safe area. HeaderDisclosure measures the actual top with JS. */
+      max-height: calc(100dvh - var(--fk-space-unit) * 16 - env(safe-area-inset-top, 0px));
+    }
+    /* A compact spacing token can make p-1 smaller than the outward ring. Keep it inside the focused entry instead. */
+    details[open] > .fk-menu-panel :is(.fk-menu-item, .fk-theme-item) {
+      @apply focus-visible:-outline-offset-2 aria-pressed:focus-visible:outline-primary-foreground;
+    }
+  }
   /*
    * Mobile batch (plan 2026-11-03-storefront-mobile-ux.md). Below `lg` the header is one sticky row; its search row opens behind
    * the search icon (`header-search-toggle.tsx`): by a script (`.fk-open`) or, without one, by the link's `:target`. The
@@ -96,7 +109,7 @@
    * the form was outlined without a script (e2e `pre-hydration-forms`, uk).
    */
   .fk-header-row {
-    @apply flex flex-wrap items-center gap-x-2 gap-y-2 py-2 lg:flex-nowrap lg:gap-x-4 xl:relative;
+    @apply flex flex-wrap items-center gap-x-1 gap-y-2 py-2 sm:gap-x-2 lg:flex-nowrap lg:gap-x-4 xl:relative;
   }
   /*
    * A category list longer than the row scrolls sideways (council decision 1, docs/plans/2026-11-11-ui-council-decisions.md):
@@ -209,8 +222,9 @@
   .fk-theme-item {
     @apply flex min-h-11 w-full cursor-pointer items-center rounded-control px-3 text-start whitespace-nowrap text-foreground not-aria-pressed:hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground;
   }
-  /* The theme switch in the menu's panel: only below `sm`, where the `theme` control is hidden. */
-  .fk-menu-theme {
+  /* The theme switch and language list in the menu's panel: only below `sm`, where their row controls are hidden. */
+  .fk-menu-theme,
+  .fk-menu-language {
     @apply mt-1 border-t border-border pt-1 sm:hidden;
   }
   /*

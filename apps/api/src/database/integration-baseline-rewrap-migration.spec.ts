@@ -74,19 +74,49 @@ describe("baseline rewrap migration 0025 (real Postgres)", () => {
       entries: { tag: string; when: number }[];
     };
     const when = journal.entries.find((e) => e.tag === "0025_integration_baseline_rewrap")?.when;
+    const paymentMethodWhen = journal.entries.find(
+      (e) => e.tag === "0026_checkout_payment_method",
+    )?.when;
+    const refundResolutionWhen = journal.entries.find(
+      (e) => e.tag === "0027_payment_refund_resolution",
+    )?.when;
+    const orderDiscountsWhen = journal.entries.find((e) => e.tag === "0028_order_discounts")?.when;
+    const cashOnDeliveryWhen = journal.entries.find((e) => e.tag === "0029_cash_on_delivery")?.when;
+    const bankProfileWhen = journal.entries.find(
+      (e) => e.tag === "0030_cod_bank_profile_version",
+    )?.when;
+    const bankPinsWhen = journal.entries.find((e) => e.tag === "0031_cod_bank_profile_pins")?.when;
     for (let pass = 0; pass < 2; pass++) {
       const before = (
         await pool.query<{ created_at: string }>(
           "select created_at from drizzle.__drizzle_migrations order by created_at",
         )
       ).rows;
+      // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+      await pool.query(await readFile(`${folder}/0031_cod_bank_profile_pins.down.sql`, "utf8"));
+      await pool.query(await readFile(`${folder}/0030_cod_bank_profile_version.down.sql`, "utf8"));
+      await pool.query(await readFile(`${folder}/0029_cash_on_delivery.down.sql`, "utf8"));
+      await pool.query(await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8"));
+      await pool.query(await readFile(`${folder}/0027_payment_refund_resolution.down.sql`, "utf8"));
+      await pool.query(await readFile(`${folder}/0026_checkout_payment_method.down.sql`, "utf8"));
       await pool.query(down);
       const after = (
         await pool.query<{ created_at: string }>(
           "select created_at from drizzle.__drizzle_migrations order by created_at",
         )
       ).rows;
-      expect(after).toEqual(before.filter((r) => Number(r.created_at) !== when));
+      expect(after).toEqual(
+        before.filter(
+          (r) =>
+            Number(r.created_at) !== when &&
+            Number(r.created_at) !== paymentMethodWhen &&
+            Number(r.created_at) !== refundResolutionWhen &&
+            Number(r.created_at) !== orderDiscountsWhen &&
+            Number(r.created_at) !== cashOnDeliveryWhen &&
+            Number(r.created_at) !== bankProfileWhen &&
+            Number(r.created_at) !== bankPinsWhen,
+        ),
+      );
       await assertGuard(false);
       await migrate(drizzle(pool), { migrationsFolder: folder });
       await assertGuard(true);

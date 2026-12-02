@@ -7,6 +7,8 @@ import { PasswordResetEmailTemplate } from "./customer-password-reset.template.j
 import { VerifyEmailEmailTemplate } from "./customer-verify-email.template.js";
 import { EmailTemplateRegistry } from "./email-template-registry.js";
 import { OrderCancelledEmailTemplate } from "./order-cancelled.template.js";
+import { OrderCodDispatchedEmailTemplate } from "./order-cod-dispatched.template.js";
+import { OrderCodSettledEmailTemplate } from "./order-cod-settled.template.js";
 import { OrderExpiredEmailTemplate } from "./order-expired.template.js";
 import { OrderPaidEmailTemplate } from "./order-paid.template.js";
 import { OrderPlacedEmailTemplate } from "./order-placed.template.js";
@@ -30,6 +32,8 @@ import { ShipmentCreatedEmailTemplate } from "./shipment-created.template.js";
     OrderCancelledEmailTemplate,
     OrderExpiredEmailTemplate,
     ShipmentCreatedEmailTemplate,
+    OrderCodDispatchedEmailTemplate,
+    OrderCodSettledEmailTemplate,
     EmailTemplateRegistry,
   ],
   exports: [EmailTemplateRegistry],

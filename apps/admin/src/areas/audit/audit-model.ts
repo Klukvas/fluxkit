@@ -33,6 +33,7 @@ const ACTION_VERBS = {
   email_suppression: ["removed"],
   integration: [
     "secret_changed",
+    "cod_bank_profile_saved",
     "secret_retired",
     "activated",
     "disabled",
@@ -41,6 +42,8 @@ const ACTION_VERBS = {
     "check_requested",
     "check_completed",
   ],
+  cod_attention: ["resolved"],
+  shipment: ["confirmed_absent"],
 } as const;
 
 type DerivedAction = {

@@ -18,6 +18,8 @@ export interface TestMethodOptions {
   description?: Record<string, string> | null;
   currency?: string;
   position?: number;
+  /** `cod_enabled` (ADR 0063 §7); the database refuses it without a provider or for store pickup. */
+  codEnabled?: boolean;
 }
 
 export interface TestMethod {
@@ -38,8 +40,8 @@ export class ShippingMethods {
     const kind = options.kind ?? "address";
     const result = await this.pool.query<{ id: string }>(
       `insert into shipping_method (code, title, description, kind, provider_code, provider_service, pricing,
-                                    currency, country_codes, is_active, position)
-       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb, $8, $9::text[], $10, $11) returning id`,
+                                    currency, country_codes, is_active, position, cod_enabled)
+       values ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7::jsonb, $8, $9::text[], $10, $11, $12) returning id`,
       [
         code,
         JSON.stringify(options.title ?? { uk: "Кур'єр", en: "Courier" }),
@@ -58,6 +60,7 @@ export class ShippingMethods {
         options.countryCodes ?? ["UA"],
         options.isActive ?? true,
         options.position ?? this.counter,
+        options.codEnabled ?? false,
       ],
     );
     const id = result.rows[0]?.id;
@@ -142,16 +145,26 @@ const LOGGER_METHODS = ["log", "warn", "error", "debug", "verbose", "fatal"] as 
 
 /**
  * Captures everything the API logs (every Logger method and both standard streams) until `stop`. The text is what a log
- * file would hold, so a spec can prove a value never reaches it.
+ * file would hold, so a spec can prove a value never reaches it. Pass a formatter to inspect structured arguments.
  */
-export function captureLogs(): { text: () => string; stop: () => void } {
+export function captureLogs(format?: (arg: unknown) => string): {
+  text: () => string;
+  stop: () => void;
+} {
   const lines: string[] = [];
   const spies = LOGGER_METHODS.map((method) =>
-    vi.spyOn(Logger.prototype, method).mockImplementation((...args: unknown[]) => {
+    vi.spyOn(Logger.prototype, method).mockImplementation(function (
+      this: Logger,
+      ...args: unknown[]
+    ) {
+      // Nest prints an instance's context next to the message, so it belongs to the captured text too.
+      const context = (this as unknown as { context?: unknown }).context;
       lines.push(
-        args
-          .map((arg) =>
-            arg instanceof Error ? `${arg.message} ${String(arg.stack)}` : String(arg),
+        [...(context === undefined ? [] : [context]), ...args]
+          .map(
+            format ??
+              ((arg) =>
+                arg instanceof Error ? `${arg.message} ${String(arg.stack)}` : String(arg)),
           )
           .join(" "),
       );
@@ -159,7 +172,7 @@ export function captureLogs(): { text: () => string; stop: () => void } {
   );
   const staticSpies = LOGGER_METHODS.map((method) =>
     vi.spyOn(Logger, method).mockImplementation((...args: unknown[]) => {
-      lines.push(args.map(String).join(" "));
+      lines.push(args.map(format ?? String).join(" "));
     }),
   );
   const out = vi.spyOn(process.stdout, "write").mockImplementation((chunk: unknown) => {

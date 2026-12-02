@@ -25,7 +25,7 @@ Checked on 2026-10-14. npm package data comes from `npm view` (registry metadata
 | tailwindcss | 4.3.3 | MIT | OK |
 | vite | 8.3.4 | MIT | OK |
 | @vitejs/plugin-react | 6.1.2 | MIT | OK |
-| react-router | 8.4.0 (pinned, see "Added in admin UI plan step 4b") | MIT | OK, runtime dependency of `apps/admin` only |
+| react-router | 8.5.1 (pinned, see "Added in admin UI plan step 4b") | MIT | OK, runtime dependency of `apps/admin` only |
 | vitest | 5.0.4 | MIT | OK |
 | @playwright/test | 1.64.1 (pinned, see "Decision 2026-10-31" under "Added in storefront plan step 8"; was 1.56.1) | Apache-2.0 | OK, devDependency of `apps/storefront` and, at the same exact version, of `apps/admin` (admin UI plan step 11, owner answer 7; no new package in the lockfile) (browser binaries are downloaded separately and are not part of any delivery) |
 | eslint | 10.12.0 | MIT | OK |
@@ -136,6 +136,8 @@ Approved by the owner in principle on 2026-10-19 (admin UI plan, owner answer 4:
 | Audit | `pnpm audit:prod` exit 0 (no known vulnerabilities) on 2026-10-19 |
 | Alternatives considered | a hand-written router (the plan's recommendation, about 200 lines; rejected by the owner's answer); TanStack Router (MIT; typed routes, larger, brings its own conventions) |
 
+Decision 2026-12-01 (owner's approval): the pin moved from 8.4.0 to **8.5.1** because `pnpm audit:prod` failed on two high-severity advisories for `>=8.0.0 <8.5.1` (GHSA-2rq8-3rm6-2w8f, SSR route-manifest denial of service; GHSA-qhgm-jj2j-75wj, prototype pollution in the vendored turbo-stream deserializer). The admin uses neither SSR nor framework-mode data streaming, but the CI gate blocks every PR. 8.5.1 was published 2026-10-27 (more than two weeks earlier); 8.5.2 and 8.5.3 were younger than two weeks and not taken. License stays MIT; no transitive package added (the lockfile only lists the optional `@types/react` and `@types/react-dom` peers).
+
 Also added to `apps/admin`, no new external package: `vitest` 5.0.4 (dev, same pin as the other packages), `@fluxkit/api-client` (workspace, runtime) and `@fluxkit/core` (workspace, devDependency used by tests only to compare copied constants; a test checks that the bundle contains no zod).
 
 ## Decision 2026-10-14: Python-2.0 for `argparse` at runtime
@@ -181,6 +183,10 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 - It is a **data processor** of payment data: it receives the order amount and currency, our payment attempt id (`reference`), the payment description ("Order <number>"), the basket lines (product titles, quantities, prices, SKUs, the shipping line) and the shop's return and webhook URLs; the shopper enters card data on Monobank's own page (the shop never sees it). It sends back the payment status, the card system and masked card number (the plugin keeps the system and the last four digits only) and refund records. No shopper name, email or address is sent (`customerEmails` is not used). Its data location, processor terms and settlement terms are UNKNOWN (M25): the owner obtains them with the merchant contract before production and names Monobank in the shop's privacy notice (input to the privacy plan).
 - Only when `PAYMENT_PROVIDERS_ENABLED` names `monobank`; otherwise nothing is sent to Monobank. The live check S1 (test token) has not been run.
 
+## Added in payment choice PR2 (WayForPay, an external HTTP API; not live)
+- **WayForPay** (`https://api.wayforpay.com/api`, invoice pages on `https://secure.wayforpay.com`, ADR 0062): an external service used by `packages/providers/wayforpay` with Node's built-in `fetch` and `node:crypto` (HMAC-MD5 signatures); no npm package is installed (the plugin uses `zod` 4.6.7, already pinned). Nothing of WayForPay runs in or ships with our code, so no licence applies to the template. Commercial terms are the merchant contract's.
+- **Stub-tested only; live activation blocked pending S1.** The code-owned gate (`STUB_ONLY_PAYMENT_PROVIDERS`, `docs/contracts/config.md`) refuses it in production and never offers it for new work elsewhere, and the plugin refuses any non-loopback transport; no request has ever been sent to WayForPay. It would be a **data processor** of payment data once live (see `docs/privacy/processors.md`); its data location, processor and settlement terms are UNKNOWN (W1, W9).
+
 ## Recorded in privacy plan step 11 (Nova Post, an external HTTP API)
 - **Nova Post** (`https://api.novapost.com/v.1.0`, sandbox `https://api-stage.novapost.com/v.1.0`, ADR 0030): an external service called over HTTPS by `packages/providers/nova-post` with Node's built-in `fetch`; no npm package is installed (the plugin uses `zod` 4.6.7, already pinned). Nothing of Nova Post runs in or ships with our code, so no licence applies to the template. The plugin existed before this record; it is added here because it receives personal data.
 - It receives the recipient's first and last name and phone, the pickup point, the order number as client reference, tracking numbers for status calls and the sender profile of the shop (name, phone, email, company); the plugin sends no recipient email. Whether it is a processor or an independent controller, its data location and its terms are UNKNOWN (privacy plan task O2): `TODO(fluxkit): legal review`, listed in `docs/privacy/processors.md`.
@@ -195,7 +201,11 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 
 ## Added for automatic deployment (2026-11-12, plan `docs/plans/2026-11-12-deploy-workflow.md`)
 - **Docker Hub** (`docker.io`): an external registry that stores the production images pushed by `.github/workflows/deploy.yml`. Nothing of it ships in our code; the images hold no personal data and no secret (the Dockerfile reads none at build time). Repositories are public unless made private (`docs/deployment.md`, "Automatic deployment").
-- **GitHub Actions** used only by that workflow, nothing installed into our packages: `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7` (all Apache-2.0, from Docker's own GitHub organisation), versions kept current by Dependabot like the others.
+- **GitHub Actions** used only by that workflow, nothing installed into our packages: `docker/setup-buildx-action` v4, `docker/login-action` v4, `docker/build-push-action` v7 (all Apache-2.0, from Docker's own GitHub organisation), versions kept current by Dependabot like the others. Since 2026-11-27 every action of both workflows is pinned to a full commit SHA with the version in a comment (deploy review D11, `docs/plans/2026-11-27-deploy-review.md`): a moved tag cannot change what runs next to the deploy secrets.
+
+## External backup host tool
+
+- **restic** (BSD-2-Clause) is an optional host package for client-side encrypted backups with SFTP or S3, retention and repository verification. The host script uses `jq` to read snapshot metadata. Setup is in [the backup guide](../infra/backup/README.md).
 
 ## Added in the playful default (Rubik font, SIL OFL 1.1)
 
@@ -215,3 +225,11 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 
 - Email fallback (ADR 0056 step 2) adds no third-party dependency. All selected processors require the shared suppression guard/migration 0017 and their own authenticated webhook setup before fallback startup; migration 0018 stores operational route/cooldown/probe state and indexes retained acceptance counts. The same shared 8/s pacer applies across the chain. Safe response-based routing never uses the advisory usage meter or bypasses recipient suppression/ambiguity pins.
 - The meter reports retained accepted sends by provider across all accounts, UTC daily/monthly, with `lowerBound: true`; cleanup/erasure may reduce counts and account history is unknown. Defaults: Resend 100/day and 3,000/month; Brevo 300/day and null/month; other providers null/null, overridden by server `EMAIL_USAGE_LIMITS`. No remaining balance, credential identity or automatic local-threshold routing is inferred. TODO(fluxkit): not live-verified — provider send/quota/reset/queue behaviour; owner/legal review and authorized live checks remain open for every configured primary/fallback processor.
+
+### Nova Post COD (stub only)
+No new external service or package ships for collection. The COD request and response fixtures use invented data only. Existing Nova Post freight traffic is unchanged. Any live COD integration and its recipient/processor declarations require the owner’s S1 and legal review.
+
+## Client folder fonts (SIL OFL 1.1)
+
+- Owner approval 2026-12-01 covers Montserrat and Golos Text on Rubik's terms; the delegation of 2026-12-02 extends the approval to font files under `clients/*/files/` (ADR 0065).
+- Unmodified or losslessly converted to WOFF2 only, font name unchanged; OFL text stays next to the files and every shipped font is listed in the third-party notices. Not an approval for code packages. No client font files ship with the mechanism PR.

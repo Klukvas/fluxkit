@@ -73,11 +73,16 @@ export const AUTH_LINK_PAGES = Object.freeze({
   "customer.verify_email": { purpose: "email_verification", path: "account/verify-email" },
 } as const satisfies Record<string, { purpose: AuthTokenPurpose; path: string }>);
 
-/** The order mails that carry a link to the order (placed, paid, shipped); the others (cancelled, expired) have none. */
+/**
+ * The order mails that carry a link to the order (placed, paid, shipped, and the cash-on-delivery dispatch and settlement
+ * of ADR 0063 step 5); the others (cancelled, expired) have none.
+ */
 export const ORDER_LINK_TEMPLATES: ReadonlySet<string> = new Set([
   "order.placed",
   "order.paid",
   "shipment.created",
+  "order.cod_dispatched",
+  "order.cod_settled",
 ]);
 
 const TOKEN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

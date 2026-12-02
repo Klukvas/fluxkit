@@ -77,6 +77,8 @@ describe("orderPaymentSection: the payment block per order status", () => {
     for (const status of ["paid", "fulfilled"] as const) {
       expect(orderPaymentSection(order(status, "paid"), true)).toMatchObject({
         action: "none",
+        paymentMethod: null,
+        canChangeMethod: false,
         status: "paid",
       });
       for (const attempt of [null, "waiting", "processing", "failed", "expired"] as const) {
@@ -97,6 +99,8 @@ describe("orderPaymentSection: the payment block per order status", () => {
         status,
       ).toEqual({
         action: "none",
+        paymentMethod: null,
+        canChangeMethod: false,
         status: "failed",
         failureCategory: "not_accepted",
         expiresAt: "2026-11-06T12:00:00.000Z",
@@ -120,10 +124,12 @@ describe("orderPaymentSection: the payment block per order status", () => {
     }
   });
 
-  it("shows nothing without online payment, in every status", () => {
+  it("preserves payment evidence when online payments are disabled, but offers no new payment", () => {
     for (const status of ORDER_STATUSES) {
-      expect(orderPaymentSection(order(status, "paid", true), false)).toBeNull();
-      expect(orderPaymentSection(order(status, "failed", true, "not_accepted"), false)).toBeNull();
+      expect(orderPaymentSection(order(status, null, false), false)).toBeNull();
+      const evidence = orderPaymentSection(order(status, "failed", false, "not_accepted"), false);
+      expect(evidence?.status).toBe("failed");
+      expect(evidence?.action).toBe("none");
     }
   });
 });

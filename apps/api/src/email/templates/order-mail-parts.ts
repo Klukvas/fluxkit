@@ -1,4 +1,5 @@
 import { html, type EmailRenderContext, type SafeHtml } from "@fluxkit/core";
+import { paragraphHtml } from "./account-mail-parts.js";
 import { actionHtml } from "./account-mail-parts.js";
 import { formatMessage } from "./email-messages.js";
 import { formatOrderMoney } from "./order-mail-money.js";
@@ -65,9 +66,15 @@ export interface TotalRow {
   readonly label: string;
   readonly amount: number;
   readonly strong?: boolean;
+  /** A saving shown as a reduction (`formatOrderMoney`'s minus sign); the `amount` itself stays positive. */
+  readonly reduction?: boolean;
 }
 
-/** Label and amount rows (subtotal, shipping, discount, total). */
+function amountText(row: TotalRow, currency: string): string {
+  return formatOrderMoney(row.amount, currency, row.reduction === true ? "reduction" : "plain");
+}
+
+/** Label and amount rows (subtotal, shipping, discount lines, total). */
 export function totalsHtml(
   context: EmailRenderContext,
   rows: readonly TotalRow[],
@@ -79,7 +86,7 @@ export function totalsHtml(
     return html`<tr>
       <td style="padding:${theme.space.xs} 0;${weight}">${row.label}</td>
       <td style="padding:${theme.space.xs} 0;text-align:right;${weight}">
-        ${formatOrderMoney(row.amount, currency)}
+        ${amountText(row, currency)}
       </td>
     </tr>`;
   });
@@ -117,7 +124,7 @@ export function orderLinesText(
 }
 
 export function totalsText(rows: readonly TotalRow[], currency: string): string[] {
-  return rows.map((row) => `${row.label}: ${formatOrderMoney(row.amount, currency)}`);
+  return rows.map((row) => `${row.label}: ${amountText(row, currency)}`);
 }
 
 /**
@@ -138,4 +145,16 @@ export function orderLinkParts(
     html: actionHtml(context, href, button, hint),
     text: ["", `${button}: ${href}`],
   };
+}
+
+/** Optional for queued v1 messages. Historical method mappings remain even after a plugin is removed. */
+export function paymentMethodParts(
+  context: EmailRenderContext,
+  templateKey: string,
+  method: string | null | undefined,
+): { html: SafeHtml; text: string[] } {
+  if (method == null || !Object.hasOwn(context.messages, `${templateKey}.payment_method.${method}`))
+    return { html: html``, text: [] };
+  const label = formatMessage(context.messages, `${templateKey}.payment_method.${method}`);
+  return { html: paragraphHtml(context, label), text: [label, ""] };
 }

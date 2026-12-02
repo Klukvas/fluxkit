@@ -104,6 +104,34 @@ const markers = {
 };
 
 describe("SiteHeader follows config/header.ts", () => {
+  it("renders the same plain language list in the named phone section and the row disclosure", () => {
+    const config: HeaderConfig = {
+      blocks: ["menu", "logo", "navigation", "controls"],
+      controls: ["language"],
+      navigation: { categoryLimit: 0, links: [{ labelKey: "nav.catalog", href: "/catalog" }] },
+    };
+    const html = header(config);
+    const section = html.match(
+      /<nav aria-label="§locale.switcher.label" class="fk-menu-language">(.*?)<\/nav>/,
+    )?.[1];
+    expect(section).toBeDefined();
+    expect(section).not.toContain("<details");
+    expect(section).toContain('<span lang="en" aria-current="true"');
+    expect(section).toContain('<a lang="uk" hrefLang="uk" href="/uk" class="fk-menu-item">');
+    expect(section).toContain('class="fk-flag fk-flag-ua"');
+    expect(section).toContain('class="fk-flag fk-flag-gb"');
+    const row = html.slice(html.indexOf(markers.controls));
+    expect(row).toContain('<nav aria-label="§locale.switcher.label" class="max-sm:hidden">');
+    expect(row).toContain(section);
+
+    const withoutMenu = header({ ...config, blocks: ["logo", "controls"] });
+    expect(withoutMenu).not.toContain("fk-menu-language");
+    expect(withoutMenu).not.toContain('max-sm:hidden"><details');
+    const withoutLanguage = header({ ...config, controls: ["cart"] });
+    expect(withoutLanguage).not.toContain("fk-menu-language");
+    expect(withoutLanguage).not.toContain(markers.language);
+  });
+
   it("renders the blocks and the controls in the configured order", () => {
     const html = header({
       blocks: ["menu", "search", "logo", "navigation", "controls"],
@@ -118,7 +146,11 @@ describe("SiteHeader follows config/header.ts", () => {
       markers.controls,
     ]);
     expect(blocks).toEqual(ascending(blocks));
-    const controls = order(html, [markers.account, markers.cart, markers.language]);
+    const controls = order(html.slice(html.indexOf(markers.controls)), [
+      markers.account,
+      markers.cart,
+      markers.language,
+    ]);
     expect(controls).toEqual(ascending(controls));
   });
 

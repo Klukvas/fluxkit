@@ -18,7 +18,10 @@ export const EMAIL_TEMPLATE_CATEGORIES = Object.freeze(["account", "order"] as c
 
 export type EmailTemplateCategory = (typeof EMAIL_TEMPLATE_CATEGORIES)[number];
 
-/** The built-in template keys of v1 (decision 14). A feature may register more keys. */
+/**
+ * The built-in template keys (decision 14). A feature may register more keys. The cash-on-delivery mails
+ * (`order.cod_dispatched`, `order.cod_settled`, ADR 0063 step 5) answer the COD order events.
+ */
 export const EMAIL_TEMPLATE_KEYS = Object.freeze([
   "customer.password_reset",
   "customer.password_changed",
@@ -30,6 +33,8 @@ export const EMAIL_TEMPLATE_KEYS = Object.freeze([
   "shipment.created",
   "admin.test",
   "integration.security_alert",
+  "order.cod_dispatched",
+  "order.cod_settled",
 ] as const);
 
 export type BuiltInEmailTemplateKey = (typeof EMAIL_TEMPLATE_KEYS)[number];

@@ -17,6 +17,8 @@ const facts = (overrides: Partial<RetentionOrderFacts> = {}): RetentionOrderFact
   cancelledAt: null,
   expiredAt: null,
   lastRefundAt: null,
+  paidAt: null,
+  paymentMethod: null,
   ...overrides,
 });
 
@@ -92,6 +94,69 @@ describe("orderFinalDate", () => {
       RangeError,
     );
     expect(() => orderFinalDate(facts({ status: "bogus" as never }))).toThrow(RangeError);
+  });
+});
+
+describe("orderFinalDate of a cash-on-delivery order (ADR 0063 §9)", () => {
+  const dispatched = new Date("2026-01-01T00:00:00.000Z");
+  const settled = new Date("2026-03-15T00:00:00.000Z");
+
+  it("is null while the COD order is dispatched but not settled", () => {
+    expect(
+      orderFinalDate(
+        facts({ status: "fulfilled_unpaid", paymentMethod: "cod", fulfilledAt: dispatched }),
+      ),
+    ).toBeNull();
+  });
+
+  it("ages a settled COD order from the settlement (paid_at), never from the dispatch", () => {
+    expect(
+      orderFinalDate(facts({ paymentMethod: "cod", fulfilledAt: dispatched, paidAt: settled })),
+    ).toEqual(settled);
+  });
+
+  it("refuses a settled COD order without paid_at (corrupt data)", () => {
+    expect(() =>
+      orderFinalDate(facts({ paymentMethod: "cod", fulfilledAt: dispatched, paidAt: null })),
+    ).toThrow(RangeError);
+    expect(() => orderFinalDate(facts({ paymentMethod: "cod", fulfilledAt: dispatched }))).toThrow(
+      RangeError,
+    );
+  });
+
+  it("ages a closed or expired COD order from its closure, as any other order", () => {
+    const closed = new Date("2026-04-01T00:00:00.000Z");
+    expect(
+      orderFinalDate(
+        facts({
+          status: "cancelled",
+          paymentMethod: "cod",
+          fulfilledAt: dispatched,
+          cancelledAt: closed,
+        }),
+      ),
+    ).toEqual(closed);
+    expect(
+      orderFinalDate(
+        facts({ status: "expired", paymentMethod: "cod", fulfilledAt: null, expiredAt: closed }),
+      ),
+    ).toEqual(closed);
+  });
+
+  it("keeps the fulfilment time for an order that is not COD, whatever paid_at says", () => {
+    expect(orderFinalDate(facts({ paymentMethod: "monobank", paidAt: settled }))).toEqual(
+      dispatched,
+    );
+    expect(orderFinalDate(facts({ paymentMethod: null, paidAt: settled }))).toEqual(dispatched);
+  });
+
+  it("is never due while the COD order is unsettled, however old", () => {
+    expect(
+      isOrderRetentionDue(
+        facts({ status: "fulfilled_unpaid", paymentMethod: "cod", fulfilledAt: dispatched }),
+        new Date(NOW.getTime() + 1000 * DAY),
+      ),
+    ).toBe(false);
   });
 });
 

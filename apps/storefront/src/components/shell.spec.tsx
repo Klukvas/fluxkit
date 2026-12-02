@@ -73,9 +73,9 @@ describe("SiteShell landmarks and accessibility", () => {
   it("labels every navigation landmark", () => {
     const navs = html.match(/<nav[^>]*>/g) ?? [];
     // main TWICE (the phone menu below `xl`, the "Categories" picker from `xl`; one of them is `display: none` at every width,
-    // 2026-11-15), locale switcher, the footer's two link groups (the `columns` layout: each a navigation named by its
+    // 2026-11-15), locale switcher in the row and phone menu, the footer's two link groups (each named by its
     // visible heading)
-    expect(navs).toHaveLength(5);
+    expect(navs).toHaveLength(6);
     for (const nav of navs) expect(nav).toMatch(/aria-label="§[^"]+"|aria-labelledby="[^"]+"/);
     const mains = navs.filter((nav) => nav.includes('aria-label="§nav.main.label"'));
     expect(mains).toHaveLength(2);
@@ -168,6 +168,30 @@ describe("header and footer size (a loose sanity cap, ADR 0048)", () => {
     // top-level links again, as in the `row` display): 7 707 here, 8 008 in the brand-fork run, so the cap went from 8 000 to
     // 9 000 (plan 2026-11-15-header-categories-position.md; the e2e `first-html` and `pre-hydration-forms` are the real guards).
     expect(new TextEncoder().encode(header).length).toBeLessThan(9000);
+  });
+
+  it("uses the legal page titles for the footer links with real messages", () => {
+    const html = renderToStaticMarkup(
+      <SiteShell
+        themeMode="light"
+        locale="en"
+        messages={en}
+        t={createTranslator(en, "en")}
+        categories={null}
+        searchEnabled={false}
+        year={2026}
+      >
+        Page
+      </SiteShell>,
+    );
+    const footer = html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
+    for (const [slug, title] of [
+      ["privacy", "Privacy policy"],
+      ["terms", "Terms of sale"],
+      ["cookies", "Cookie policy"],
+    ]) {
+      expect(footer).toContain(`<a href="/en/legal/${slug}">${title}</a>`);
+    }
   });
 
   it("keeps the footer under 4 000 bytes", () => {

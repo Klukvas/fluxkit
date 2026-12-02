@@ -35,6 +35,7 @@ describe("planOrderAnonymisation (ADR 0033 decision 6)", () => {
       shippingAddress: { countryCode: "UA" },
       billingAddress: { countryCode: "UA" },
       cancellationReason: null,
+      codClosureEvidence: null,
       accessTokenHash: null,
       accessExpiresAt: null,
       requestFingerprint: NEW,
@@ -119,6 +120,7 @@ describe("the anonymisation plan as data", () => {
       "access_token_hash",
       "billing_address",
       "cancellation_reason",
+      "cod_closure_evidence",
       "contact_erased_at",
       "email",
       "first_name",
@@ -141,6 +143,7 @@ describe("the anonymisation plan as data", () => {
       "currency",
       "placed_at",
       "payment_reference",
+      "payment_method",
     ]) {
       expect(ORDER_COLUMNS_KEPT_ON_ANONYMISATION).toContain(required);
     }

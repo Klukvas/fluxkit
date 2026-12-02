@@ -5,6 +5,7 @@ import {
   SHIPPING_PROVIDER_METADATA,
   shippingProviderMetadata,
   type CarrierReportedShipmentStatus,
+  type CashOnDeliveryCapability,
   type CityResult,
   type EstimateRequest,
   type Money,
@@ -76,6 +77,17 @@ interface StoredWaybill {
   cancelled: boolean;
 }
 
+/** The fake carrier collects cash on delivery in UAH (ADR 0063 §8). */
+export const FAKE_CASH_ON_DELIVERY: CashOnDeliveryCapability = Object.freeze({
+  currencies: Object.freeze(["UAH"]),
+});
+
+/**
+ * What the fake answers as the accepted COD amount of a COD waybill: `echo` (the requested amount, as a carrier that
+ * confirms it) or `omit` (no echo, so a test can prove the API stores no confirmed amount and refuses the dispatch).
+ */
+export type FakeCodEcho = "echo" | "omit";
+
 const CAPABILITIES: ShippingCapabilities = Object.freeze({
   pickupPoints: true,
   estimate: true,
@@ -134,8 +146,13 @@ export const FAKE_ESTIMATE_MINOR_UNITS = 7_500;
 export class FakeShippingProvider implements ShippingProviderPort {
   readonly code = FAKE_PROVIDER_CODE;
   readonly capabilities = CAPABILITIES;
+  readonly cashOnDelivery = FAKE_CASH_ON_DELIVERY;
+
+  /** Test hook: how a COD waybill's amount is echoed (`reset` restores `echo`). Not part of ShippingProviderPort. */
+  codEcho: FakeCodEcho = "echo";
 
   private readonly failures = new Map<FakeOperation, PendingFailure>();
+  private readonly calls = new Map<FakeOperation, number>();
   private readonly waybills = new Map<string, StoredWaybill>();
   private readonly byClientReference = new Map<string, StoredWaybill>();
   private sequence = 0;
@@ -174,9 +191,16 @@ export class FakeShippingProvider implements ShippingProviderPort {
     waybill.carrierStatusCode = carrierStatusCode;
   }
 
-  /** Forgets every waybill and every planned failure; the waybill counter restarts, so numbers repeat after a reset. */
+  /** How many times `operation` was called since the last reset (lets a test prove a refusal made no carrier call). */
+  callCount(operation: FakeOperation): number {
+    return this.calls.get(operation) ?? 0;
+  }
+
+  /** Forgets every waybill, planned failure and call count; the waybill counter restarts, so numbers repeat after a reset. */
   reset(): void {
     this.failures.clear();
+    this.calls.clear();
+    this.codEcho = "echo";
     this.waybills.clear();
     this.byClientReference.clear();
     this.sequence = 0;
@@ -277,6 +301,7 @@ export class FakeShippingProvider implements ShippingProviderPort {
         trackingNumber: `FAKE${number}`,
         carrierCost: { amount: FAKE_ESTIMATE_MINOR_UNITS, currency: input.declaredValue.currency },
         estimatedDeliveryDate: null,
+        cod: input.cod === undefined || this.codEcho === "omit" ? null : { ...input.cod },
       };
       const stored: StoredWaybill = {
         created,
@@ -413,6 +438,7 @@ export class FakeShippingProvider implements ShippingProviderPort {
     signal: ProviderAbortSignal,
     work: () => T,
   ): Promise<T> {
+    this.calls.set(operation, this.callCount(operation) + 1);
     signal.throwIfAborted();
     const failure = this.takeFailure(operation);
     if (failure !== undefined) {
@@ -430,6 +456,7 @@ export class FakeShippingProvider implements ShippingProviderPort {
     signal: ProviderAbortSignal,
     work: (afterEffect: boolean) => ProviderResult<T>,
   ): Promise<ProviderResult<T>> {
+    this.calls.set(operation, this.callCount(operation) + 1);
     signal.throwIfAborted();
     const failure = this.takeFailure(operation);
     if (failure === undefined) {

@@ -11,6 +11,9 @@ export const SHIPPING_PROVIDER_CODE = /^[a-z][a-z0-9_]{0,63}$/;
  */
 export const TEST_ONLY_SHIPPING_PROVIDERS: readonly string[] = Object.freeze(["fake"]);
 
+/** COD collection stays blocked until S1 is verified. This gate does not affect ordinary freight. */
+export const STUB_ONLY_COD_SHIPPING_PROVIDERS: readonly string[] = Object.freeze(["nova_post"]);
+
 /**
  * Parses the comma-separated SHIPPING_PROVIDERS_ENABLED value into a validated, de-duplicated list of provider codes.
  * An unset or empty value means no shipping provider is loaded. Like FEATURES_ENABLED, a malformed entry fails loudly;

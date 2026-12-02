@@ -30,6 +30,7 @@ export const ORDER_ANONYMISATION_PLAN: readonly OrderAnonymisationStep[] = Objec
     { column: "shipping_address", action: "keep_country_code" },
     { column: "billing_address", action: "keep_country_code" },
     { column: "cancellation_reason", action: "set_null" },
+    { column: "cod_closure_evidence", action: "set_null" },
     { column: "access_token_hash", action: "set_null" },
     { column: "access_expires_at", action: "set_null" },
     { column: "request_fingerprint", action: "replace_with_random_hash" },
@@ -40,6 +41,8 @@ export const ORDER_ANONYMISATION_PLAN: readonly OrderAnonymisationStep[] = Objec
 /**
  * Columns of `sales_order` that anonymisation never changes. `payment_reference` stays: it is the bank or provider
  * reference the accounting record needs (the admin UI tells staff not to type names into it).
+ * `cod_shipment_id` and `cod_closure_disposition` are internal (ADR 0063). The COD closure evidence is operator free
+ * text like the cancellation reason, so the plan clears it.
  */
 export const ORDER_COLUMNS_KEPT_ON_ANONYMISATION: readonly string[] = Object.freeze([
   "id",
@@ -61,6 +64,10 @@ export const ORDER_COLUMNS_KEPT_ON_ANONYMISATION: readonly string[] = Object.fre
   "cancelled_at",
   "expired_at",
   "payment_reference",
+  "payment_method",
+  "cod_shipment_id",
+  "cod_bank_profile_version_id",
+  "cod_closure_disposition",
   "created_at",
   "updated_at",
 ]);
@@ -87,6 +94,7 @@ export interface OrderAnonymisedValues {
   readonly shippingAddress: { readonly countryCode: string } | null;
   readonly billingAddress: { readonly countryCode: string } | null;
   readonly cancellationReason: null;
+  readonly codClosureEvidence: null;
   readonly accessTokenHash: null;
   readonly accessExpiresAt: null;
   readonly requestFingerprint: string;
@@ -124,6 +132,7 @@ export function planOrderAnonymisation(
     shippingAddress: countryOnly(order.shippingAddress),
     billingAddress: countryOnly(order.billingAddress),
     cancellationReason: null,
+    codClosureEvidence: null,
     accessTokenHash: null,
     accessExpiresAt: null,
     requestFingerprint: options.newFingerprint,

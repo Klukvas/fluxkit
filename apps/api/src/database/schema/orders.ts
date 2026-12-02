@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { adminUser } from "./admin-auth.js";
+import { codBankProfileVersion } from "./cod-bank-profile.js";
 import { product, variant } from "./catalog.js";
 import { customer } from "./customers.js";
 import { reservation } from "./pricing-inventory.js";
@@ -40,6 +41,8 @@ const URL_MAX_LENGTH = 2048;
 const CANCELLATION_REASON_MAX_LENGTH = 500;
 const PAYMENT_REFERENCE_MAX_LENGTH = 255;
 const STATUS_CHANGE_REASON_MAX_LENGTH = 500;
+const COD_CLOSURE_EVIDENCE_MAX_LENGTH = 500;
+const COD_CLOSURE_DISPOSITION_LIST = "'returned', 'lost'";
 const CURRENCY_PATTERN = "^[A-Z]{3}$";
 const KIND_PATTERN = "^[a-z][a-z0-9_]{0,63}$";
 const LOCALE_PATTERN = "^[a-z]{2,8}(-[a-z]{2,8})*$";
@@ -47,7 +50,8 @@ const PHONE_PATTERN = "^\\+?[0-9]{7,15}$";
 const SHA256_HEX_PATTERN = "^[0-9a-f]{64}$";
 // ORDER_NUMBER_PATTERN of packages/core: 8 Crockford base32 symbols, `XXXX-XXXX`.
 const ORDER_NUMBER_PATTERN = "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$";
-const ORDER_STATUS_LIST = "'awaiting_payment', 'paid', 'fulfilled', 'cancelled', 'expired'";
+const ORDER_STATUS_LIST =
+  "'awaiting_payment', 'paid', 'fulfilled', 'cancelled', 'expired', 'fulfilled_unpaid'";
 const ORDER_ACTOR_LIST = "'customer', 'guest', 'admin', 'system'";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -97,6 +101,17 @@ export const salesOrder = pgTable(
     expiredAt: timestamp("expired_at", { withTimezone: true }),
     cancellationReason: text("cancellation_reason"),
     paymentReference: text("payment_reference"),
+    paymentMethod: text("payment_method"),
+    // Cash on delivery (ADR 0063 §3): the shipment a dispatch pinned; settlement, closure and the payout bind to it. Its
+    // foreign key (sales_order_cod_shipment_id_fkey, RESTRICT) is composite, (id, cod_shipment_id) -> shipment
+    // (order_id, id), so the pinned shipment is one of this order's own. It lives in the hand-written part of
+    // 0029_cash_on_delivery.sql: declaring it here would need shipping.ts, which imports this file (no import cycles).
+    codShipmentId: uuid("cod_shipment_id"),
+    codBankProfileVersionId: uuid("cod_bank_profile_version_id"),
+    // How a dispatched COD order was closed without a payout: `returned` or `lost` (ADR 0063 §3, owner decision 2).
+    codClosureDisposition: text("cod_closure_disposition"),
+    // The operator's evidence reference for that closure (free text, like payment_reference).
+    codClosureEvidence: text("cod_closure_evidence"),
     // When the contact data was anonymised (privacy erasure or retention, ADR 0033 decision 6); NULL for a live contact.
     contactErasedAt: timestamp("contact_erased_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -195,6 +210,57 @@ export const salesOrder = pgTable(
       "sales_order_payment_reference_check",
       sql`${t.paymentReference} IS NULL OR char_length(${t.paymentReference}) BETWEEN 1 AND ${sql.raw(`${PAYMENT_REFERENCE_MAX_LENGTH}`)}`,
     ),
+    check(
+      "sales_order_payment_method_check",
+      sql`${t.paymentMethod} IS NULL OR ${t.paymentMethod} ~ '^[a-z][a-z0-9_]{0,63}$'`,
+    ),
+    // Status and timestamp invariants (ADR 0063 §2 and §10). Migration 0029 refuses to add them while a legacy row
+    // breaks one (docs/migrations/0029-cash-on-delivery.md).
+    check(
+      "sales_order_paid_at_check",
+      sql`${t.status} NOT IN ('paid', 'fulfilled') OR ${t.paidAt} IS NOT NULL`,
+    ),
+    check(
+      "sales_order_fulfilled_at_check",
+      sql`${t.status} NOT IN ('fulfilled', 'fulfilled_unpaid') OR ${t.fulfilledAt} IS NOT NULL`,
+    ),
+    check(
+      "sales_order_cod_shipment_check",
+      sql`${t.status} <> 'fulfilled_unpaid' OR ${t.codShipmentId} IS NOT NULL`,
+    ),
+    // A dispatched, unsettled COD order has no payment time: settlement sets it together with `fulfilled`.
+    check(
+      "sales_order_fulfilled_unpaid_paid_at_check",
+      sql`${t.status} <> 'fulfilled_unpaid' OR ${t.paidAt} IS NULL`,
+    ),
+    // A COD order is never `paid`: it goes from `fulfilled_unpaid` straight to `fulfilled` (ADR 0063 §2).
+    check(
+      "sales_order_cod_paid_status_check",
+      sql`${t.paymentMethod} IS DISTINCT FROM 'cod' OR ${t.status} <> 'paid'`,
+    ),
+    // Only a cash-on-delivery order pins a shipment.
+    check(
+      "sales_order_cod_shipment_method_check",
+      sql`${t.codShipmentId} IS NULL OR ${t.paymentMethod} = 'cod'`,
+    ),
+    check(
+      "sales_order_cod_closure_disposition_check",
+      sql`${t.codClosureDisposition} IS NULL OR ${t.codClosureDisposition} IN (${sql.raw(COD_CLOSURE_DISPOSITION_LIST)})`,
+    ),
+    // A disposition only on a cancelled COD order that was dispatched.
+    check(
+      "sales_order_cod_closure_state_check",
+      sql`${t.codClosureDisposition} IS NULL OR (${t.status} = 'cancelled' AND ${t.paymentMethod} = 'cod' AND ${t.fulfilledAt} IS NOT NULL)`,
+    ),
+    // A closed COD order was never paid (owner decision 3: it releases its discount code).
+    check(
+      "sales_order_cod_closure_unpaid_check",
+      sql`${t.status} <> 'cancelled' OR ${t.codClosureDisposition} IS NULL OR ${t.paidAt} IS NULL`,
+    ),
+    check(
+      "sales_order_cod_closure_evidence_check",
+      sql`${t.codClosureEvidence} IS NULL OR (${t.codClosureDisposition} IS NOT NULL AND char_length(${t.codClosureEvidence}) BETWEEN 1 AND ${sql.raw(`${COD_CLOSURE_EVIDENCE_MAX_LENGTH}`)})`,
+    ),
     index("sales_order_customer_id_placed_at_idx").on(t.customerId, t.placedAt.desc()),
     // The expiry job: awaiting_payment orders whose expires_at has passed.
     index("sales_order_status_expires_at_idx").on(t.status, t.expiresAt),
@@ -202,6 +268,16 @@ export const salesOrder = pgTable(
     index("sales_order_placed_at_idx").on(t.placedAt.desc()),
     // The admin search by exact email.
     index("sales_order_email_idx").on(t.email),
+    foreignKey({
+      name: "sales_order_cod_bank_profile_version_id_fkey",
+      columns: [t.codBankProfileVersionId],
+      foreignColumns: [codBankProfileVersion.id],
+    }).onDelete("restrict"),
+    index("sales_order_cod_bank_profile_version_id_idx").on(t.codBankProfileVersionId),
+    check(
+      "sales_order_cod_bank_profile_pin_check",
+      sql`${t.codBankProfileVersionId} IS NULL OR ${t.paymentMethod} IS NOT DISTINCT FROM 'cod'`,
+    ),
   ],
 );
 
@@ -226,6 +302,9 @@ export const orderItem = pgTable(
     compareAtAmount: money("compare_at_amount"),
     quantity: integer("quantity").notNull(),
     lineTotal: money("line_total").notNull(),
+    // Positive savings allocated to this line by the order's discount snapshot (`order_discount`); the line stays gross.
+    // 0 on a line without a discount and on every order placed before migration 0028 (allocation unavailable there).
+    discountAmount: money("discount_amount").notNull().default(0),
     currency: text("currency").notNull(),
     requiresShipping: boolean("requires_shipping").notNull(),
     createdAt: createdAt(),
@@ -279,6 +358,11 @@ export const orderItem = pgTable(
       sql`${t.lineTotal} >= 0 AND ${t.lineTotal} <= ${sql.raw(`${MAX_AMOUNT}`)}`,
     ),
     check("order_item_line_total_sum_check", sql`${t.lineTotal} = ${t.unitAmount} * ${t.quantity}`),
+    // greatest(): a negative line total is reported by its own CHECK, not as a discount larger than the line.
+    check(
+      "order_item_discount_amount_check",
+      sql`${t.discountAmount} >= 0 AND ${t.discountAmount} <= greatest(${t.lineTotal}, 0)`,
+    ),
     check("order_item_currency_check", sql`${t.currency} ~ ${sql.raw(`'${CURRENCY_PATTERN}'`)}`),
     index("order_item_product_id_idx").on(t.productId),
     index("order_item_variant_id_idx").on(t.variantId),
@@ -322,7 +406,9 @@ export const orderAdjustment = pgTable(
       "order_adjustment_source_check",
       sql`${t.source} IS NULL OR char_length(${t.source}) BETWEEN 1 AND ${sql.raw(`${CODE_MAX_LENGTH}`)}`,
     ),
-    index("order_adjustment_order_id_idx").on(t.orderId),
+    // The target of order_discount's composite foreign key: a snapshot names an adjustment of its own order. Its index
+    // leads with order_id, so it also serves the order's adjustment reads (0028 dropped the plain order_id index).
+    unique("order_adjustment_order_id_id_key").on(t.orderId, t.id),
   ],
 );
 

@@ -110,11 +110,13 @@ function goodProvider(): ShippingProviderPort {
     },
     createWaybill: (input, s) => {
       guard(s);
+      const sequence = String(waybills.size + 1);
       const created: WaybillCreated = {
-        providerRef: "w1",
-        trackingNumber: "20450000000001",
+        providerRef: `w${sequence}`,
+        trackingNumber: `2045000000000${sequence}`,
         carrierCost: { amount: 8_000, currency: input.declaredValue.currency },
         estimatedDeliveryDate: "2026-10-27",
+        cod: input.cod ?? null,
       };
       waybills.set(created.providerRef, { created, ref: input.clientReference });
       return Promise.resolve(providerOk(created));
@@ -159,6 +161,101 @@ function goodProvider(): ShippingProviderPort {
     },
   };
 }
+
+/** The scenario's COD waybill (ADR 0063 §8): another client reference, the amount the carrier collects. */
+const codScenario: ShippingProviderContractScenario = {
+  ...scenario,
+  codWaybill: {
+    ...scenario.waybill,
+    clientReference: "FK-000002",
+    cod: { amount: 12_500, currency: "UAH" },
+  },
+};
+
+function codProvider(): ShippingProviderPort {
+  return { ...goodProvider(), cashOnDelivery: { currencies: ["UAH"] } };
+}
+
+describe("checkShippingProviderContract: cash on delivery (ADR 0063 §8)", () => {
+  it("finds nothing wrong with a COD provider that echoes the accepted amount on create and lookup", async () => {
+    expect(await checkShippingProviderContract(codProvider(), codScenario)).toEqual([]);
+  });
+
+  it("a provider without the capability is not asked for a COD waybill, even when the scenario has one", async () => {
+    const provider = goodProvider();
+    const requests: unknown[] = [];
+    const create = provider.createWaybill;
+    provider.createWaybill = (input, s) => {
+      requests.push(input.cod);
+      return create(input, s);
+    };
+    expect(await checkShippingProviderContract(provider, codScenario)).toEqual([]);
+    expect(requests).toEqual([undefined]);
+  });
+
+  it("reports each broken COD rule", async () => {
+    const cases: [string, () => ShippingProviderPort, ShippingProviderContractScenario, RegExp][] =
+      [
+        [
+          "malformed capability",
+          () => ({ ...goodProvider(), cashOnDelivery: { currencies: ["uah"] } }),
+          codScenario,
+          /cashOnDelivery/,
+        ],
+        ["no COD scenario", codProvider, scenario, /scenario has no COD waybill/],
+        [
+          "no echo on create",
+          () => {
+            const provider = codProvider();
+            const create = provider.createWaybill;
+            provider.createWaybill = async (input, s) => {
+              const result = await create(input, s);
+              return result.ok ? providerOk({ ...result.value, cod: null }) : result;
+            };
+            return provider;
+          },
+          codScenario,
+          /createWaybill \(COD\) did not echo/,
+        ],
+        [
+          "no echo on lookup",
+          () => {
+            const provider = codProvider();
+            const find = provider.findWaybill;
+            provider.findWaybill = async (input, s) => {
+              const result = await find(input, s);
+              return result.ok && result.value !== null
+                ? providerOk({ ...result.value, cod: undefined })
+                : result;
+            };
+            return provider;
+          },
+          codScenario,
+          /findWaybill \(COD\) did not echo/,
+        ],
+        [
+          "an echo on a waybill without COD",
+          () => {
+            const provider = codProvider();
+            const create = provider.createWaybill;
+            provider.createWaybill = async (input, s) => {
+              const result = await create(input, s);
+              return result.ok
+                ? providerOk({ ...result.value, cod: { amount: 1, currency: "UAH" } })
+                : result;
+            };
+            return provider;
+          },
+          codScenario,
+          /waybill without COD echoed a COD amount/,
+        ],
+      ];
+    for (const [name, make, chosen, expected] of cases) {
+      const violations = await checkShippingProviderContract(make(), chosen);
+      expect(violations.join("\n"), name).toMatch(expected);
+    }
+  });
+});
 
 describe("checkShippingProviderContract", () => {
   it("finds nothing wrong with a provider that keeps the rules", async () => {

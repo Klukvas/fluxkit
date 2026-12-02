@@ -1,41 +1,37 @@
+import { hasPinnedCodBankProfile } from "../../integrations/cod-bank-profile-metadata.js";
+import { resolvePinnedCodBankProfile } from "../../integrations/cod-bank-profile-runtime.js";
+import { COD_BANK_PROFILE_CARRIER, CodCarrierPolicy } from "../registry/cod-carrier-policy.js";
 import { IntegrationUnavailableError } from "../../integrations/installed-integrations.js";
 import { lockShippingProfile } from "../registry/shipping-profile-lock.js";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
-  CARRIER_REFERENCE_PATTERN,
   createMoney,
   decideShipmentTransition,
+  isCodPaymentMethod,
   isTrackedShipmentStatus,
-  MAX_AMOUNT,
   PROVIDER_CODE_NOT_SENT,
   SHIPPING_LIMITS,
+  type CodBankProfile,
   type Money,
-  type ProviderFailureReason,
   type ShipmentPayer,
   type ShipmentStatus,
   type ShippingCapability,
   type ShippingDestination,
   type ShippingProviderPort,
-  type WaybillCreated,
   type WaybillLookup,
   type WaybillRequest,
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../../auth/clock.js";
 import { retryOnDeadlock } from "../../common/deadlock-retry.js";
 import { isUniqueViolation } from "../../common/postgres-errors.js";
-import {
-  notFound,
-  ProblemException,
-  ruleViolation,
-  shippingProviderUnavailable,
-  validationFailed,
-} from "../../common/problem.js";
+import { notFound, ruleViolation, validationFailed } from "../../common/problem.js";
 import { withTransaction, type DbExecutor, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { parseAddress } from "../../orders/order-view.js";
 import {
   OrdersRepository,
   type OrderRow,
+  type OrderShippingRow,
   type ShipmentRow,
 } from "../../orders/orders.repository.js";
 import { orderPickupPointSchema } from "../../orders/orders.schemas.js";
@@ -45,10 +41,21 @@ import {
   SHIPMENT_CALL_TIMEOUTS,
   type ShipmentCallTimeouts,
 } from "../registry/provider-timeouts.js";
-import { callProvider, describeOutcome, type ProviderCallOutcome } from "./provider-call.js";
+import { CodShipmentsService, type CodCreateClaim } from "./cod-shipments.service.js";
+import { callProvider, describeOutcome } from "./provider-call.js";
 import { ShipmentChanges, type ShipmentActorRef } from "./shipment-changes.js";
+import {
+  activeShipmentExists,
+  codRefusal,
+  invalidShipmentTransition,
+  orderNotPaid,
+  providerProblem,
+  reconcileTooEarly,
+  shipmentProviderUnavailable,
+} from "./shipment-problems.js";
 import { ShipmentTrackingService } from "./shipment-tracking.service.js";
 import { shipmentStatusOf, toAdminShipment, type AdminShipmentView } from "./shipment-view.js";
+import { checkWaybill, codAmountOf, type CheckedWaybill } from "./shipment-waybill.js";
 import type {
   CreateShipmentBody,
   CreateShipmentResult,
@@ -57,8 +64,7 @@ import type {
 import { ShipmentsRepository } from "./shipments.repository.js";
 import { nextPollAfterAnswer, nextTrackAtOf } from "./tracking-schedule.js";
 
-/** `Retry-After` of a `503 shipping_provider_unavailable` from a shipment route. */
-export const SHIPMENT_RETRY_AFTER_SECONDS = 30;
+export { SHIPMENT_RETRY_AFTER_SECONDS } from "./shipment-problems.js";
 
 /** A `pending` row older than this was left by a crash between the two transactions of a create: reconcile may settle it. */
 export const STALE_PENDING_MS = 2 * 60_000;
@@ -97,12 +103,16 @@ export interface ShipmentLabel {
   readonly filename: string;
 }
 
-/** The answer of a create or reconcile split into what may be stored; `undefined` refs mean the answer broke the port. */
-interface CheckedWaybill {
-  readonly providerRef: string;
-  readonly trackingNumber: string;
-  /** `null` also when the carrier's cost was malformed or in another currency (logged; the waybill is still stored). */
-  readonly carrierCostAmount: number | null;
+/** What the first transaction of a create hands to the carrier call. */
+interface PreparedCreate {
+  readonly row: ShipmentRow;
+  readonly request: WaybillRequest;
+  readonly provider: ShippingProviderPort;
+}
+
+/** A cash-on-delivery shipment (ADR 0063 §6): its results go through `CodShipmentsService`. */
+function isCod(row: ShipmentRow): boolean {
+  return codAmountOf(row) !== null;
 }
 
 /**
@@ -130,7 +140,9 @@ export class ShipmentsService {
     @Inject(ShipmentsRepository) private readonly shipments: ShipmentsRepository,
     @Inject(ShipmentChanges) private readonly changes: ShipmentChanges,
     @Inject(ShipmentTrackingService) private readonly tracking: ShipmentTrackingService,
+    @Inject(CodShipmentsService) private readonly cod: CodShipmentsService,
     @Inject(ShippingProviders) private readonly registry: ShippingProviders,
+    @Inject(CodCarrierPolicy) private readonly codCarrier: CodCarrierPolicy,
     @Inject(SHIPMENT_CALL_TIMEOUTS) private readonly timeouts: ShipmentCallTimeouts,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -154,7 +166,7 @@ export class ShipmentsService {
   ): Promise<CreateShipmentResult> {
     const actor: ShipmentActorRef = { type: "admin", adminId };
     const now = this.clock.now();
-    let prepared: { row: ShipmentRow; request: WaybillRequest; provider: ShippingProviderPort };
+    let prepared: PreparedCreate;
     try {
       prepared = await this.inTransaction((tx) => this.prepare(tx, orderId, actor, body, now));
     } catch (error) {
@@ -175,7 +187,9 @@ export class ShipmentsService {
       provider.createWaybill(request, signal),
     );
     const waybill =
-      outcome.kind === "ok" ? this.checkWaybill(row, outcome.value, "createWaybill") : undefined;
+      outcome.kind === "ok"
+        ? checkWaybill(row, outcome.value, "createWaybill", this.logger)
+        : undefined;
     let to: ShipmentStatus;
     let failure: CreateShipmentResult["failure"] = null;
     if (waybill !== undefined) {
@@ -196,7 +210,9 @@ export class ShipmentsService {
         `Shipment ${row.id} createWaybill: ${outcome.kind === "ok" ? "answer breaks the port" : describeOutcome(outcome)}; now ${to}`,
       );
     }
-    const settled = await this.settle(row.id, ["pending"], to, actor, waybill, now);
+    const settled = isCod(row)
+      ? await this.cod.settleCreate({ row, expected: ["pending"], to, waybill, actor })
+      : await this.settle(row.id, ["pending"], to, actor, waybill, now);
     return { shipment: await this.view(this.database, settled), failure };
   }
 
@@ -217,26 +233,21 @@ export class ShipmentsService {
         "shipment_not_unknown",
       );
     }
-    const provider = await this.requireBoundProvider(row, "waybills");
-    const lookup: WaybillLookup = {
-      clientReference: row.clientReference,
-      createdAfter: new Date(row.createdAt.getTime() - FIND_WAYBILL_MARGIN_MS).toISOString(),
-      createdBefore: new Date(now.getTime() + FIND_WAYBILL_MARGIN_MS).toISOString(),
-    };
-    const outcome = await callProvider(this.timeouts.waybillMs, (signal) =>
-      provider.findWaybill(lookup, signal),
-    );
-    if (outcome.kind !== "ok") {
-      this.logger.warn(`Shipment ${row.id} findWaybill: ${describeOutcome(outcome)}`);
-      throw providerProblem(outcome);
-    }
-    let waybill: CheckedWaybill | undefined;
-    if (outcome.value !== null) {
-      waybill = this.checkWaybill(row, outcome.value, "findWaybill");
+    const waybill = await this.lookUp(row, now);
+    if (isCod(row)) {
+      // COD (ADR 0063 §6): a missing waybill is never conclusive, however old; only a person confirms absence.
       if (waybill === undefined) {
-        this.logger.warn(`Shipment ${row.id} findWaybill: answer breaks the port`);
-        throw shipmentProviderUnavailable();
+        this.logger.warn(`Shipment ${row.id} findWaybill: not found; a COD claim stays open`);
+        throw codRefusal("waybill_not_found");
       }
+      const settled = await this.cod.settleCreate({
+        row,
+        expected: [status],
+        to: "created",
+        waybill,
+        actor,
+      });
+      return this.view(this.database, settled);
     }
     const age = now.getTime() - row.createdAt.getTime();
     if (waybill === undefined && age < RECONCILE_NOT_FOUND_MIN_AGE_MS) {
@@ -256,9 +267,38 @@ export class ShipmentsService {
     return this.view(this.database, settled);
   }
 
+  /** `findWaybill` for a shipment: the stored part of the waybill, `undefined` when the carrier has none; throws on failure. */
+  private async lookUp(row: ShipmentRow, now: Date): Promise<CheckedWaybill | undefined> {
+    const provider = await this.requireBoundProvider(row, "waybills");
+    const lookup: WaybillLookup = {
+      clientReference: row.clientReference,
+      createdAfter: new Date(row.createdAt.getTime() - FIND_WAYBILL_MARGIN_MS).toISOString(),
+      createdBefore: new Date(now.getTime() + FIND_WAYBILL_MARGIN_MS).toISOString(),
+    };
+    const outcome = await callProvider(this.timeouts.waybillMs, (signal) =>
+      provider.findWaybill(lookup, signal),
+    );
+    if (outcome.kind !== "ok") {
+      this.logger.warn(`Shipment ${row.id} findWaybill: ${describeOutcome(outcome)}`);
+      throw providerProblem(outcome);
+    }
+    if (outcome.value === null) {
+      return undefined;
+    }
+    const waybill = checkWaybill(row, outcome.value, "findWaybill", this.logger);
+    if (waybill === undefined) {
+      this.logger.warn(`Shipment ${row.id} findWaybill: answer breaks the port`);
+      throw shipmentProviderUnavailable();
+    }
+    return waybill;
+  }
+
   async cancel(orderId: string, shipmentId: string, adminId: string): Promise<AdminShipmentView> {
     const actor: ShipmentActorRef = { type: "admin", adminId };
     const row = await this.requireShipment(orderId, shipmentId);
+    if (isCod(row)) {
+      return this.view(this.database, await this.cancelCod(row, actor));
+    }
     if (!decideShipmentTransition(shipmentStatusOf(row.status), "cancelled", "admin").ok) {
       throw invalidShipmentTransition();
     }
@@ -294,6 +334,37 @@ export class ShipmentsService {
       return result.row;
     });
     return this.view(this.database, cancelled);
+  }
+
+  /**
+   * `POST .../confirm-absent` (ADR 0063 §6, owner decision 1): an operator confirms that the waybill of an open COD claim
+   * does not exist at the carrier. No carrier call; see `CodShipmentsService.confirmAbsent`.
+   */
+  async confirmAbsent(
+    orderId: string,
+    shipmentId: string,
+    adminId: string,
+    reason: string,
+  ): Promise<AdminShipmentView> {
+    const settled = await this.cod.confirmAbsent(orderId, shipmentId, adminId, reason);
+    return this.view(this.database, settled);
+  }
+
+  /** A COD cancel: the claim is committed before the carrier call; the answer is applied fenced by its token. */
+  private async cancelCod(row: ShipmentRow, actor: ShipmentActorRef): Promise<ShipmentRow> {
+    const provider = await this.requireBoundProvider(row, "cancelWaybill");
+    const claimed = await this.cod.claimCancel(row.orderId, row.id);
+    const providerRef = claimed.providerRef;
+    if (providerRef === null) {
+      throw new Error(`Shipment ${row.id} is ${row.status} without a provider ref`);
+    }
+    const outcome = await callProvider(this.timeouts.waybillMs, (signal) =>
+      provider.cancelWaybill({ providerRef }, signal),
+    );
+    if (outcome.kind !== "ok") {
+      this.logger.warn(`Shipment ${row.id} cancelWaybill: ${describeOutcome(outcome)}`);
+    }
+    return this.cod.settleCancel(claimed, outcome, actor);
   }
 
   async refresh(orderId: string, shipmentId: string, adminId: string): Promise<AdminShipmentView> {
@@ -363,9 +434,10 @@ export class ShipmentsService {
   }
 
   /**
-   * The first transaction of a create, under the order lock: the order is `paid`, has a carrier that makes waybills, no
-   * active shipment, and would pass the mark-fulfilled rule (no line awaiting stock; checked by a rolled-back dry run).
-   * Then the `pending` row is written. Commits before any carrier call.
+   * The first transaction of a create, under the order lock: a carrier that makes waybills, no active shipment, and the
+   * order's admission. A non-COD order is `paid` and passes the mark-fulfilled rule (no line awaiting stock; a rolled-back
+   * dry run). A COD order (ADR 0063 §6) awaits dispatch before its deadline, its carrier collects COD, and the `pending`
+   * row carries the create claim; then a dry run of `commit_all` and the stock holds. Commits before any carrier call.
    */
   private async prepare(
     tx: Transaction,
@@ -373,16 +445,17 @@ export class ShipmentsService {
     actor: ShipmentActorRef & { type: "admin" },
     body: CreateShipmentBody,
     now: Date,
-  ): Promise<{ row: ShipmentRow; request: WaybillRequest; provider: ShippingProviderPort }> {
+  ): Promise<PreparedCreate> {
     const order = await this.orders.lockById(tx, orderId);
     if (order === undefined) {
       throw notFound("Order");
     }
-    if (order.status !== "paid") {
+    const codOrder = isCodPaymentMethod(order.paymentMethod);
+    if (!codOrder && order.status !== "paid") {
       throw orderNotPaid();
     }
     if (order.contactErasedAt !== null) {
-      // An erased order has no recipient (ADR 0033 decision 5); erasure refuses paid orders, so only a manual change gets here.
+      // An erased order has no recipient (ADR 0033 decision 5); erasure refuses open orders, so only a manual change gets here.
       throw ruleViolation(
         "The order's contact data was erased; it cannot be shipped.",
         "contact_erased",
@@ -390,10 +463,19 @@ export class ShipmentsService {
     }
     const [snapshot] = await this.orders.listShipping(tx, [order.id]);
     if (snapshot === undefined || snapshot.providerCode === null) {
+      if (codOrder && snapshot !== undefined && order.codBankProfileVersionId !== null) {
+        throw codRefusal("cod_profile_unavailable");
+      }
       throw ruleViolation(
         "The order's shipping method has no carrier, so there is no waybill to create.",
         "no_carrier",
       );
+    }
+    if (codOrder) {
+      this.cod.assertCreateWindow(order, now);
+      await this.requireNoActiveShipment(tx, order.id);
+      await this.requireCodProfileIdentity(tx, order, snapshot.providerCode);
+      if (this.codCarrier.isStubOnly(snapshot.providerCode)) throw codRefusal("carrier_no_cod");
     }
     await this.changes.lockActor(tx, actor);
     await lockShippingProfile(tx, snapshot.providerCode);
@@ -412,9 +494,97 @@ export class ShipmentsService {
         },
       ]);
     }
-    if ((await this.shipments.findActive(tx, order.id)) !== undefined) {
-      throw activeShipmentExists();
+    if (codOrder) {
+      this.requireCodCarrier(order, snapshot, provider);
+    } else {
+      await this.requireNoActiveShipment(tx, order.id);
+      await this.assertFulfillable(tx, order, actor, now);
     }
+    const pin = order.codBankProfileVersionId;
+    const bankProfile =
+      codOrder && pin !== null
+        ? await this.pinnedProfile(tx, order, pin, provider.code)
+        : undefined;
+    const claim = codOrder ? this.cod.createClaim(order, now) : undefined;
+    const prepared = await this.writePending(tx, {
+      order,
+      snapshot,
+      provider,
+      versionId,
+      body,
+      actor,
+      now,
+      claim,
+      bankProfile,
+    });
+    if (claim !== undefined) {
+      await this.cod.holdStock(tx, order);
+    }
+    return prepared;
+  }
+
+  private async requireNoActiveShipment(tx: Transaction, orderId: string): Promise<void> {
+    if ((await this.shipments.findActive(tx, orderId)) !== undefined) throw activeShipmentExists();
+  }
+
+  private async requireCodProfileIdentity(tx: Transaction, order: OrderRow, providerCode: string) {
+    const pin = order.codBankProfileVersionId;
+    if (
+      pin === null
+        ? providerCode === COD_BANK_PROFILE_CARRIER
+        : !(await hasPinnedCodBankProfile(tx, pin, providerCode))
+    ) {
+      throw codRefusal("cod_profile_unavailable");
+    }
+  }
+
+  private async pinnedProfile(tx: Transaction, order: OrderRow, pin: string, providerCode: string) {
+    const read = await resolvePinnedCodBankProfile(tx, pin, providerCode, order.currency);
+    if (read === undefined) throw codRefusal("cod_profile_unavailable");
+    return read;
+  }
+
+  private requireCodCarrier(
+    order: OrderRow,
+    snapshot: OrderShippingRow,
+    provider: ShippingProviderPort,
+  ): void {
+    const capability = this.codCarrier.capability(provider);
+    if (
+      provider.code !== snapshot.providerCode ||
+      capability?.currencies.includes(order.currency) !== true ||
+      (order.codBankProfileVersionId !== null) !== (capability.requiresBankProfile === true) ||
+      (capability.maxAmountMinor !== undefined && order.totalAmount > capability.maxAmountMinor)
+    ) {
+      throw codRefusal("carrier_no_cod");
+    }
+    const acceptsRoute = capability.acceptsRoute;
+    if (acceptsRoute === undefined) return;
+    const point = orderPickupPointSchema.safeParse(snapshot.destination);
+    const address = parseAddress(order.shippingAddress);
+    if (
+      snapshot.kind !== "pickup_point" ||
+      !point.success ||
+      address === null ||
+      !acceptsRoute({
+        methodKind: snapshot.kind,
+        countryCode: address.countryCode,
+        pointKind: point.data.kind,
+        pickupPointRef: point.data.providerRef,
+        service: snapshot.providerService,
+      })
+    ) {
+      throw codRefusal("carrier_no_cod");
+    }
+  }
+
+  /** The mark-fulfilled rule of a paid order, read without committing anything (a rolled-back dry run). */
+  private async assertFulfillable(
+    tx: Transaction,
+    order: OrderRow,
+    actor: ShipmentActorRef & { type: "admin" },
+    now: Date,
+  ): Promise<void> {
     const fulfilment = await this.orderService.checkFulfilment(
       tx,
       order,
@@ -426,11 +596,27 @@ export class ShipmentsService {
         ? ruleViolation("A backordered line is not on hand yet.", "awaiting_stock")
         : orderNotPaid();
     }
-    const destination = destinationOf(order, snapshot.kind, snapshot.destination);
+  }
+
+  /** Writes the `pending` row (with the COD claim, if any) and builds the carrier request. */
+  private async writePending(
+    tx: Transaction,
+    input: {
+      readonly order: OrderRow;
+      readonly snapshot: OrderShippingRow;
+      readonly provider: ShippingProviderPort;
+      readonly versionId: string | null;
+      readonly body: CreateShipmentBody;
+      readonly actor: ShipmentActorRef & { type: "admin" };
+      readonly now: Date;
+      readonly claim: CodCreateClaim | undefined;
+      readonly bankProfile: (() => CodBankProfile) | undefined;
+    },
+  ): Promise<PreparedCreate> {
+    const { order, snapshot, provider, body, claim } = input;
     const payer: ShipmentPayer =
       body.payer ?? (snapshot.payer === "recipient_on_delivery" ? "recipient" : "sender");
     const declaredValue = body.declaredValue ?? subtotalOf(order);
-    const settings = await this.shipments.providerSettings(tx, provider.code);
     const parcel = {
       weightGrams: body.weightGrams,
       lengthMm: body.lengthMm,
@@ -443,18 +629,20 @@ export class ShipmentsService {
       {
         orderId: order.id,
         providerCode: provider.code,
-        integrationCredentialVersionId: versionId,
+        integrationCredentialVersionId: input.versionId,
         providerService: snapshot.providerService,
         clientReference: order.number,
         declaredValueAmount: declaredValue.amount,
         currency: declaredValue.currency,
         payer,
         ...parcel,
-        createdBy: actor.adminId,
-        createdAt: now,
-        updatedAt: now,
+        ...claim?.columns,
+        codBankProfileVersionId: order.codBankProfileVersionId,
+        createdBy: input.actor.adminId,
+        createdAt: input.now,
+        updatedAt: input.now,
       },
-      actor,
+      input.actor,
     );
     const request: WaybillRequest = {
       clientReference: order.number,
@@ -464,8 +652,19 @@ export class ShipmentsService {
       parcel,
       description: body.description,
       recipient: recipientOf(order),
-      destination,
-      settings,
+      destination: destinationOf(order, snapshot.kind, snapshot.destination),
+      settings: await this.shipments.providerSettings(tx, provider.code),
+      ...(claim === undefined
+        ? {}
+        : {
+            cod:
+              input.bankProfile === undefined
+                ? claim.cod
+                : {
+                    ...claim.cod,
+                    readBankProfile: input.bankProfile,
+                  },
+          }),
     };
     return { row, request, provider };
   }
@@ -511,46 +710,6 @@ export class ShipmentsService {
       }
       return result.row;
     });
-  }
-
-  /** The storable part of a waybill answer; `undefined` when its refs break the port (nothing of it is stored). */
-  private checkWaybill(
-    row: ShipmentRow,
-    value: WaybillCreated,
-    operation: "createWaybill" | "findWaybill",
-  ): CheckedWaybill | undefined {
-    const candidate = value as Partial<WaybillCreated> | null;
-    if (
-      typeof candidate !== "object" ||
-      candidate === null ||
-      typeof candidate.providerRef !== "string" ||
-      !CARRIER_REFERENCE_PATTERN.test(candidate.providerRef) ||
-      typeof candidate.trackingNumber !== "string" ||
-      !CARRIER_REFERENCE_PATTERN.test(candidate.trackingNumber)
-    ) {
-      return undefined;
-    }
-    const cost = candidate.carrierCost;
-    let carrierCostAmount: number | null = null;
-    if (cost !== null && cost !== undefined) {
-      if (
-        Number.isSafeInteger(cost.amount) &&
-        cost.amount >= 0 &&
-        cost.amount <= MAX_AMOUNT &&
-        cost.currency === row.currency
-      ) {
-        carrierCostAmount = cost.amount;
-      } else {
-        this.logger.warn(
-          `Shipment ${row.id} ${operation}: the carrier cost breaks the port; not stored`,
-        );
-      }
-    }
-    return {
-      providerRef: candidate.providerRef,
-      trackingNumber: candidate.trackingNumber,
-      carrierCostAmount,
-    };
   }
 
   private async requireShipment(orderId: string, shipmentId: string): Promise<ShipmentRow> {
@@ -600,70 +759,6 @@ function subtotalOf(order: OrderRow): Money {
     throw new RangeError(`Order ${order.number} has a subtotal core rejects: ${subtotal.reason}`);
   }
   return subtotal.money;
-}
-
-function orderNotPaid(): ProblemException {
-  return ruleViolation("Only a paid order can be shipped.", "order_not_paid");
-}
-
-function activeShipmentExists(): ProblemException {
-  return ruleViolation(
-    "The order already has a shipment that is not cancelled or failed (an unknown one may exist at the carrier: reconcile it).",
-    "shipment_exists",
-  );
-}
-
-/** A "not found" too soon after the create (review M-2): nothing changes; ask again after `Retry-After`. */
-function reconcileTooEarly(remainingMs: number): ProblemException {
-  return new ProblemException({
-    code: "rule_violation",
-    detail:
-      "The carrier does not list this waybill yet, which is normal right after a lost answer. Nothing changed; check again in a few minutes.",
-    extensions: { rule: "reconcile_too_early" },
-    headers: { "Retry-After": String(Math.max(1, Math.ceil(remainingMs / 1000))) },
-  });
-}
-
-function invalidShipmentTransition(): ProblemException {
-  return ruleViolation("The shipment can not do this in its current status.", "invalid_transition");
-}
-
-function shipmentProviderUnavailable(
-  reason: ProviderFailureReason = "unavailable",
-  providerCodes: readonly string[] = [],
-): ProblemException {
-  const base = shippingProviderUnavailable(SHIPMENT_RETRY_AFTER_SECONDS);
-  return new ProblemException({
-    code: base.code,
-    detail:
-      "The carrier cannot be reached right now or answered something unusable. Nothing changed; try again later.",
-    headers: base.headers,
-    members: { reason, providerCodes: [...providerCodes] },
-  });
-}
-
-const REFUSAL_RULES: Readonly<Record<Exclude<ProviderFailureReason, "unavailable">, string>> = {
-  rejected: "carrier_rejected",
-  invalid_credentials: "carrier_invalid_credentials",
-  not_supported: "carrier_not_supported",
-};
-
-/** A carrier failure of an admin action: nothing changed. `unavailable` (and no answer) is a 503, a refusal a 409. */
-function providerProblem(
-  outcome: Exclude<ProviderCallOutcome<unknown>, { kind: "ok" }>,
-): ProblemException {
-  if (outcome.kind !== "failed" || outcome.reason === "unavailable") {
-    return shipmentProviderUnavailable(
-      "unavailable",
-      outcome.kind === "failed" ? outcome.providerCodes : [],
-    );
-  }
-  return new ProblemException({
-    code: "rule_violation",
-    detail: "The carrier refused the request. Nothing changed.",
-    extensions: { rule: REFUSAL_RULES[outcome.reason] },
-    members: { reason: outcome.reason, providerCodes: [...outcome.providerCodes] },
-  });
 }
 
 /** Why a label answer is not passed on, or `undefined` when it is a PDF within the size cap. */

@@ -121,6 +121,9 @@ export function cartLine(variantId: string, overrides: Partial<CartLine> = {}): 
     insufficientStock: false,
     maxQuantity: null,
     notices: [],
+    // The API's additive discount fields with no code selected (discounts PR 2).
+    discountAmount: { amount: 0, currency: "UAH" },
+    paidLineTotal: { amount: 1999, currency: "UAH" },
     ...overrides,
   };
 }
@@ -136,6 +139,8 @@ export function cartOf(lines: CartLine[], overrides: Partial<Cart> = {}): Cart {
     requiresShipping: true,
     freeShipping: null,
     notices: [],
+    discount: null,
+    discountTotal: { amount: 0, currency: "UAH" },
     ...overrides,
   };
 }
@@ -173,6 +178,10 @@ export function shippingOption(
     payer: "shop_charge",
     total: { amount: 6999, currency: "UAH" },
     estimate: null,
+    discountAmount: { amount: 0, currency: "UAH" },
+    payablePrice: { amount: 5000, currency: "UAH" },
+    discountTotal: { amount: 0, currency: "UAH" },
+    discountStatus: null,
     ...overrides,
   };
 }

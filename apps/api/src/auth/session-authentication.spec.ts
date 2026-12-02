@@ -115,6 +115,7 @@ describe("admin sessions end to end (real SessionAdminAuthenticator, real Postgr
         "shipping.manage",
         "email.manage",
         "payments.refund",
+        "discounts.manage",
       ],
     });
     expect(result.body.sessionId).toMatch(/^[0-9a-f-]{36}$/);

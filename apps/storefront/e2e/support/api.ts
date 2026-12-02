@@ -150,11 +150,77 @@ export class StoreApi {
     );
   }
 
+  /**
+   * `PUT /store/cart/coupon` of the optional `coupons` feature (`docs/api/features-coupons.md`): its status and `Retry-After`,
+   * whatever it is (a test checks the refusals itself).
+   */
+  async applyCoupon(code: string): Promise<{ status: number; retryAfter: string | null }> {
+    const response = await this.context.put("/store/cart/coupon", {
+      headers: CSRF,
+      data: { code },
+    });
+    return { status: response.status(), retryAfter: response.headers()["retry-after"] ?? null };
+  }
+
+  /**
+   * Places a guest order with the cart's discount code, echoing the consent as the storefront does (discounts plan 6.3): with
+   * `methodCode` the option's `total` and signed `discountTotal`, else the cart's `total` and `discountTotal`.
+   */
+  async checkoutWithCode(options: {
+    email: string;
+    idempotencyKey: string;
+    code: string;
+    methodCode?: string;
+  }): Promise<PlacedOrder> {
+    let consent: { expectedTotal: Money; expectedDiscountTotal: Money };
+    if (options.methodCode === undefined) {
+      const cart = await json<{ total: Money; discountTotal: Money }>(
+        await this.context.get("/store/cart"),
+        200,
+      );
+      consent = { expectedTotal: cart.total, expectedDiscountTotal: cart.discountTotal };
+    } else {
+      const answer = await json<{
+        options: { methodCode: string; total: Money | null; discountTotal: Money | null }[];
+      }>(await this.context.get("/store/shipping/options?country=UA"), 200);
+      const option = answer.options.find((entry) => entry.methodCode === options.methodCode);
+      if (option?.total == null || option.discountTotal === null) {
+        throw new Error(`No orderable option ${options.methodCode}`);
+      }
+      consent = { expectedTotal: option.total, expectedDiscountTotal: option.discountTotal };
+    }
+    const response = await this.context.post("/store/checkout", {
+      headers: { ...CSRF, "Idempotency-Key": options.idempotencyKey },
+      data: {
+        email: options.email,
+        phone: "+380501234567",
+        firstName: "Api",
+        lastName: "Shopper",
+        shippingAddress: SHIPPING_ADDRESS,
+        ...(options.methodCode === undefined
+          ? {}
+          : { shipping: { methodCode: options.methodCode } }),
+        ...consent,
+        discountCode: options.code,
+      },
+    });
+    const result = await json<{ order: { number: string; total: Money }; accessToken?: string }>(
+      response,
+      [200, 201],
+    );
+    return {
+      number: result.order.number,
+      accessToken: result.accessToken,
+      total: result.order.total,
+    };
+  }
+
   /** Places an order for what the cart holds. `email` makes it a guest order (the answer then has the access token). */
   async checkout(options: {
     email?: string;
     idempotencyKey: string;
     shipping: boolean;
+    paymentMethod?: "fake";
   }): Promise<PlacedOrder> {
     const total = await this.cartTotal();
     const response = await this.context.post("/store/checkout", {
@@ -166,6 +232,7 @@ export class StoreApi {
         lastName: "Shopper",
         ...(options.shipping ? { shippingAddress: SHIPPING_ADDRESS } : {}),
         expectedTotal: total,
+        ...(options.paymentMethod === undefined ? {} : { paymentMethod: options.paymentMethod }),
       },
     });
     const result = await json<{ order: { number: string; total: Money }; accessToken?: string }>(
@@ -228,6 +295,8 @@ export interface AdminOrderView {
   items: { sku: string; quantity: number; lineTotal: Money }[];
   total: Money;
   subtotal: Money;
+  /** The method chosen at checkout (`cod` for cash on delivery); `null` for an order placed without one. */
+  paymentMethod: string | null;
 }
 
 /** The owner created by `prepare-database.ts`, signed in. Used only to change the catalog behind the shopper's back. */
@@ -357,6 +426,8 @@ export class AdminApi {
     providerCode?: string;
     description?: string;
     countryCodes?: string[];
+    /** Offer cash on delivery with this method (ADR 0063); checkout offers it only on an API with `PAYMENT_COD_ENABLED`. */
+    codEnabled?: boolean;
   }): Promise<{ id: string; code: string }> {
     const text = (value: string) => ({ uk: value, en: value });
     return json(
@@ -370,6 +441,7 @@ export class AdminApi {
           ...(input.providerCode === undefined ? {} : { providerCode: input.providerCode }),
           pricing: input.pricing,
           countryCodes: input.countryCodes ?? ["UA"],
+          ...(input.codEnabled === undefined ? {} : { codEnabled: input.codEnabled }),
           isActive: true,
         },
       }),
@@ -406,6 +478,34 @@ export class AdminApi {
         200,
       );
     }
+  }
+
+  /**
+   * A coupon of the optional `coupons` feature (`docs/api/features-coupons.md`), created (always inactive) and then activated
+   * unless `active: false`. Only for a run with `E2E_FEATURES=coupons`. Codes are reserved for ever: make them unique per test
+   * attempt.
+   */
+  async createCoupon(
+    body: Record<string, unknown>,
+    options: { active?: boolean } = {},
+  ): Promise<{ id: string; code: string; revision: number }> {
+    const created = await json<{ id: string; code: string; revision: number }>(
+      await this.context.post("/admin/coupons", { headers: CSRF, data: body }),
+      201,
+    );
+    if (options.active === false) return created;
+    return this.updateCoupon(created.id, { revision: created.revision, active: true });
+  }
+
+  /** `PATCH /admin/coupons/{id}`: `revision` is the one last read; answers the coupon with its new revision. */
+  async updateCoupon(
+    id: string,
+    body: Record<string, unknown>,
+  ): Promise<{ id: string; code: string; revision: number }> {
+    return json(
+      await this.context.patch(`/admin/coupons/${id}`, { headers: CSRF, data: body }),
+      200,
+    );
   }
 
   /** The order a shopper placed with this email: id, number and the total the API stored. */
@@ -446,7 +546,21 @@ export class AdminApi {
     );
   }
 
-  /** Creates the carrier waybill of a paid order (the fake provider answers at once) and returns its tracking number. */
+  /**
+   * `POST /admin/orders/{id}/mark-fulfilled`: fulfils a paid order or, for cash on delivery, dispatches an `awaiting_payment`
+   * order whose waybill the carrier confirmed (status `fulfilled_unpaid`).
+   */
+  async markFulfilled(orderId: string): Promise<void> {
+    await json(
+      await this.context.post(`/admin/orders/${orderId}/mark-fulfilled`, { headers: CSRF }),
+      200,
+    );
+  }
+
+  /**
+   * Creates the carrier waybill of a paid order, or the cash-on-delivery label of an unpaid COD order (the fake provider
+   * answers at once), and returns its tracking number.
+   */
   async createShipment(orderId: string): Promise<string> {
     const result = await json<{ shipment: { status: string; trackingNumber: string | null } }>(
       await this.context.post(`/admin/orders/${orderId}/shipments`, {

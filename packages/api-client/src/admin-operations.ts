@@ -115,6 +115,8 @@ function operation(
   };
 }
 
+const COD_BANK_PROFILE_PATH = "/admin/integrations/{id}/cod-bank-profile";
+
 /**
  * The names are the client function names. `admin-contract.spec.ts` walks `docs/api/openapi.json` and fails when an
  * `/admin` operation is missing here, when a row has no operation in the document, or when method, path, statuses,
@@ -211,6 +213,14 @@ export const ADMIN_OPERATIONS = {
     [200],
     "orders.write",
   ),
+  /** COD only (ADR 0063 §6): an operator confirms the waybill of an open carrier operation does not exist. No carrier call. */
+  confirmShipmentAbsent: operation(
+    "POST",
+    "/admin/orders/{id}/shipments/{shipmentId}/confirm-absent",
+    [200],
+    "orders.write",
+    { body: "json" },
+  ),
   /** The only file answer: the label PDF (`application/pdf`), a `Blob` in the result. */
   getShipmentLabel: operation(
     "GET",
@@ -220,6 +230,23 @@ export const ADMIN_OPERATIONS = {
     { response: "pdf" },
   ),
   markOrderFulfilled: operation("POST", "/admin/orders/{id}/mark-fulfilled", [200], "orders.write"),
+  /** Cash on delivery (ADR 0063): never retried by the client; a replay of the same payout answers the settled order. */
+  settleCodOrder: operation("POST", "/admin/orders/{id}/cod-settlement", [200], "orders.write", {
+    body: "json",
+  }),
+  closeCodOrder: operation("POST", "/admin/orders/{id}/cod-closure", [200], "orders.write", {
+    body: "json",
+  }),
+  resolveCodAttention: operation(
+    "POST",
+    "/admin/orders/{id}/cod-attention/{attentionId}/resolve",
+    [200],
+    "orders.write",
+    { body: "json" },
+  ),
+  listCodAttention: operation("GET", "/admin/cod-attention", [200], "orders.read", {
+    query: ["offset", "limit"],
+  }),
   listOrderPayments: operation("GET", "/admin/orders/{id}/payments", [200], "orders.read"),
   /**
    * Moves money: never retried by the client. A replay with the same `Idempotency-Key` and body answers the same refund
@@ -246,6 +273,17 @@ export const ADMIN_OPERATIONS = {
     "/admin/payments/{paymentId}/attention/clear",
     [200],
     "payments.refund",
+  ),
+  /**
+   * Records money in the books from operator evidence: never retried by the client. The same outcome and evidence again
+   * answers the stored resolution (200) without a second write.
+   */
+  resolveRefund: operation(
+    "POST",
+    "/admin/payments/{paymentId}/refunds/{refundId}/resolve",
+    [200],
+    "payments.refund",
+    { body: "json" },
   ),
   createAttribute: operation("POST", "/admin/attributes", [201], "catalog.write", {
     body: "json",
@@ -423,6 +461,10 @@ export const ADMIN_OPERATIONS = {
     },
   ),
   getIntegration: operation("GET", "/admin/integrations/{id}", [200], "integrations.manage"),
+  getCodBankProfile: operation("GET", COD_BANK_PROFILE_PATH, [200], "integrations.manage"),
+  putCodBankProfile: operation("PUT", COD_BANK_PROFILE_PATH, [200], "integrations.manage", {
+    body: "json",
+  }),
   checkIntegration: operation(
     "POST",
     "/admin/integrations/{id}/check",

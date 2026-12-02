@@ -301,10 +301,14 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
         orderNumber: paidOrder.number,
         trackingNumber: shipment.trackingNumber,
       });
+      // Forks' overrides of the non-COD mail see the variables they always had (step 5 review).
+      expect(shipped?.variables).not.toHaveProperty("paymentMethod");
       expect(shipped?.recipient_kind).toBe("guest");
       const text = provider().sent.find((entry) => entry.message.subject.includes("перевізнику"))
         ?.message.text;
       expect(text).toContain(shipment.trackingNumber ?? "never");
+      // An online order keeps "on its way" (the COD "label prepared" wording is for cash on delivery only, ADR 0063).
+      expect(text).toContain("Ваше замовлення вже в дорозі");
       // `order.fulfilled` and `shipment.status_changed` mail nothing in v1.
       expect(await eventsOf(paidOrder.id, "order.fulfilled")).toHaveLength(1);
 
@@ -321,6 +325,11 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
       );
       expect(cancelMail?.message.text).toContain(cancelled.number);
       expect(cancelMail?.message.text).not.toContain("#t=");
+      expect(cancelMail?.message.text).toContain("скасовано, зарезервовані товари звільнено");
+      const cancelRow = (await mails(cancelled.id)).find(
+        (row) => row.template_key === "order.cancelled",
+      );
+      expect(cancelRow?.variables).not.toHaveProperty("codDispatched");
 
       const expiring = await world.place("pickup");
       world.clock.advanceMinutes(45);

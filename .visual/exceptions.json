@@ -27,13 +27,13 @@
     "page": "*",
     "selector": "header.banner",
     "property": "screenshot",
-    "reason": "plan 2026-11-15-header-categories-position (owner's choice C): from xl the header reads logo, Categories, search, controls instead of Categories, logo; the header is masked at 1280 (computed styles identical; the 390 frames are unchanged)"
+    "reason": "client folders plan PR 1 (phone header): below sm the text logo wraps to two smaller lines and the language list moves into the menu's panel; the header is masked in the screenshots (desktop headers are unchanged and still guarded by their computed styles, which masks do not affect)"
   },
   {
     "page": "*",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "plan 2026-11-11-ui-council-decisions, decision 2: the footer link lists and contacts move 8 px to the start (-ms-2; margin is not a recorded property) to line up with the theme switch and the copyright; the footer is masked"
+    "reason": "plan 2026-11-27-legal-texts: the footer's legal links get longer titles and may wrap, so the footer element shot changes size and is left out; its computed styles are still recorded (no difference) and the link texts are checked by the storefront unit tests and e2e"
   },
   {
     "page": "legal-privacy",
@@ -2112,7 +2112,7 @@
     "page": "*",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): every frame changes (palette, Rubik, radii, sticker shadows); computed styles above still guard each selector property by property and show no layout, padding or presence change; whole page masked, frames turn into viewport frames"
+    "reason": "plan 2026-11-27-legal-texts: the legal pages get real titles, so the footer's legal links get longer (uk «Політика конфіденційності», «Публічна оферта», «Політика щодо файлів cookie»; en \"Privacy policy\", \"Terms of sale\", \"Cookie policy\") and may wrap, the checkout and register notice links are renamed, and the privacy page carries the full default text; every page carries the footer, so every full-page frame may change height and only a whole-page mask can declare it; computed styles show no difference (the legal links keep their styles), and the copy is pinned by the storefront unit tests and e2e"
   },
   {
     "page": "home",
@@ -2954,7 +2954,7 @@
     "page": "checkout",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "plan 2026-11-27-payment-choice, PR1: the checkout form gains the payment method section (a radio group of the enabled methods, or a loading/none notice) above the submit, so the page grows (390: about 120 px, 1280: about 70 px) and only a whole-page mask can declare it; the section's controls are token-styled UI components and the other checkout selectors' computed styles are unchanged"
   },
   {
     "page": "en-register",
@@ -3047,5 +3047,41 @@
     "selector": "home.hero",
     "property": "screenshot",
     "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): element shot left out (taken on home only): the hero heading takes the display role and the demo picture is new, so the hero changes size; its computed styles are still recorded"
+  },
+  {
+    "page": "home-390",
+    "selector": "header.first-link",
+    "property": "font-size",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "home-390",
+    "selector": "header.first-link",
+    "property": "line-height",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "home-390",
+    "selector": "header.first-link",
+    "property": "letter-spacing",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "header.first-link",
+    "property": "font-size",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "header.first-link",
+    "property": "line-height",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "header.first-link",
+    "property": "letter-spacing",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
   }
 ]

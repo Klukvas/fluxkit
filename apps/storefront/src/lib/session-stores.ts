@@ -25,7 +25,8 @@ export function createSessionStores(options: {
   const account = createAccountStore({
     client: options.client,
     onSessionChanged: () => {
-      void cart.refresh();
+      // Answers of requests started under the previous identity are dropped (cart store, `refreshIdentity`).
+      void cart.refreshIdentity();
     },
   });
   return { cart, account };

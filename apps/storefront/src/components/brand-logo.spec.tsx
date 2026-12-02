@@ -12,11 +12,11 @@ const dark = { src: "/brand/logo-dark.svg", width: 120, height: 32 } as const;
 const images = (html: string) => html.match(/<img[^>]*>/g) ?? [];
 
 describe("BrandLogo (config/brand.ts logo, plan B1)", () => {
-  it("renders the text logo exactly as the header did before the brand config", () => {
-    // The markup of `site-header.tsx` before PR-E2, byte for byte. The logo is passed explicitly: a fork's `config/brand.ts`
+  it("keeps the text logo title and home link with a phone-only two-line clamp", () => {
+    // The logo is passed explicitly: a fork's `config/brand.ts`
     // may hold an image logo, and this spec must stay green there (`vitest.brand-fork.config.ts`).
     expect(renderToStaticMarkup(<BrandLogo locale="uk" t={t} logo={{ kind: "text" }} />)).toBe(
-      `<a title="${shopName}" class="fk-logo" href="/uk">${shopName}</a>`,
+      `<a title="${shopName}" class="fk-logo" href="/uk"><span class="max-sm:line-clamp-2 max-sm:wrap-anywhere">${shopName}</span></a>`,
     );
   });
 

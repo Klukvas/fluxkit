@@ -61,6 +61,13 @@ describe("decideErasure (ADR 0033 decision 6)", () => {
     });
   });
 
+  it("blocks on a dispatched cash-on-delivery order whose money is not collected (ADR 0063 §9)", () => {
+    expect(decideErasure([order({ status: "fulfilled_unpaid" })])).toEqual({
+      allowed: false,
+      blockers: [{ orderId: order().orderId, orderNumber: "7K3M-9QX2", reason: "open_order" }],
+    });
+  });
+
   it("blocks on each live payment attempt, closed order or not", () => {
     for (const status of [
       "creating",
@@ -128,7 +135,8 @@ describe("decideErasure (ADR 0033 decision 6)", () => {
       expect(decideErasure([order({ shipmentStatuses: [status] })]).allowed, status).toBe(!blocked);
     }
     for (const status of ORDER_STATUSES) {
-      const blocked = status === "awaiting_payment" || status === "paid";
+      const blocked =
+        status === "awaiting_payment" || status === "paid" || status === "fulfilled_unpaid";
       expect(decideErasure([order({ status })]).allowed, status).toBe(!blocked);
     }
   });

@@ -43,6 +43,75 @@ describe("canonicalJson", () => {
 });
 
 describe("requestFingerprint", () => {
+  it("preserves the exact deployed v2 digest for omitted paymentMethod", () => {
+    expect(requestFingerprint({ ...base, paymentMethod: undefined })).toBe(
+      requestFingerprint(base),
+    );
+    expect(requestFingerprint(base)).toBe(
+      "888dac59eb62020a896f1d3202ffb0a4eb6917dd1bf64651fd461323dd39de4e",
+    );
+  });
+
+  it("uses v3 only for explicit intent and distinguishes changed methods", () => {
+    const input = { ...base, paymentMethod: "fake" };
+    const expected = createHash("sha256")
+      .update(canonicalJson({ v: 3, ...input }))
+      .digest("hex");
+    expect(requestFingerprint(input)).toBe(expected);
+    expect(requestFingerprint(input)).not.toBe(
+      requestFingerprint({ ...input, paymentMethod: "liqpay" }),
+    );
+  });
+
+  const discount = {
+    discountCode: "SPRING10",
+    expectedDiscountTotal: { amount: -1_250, currency: "UAH" },
+  } as const;
+
+  it("keeps the exact v2 digest when the discount members are absent or undefined (code-free request)", () => {
+    expect(
+      requestFingerprint({ ...base, discountCode: undefined, expectedDiscountTotal: undefined }),
+    ).toBe("888dac59eb62020a896f1d3202ffb0a4eb6917dd1bf64651fd461323dd39de4e");
+  });
+
+  it("pins the v3 digest of a payment method alone (golden)", () => {
+    expect(requestFingerprint({ ...base, paymentMethod: "fake" })).toBe(
+      "7817d4ee38b46b86599c07cd7e3fa4dd26d80f3b169beac3b6bcf93f9da39875",
+    );
+  });
+
+  it("pins the v3 digest of a code alone: the same layout, only the members sent (golden)", () => {
+    expect(requestFingerprint({ ...base, ...discount })).toBe(
+      "11b4c50894fe97a99fd06fc580f8d8ede135b33b6ba74fcf31040722947f3f8a",
+    );
+  });
+
+  it("pins the v3 digest of a code with a payment method (golden)", () => {
+    expect(requestFingerprint({ ...base, paymentMethod: "fake", ...discount })).toBe(
+      "3819db809ca4b2c1651f758bde75e187d26c0909a348f95bfbd80ca1c633253d",
+    );
+  });
+
+  it("distinguishes a changed code, a changed discount total and a zero-benefit code from no code", () => {
+    const withCode = requestFingerprint({ ...base, ...discount });
+    expect(requestFingerprint({ ...base, ...discount, discountCode: "SPRING11" })).not.toBe(
+      withCode,
+    );
+    expect(
+      requestFingerprint({
+        ...base,
+        ...discount,
+        expectedDiscountTotal: { amount: -1_251, currency: "UAH" },
+      }),
+    ).not.toBe(withCode);
+    const zeroBenefit = requestFingerprint({
+      ...base,
+      discountCode: "SPRING10",
+      expectedDiscountTotal: { amount: 0, currency: "UAH" },
+    });
+    expect(zeroBenefit).not.toBe(requestFingerprint(base));
+  });
+
   it("is a SHA-256 hex digest, stable for the same request", () => {
     const fingerprint = requestFingerprint(base);
     expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);

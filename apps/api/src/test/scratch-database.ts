@@ -11,11 +11,12 @@ export interface ScratchDatabase {
 
 /**
  * TEST ONLY: creates an empty database next to the `_test` database, so a spec can start from "nothing migrated"
- * without wiping the shared one. The name ends in `_test`, so the destructive-test guards accept it.
+ * without wiping the shared one. The name is `<prefix>_<hex>_test` (a spec owned by a feature passes its own prefix), so
+ * the destructive-test guards accept it.
  */
-export async function createScratchDatabase(): Promise<ScratchDatabase> {
+export async function createScratchDatabase(prefix = "fluxkit_mig"): Promise<ScratchDatabase> {
   const baseUrl = requireTestDatabaseUrl();
-  const name = `fluxkit_mig_${randomBytes(6).toString("hex")}_test`;
+  const name = `${prefix}_${randomBytes(6).toString("hex")}_test`;
   const admin = new pg.Client({ connectionString: baseUrl });
   await admin.connect();
   try {

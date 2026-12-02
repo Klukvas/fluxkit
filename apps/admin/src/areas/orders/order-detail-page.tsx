@@ -1,16 +1,22 @@
 import type {
+  AdminCodAttention,
   AdminConfig,
   AdminOrder,
   AdminResult,
   MarkAdminOrderPaidBody,
+  ProblemDetails,
+  SettleAdminCodOrderBody,
 } from "@fluxkit/api-client";
 import { Alert, type Translator } from "@fluxkit/ui";
 import { useEffect, useRef, useState } from "react";
+import { useDiscountSourceLink } from "../../features/discount-sources";
 import { useParams } from "react-router";
 import { useI18n } from "../../i18n/i18n-context";
 import { adminClient } from "../../lib/api";
+import { exponentOf } from "../../lib/currency-exponent";
 import { failureFromError } from "../../lib/failure";
 import type { MessageDescriptor } from "../../lib/problem-messages";
+import { canRun } from "../../permissions";
 import { runWrite, type WriteOutcome } from "../../lib/run-write";
 import { createSingleFlight } from "../../lib/single-flight";
 import { useAdminEmails } from "../../lib/use-admin-emails";
@@ -38,7 +44,32 @@ import {
   type MarkPaidCheck,
   type MarkPaidValues,
 } from "./mark-paid-form";
-import { canCloseOrderDialog, offeredActions, type OrderAction } from "./order-actions";
+import { CloseCodDialog, DispatchCodDialog, NoteDialog, SettleCodDialog } from "./cod-dialogs";
+import {
+  EMPTY_CLOSE,
+  evidenceRequired,
+  grossDiffersFromTotal,
+  isCloseDirty,
+  isSettleDirty,
+  planClosure,
+  planNote,
+  planSettlement,
+  settleDefaults,
+  settleValuesForRetry,
+  type CloseIssues,
+  type CloseValues,
+  type SettleIssues,
+  type SettleValues,
+} from "./cod-forms";
+import { CodPanel } from "./cod-panel";
+import { codAttentionKey } from "./cod-view";
+import {
+  canCloseOrderDialog,
+  dispatchableCodShipment,
+  isCodOrder,
+  offeredActions,
+  type OrderAction,
+} from "./order-actions";
 import { OrderDetailView, type HistoryRow } from "./order-detail-view";
 import { CancelDialog, FulfilDialog, MarkPaidDialog } from "./order-dialogs";
 import {
@@ -51,10 +82,13 @@ import {
 import { historyActor, moneyText, wantsAdminEmails } from "./order-view";
 import { ShipmentSection } from "./shipment-section";
 
+/** An action whose answer may be lost and is then reported as unknown (the order is read again). */
+export type UnknownAction = Exclude<OrderAction, "markPaid"> | "resolveAttention";
+
 /** What the status line says after an action; the order on screen is always the server's (reloaded). */
 export type OrderNotice =
-  | { kind: "done"; action: OrderAction }
-  | { kind: "unknown"; action: "markFulfilled" | "cancel" }
+  | { kind: "done"; action: OrderAction | "resolveAttention" }
+  | { kind: "unknown"; action: UnknownAction }
   | { kind: "unknownPaid"; check: MarkPaidCheck | "unreadable"; reference: string };
 
 export function OrderNoticeView({ t, notice }: { t: Translator; notice: OrderNotice | null }) {
@@ -81,7 +115,21 @@ type DialogState =
   | { kind: "none" }
   | { kind: "markPaid"; values: MarkPaidValues; showIssues: boolean }
   | { kind: "markFulfilled" }
-  | { kind: "cancel"; values: CancelValues; showIssues: boolean };
+  | { kind: "cancel"; values: CancelValues; showIssues: boolean }
+  | { kind: "dispatchCod" }
+  | { kind: "settleCod"; values: SettleValues; showIssues: boolean }
+  | { kind: "closeCod"; values: CloseValues; showIssues: boolean }
+  | { kind: "resolve"; item: AdminCodAttention; note: string; showIssues: boolean };
+
+/**
+ * A refusal of a COD payout: a gross below the total was recorded for attention (`partial_payout`), so the mark-paid
+ * wording ("nothing was recorded") would be wrong. Everything else as the other order actions.
+ */
+export function describeCodProblem(status: number, problem: ProblemDetails): MessageDescriptor {
+  return problem.code === "rule_violation" && problem.rule === "amount_mismatch"
+    ? { key: "order.cod.settle.amountMismatch" }
+    : describeOrderProblem(status, problem);
+}
 
 interface ActionError {
   descriptor: MessageDescriptor;
@@ -99,6 +147,8 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
     (signal) => adminClient.getOrder(orderId, { signal }),
     [orderId],
   );
+  // An enabled feature's screen of the discount's definition (extension point, `features/discount-sources.ts`).
+  const discountLink = useDiscountSourceLink(resource.data?.discounts[0]);
   const emails = useAdminEmails(wantsAdminEmails(permissions));
   const [flight] = useState(createSingleFlight);
   const [busy, setBusy] = useState(false);
@@ -107,12 +157,22 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
   const [notice, setNotice] = useState<{ value: OrderNotice; n: number } | null>(null);
   // After a lost mark-paid answer: the body that was sent, so the admin may retry with the SAME reference.
   const [lastPaidAttempt, setLastPaidAttempt] = useState<MarkAdminOrderPaidBody | null>(null);
+  // Likewise after a lost COD payout answer: the identical payout again answers the settled order.
+  const [lastSettleAttempt, setLastSettleAttempt] = useState<SettleAdminCodOrderBody | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
   const dirty =
     (dialog.kind === "markPaid" && isMarkPaidDirty(dialog.values)) ||
-    (dialog.kind === "cancel" && isCancelDirty(dialog.values));
+    (dialog.kind === "cancel" && isCancelDirty(dialog.values)) ||
+    (dialog.kind === "settleCod" &&
+      resource.data !== null &&
+      isSettleDirty(
+        dialog.values,
+        settleDefaults(resource.data, exponentOf(config, resource.data.currency)),
+      )) ||
+    (dialog.kind === "closeCod" && isCloseDirty(dialog.values)) ||
+    (dialog.kind === "resolve" && dialog.note !== "");
   const blocker = useUnsavedChangesGuard(dirty);
 
   useEffect(() => {
@@ -135,6 +195,7 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
   const order: AdminOrder = resource.data;
   const money = { locale, config };
   const meId = me?.user.id ?? "";
+  const exponent = exponentOf(config, order.currency);
 
   function announce(value: OrderNotice) {
     setNotice((current) => ({ value, n: (current?.n ?? 0) + 1 }));
@@ -156,9 +217,25 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
       });
     } else if (action === "cancel") {
       setDialog({ kind: "cancel", values: EMPTY_CANCEL, showIssues: false });
+    } else if (action === "settleCod") {
+      setDialog({
+        kind: "settleCod",
+        values:
+          lastSettleAttempt === null
+            ? settleDefaults(order, exponent)
+            : settleValuesForRetry(lastSettleAttempt, exponent),
+        showIssues: false,
+      });
+    } else if (action === "closeCod") {
+      setDialog({ kind: "closeCod", values: EMPTY_CLOSE, showIssues: false });
     } else {
-      setDialog({ kind: "markFulfilled" });
+      setDialog({ kind: action });
     }
+  }
+
+  function openResolve(item: AdminCodAttention) {
+    setActionError(null);
+    setDialog({ kind: "resolve", item, note: "", showIssues: false });
   }
 
   /**
@@ -176,14 +253,21 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
     }
   }
 
-  function refused(outcome: Extract<WriteOutcome<unknown>, { kind: "problem" }>, fields: string[]) {
+  function refused(
+    outcome: Extract<WriteOutcome<unknown>, { kind: "problem" }>,
+    fields: string[],
+    describeRefusal: (
+      status: number,
+      problem: ProblemDetails,
+    ) => MessageDescriptor = describeOrderProblem,
+  ) {
     const field = fields.find((name) => fieldIssueFromProblem(outcome.problem, name) !== null);
     if (outcome.status === 400 && field !== undefined) {
       const code = fieldIssueFromProblem(outcome.problem, field) as string;
       setActionError({ descriptor: describeOrderFieldIssue(code), field });
     } else {
       setActionError({
-        descriptor: describeOrderProblem(outcome.status, outcome.problem),
+        descriptor: describeRefusal(outcome.status, outcome.problem),
         field: null,
       });
     }
@@ -258,13 +342,62 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
     afterSimpleWrite(outcome, "cancel", ["reason"]);
   }
 
+  async function submitDispatch() {
+    const outcome = await send(() => adminClient.markOrderFulfilled(order.id));
+    if (outcome === null || outcome.kind === "aborted") return;
+    afterSimpleWrite(outcome, "dispatchCod", []);
+  }
+
+  async function submitSettle() {
+    if (dialog.kind !== "settleCod") return;
+    const plan = planSettlement(dialog.values, order, exponent);
+    if (!plan.ok) {
+      setDialog({ ...dialog, showIssues: true });
+      return;
+    }
+    const body = plan.body;
+    const outcome = await send(() => adminClient.settleCodOrder(order.id, body));
+    if (outcome === null || outcome.kind === "aborted") return;
+    // A lost answer keeps what was sent, so the admin may send the identical payout again (a replay, never a second line).
+    setLastSettleAttempt(outcome.kind === "unknown" ? body : null);
+    afterSimpleWrite(outcome, "settleCod", ["payoutReference", "gross", "net"], describeCodProblem);
+  }
+
+  async function submitClose() {
+    if (dialog.kind !== "closeCod") return;
+    const plan = planClosure(dialog.values, order);
+    if (!plan.ok) {
+      setDialog({ ...dialog, showIssues: true });
+      return;
+    }
+    const body = plan.body;
+    const outcome = await send(() => adminClient.closeCodOrder(order.id, body));
+    if (outcome === null || outcome.kind === "aborted") return;
+    afterSimpleWrite(outcome, "closeCod", ["disposition", "reason", "evidenceReference"]);
+  }
+
+  async function submitResolve() {
+    if (dialog.kind !== "resolve") return;
+    const plan = planNote(dialog.note);
+    if (!plan.ok) {
+      setDialog({ ...dialog, showIssues: true });
+      return;
+    }
+    const body = plan.body;
+    const itemId = dialog.item.id;
+    const outcome = await send(() => adminClient.resolveCodAttention(order.id, itemId, body));
+    if (outcome === null || outcome.kind === "aborted") return;
+    afterSimpleWrite(outcome, "resolveAttention", ["note"]);
+  }
+
   function afterSimpleWrite(
     outcome: Exclude<WriteOutcome<AdminOrder>, { kind: "aborted" }>,
-    action: "markFulfilled" | "cancel",
+    action: UnknownAction,
     fields: string[],
+    describeRefusal?: (status: number, problem: ProblemDetails) => MessageDescriptor,
   ) {
     if (outcome.kind === "problem") {
-      refused(outcome, fields);
+      refused(outcome, fields, describeRefusal);
       return;
     }
     setDialog({ kind: "none" });
@@ -291,6 +424,30 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
   const fieldError = (field: string): MessageDescriptor | null =>
     actionError?.field === field ? actionError.descriptor : null;
   const amountText = moneyText(order.total, money);
+  const settleIssues: SettleIssues =
+    dialog.kind === "settleCod" && dialog.showIssues
+      ? (() => {
+          const plan = planSettlement(dialog.values, order, exponent);
+          return plan.ok ? {} : plan.issues;
+        })()
+      : {};
+  const closeIssues: CloseIssues =
+    dialog.kind === "closeCod" && dialog.showIssues
+      ? (() => {
+          const plan = planClosure(dialog.values, order);
+          return plan.ok ? {} : plan.issues;
+        })()
+      : {};
+  const resolveIssue =
+    dialog.kind === "resolve" && dialog.showIssues ? planNote(dialog.note) : null;
+  const serverIssues = <Field extends string>(fields: readonly Field[]) =>
+    Object.fromEntries(
+      fields.flatMap((field) => {
+        const descriptor = fieldError(field);
+        return descriptor === null ? [] : [[field, descriptor]];
+      }),
+    ) as Partial<Record<Field, MessageDescriptor>>;
+  const cod = isCodOrder(order);
 
   return (
     <>
@@ -300,9 +457,10 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
         order={order}
         money={money}
         history={history}
-        actions={offeredActions(order.status, permissions)}
+        actions={offeredActions(order, permissions)}
         onAction={open}
         busy={busy || resource.refreshing}
+        discountLink={discountLink}
         payments={
           <PaymentSection
             key={order.id}
@@ -313,6 +471,19 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
             emails={emails}
             onChanged={resource.reload}
           />
+        }
+        cashOnDelivery={
+          cod ? (
+            <CodPanel
+              t={t}
+              uiLocale={locale}
+              order={order}
+              money={money}
+              mayResolve={canRun(permissions, "resolveCodAttention")}
+              busy={busy || resource.refreshing}
+              onResolve={openResolve}
+            />
+          ) : undefined
         }
         delivery={
           <ShipmentSection
@@ -396,6 +567,88 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
         errorRef={errorRef}
         busy={busy}
         onSubmit={() => void submitCancel()}
+        onClose={closeDialog}
+      />
+      <DispatchCodDialog
+        t={t}
+        open={dialog.kind === "dispatchCod"}
+        orderNumber={order.number}
+        tracking={dispatchableCodShipment(order)?.trackingNumber ?? ""}
+        amountText={amountText}
+        error={dialog.kind === "dispatchCod" ? topError : null}
+        errorRef={errorRef}
+        busy={busy}
+        onConfirm={() => void submitDispatch()}
+        onClose={closeDialog}
+      />
+      <SettleCodDialog
+        t={t}
+        open={dialog.kind === "settleCod"}
+        orderNumber={order.number}
+        totalText={amountText}
+        currency={order.currency}
+        values={dialog.kind === "settleCod" ? dialog.values : settleDefaults(order, exponent)}
+        onChange={(values) =>
+          dialog.kind === "settleCod" ? setDialog({ ...dialog, values }) : undefined
+        }
+        issues={{ ...serverIssues(["payoutReference", "gross", "net"]), ...settleIssues }}
+        grossDiffers={
+          dialog.kind === "settleCod" && grossDiffersFromTotal(dialog.values, order, exponent)
+        }
+        retrying={lastSettleAttempt !== null}
+        retryEdited={
+          dialog.kind === "settleCod" &&
+          lastSettleAttempt !== null &&
+          isSettleDirty(dialog.values, settleValuesForRetry(lastSettleAttempt, exponent))
+        }
+        error={dialog.kind === "settleCod" ? topError : null}
+        errorRef={errorRef}
+        busy={busy}
+        onSubmit={() => void submitSettle()}
+        onClose={closeDialog}
+      />
+      <CloseCodDialog
+        t={t}
+        open={dialog.kind === "closeCod"}
+        orderNumber={order.number}
+        values={dialog.kind === "closeCod" ? dialog.values : EMPTY_CLOSE}
+        onChange={(values) =>
+          dialog.kind === "closeCod" ? setDialog({ ...dialog, values }) : undefined
+        }
+        issues={{ ...serverIssues(["disposition", "reason", "evidenceReference"]), ...closeIssues }}
+        evidenceRequired={
+          dialog.kind === "closeCod" && evidenceRequired(dialog.values.disposition, order)
+        }
+        error={dialog.kind === "closeCod" ? topError : null}
+        errorRef={errorRef}
+        busy={busy}
+        onSubmit={() => void submitClose()}
+        onClose={closeDialog}
+      />
+      <NoteDialog
+        t={t}
+        open={dialog.kind === "resolve"}
+        id="order-cod-resolve"
+        title={t("order.cod.resolve.title", { number: order.number })}
+        description={
+          dialog.kind === "resolve"
+            ? t(`order.cod.attention.code.${codAttentionKey(dialog.item.code)}`)
+            : ""
+        }
+        label={t("order.cod.resolve.note")}
+        submitLabel={t("order.cod.resolve.submit")}
+        value={dialog.kind === "resolve" ? dialog.note : ""}
+        onChange={(note) =>
+          dialog.kind === "resolve" ? setDialog({ ...dialog, note }) : undefined
+        }
+        issue={
+          fieldError("note") ??
+          (resolveIssue !== null && !resolveIssue.ok ? resolveIssue.issue : null)
+        }
+        error={dialog.kind === "resolve" ? topError : null}
+        errorRef={errorRef}
+        busy={busy}
+        onSubmit={() => void submitResolve()}
         onClose={closeDialog}
       />
       <UnsavedChangesDialog blocker={blocker} />

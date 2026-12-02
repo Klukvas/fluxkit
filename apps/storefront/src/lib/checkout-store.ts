@@ -2,7 +2,7 @@ import type { Cart, Money, StoreClient } from "@fluxkit/api-client";
 import type { Locale } from "@fluxkit/ui";
 import type { CheckoutConfig } from "../config/checkout";
 import { hasPriceChange, lineStockHint } from "./cart-model";
-import type { CartStore } from "./cart-store";
+import { EXTENSION_BUSY_KEY, type CartStore } from "./cart-store";
 import {
   InsecureContextError,
   checkoutOutcome,
@@ -20,6 +20,8 @@ import {
 } from "./checkout-form";
 import { clientFailure, type Failure } from "./failure";
 import { deliveryPlan, type DeliveryPlan } from "./shipping-model";
+import { checkoutPaymentContext } from "./checkout-payment";
+import { paymentMethodsReady, type PaymentMethodsStore } from "./payment-methods-store";
 import type { ShippingStore } from "./shipping-store";
 
 /**
@@ -42,13 +44,15 @@ import type { ShippingStore } from "./shipping-store";
 export type CheckoutBlock =
   | "loading"
   | "empty"
+  | "cartUpdating"
   | "notPurchasable"
   | "pricesChanged"
   | "confirmTotal"
   | "shippingLoading"
   | "shippingError"
   | "confirmShipping"
-  | "shippingMethod";
+  | "shippingMethod"
+  | "paymentMethod";
 
 /** What the shopper agreed to before a `409 shipping_changed`: the method and the price and total they had seen. */
 export interface ShippingConsent {
@@ -106,15 +110,18 @@ export function sameLines(a: Cart | null, b: Cart | null): boolean {
 
 /**
  * Why the order cannot be submitted now, or `null`. Flags of the API and the delivery plan only; nothing about money is
- * compared or added.
+ * compared or added. `cartUpdating`: a feature's cart write is in flight (a promo code being applied or removed), so the
+ * cart, its code and the totals the request would echo are about to change.
  */
 export function checkoutBlock(
   cart: Cart | null,
   state: CheckoutState,
   delivery: DeliveryPlan,
+  cartUpdating = false,
 ): CheckoutBlock | null {
   if (cart === null) return "loading";
   if (cart.lines.length === 0) return "empty";
+  if (cartUpdating) return "cartUpdating";
   if (!cart.purchasable) return "notPurchasable";
   // A line the API flags with `insufficientStock` does NOT block here (plan 2026-11-03): the page lists it above the form
   // (`StockWarningsView`) and the server judges the order; the cart page already blocks its checkout link for it.
@@ -139,6 +146,7 @@ export interface CheckoutStoreOptions {
   shipping: ShippingStore;
   locale: Locale;
   config: CheckoutConfig;
+  paymentMethods?: PaymentMethodsStore;
   /** Creates the attempt manager on the first submit (browser only); throws `InsecureContextError` without Web Crypto. */
   attempts: () => AttemptManager;
 }
@@ -146,8 +154,17 @@ export interface CheckoutStoreOptions {
 export interface CheckoutStore {
   getState(): CheckoutState;
   subscribe(listener: () => void): () => void;
-  /** Creates the attempt manager when the page opens (browser only), so a missing secure context is shown before a submit. */
+  /**
+   * Creates the attempt manager when the page opens (browser only), so a missing secure context is shown before a submit, and
+   * starts following the cart's discount code (the shipping store reads the options again for the new cart). A pending
+   * shipping consent is forgotten only when the code changed with the success answer of THIS page's own feature write
+   * (`writeExtension`: the shopper changed it here, the quote and the consent are invalidated together). A code changed
+   * elsewhere (another tab, a background re-read, the read after a dropped write) keeps the consent and asks the shopper to
+   * confirm the total (`needsConfirmation`), so an explicit confirm step is never removed silently.
+   */
   prepare(): void;
+  /** Stops following the cart (the page left). */
+  dispose(): void;
   submit(values: CheckoutValues, context: { signedIn: boolean }): Promise<SubmitResult>;
   /** The shopper accepts the cart and total shown after a `cart_changed`. */
   confirmTotal(): void;
@@ -161,12 +178,49 @@ export interface CheckoutStore {
 
 const NO_STORE = { cache: "no-store" } as const;
 
+/**
+ * The discount consent of the request (discounts plan 6.1): the cart's code and the signed discount total the summary
+ * shows, the chosen option's `discountTotal` with delivery, else the cart's. `null` without a code. An orderable option
+ * without a `discountTotal` would be a broken answer: nothing is invented, the code goes without it and the API refuses
+ * the request (`400 required`), loudly.
+ */
+export function discountConsent(
+  cart: Cart,
+  plan: DeliveryPlan,
+): { code: string; expectedDiscountTotal: Money | null } | null {
+  if (cart.discount === null) return null;
+  return {
+    code: cart.discount.code,
+    expectedDiscountTotal: plan.kind === "ship" ? plan.option.discountTotal : cart.discountTotal,
+  };
+}
+
+/** The code of the cart's discount selection, `null` without one (or before the cart is read). */
+function codeOf(current: Cart | null): string | null {
+  return current?.discount?.code ?? null;
+}
+
 export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStore {
   const { client, cart, shipping, locale, config } = options;
   let state = initialCheckoutState;
   let manager: AttemptManager | null = null;
   let inFlight: Promise<SubmitResult> | null = null;
+  let stopFollowing: (() => void) | null = null;
   const listeners = new Set<() => void>();
+
+  function followCode(): void {
+    if (stopFollowing !== null) return;
+    let code = codeOf(cart.getState().cart);
+    stopFollowing = cart.subscribe(() => {
+      const cartState = cart.getState();
+      const current = codeOf(cartState.cart);
+      if (current === code) return;
+      code = current;
+      if (state.shippingConsent === null) return;
+      if (cartState.extensionWriteApplied) set({ shippingConsent: null });
+      else if (!state.needsConfirmation) set({ needsConfirmation: true });
+    });
+  }
 
   function set(patch: Partial<CheckoutState>): void {
     state = { ...state, ...patch };
@@ -209,6 +263,11 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
           lineErrors: null,
         });
         return;
+      case "discountUnavailable":
+        // The fresh cart (and through it a fresh read of the delivery options) shows the new total; the message says why.
+        cart.applyCart(outcome.cart);
+        set({ pending: false, attemptPersistent: persistent, lineErrors: null });
+        return;
       case "shippingChanged":
         // The price the shopper agreed to is gone: read the options again and ask. Nothing is sent by itself.
         void shipping.refresh();
@@ -218,6 +277,10 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
           shippingConsent: consent,
           lineErrors: null,
         });
+        return;
+      case "paymentRejected":
+        void options.paymentMethods?.reject(outcome.failure.messageKey);
+        set({ pending: false, attemptPersistent: persistent });
         return;
       case "shippingRejected":
         // The shop and the form disagree about delivery (a method was added or removed meanwhile): show what is true now.
@@ -268,8 +331,21 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
     const methodCode = (values[SHIPPING_METHOD_FIELD] ?? "").trim();
     const plan: DeliveryPlan =
       current === null ? { kind: "none" } : deliveryPlan(current, shipping.getState(), methodCode);
-    const block = checkoutBlock(current, state, plan);
+    const block = checkoutBlock(
+      current,
+      state,
+      plan,
+      cart.getState().busy.includes(EXTENSION_BUSY_KEY),
+    );
     if (block !== null || current === null) return { kind: "blocked", reason: block ?? "loading" };
+    const paymentContext = checkoutPaymentContext(current, shipping.getState(), values, config);
+    const paymentState = options.paymentMethods?.getState();
+    if (
+      paymentState !== undefined &&
+      !paymentMethodsReady(paymentState, paymentContext?.key ?? null)
+    ) {
+      return { kind: "blocked", reason: "paymentMethod" };
+    }
     const attempt = attempts();
     if (attempt === null) {
       return { kind: "insecure", failure: clientFailure("checkout.error.insecureContext") };
@@ -285,9 +361,13 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
           // The server's total of the chosen option; the cart's total only when there is no delivery to choose.
           expectedTotal: plan.kind === "ship" ? plan.total : current.total,
           delivery: selectionOf(values, plan),
+          discount: discountConsent(current, plan),
         },
         config,
       );
+      if (paymentState?.answer?.manualFallback === false && paymentState.selected !== null) {
+        body.paymentMethod = paymentState.selected;
+      }
       const key = await attempt.keyFor(body);
       set({ attemptPersistent: attempt.isPersistent() });
       let answer: CheckoutAnswer;
@@ -327,6 +407,11 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
     prepare() {
       const attempt = attempts();
       if (attempt !== null && !attempt.isPersistent()) set({ attemptPersistent: false });
+      followCode();
+    },
+    dispose() {
+      stopFollowing?.();
+      stopFollowing = null;
     },
     submit(values, context) {
       if (inFlight !== null) return inFlight;

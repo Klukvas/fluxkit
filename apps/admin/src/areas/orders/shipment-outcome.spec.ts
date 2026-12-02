@@ -63,13 +63,49 @@ describe("reconcileNotice", () => {
 });
 
 describe("describeShipmentProblem", () => {
+  it("says when to confirm a waybill absent again after claim_too_recent (Retry-After, whole minutes)", () => {
+    const tooRecent = problem({ rule: "claim_too_recent" });
+    expect(describeShipmentProblem(409, tooRecent, "600")).toEqual({
+      key: "shipment.refusal.claimTooRecentRetry",
+      values: { minutes: 10 },
+    });
+    expect(describeShipmentProblem(409, tooRecent, "61")).toEqual({
+      key: "shipment.refusal.claimTooRecentRetry",
+      values: { minutes: 2 },
+    });
+    // Without a usable header: the reason's own message (lazy orders file, ORDER_AREA_REASON_CODES).
+    expect(describeShipmentProblem(409, tooRecent, null)).toEqual({
+      key: "errors.reason.claim_too_recent",
+    });
+  });
+
+  it("words the COD shipment refusals through the orders-area reasons", () => {
+    for (const rule of [
+      "operation_in_progress",
+      "no_open_operation",
+      "not_cod_shipment",
+      "cod_order_not_open",
+      "cod_dispatch_deadline_passed",
+      "waybill_not_found",
+      "zero_total",
+      "cod_dispatched",
+      "reservation_not_active",
+    ]) {
+      expect(describeShipmentProblem(409, problem({ rule }), null), rule).toEqual({
+        key: `errors.reason.${rule}`,
+      });
+    }
+  });
+
   it("explains every documented 409 reason with a message of its own", () => {
     expect([...SHIPMENT_REFUSAL_RULES].sort()).toEqual(
       [
         "awaiting_stock",
         "carrier_invalid_credentials",
+        "carrier_no_cod",
         "carrier_not_supported",
         "carrier_rejected",
+        "cod_profile_unavailable",
         "contact_erased",
         "invalid_transition",
         "label_not_available",
@@ -87,6 +123,19 @@ describe("describeShipmentProblem", () => {
         key: `shipment.refusal.${rule}`,
       });
     }
+  });
+
+  it("does not display provider diagnostics on a payout profile refusal", () => {
+    expect(
+      describeShipmentProblem(
+        409,
+        problem({
+          rule: "cod_profile_unavailable",
+          providerCodes: ["SYNTHETIC_0123"],
+        }),
+        null,
+      ),
+    ).toEqual({ key: "shipment.refusal.cod_profile_unavailable" });
   });
 
   it("shows a carrier refusal's raw codes in small print, filtered to the documented shape", () => {
@@ -168,7 +217,8 @@ describe("createFieldErrors", () => {
     );
     expect(mapped.fields).toEqual({
       weightGrams: { key: "errors.reason.too_big" },
-      declaredValue: { key: "errors.generic", code: "currency_mismatch" },
+      // A known reason since the COD settlement rules (ADR 0063) gave `currency_mismatch` its own message.
+      declaredValue: { key: "errors.reason.currency_mismatch" },
     });
     expect(mapped.other).toEqual([
       { key: "errors.reason.invalid_value" },

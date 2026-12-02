@@ -5,6 +5,7 @@ import type { DbExecutor, Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { cart, cartItem, customer, shippingMethod } from "../database/schema/index.js";
 import { SHIPPING_STORE_LIMITS } from "../shipping/store/shipping-store-limits.js";
+import type { StoredDiscountSelection } from "./cart-discount.js";
 
 export type CartRow = typeof cart.$inferSelect;
 
@@ -260,6 +261,18 @@ export class CartRepository {
   /** Records a write: `updated_at` and the sliding expiry. */
   async touch(cartId: string, now: Date, expiresAt: Date, transaction: Transaction): Promise<void> {
     await transaction.update(cart).set({ updatedAt: now, expiresAt }).where(eq(cart.id, cartId));
+  }
+
+  /**
+   * Sets or clears (`null`) the discount selection of a cart the caller holds locked (`{v: 1, source, code}`, discounts
+   * plan 7; the CHECK of migration 0028 bounds it).
+   */
+  async setDiscountSelection(
+    cartId: string,
+    selection: StoredDiscountSelection | null,
+    transaction: Transaction,
+  ): Promise<void> {
+    await transaction.update(cart).set({ discountSelection: selection }).where(eq(cart.id, cartId));
   }
 
   /** Deletes the cart; its lines go with it (cascade). */

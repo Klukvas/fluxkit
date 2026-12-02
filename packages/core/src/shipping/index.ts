@@ -1,5 +1,6 @@
 export * from "./adjustment.js";
 export * from "./availability.js";
+export * from "./cash-on-delivery.js";
 export * from "./events.js";
 export * from "./limits.js";
 export * from "./pricing.js";
@@ -10,3 +11,4 @@ export * from "./reasons.js";
 export * from "./selection.js";
 export * from "./shipment-status.js";
 export * from "./free-shipping.js";
+export * from "./cod-bank-profile.js";

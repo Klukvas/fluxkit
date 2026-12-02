@@ -28,6 +28,10 @@ export const NOT_IN_ENV_EXAMPLE = new Map([
   ],
   ["CI", "set by the CI runner; switches tooling behaviour only"],
   [
+    "VITEST_POOL_ID",
+    "set by Vitest per worker (1..maxWorkers); read by apps/api/src/test/parallel-worker.ts, never by the shop's .env",
+  ],
+  [
     "FLUXKIT_DEV_MEDIA_BASE_URL",
     "set only by apps/storefront/next.config.ts for `next dev` (from MEDIA_PUBLIC_BASE_URL or API_INTERNAL_URL), never by the shop's .env; docs/contracts/config.md",
   ],

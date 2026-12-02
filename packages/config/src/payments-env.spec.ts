@@ -3,6 +3,7 @@ import {
   loadEnv,
   MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER,
   parsePaymentProvidersVariable,
+  STUB_ONLY_PAYMENT_PROVIDERS,
   TEST_ONLY_PAYMENT_PROVIDERS,
 } from "./index.js";
 
@@ -139,6 +140,34 @@ describe("PAYMENT_PROVIDERS_ENABLED in loadEnv", () => {
       loadEnv({ ...base, NODE_ENV: "test", PAYMENT_PROVIDERS_ENABLED: "fake" })
         .enabledPaymentProviders,
     ).toEqual(["fake"]);
+  });
+
+  it("lists wayforpay as the only stub-only provider (ADR 0062 section 7)", () => {
+    expect([...STUB_ONLY_PAYMENT_PROVIDERS]).toEqual(["wayforpay"]);
+  });
+
+  it("refuses the stub-only wayforpay provider when NODE_ENV is production, alone or next to others", () => {
+    for (const enabled of ["wayforpay", "monobank,wayforpay"]) {
+      const message = messageOf({
+        ...production,
+        PAYMENT_PROVIDERS_ENABLED: enabled,
+        STOREFRONT_PUBLIC_URL: "https://shop.example",
+        WAYFORPAY_MERCHANT_ACCOUNT: "matrix_merchant_account",
+        WAYFORPAY_SECRET_KEY: "matrix_secret_key_0123456789",
+      });
+      expect(message).toMatch(
+        /PAYMENT_PROVIDERS_ENABLED: "wayforpay" is stub-tested only; live activation is blocked pending S1/,
+      );
+      expect(message).not.toContain("matrix_merchant_account");
+      expect(message).not.toContain("matrix_secret_key_0123456789");
+    }
+  });
+
+  it("loads the stub-only wayforpay provider outside production (stub and matrix runs)", () => {
+    expect(
+      loadEnv({ ...base, NODE_ENV: "test", PAYMENT_PROVIDERS_ENABLED: "wayforpay,fake" })
+        .enabledPaymentProviders,
+    ).toEqual(["wayforpay", "fake"]);
   });
 
   it("needs nothing else in production when no provider is enabled", () => {

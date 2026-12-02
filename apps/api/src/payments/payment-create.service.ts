@@ -4,7 +4,6 @@ import {
   buildPaymentLines,
   decideNewPaymentAttempt,
   paymentStatusAfterCreate,
-  PROVIDER_PAYMENT_ID_PATTERN,
   type PaymentCreated,
   type PaymentLine,
   type PaymentProviderPort,
@@ -19,12 +18,20 @@ import { isUniqueViolation } from "../common/postgres-errors.js";
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository, type OrderRow } from "../orders/orders.repository.js";
+import { PaymentMethodsService } from "./payment-methods.service.js";
+import { PaymentAttemptSafety, referenceCreateKey } from "./attempts/payment-attempt-safety.js";
 import { PaymentChanges, paymentStatusOf } from "./attempts/payment-changes.js";
 import { PaymentsRepository, type PaymentRow } from "./attempts/payments.repository.js";
 import { moneyOf } from "./payment-facts.service.js";
 import { paymentDescription, snapshotText } from "./payment-messages.js";
-import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
-import { PAYMENT_TIMINGS, PAYMENTS_CONFIG, type PaymentsConfig } from "./payments-config.js";
+import { callPaymentProvider, describePaymentCall, errorNameOf } from "./payment-provider-call.js";
+import { checkCreated, ReferenceCreate } from "./payment-reference-create.js";
+import {
+  PAYMENT_TIMINGS,
+  PAYMENTS_CONFIG,
+  referenceRecoveryMarginMs,
+  type PaymentsConfig,
+} from "./payments-config.js";
 import { IntegrationUnavailableError } from "../integrations/installed-integrations.js";
 import { type ActivePaymentProvider, PaymentProviders } from "./registry/payment-providers.js";
 
@@ -73,8 +80,6 @@ export interface CreatePaymentInput {
   readonly providerCode?: string | null;
 }
 
-const MAX_PAGE_URL_LENGTH = 2048;
-
 function viewOf(row: PaymentRow): CreatedPaymentView {
   return {
     paymentId: row.id,
@@ -84,26 +89,13 @@ function viewOf(row: PaymentRow): CreatedPaymentView {
   };
 }
 
-/** A provider's page URL may reach a browser only as `https`, visible ASCII, at most 2048 characters (decision 14). */
-function isSafePageUrl(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > MAX_PAGE_URL_LENGTH || !/^[!-~]+$/.test(value)) {
-    return false;
-  }
-  try {
-    return new URL(value).protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The create flow of a payment attempt (ADR 0032 decision 6): the service method the store routes of plan step 8 call
  * after their ownership check. Never takes an amount from the client: the attempt's amount is the order total read
  * under the order lock.
  * 1. One short transaction (order row lock, then the order's attempts): replay by `Idempotency-Key`; core
- *    `decideNewPaymentAttempt` (order awaiting payment, no blocking attempt, invoice validity, a provider that takes the
- *    currency); close every `awaiting_customer` attempt `invalidated` (job 11 invalidates its invoice after commit);
- *    insert the new attempt `creating`. Commit.
+ *    `decideNewPaymentAttempt` with durable non-collection evidence for every closed attempt. An existing invoice
+ *    is continued, never replaced. Resolve stored intent (or guarded legacy provider selection) and insert `creating`. Commit.
  * 2. `createPayment` with NO transaction open and the API's timeout; return and webhook URLs from
  *    `STOREFRONT_PUBLIC_URL` only (never a request's `Host`); the basket from core `buildPaymentLines`.
  * 3. One short transaction: core `paymentStatusAfterCreate` -> `awaiting_customer`, `failed` or `create_unknown`.
@@ -112,6 +104,7 @@ function isSafePageUrl(value: unknown): value is string {
 @Injectable()
 export class PaymentCreateService {
   private readonly logger = new Logger("Payments");
+  private readonly reference: ReferenceCreate;
 
   constructor(
     @Inject(DRIZZLE) private readonly database: Database,
@@ -122,7 +115,19 @@ export class PaymentCreateService {
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
     @Inject(LOCALE_CONFIG) private readonly locales: LocaleConfig,
     @Inject(CLOCK) private readonly clock: Clock,
-  ) {}
+    @Inject(PaymentMethodsService) private readonly methods: PaymentMethodsService,
+    @Inject(PaymentAttemptSafety) private readonly safety: PaymentAttemptSafety,
+  ) {
+    this.reference = new ReferenceCreate({
+      database,
+      payments,
+      changes,
+      orders,
+      registry,
+      clock,
+      logger: this.logger,
+    });
+  }
 
   async createPaymentForOrder(input: CreatePaymentInput): Promise<CreatePaymentResult> {
     const now = this.clock.now();
@@ -131,16 +136,34 @@ export class PaymentCreateService {
       return opened;
     }
     const { row, request, provider: chosen } = opened;
+    const reference = chosen.capabilities.referenceLookup === true;
+    const fence = reference
+      ? { dispatch: this.reference.gate(row), marginMs: referenceRecoveryMarginMs(this.config) }
+      : undefined;
     const call = await callPaymentProvider<PaymentCreated>(
-      (signal) => chosen.createPayment(request, signal),
+      (signal) =>
+        fence === undefined
+          ? chosen.createPayment(request, signal)
+          : chosen.createPayment(request, signal, fence),
       this.config.providerTimeoutMs,
+      reference
+        ? (result) => {
+            void this.reference.record(row, result).catch((error: unknown) => {
+              this.logger.error(
+                `Payment ${row.id}: late_create_persistence_failed error=${errorNameOf(error)}`,
+              );
+            });
+          }
+        : undefined,
     );
     if (!call.result.ok) {
       this.logger.warn(
         `Payment ${row.id}: createPayment ${describePaymentCall(call)} (provider ${row.providerCode})`,
       );
     }
-    const recorded = await this.record(row.id, call.result);
+    const recorded = reference
+      ? await this.reference.record(row, call.result)
+      : await this.record(row.id, call.result);
     const view = viewOf(recorded);
     if (recorded.status !== "failed" && recorded.status !== "create_unknown") {
       return { kind: "created", replay: false, payment: view };
@@ -181,36 +204,50 @@ export class PaymentCreateService {
             if (replayed !== undefined) {
               return this.replayOf(replayed, input);
             }
-            const selection = await this.chooseProvider(input.providerCode ?? null, tx);
-            const provider = selection?.port;
             const attempts = await this.payments.lockAttemptsOfOrder(tx, order.id);
             const decision = decideNewPaymentAttempt({
               orderStatus: order.status as OrderStatus,
               orderTotal: order.totalAmount,
-              attempts: attempts.map((attempt) => ({
-                id: attempt.id,
-                status: paymentStatusOf(attempt.status),
-              })),
-              providerAvailable:
-                provider !== undefined &&
-                this.config.storefrontPublicUrl !== null &&
-                provider.capabilities.currencies.includes(order.currency),
+              attempts: await this.safety.summaries(tx, attempts),
+              providerAvailable: true,
               now,
               orderExpiresAt: order.expiresAt,
             });
             if (!decision.ok) {
               return { kind: "refused" as const, rule: decision.rule };
             }
-            if (provider === undefined || this.config.storefrontPublicUrl === null) {
-              throw new Error("unreachable: a provider was available");
-            }
+            const selection = await this.chooseProvider(
+              input.providerCode ?? order.paymentMethod,
+              order.currency,
+              tx,
+            );
+            const provider = selection?.port;
+            if (provider === undefined || order.paymentMethod === "cod")
+              return { kind: "refused" as const, rule: "payment_not_available" as const };
             const versionId = await this.registry.admit(tx, provider.code);
             if (versionId !== selection?.versionId) throw new IntegrationUnavailableError();
-            await this.invalidateOpen(tx, attempts, decision.invalidate, now);
+            if (input.providerCode != null && input.providerCode !== order.paymentMethod) {
+              const previous = order.paymentMethod;
+              await this.orders.updatePaymentMethod(tx, order.id, provider.code);
+              await this.orders.insertEvent(tx, {
+                type: "order.payment_method_changed",
+                aggregateId: order.id,
+                payload: {
+                  orderId: order.id,
+                  orderNumber: order.number,
+                  fromMethod: previous,
+                  toMethod: provider.code,
+                },
+              });
+            }
+            const attemptId = randomUUID();
             const row = await this.changes.create(
               tx,
               {
-                id: randomUUID(),
+                id: attemptId,
+                ...(provider.capabilities.referenceLookup === true
+                  ? { providerPaymentId: attemptId }
+                  : {}),
                 orderId: order.id,
                 providerCode: provider.code,
                 integrationCredentialVersionId: versionId,
@@ -227,6 +264,11 @@ export class PaymentCreateService {
               },
               { source: "create" },
             );
+            if (provider.capabilities.referenceLookup === true)
+              await this.changes.note(tx, row.id, {
+                source: "system",
+                dedupeKey: referenceCreateKey(row.id),
+              });
             const request = await this.providerRequest(tx, order, row, input, provider);
             return { kind: "opened" as const, row, provider, request };
           }),
@@ -269,25 +311,6 @@ export class PaymentCreateService {
       return { kind: "idempotency_key_reused" };
     }
     return { kind: "created", replay: true, payment: viewOf(replayed) };
-  }
-
-  /** Closes the order's `awaiting_customer` attempts (a new attempt replaces them; their invoices are invalidated by job 11). */
-  private async invalidateOpen(
-    tx: Transaction,
-    attempts: readonly PaymentRow[],
-    ids: readonly string[],
-    now: Date,
-  ): Promise<void> {
-    for (const attempt of attempts.filter((entry) => ids.includes(entry.id))) {
-      const changed = await this.changes.transition(tx, attempt, "invalidated", "system", {
-        now,
-        columns: { redirectUrl: null, nextCheckAt: now, checkAttempts: 0 },
-        entry: { source: "system" },
-      });
-      if (!changed.ok) {
-        throw new Error(`Invalidating an open attempt was refused: ${changed.reason}`);
-      }
-    }
   }
 
   private async providerRequest(
@@ -363,7 +386,7 @@ export class PaymentCreateService {
     result: PaymentProviderResult<PaymentCreated>,
   ): Promise<PaymentRow> {
     const now = this.clock.now();
-    const checked = this.checkCreated(result);
+    const checked = checkCreated(result);
     return retryOnDeadlock(
       () =>
         withTransaction(this.database, async (tx) => {
@@ -425,29 +448,12 @@ export class PaymentCreateService {
     });
   }
 
-  /** An `ok` answer whose id or page URL is unusable is a malformed answer: `unavailable`, so `create_unknown`. */
-  private checkCreated(
-    result: PaymentProviderResult<PaymentCreated>,
-  ): PaymentProviderResult<PaymentCreated> {
-    if (!result.ok) {
-      return result;
-    }
-    const { providerPaymentId, redirectUrl } = result.value;
-    if (
-      typeof providerPaymentId !== "string" ||
-      !PROVIDER_PAYMENT_ID_PATTERN.test(providerPaymentId) ||
-      !isSafePageUrl(redirectUrl)
-    ) {
-      return { ok: false, reason: "unavailable", providerCodes: [] };
-    }
-    return result;
-  }
-
   private async chooseProvider(
     code: string | null,
+    currency: string,
     tx: Transaction,
   ): Promise<ActivePaymentProvider | undefined> {
-    const providers = await this.registry.active(tx);
+    const { providers } = await this.methods.effective(currency, tx, true);
     if (code !== null) return providers.find((provider) => provider.code === code);
     return providers.length === 1 ? providers[0] : undefined;
   }

@@ -48,6 +48,9 @@ function shipment(overrides: Partial<AdminShipment> = {}): AdminShipment {
     clientReference: "7K3M-9QX2",
     declaredValue: { amount: 18900, currency: "UAH" },
     carrierCost: { amount: 7500, currency: "UAH" },
+    cod: null,
+    codConfirmed: null,
+    operation: null,
     payer: "sender",
     weightGrams: 1500,
     lengthMm: 300,
@@ -130,7 +133,7 @@ function panel(
       order={value}
       money={money}
       shipments={value.shipments}
-      actionsFor={(entry) => offeredShipmentActions(entry, permissions, NOW)}
+      actionsFor={(entry) => offeredShipmentActions(entry, permissions, NOW, value.status)}
       onAction={noop}
       busy={extra.busy ?? false}
       meId={ME}

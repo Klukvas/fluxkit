@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { PAYMENT_PROVIDER_CODE_PATTERN, PAYMENT_PROVIDER_PACKAGE_KIND } from "@fluxkit/core";
+import { PAYMENT_PLUGIN_CODE_PATTERN, PAYMENT_PROVIDER_PACKAGE_KIND } from "@fluxkit/core";
 import {
   loadProviderPackages,
   type LoadedProviderPackage,
@@ -27,7 +27,7 @@ export function loadPaymentProviders(options: {
     kind: PAYMENT_PROVIDER_PACKAGE_KIND,
     enabled: options.enabled,
     providersDir: options.providersDir,
-    codePattern: PAYMENT_PROVIDER_CODE_PATTERN,
+    codePattern: PAYMENT_PLUGIN_CODE_PATTERN,
     variable: "PAYMENT_PROVIDERS_ENABLED",
   });
 }

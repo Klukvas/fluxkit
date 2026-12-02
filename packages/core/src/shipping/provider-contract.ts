@@ -1,5 +1,6 @@
 import { isSupportedCurrency } from "../pricing/currency.js";
 import { MAX_AMOUNT } from "../pricing/limits.js";
+import { confirmCodEcho, isCashOnDeliveryCapability } from "./cash-on-delivery.js";
 import {
   CARRIER_CODE_PATTERN,
   CARRIER_REFERENCE_PATTERN,
@@ -39,6 +40,11 @@ export interface ShippingProviderContractScenario {
   readonly unknownPickupPointRef: string;
   /** A request `createWaybill` accepts (when the provider offers waybills). */
   readonly waybill: WaybillRequest;
+  /**
+   * A cash-on-delivery request (ADR 0063 §8) with its own client reference and a `cod` in a declared currency: required when
+   * the provider declares `cashOnDelivery`, never sent to a provider that does not.
+   */
+  readonly codWaybill?: WaybillRequest;
   /** Settings `validateSettings` accepts, and settings it refuses (`null`: the provider has no settings and refuses none). */
   readonly validSettings: Readonly<Record<string, unknown>>;
   readonly invalidSettings: Readonly<Record<string, unknown>> | null;
@@ -138,6 +144,9 @@ function waybillProblems(value: unknown, currency: string): string[] {
   if (waybill.carrierCost !== null && !isMoneyOf(waybill.carrierCost, currency)) {
     problems.push("carrierCost is neither null nor money in the declared currency");
   }
+  if (waybill.cod !== undefined && waybill.cod !== null) {
+    problems.push("a waybill without COD echoed a COD amount");
+  }
   if (
     waybill.estimatedDeliveryDate !== null &&
     !(
@@ -186,6 +195,11 @@ export async function checkShippingProviderContract(
     if (typeof capabilities?.[capability] !== "boolean") {
       violations.push(`capability ${capability} is not a boolean`);
     }
+  }
+  if (!isCashOnDeliveryCapability(provider.cashOnDelivery)) {
+    violations.push(
+      "cashOnDelivery must be absent or declare supported currencies and a valid optional bank profile requirement",
+    );
   }
 
   // Settings.
@@ -407,6 +421,13 @@ export async function checkShippingProviderContract(
     }
   }
 
+  if (
+    provider.cashOnDelivery !== undefined &&
+    isCashOnDeliveryCapability(provider.cashOnDelivery)
+  ) {
+    violations.push(...(await codViolations(provider, scenario)));
+  }
+
   const connection = await attempt(violations, "checkConnection", () =>
     provider.checkConnection(live()),
   );
@@ -447,6 +468,56 @@ export async function checkShippingProviderContract(
     if (!(isResult(answer) && !answer.ok)) {
       violations.push(`${operation} answered with an aborted signal instead of failing`);
     }
+  }
+  return violations;
+}
+
+/** The COD rules (ADR 0063 §8): a declared capability creates a COD waybill and echoes the accepted amount both ways. */
+async function codViolations(
+  provider: ShippingProviderPort,
+  scenario: ShippingProviderContractScenario,
+): Promise<string[]> {
+  const violations: Violations = [];
+  const request = scenario.codWaybill;
+  if (!provider.capabilities.waybills) {
+    return ["cashOnDelivery is declared without the waybills capability"];
+  }
+  if (request?.cod === undefined) {
+    return ["cashOnDelivery is declared but the scenario has no COD waybill"];
+  }
+  const requested = request.cod;
+  const created = await attempt(violations, "createWaybill (COD)", () =>
+    provider.createWaybill(request, scenario.liveSignal()),
+  );
+  if (created === undefined) {
+    return violations;
+  }
+  if (!(isResult(created) && created.ok)) {
+    return [...violations, "createWaybill (COD) did not create the scenario's COD waybill"];
+  }
+  if (!confirmCodEcho(requested, created.value.cod).matches) {
+    violations.push("createWaybill (COD) did not echo the accepted COD amount");
+  }
+  const lookup = await attempt(violations, "findWaybill (COD)", () =>
+    provider.findWaybill(
+      {
+        clientReference: request.clientReference,
+        createdAfter: "1970-01-01T00:00:00.000Z",
+        createdBefore: "2100-01-01T00:00:00.000Z",
+      },
+      scenario.liveSignal(),
+    ),
+  );
+  if (
+    lookup !== undefined &&
+    !(isResult(lookup) && lookup.ok && confirmCodEcho(requested, lookup.value?.cod).matches)
+  ) {
+    violations.push("findWaybill (COD) did not echo the accepted COD amount");
+  }
+  if (provider.capabilities.cancelWaybill) {
+    await attempt(violations, "cancelWaybill (COD)", () =>
+      provider.cancelWaybill({ providerRef: created.value.providerRef }, scenario.liveSignal()),
+    );
   }
   return violations;
 }

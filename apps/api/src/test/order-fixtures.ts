@@ -61,10 +61,63 @@ export async function deletePaymentsOfOrders(
   ]);
 }
 
-/** Deletes orders and everything below them (test cleanup; the application never deletes orders). */
+/**
+ * Prepares the cash-on-delivery rows of orders for the test cleanup (ADR 0063) and returns the ids of the orders that can
+ * now be deleted, in input order.
+ *
+ * - Attention items RESTRICT the order and the shipment: deleted.
+ * - An order with a payout line (a settled COD order) stays for good: migration 0029 refuses UPDATE, DELETE and TRUNCATE
+ *   of `cod_payout`, also for tests, and the line RESTRICTs the order and its pinned shipment. Like an order with a
+ *   discount snapshot (`cleanupOrders` in `discount-checkout.ts`) it is left as inert history (`fulfilled`, nothing
+ *   active): its reservation links go, so the catalog can be deleted, and its shipments are ended (`delivered`) and no
+ *   longer polled.
+ * - Any other COD order loses its pin (`cod_shipment_id` RESTRICTs the shipment). A dispatched or closed one can not lose
+ *   it in that state (CHECKs), so it is moved to `expired` first: a status only this cleanup gives it, right before the
+ *   order is deleted.
+ */
+export async function releaseCodRowsOfOrders(
+  pool: pg.Pool,
+  orderIds: readonly string[],
+): Promise<string[]> {
+  await pool.query("delete from cod_attention where order_id = any($1::uuid[])", [orderIds]);
+  const settled = await pool.query<{ order_id: string }>(
+    "select order_id from cod_payout where order_id = any($1::uuid[])",
+    [orderIds],
+  );
+  const kept = new Set(settled.rows.map((row) => row.order_id));
+  await pool.query(
+    `delete from order_item_reservation
+      where order_item_id in (select id from order_item where order_id = any($1::uuid[]))`,
+    [[...kept]],
+  );
+  // A settled order's parcel was delivered: its waybill ends as `delivered`, as the carrier would report. Left open, it
+  // would block every later save of the carrier's sender profile (`shipping_profile_work_open`) for the rest of the run.
+  await pool.query(
+    `update shipment
+        set status = 'delivered', delivered_at = coalesce(delivered_at, now()), next_track_at = null, updated_at = now()
+      where order_id = any($1::uuid[]) and status not in ('delivered', 'returned', 'cancelled', 'failed')`,
+    [[...kept]],
+  );
+  await pool.query("update shipment set next_track_at = null where order_id = any($1::uuid[])", [
+    [...kept],
+  ]);
+  const deletable = orderIds.filter((id) => !kept.has(id));
+  await pool.query(
+    `update sales_order
+        set status = 'expired', expired_at = coalesce(expired_at, now()), cod_shipment_id = null,
+            cod_closure_disposition = null, cod_closure_evidence = null
+      where id = any($1::uuid[]) and (cod_shipment_id is not null or cod_closure_disposition is not null)`,
+    [deletable],
+  );
+  return deletable;
+}
+
+/** Deletes orders and everything below them (test cleanup; the application never deletes orders). Settled COD orders stay. */
 export async function deleteOrders(pool: pg.Pool, orderIds: readonly string[]): Promise<void> {
   await deletePaymentsOfOrders(pool, orderIds);
-  await pool.query("delete from sales_order where id = any($1::uuid[])", [orderIds]);
+  const deletable = await releaseCodRowsOfOrders(pool, orderIds);
+  await pool.query("delete from shipment where order_id = any($1::uuid[])", [deletable]);
+  await pool.query("delete from sales_order where id = any($1::uuid[])", [deletable]);
 }
 
 /**
@@ -89,16 +142,16 @@ export class PlacedOrders {
     );
     const ids = orders.rows.map((row) => row.id);
     await this.pool.query("delete from domain_event where aggregate_id = any($1::uuid[])", [ids]);
-    // A shipment RESTRICTs its order (and its journal goes with it by cascade); its events are keyed by the shipment id.
-    const shipments = await this.pool.query<{ id: string }>(
-      "delete from shipment where order_id = any($1::uuid[]) returning id",
+    await this.pool.query(
+      "delete from domain_event where aggregate_id in (select id from shipment where order_id = any($1::uuid[]))",
       [ids],
     );
-    await this.pool.query("delete from domain_event where aggregate_id = any($1::uuid[])", [
-      shipments.rows.map((row) => row.id),
-    ]);
     await deletePaymentsOfOrders(this.pool, ids);
-    await this.pool.query("delete from sales_order where id = any($1::uuid[])", [ids]);
+    // Settled COD orders stay (their payout line can never be deleted); every other order goes.
+    const deletable = await releaseCodRowsOfOrders(this.pool, ids);
+    // A shipment RESTRICTs its order (and its journal goes with it by cascade).
+    await this.pool.query("delete from shipment where order_id = any($1::uuid[])", [deletable]);
+    await this.pool.query("delete from sales_order where id = any($1::uuid[])", [deletable]);
     this.numbers.clear();
   }
 }

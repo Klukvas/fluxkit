@@ -115,6 +115,27 @@ describe("checkout with a shipping method (ADR 0029 decision 4; real app, real P
     return option;
   };
 
+  it("payment discovery reuses prepared pickup facts without a carrier call or a reservation", async () => {
+    const method = await methods.create({ kind: "pickup_point" });
+    const { variantId } = await cartWith(2000);
+    const selection = { methodCode: method.code, pickupPointRef: POINT };
+    const before = await orderTableCounts(pool, [variantId]);
+    const uncached = await shopper.post("/store/checkout/payment-methods", { shipping: selection });
+    expect(uncached.status).toBe(503);
+    expect(provider.calls.findPickupPoint).toBe(0);
+    expect(provider.calls.estimate).toBe(0);
+    expect(
+      (await shopper.get("/store/shipping/providers/fake/pickup-points?cityRef=test-city-kyiv"))
+        .status,
+    ).toBe(200);
+    const calls = { ...provider.calls };
+    const preview = await shopper.post("/store/checkout/payment-methods", { shipping: selection });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    expect(preview.body).toMatchObject({ methods: [], manualFallback: true });
+    expect(provider.calls).toEqual(calls);
+    expect(await orderTableCounts(pool, [variantId])).toEqual(before);
+  });
+
   beforeAll(async () => {
     await ensureMigrated();
     running = await startApp({
@@ -606,6 +627,8 @@ describe("checkout with a shipping method (ADR 0029 decision 4; real app, real P
         payer: "shop_charge",
         estimatedCarrierAmount: null,
         destination: null,
+        discountAmount: { amount: 0, currency: "UAH" },
+        shippingPayableTotal: { amount: 500, currency: "UAH" },
       });
       expect(view?.total).toEqual({ amount: 2_500, currency: "UAH" });
     });

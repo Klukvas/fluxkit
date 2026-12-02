@@ -12,12 +12,13 @@ import { BUILT_IN_EMAIL_CATALOGS, catalogsWithPrefix, formatMessage } from "./em
 import { shopNameOf } from "./email-layout.js";
 import type { EmailTemplateProvider } from "./email-template-provider.js";
 import { formatOrderMoney } from "./order-mail-money.js";
-import { orderLinkParts } from "./order-mail-parts.js";
+import { paymentMethodParts, orderLinkParts } from "./order-mail-parts.js";
 import { orderPaidVariablesSchema, type OrderPaidVariables } from "./order-mail-variables.js";
 
 const KEY = "order.paid";
 
 function render(variables: OrderPaidVariables, context: EmailRenderContext): EmailRenderOutput {
+  const method = paymentMethodParts(context, KEY, variables.paymentMethod);
   const { messages } = context;
   const shop = shopNameOf(context);
   const number = variables.orderNumber;
@@ -32,11 +33,11 @@ function render(variables: OrderPaidVariables, context: EmailRenderContext): Ema
   const note = formatMessage(messages, `${KEY}.note`, { shop });
   return {
     subject: formatMessage(messages, `${KEY}.subject`, { number }),
-    html: html`${headingHtml(context, heading)}${paragraphHtml(context, body)}${paragraphHtml(
+    html: html`${method.html}${headingHtml(context, heading)}${paragraphHtml(context, body)}${paragraphHtml(
       context,
       next,
     )}${link.html}${noteHtml(context, note)}`,
-    text: [heading, "", body, "", next, ...link.text, "", note].join("\n"),
+    text: [...method.text, heading, "", body, "", next, ...link.text, "", note].join("\n"),
   };
 }
 

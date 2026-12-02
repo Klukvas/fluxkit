@@ -11,6 +11,7 @@ import { applyJobLimits, DEFAULT_JOB_LIMITS, type JobLimits } from "../common/jo
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository } from "../orders/orders.repository.js";
+import { cancellationEvidenceKey, confirmedHistory } from "./attempts/payment-attempt-safety.js";
 import { PaymentChanges, paymentStatusOf, refundStatusOf } from "./attempts/payment-changes.js";
 import {
   PaymentsRepository,
@@ -18,6 +19,7 @@ import {
   type DuePayment,
   type PaymentRow,
 } from "./attempts/payments.repository.js";
+import { PaymentReferenceRecovery } from "./payment-reference-recovery.service.js";
 import { PaymentFactsService } from "./payment-facts.service.js";
 import { callPaymentProvider, describePaymentCall } from "./payment-provider-call.js";
 import { PaymentRefundsService } from "./payment-refunds.service.js";
@@ -76,6 +78,7 @@ export class PaymentReconcileService {
     @Inject(PaymentRefundsService) private readonly refunds: PaymentRefundsService,
     @Inject(PaymentProviders) private readonly registry: PaymentProviders,
     @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
+    @Inject(PaymentReferenceRecovery) private readonly reference: PaymentReferenceRecovery,
   ) {}
 
   /** Bound work remains eligible after all new payment providers are disabled. */
@@ -107,6 +110,24 @@ export class PaymentReconcileService {
     }
     const provider = await this.registry.forPayment(row);
     const status = paymentStatusOf(row.status);
+    if (provider?.capabilities.referenceLookup === true) {
+      if (paused.has(provider.code)) return { actions: ["rate_limited"] };
+      if (status !== "succeeded") {
+        const call = await this.reference.read(row, provider, true, limits);
+        // Due before its create-recovery time only if moved by hand: left as it is, read once abandoned.
+        if (call.createInFlight === true) return { actions: ["rescheduled"] };
+        if (!call.result.ok && call.result.reason === "rate_limited") paused.add(provider.code);
+        return {
+          actions: [
+            call.result.ok || call.closureRecorded === true
+              ? "polled"
+              : call.result.reason === "rate_limited"
+                ? "rate_limited"
+                : "poll_failed",
+          ],
+        };
+      }
+    }
     if (status === "creating") {
       return { actions: [await this.closeCrashedCreate(row.id, now, limits)] };
     }
@@ -295,21 +316,50 @@ export class PaymentReconcileService {
     limits: JobLimits,
   ): Promise<ReconcileAction> {
     const providerPaymentId = row.providerPaymentId;
-    if (providerPaymentId === null || !provider.capabilities.invalidateUnpaid) {
-      await this.clear(row.id, now, limits);
+    if (providerPaymentId === null) {
+      await this.inTransaction(limits, async (tx) => {
+        const locked = await this.lockWithOrder(tx, row.id);
+        await this.countFailedRead(tx, locked, now);
+      });
       return "rescheduled";
     }
+    if (!provider.capabilities.invalidateUnpaid)
+      return this.poll(row, provider, now, paused, limits);
+    const cancellationKey = cancellationEvidenceKey(
+      row.id,
+      await this.payments.listEvents(this.database, row.id),
+    );
     const call = await callPaymentProvider<{ invalidated: boolean }>(
       (signal) => provider.invalidatePayment(providerPaymentId, signal),
       this.config.providerTimeoutMs,
     );
-    if (call.result.ok) {
-      await this.inTransaction(limits, async (tx) => {
+    if (call.result.ok && call.result.value.invalidated === true) {
+      return this.inTransaction(limits, async (tx) => {
         const locked = await this.lockWithOrder(tx, row.id);
-        await this.changes.note(tx, locked.id, { source: "system" });
+        // A success/refund may have landed while cancellation was in flight. Never erase its schedule/evidence.
+        if (locked.status !== row.status || locked.providerPaymentId !== providerPaymentId)
+          return "rescheduled";
+        const history = await this.payments.listEvents(tx, locked.id);
+        if (cancellationEvidenceKey(locked.id, history) !== cancellationKey) {
+          // New observations while the call was in flight require a fresh cancellation/read.
+          await this.countFailedRead(tx, locked, now);
+          return "rescheduled";
+        }
+        await this.changes.note(tx, locked.id, {
+          source: "system",
+          dedupeKey: cancellationKey,
+        });
+        if (!confirmedHistory(locked, await this.payments.listEvents(tx, locked.id))) {
+          await this.countFailedRead(tx, locked, now);
+          return "rescheduled";
+        }
         await this.changes.update(tx, locked, { nextCheckAt: null, checkAttempts: 0 }, now);
+        return "invalidated";
       });
-      return "invalidated";
+    }
+    if (call.result.ok) {
+      // false (or malformed/unknown) is not remote closure. Read for a late collection and retain bounded attention.
+      return this.poll(row, provider, now, paused, limits);
     }
     const reason = call.result.reason;
     this.logger.warn(`Payment ${row.id}: invalidatePayment ${describePaymentCall(call)}`);
@@ -322,42 +372,22 @@ export class PaymentReconcileService {
       // The provider holds a payment (or is processing one) on the invoice we closed: read it, so a success lands
       // (refunded as a late or duplicate payment), then keep reading by the backoff until it settles.
       await this.poll(row, provider, now, paused, limits);
-      await this.inTransaction(limits, async (tx) => {
-        const locked = await this.lockWithOrder(tx, row.id);
-        const status = paymentStatusOf(locked.status);
-        if (status === "succeeded" || locked.nextCheckAt === null) {
-          return;
-        }
-        const polled = scheduleAfterPoll(
-          {
-            status,
-            previousStatus: status,
-            expiresAt: locked.expiresAt,
-            nextCheckAt: locked.nextCheckAt,
-            checkAttempts: locked.checkAttempts,
-            refundStatuses: [],
-          },
-          now,
-        );
-        await this.changes.update(tx, locked, polled.schedule, now);
-        if (polled.gaveUp) {
-          await this.changes.raiseAttention(tx, locked, "reconcile_gave_up", now);
-        }
-      });
       return "invalidation_failed";
     }
     await this.inTransaction(limits, async (tx) => {
       const locked = await this.lockWithOrder(tx, row.id);
+      if (locked.status !== row.status || locked.providerPaymentId !== providerPaymentId) return;
       const tries = locked.checkAttempts + 1;
       await this.changes.update(
         tx,
         locked,
         tries >= PAYMENT_TIMINGS.invalidationTries
-          ? { nextCheckAt: null, checkAttempts: tries }
+          ? { nextCheckAt: new Date(now.getTime() + 60 * 60_000), checkAttempts: tries }
           : { nextCheckAt: new Date(now.getTime() + 60_000), checkAttempts: tries },
         now,
       );
       if (tries >= PAYMENT_TIMINGS.invalidationTries) {
+        await this.changes.raiseAttention(tx, locked, "reconcile_gave_up", now);
         this.logger.warn(
           `Payment ${row.id}: invalidating the invoice failed ${String(tries)} times; given up`,
         );
@@ -378,6 +408,10 @@ export class PaymentReconcileService {
         nextCheckAt: row.nextCheckAt,
         checkAttempts: row.checkAttempts,
         refundStatuses: refunds.map((refund) => refundStatusOf(refund.status)),
+        unresolvedClosed:
+          ["failed", "expired", "invalidated"].includes(status) &&
+          row.providerPaymentId !== null &&
+          !confirmedHistory(row, await this.payments.listEvents(tx, row.id)),
       },
       now,
     );
@@ -405,15 +439,6 @@ export class PaymentReconcileService {
           { nextCheckAt: new Date(now.getTime() + waitMs) },
           now,
         );
-      }
-    });
-  }
-
-  private async clear(paymentId: string, now: Date, limits: JobLimits): Promise<void> {
-    await this.inTransaction(limits, async (tx) => {
-      const locked = await this.lockWithOrder(tx, paymentId);
-      if (!isLivePaymentStatus(paymentStatusOf(locked.status))) {
-        await this.changes.update(tx, locked, { nextCheckAt: null, checkAttempts: 0 }, now);
       }
     });
   }

@@ -79,6 +79,22 @@ describe("buildCheckoutHandoff", () => {
     expect(decoded.currency).toBe("UAH");
     expect(signData(data ?? "", STUB_PRIVATE_KEY)).toBe(signature);
   });
+  it("signs a discounted order's amount (discounts plan 8: the immutable discounted total, no basket)", async () => {
+    const { provider } = providerOn(stub);
+    const handoff = valueOf(
+      await provider.buildCheckoutHandoff(
+        createInput({ amount: { amount: 112_550, currency: "UAH" }, lines: [] }),
+        live(),
+      ),
+    );
+    const data = handoff.fields.data ?? "";
+    const decoded = JSON.parse(Buffer.from(data, "base64").toString("utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(decoded.amount).toBe(1125.5);
+    expect(signData(data, STUB_PRIVATE_KEY)).toBe(handoff.fields.signature);
+  });
 });
 
 describe("getPayment and refund", () => {

@@ -9,7 +9,7 @@ import { createTestCustomer, deleteTestCustomers } from "../../test/customer-fix
 import { customerLoginCookie } from "../../test/customer-http.js";
 import { changesOf, checkoutAs, checkoutBody, orderRow } from "../../test/order-http.js";
 import { Shopper } from "../../test/shopper.js";
-import { AdminOrderViewService } from "./admin-order-view.js";
+import { PluginOrderReadPort } from "./admin-order-view.js";
 
 const PASSWORD = "correct horse battery staple";
 const sha256Hex = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -121,11 +121,17 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
           "billingAddress",
           "cancelledAt",
           "cancellationReason",
+          "codAttention",
+          "codClosureDisposition",
+          "codClosureEvidence",
+          "codPayout",
+          "codShipmentId",
           "contact",
           "contactErasedAt",
           "currency",
           "customerId",
           "discountTotal",
+          "discounts",
           "expiredAt",
           "expiresAt",
           "fulfilledAt",
@@ -134,14 +140,17 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
           "isGuest",
           "items",
           "locale",
+          "merchandiseDiscountTotal",
           "number",
           "paidAt",
           "paymentReference",
+          "paymentMethod",
           "payments",
           "placedAt",
           "shipments",
           "shipping",
           "shippingAddress",
+          "shippingDiscountTotal",
           "shippingTotal",
           "status",
           "subtotal",
@@ -177,6 +186,9 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
         taxTotal: { amount: 0, currency: "UAH" },
         total: { amount: 2600, currency: "UAH" },
         adjustments: [],
+        discounts: [],
+        merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+        shippingDiscountTotal: { amount: 0, currency: "UAH" },
         paidAt: null,
         fulfilledAt: null,
         cancelledAt: null,
@@ -190,9 +202,11 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
       expect(Object.keys(red ?? {}).sort()).toEqual(
         [
           "compareAtAmount",
+          "discountAmount",
           "imageUrl",
           "lineTotal",
           "optionValues",
+          "paidLineTotal",
           "position",
           "productId",
           "productTitle",
@@ -364,12 +378,21 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
   });
 
   describe("the OrderReadPort", () => {
-    it("is registered under the core token and is the same service the admin routes use", () => {
+    it("is registered under the core token", () => {
       expect(ORDER_READ_PORT).toBe("fluxkit:order-read-port");
-      expect(port).toBe(world.owner.app.get(AdminOrderViewService));
+      expect(port).toBe(world.owner.app.get(PluginOrderReadPort));
     });
 
-    it("returns exactly the admin detail view, in every status, and the action responses are that same view", async () => {
+    /** The admin detail view without the staff-only COD members, which a plugin never reads. */
+    function withoutStaffOnly(view: Record<string, unknown>): Record<string, unknown> {
+      return Object.fromEntries(
+        Object.entries(view).filter(
+          ([key]) => key !== "codClosureEvidence" && key !== "codAttention",
+        ),
+      );
+    }
+
+    it("returns the admin detail view minus the staff-only COD members, in every status, and the action responses are that same view", async () => {
       const awaiting = await placeRich();
       const paid = await world.place([{ quantity: 2 }]);
       const paidResponse = await world.pay(paid, "REF-P");
@@ -382,13 +405,49 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
       for (const id of [awaiting.id, paid.id, fulfilled.id, cancelled.id]) {
         const http = (await world.detail(id)).body;
         const viaPort = await port.getOrder(id);
-        expect(viaPort).toEqual(http);
-        // JSON round trip: the same bytes a plugin would see, not only the same structure.
-        expect(JSON.stringify(viaPort)).toBe(JSON.stringify(http));
+        expect(viaPort).toEqual(withoutStaffOnly(http));
+        // JSON round trip: the same members a plugin would see, not only the same structure.
+        expect(JSON.parse(JSON.stringify(viaPort))).toEqual(withoutStaffOnly(http));
       }
-      expect(paidResponse.body).toEqual(await port.getOrder(paid.id));
-      expect(fulfilResponse.body).toEqual(await port.getOrder(fulfilled.id));
-      expect(cancelResponse.body).toEqual(await port.getOrder(cancelled.id));
+      expect(withoutStaffOnly(paidResponse.body)).toEqual(await port.getOrder(paid.id));
+      expect(withoutStaffOnly(fulfilResponse.body)).toEqual(await port.getOrder(fulfilled.id));
+      expect(withoutStaffOnly(cancelResponse.body)).toEqual(await port.getOrder(cancelled.id));
+    });
+
+    it("keeps the closure evidence and the COD attention items out of the plugin view; the admin view has them", async () => {
+      const order = await world.place([{ quantity: 1 }]);
+      const shipment = await world.pool.query<{ id: string }>(
+        `insert into shipment (order_id, provider_code, status, tracking_number, client_reference, declared_value_amount,
+                               currency, payer, weight_grams, length_mm, width_mm, height_mm, cod_amount, cod_currency)
+         values ($1, 'cod_test_carrier', 'returned', 'TNPORT1', $2, 0, 'UAH', 'sender', 1, 1, 1, 1, $3, 'UAH')
+         returning id`,
+        [order.id, order.number, order.total],
+      );
+      const shipmentId = shipment.rows[0]?.id;
+      await world.pool.query(
+        `update sales_order set payment_method = 'cod', status = 'cancelled', cancelled_at = now(), fulfilled_at = now(),
+                cod_shipment_id = $2, cod_closure_disposition = 'returned', cod_closure_evidence = 'Return act 7'
+          where id = $1`,
+        [order.id, shipmentId],
+      );
+      await world.pool.query(
+        "insert into cod_attention (order_id, shipment_id, code) values ($1, $2, 'stale_carrier_answer')",
+        [order.id, shipmentId],
+      );
+      const http = (await world.detail(order.id)).body;
+      expect(http).toMatchObject({
+        codShipmentId: shipmentId,
+        codClosureDisposition: "returned",
+        codClosureEvidence: "Return act 7",
+        codAttention: [expect.objectContaining({ code: "stale_carrier_answer" })],
+      });
+      const viaPort = await port.getOrder(order.id);
+      expect(viaPort).toMatchObject({
+        codShipmentId: shipmentId,
+        codClosureDisposition: "returned",
+      });
+      expect(viaPort).not.toHaveProperty("codClosureEvidence");
+      expect(viaPort).not.toHaveProperty("codAttention");
     });
 
     it("answers undefined for an unknown order and for text that is not an id, and never throws for them", async () => {

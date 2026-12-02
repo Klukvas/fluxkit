@@ -74,6 +74,34 @@ function sameState(expected: MigrationState, applied: MigrationState): boolean {
 }
 
 /**
+ * Applies the core migrations and those of `features` to the database at `url`, forward only, like `pnpm db:migrate`: it
+ * never drops or reconciles anything, so a database that holds history from earlier phases keeps it (the discounted
+ * history fixture switches features on and off on ONE database; `ensureMigrated` would reset it). Refuses a name that does
+ * not end in `_test`.
+ */
+export async function migrateForward(
+  url: string,
+  features: readonly TestFeatureMigrations[] = [],
+): Promise<void> {
+  if (!new URL(url).pathname.endsWith("_test")) {
+    throw new Error("migrateForward runs against a database whose name ends in _test only");
+  }
+  const pool = new pg.Pool({ connectionString: url });
+  try {
+    await migrate(drizzle(pool), { migrationsFolder });
+    for (const feature of features) {
+      await migrate(drizzle(pool), {
+        migrationsFolder: feature.folder,
+        migrationsTable: featureMigrationsTable(feature.name),
+        migrationsSchema: MIGRATIONS_SCHEMA,
+      });
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+/**
  * Makes sure the `_test` database contains exactly the migrations listed in `drizzle/meta/_journal.json` plus those of
  * `features` (ADR 0049), and no other feature's. Call it in `beforeAll` of every HTTP spec: `migrations.spec.ts` leaves
  * the database empty, so the order of spec files must not matter, and a spec that ran with a feature leaves its tables
@@ -109,7 +137,7 @@ export async function ensureMigrated(
     }
     // Dropping a table does not drop the sequence of 0010 (its column default only uses it).
     await client.query('drop sequence if exists "public"."search_sync_seq"');
-    // Dropping a table does not drop the trigger functions of migrations 0003, 0004, 0006, 0008, 0009, 0011 and 0020; leaving one would make the migration fail.
+    // Standalone trigger functions survive their tables and would block migration replay.
     for (const name of [
       "append_only_refuse_truncate",
       "admin_audit_event_append_only",
@@ -123,6 +151,13 @@ export async function ensureMigrated(
       "integration_outbound_version_same_row",
       "shipment_credential_binding_guard",
       "integration_managed_shipping_identity_guard",
+      "order_discount_immutable",
+      "cod_payout_requires_cod_order",
+      "cod_payout_immutable",
+      "cod_bank_profile_version_immutable",
+      "sales_order_cod_bank_pin_guard",
+      "shipment_cod_bank_pin_guard",
+      "sales_order_cod_payout_pinned",
     ]) {
       await client.query(`drop function if exists "public".${client.escapeIdentifier(name)}()`);
     }

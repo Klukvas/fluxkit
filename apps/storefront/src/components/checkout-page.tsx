@@ -41,7 +41,9 @@ import {
   stockProblemLines,
   stockProblems,
 } from "../lib/cart-model";
-import type { CartState } from "../lib/cart-store";
+import { EXTENSION_BUSY_KEY, type CartState } from "../lib/cart-store";
+import { FeatureControls } from "../features/controls";
+import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
 import {
   createAttemptManager,
   sessionAttemptStorage,
@@ -81,7 +83,7 @@ import {
 import { clientFailure, failureText, type Failure } from "../lib/failure";
 import { localizedHref } from "../lib/locale-path";
 import { LegalNotice, noticeLinks } from "./legal-notice";
-import { formatMoney } from "../lib/money";
+import { formatMoney, type MoneyText } from "../lib/money";
 import { checkPhone, formatPhoneTyping, phoneFailure } from "../lib/phone";
 import { loginHref } from "../lib/safe-next";
 import {
@@ -95,8 +97,17 @@ import {
   servedCountries,
   type ShippingState,
 } from "../lib/shipping-model";
+import { checkoutPaymentContext } from "../lib/checkout-payment";
+import {
+  createPaymentMethodsStore,
+  initialPaymentMethodsState,
+  paymentMethodsReady,
+  type PaymentMethodsState,
+} from "../lib/payment-methods-store";
+import { CheckoutPaymentView, PAYMENT_METHOD_ERROR_ID } from "./payment-method-choice";
 import { createShippingStore } from "../lib/shipping-store";
 import { shippingPriceText } from "../lib/shipping-text";
+import { CheckoutDiscountNotes, CheckoutDiscountRows } from "./checkout-discount";
 import { DeliverySectionView, PickupPointFields } from "./delivery-section";
 import { FormErrorSummary, TextField, fieldMessage } from "./form-parts";
 import { useI18n } from "./i18n-provider";
@@ -116,6 +127,7 @@ const ADDRESS_AUTOCOMPLETE: Record<AddressFieldName, string> = {
 
 const BLOCK_KEYS: Record<Exclude<CheckoutBlock, "empty">, string> = {
   loading: "checkout.blocked.loading",
+  cartUpdating: "checkout.blocked.cartUpdating",
   notPurchasable: "checkout.blocked.notPurchasable",
   pricesChanged: "checkout.blocked.pricesChanged",
   confirmTotal: "checkout.blocked.confirmTotal",
@@ -123,6 +135,7 @@ const BLOCK_KEYS: Record<Exclude<CheckoutBlock, "empty">, string> = {
   shippingError: "checkout.blocked.shippingError",
   confirmShipping: "checkout.blocked.confirmShipping",
   shippingMethod: "checkout.blocked.shippingMethod",
+  paymentMethod: "payment.method.required",
 };
 
 export function checkoutLabels(t: Translator, config: CheckoutConfig): Record<string, string> {
@@ -131,6 +144,7 @@ export function checkoutLabels(t: Translator, config: CheckoutConfig): Record<st
     phone: t("checkout.field.phone"),
     firstName: t("checkout.field.firstName"),
     lastName: t("checkout.field.lastName"),
+    paymentMethod: t("checkout.payment.title"),
     [COUNTRY_FIELD]: t("checkout.field.countryCode"),
     shippingAddress: t("checkout.address.title"),
     [SHIPPING_METHOD_FIELD]: t("checkout.shipping.title"),
@@ -286,6 +300,9 @@ export interface CheckoutPageViewProps {
   checkout: CheckoutState;
   /** The shipping options of the cart (`GET /store/shipping/options`), as the shipping store holds them. */
   shipping: ShippingState;
+  paymentMethods?: PaymentMethodsState;
+  onSelectPaymentMethod?: (code: string) => void;
+  onRetryPaymentMethods?: () => void;
   signedIn: boolean;
   values: CheckoutValues;
   failure: Failure | null;
@@ -311,6 +328,11 @@ export interface CheckoutPageViewProps {
    */
   summaryOpen?: boolean | undefined;
   onSummaryOpenChange?: (open: boolean) => void;
+  /**
+   * The `checkout.code` mount (discounts plan 4.1): the enabled features' code control, in the summary under the totals,
+   * outside the checkout form. `FeatureControls` renders nothing without one, so the summary keeps exactly its markup.
+   */
+  codeControl?: ReactNode;
 }
 
 /**
@@ -367,7 +389,13 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   const methodCode = values[SHIPPING_METHOD_FIELD] ?? "";
   const plan = deliveryPlan(cart, shipping, methodCode);
   const mode = deliveryMode(cart, shipping, methodCode);
-  const block = checkoutBlock(cart, checkout, plan);
+  const paymentContext = checkoutPaymentContext(cart, shipping, values, config);
+  const block =
+    checkoutBlock(cart, checkout, plan, cartState.busy.includes(EXTENSION_BUSY_KEY)) ??
+    (props.paymentMethods !== undefined &&
+    !paymentMethodsReady(props.paymentMethods, paymentContext?.key ?? null)
+      ? "paymentMethod"
+      : null);
   const requiresShipping = cart.requiresShipping;
   const deliveryActive = isDeliveryActive(cart, shipping);
   const deliveryOptions = shipping.answer?.options ?? [];
@@ -376,11 +404,14 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   // The chosen option for DISPLAY, also while a newer read runs (no flicker); only the submit waits for the new price.
   const shownOption = deliveryOptions.find((option) => option.methodCode === methodCode);
   const shown = isOrderable(shownOption) ? shownOption : null;
-  const money = (value: Parameters<typeof formatMoney>[0]) => formatMoney(value, exponent, locale);
+  const money: MoneyText = (value, display) => formatMoney(value, exponent, locale, display);
   // The total of the cart without any delivery. With delivery in the shop the order total is the option's (below).
   const itemsTotal = deliveryActive ? cart.subtotal : cart.total;
   const labels = checkoutLabels(t, config);
-  const ids = checkoutFieldIds(config);
+  const ids: Record<string, string> = {
+    ...checkoutFieldIds(config),
+    paymentMethod: PAYMENT_METHOD_ERROR_ID,
+  };
   const refusals =
     checkout.lineErrors !== null && sameLines(checkout.lineErrors.cart, cart)
       ? checkout.lineErrors.errors
@@ -564,11 +595,24 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   </dd>
                 </div>
               ) : null}
+              <CheckoutDiscountRows
+                cart={cart}
+                shown={deliveryActive ? shown : null}
+                money={money}
+                t={t}
+              />
               <div className="flex justify-between gap-6 font-semibold">
                 <dt>{t("cart.summary.total")}</dt>
                 <dd className="text-end">{totalText}</dd>
               </div>
             </dl>
+            <CheckoutDiscountNotes
+              cart={cart}
+              shown={deliveryActive ? shown : null}
+              money={money}
+              t={t}
+            />
+            {props.codeControl}
             <Link
               href={localizedHref(locale, "/cart")}
               className={`self-start underline underline-offset-4 ${focusRing}`}
@@ -580,7 +624,13 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
         </section>
         <form
           method="post"
-          onSubmit={props.onSubmit}
+          onSubmit={(event) => {
+            if (block === "paymentMethod") {
+              event.preventDefault();
+              return;
+            }
+            props.onSubmit(event);
+          }}
           noValidate
           aria-busy={props.pending}
           className="flex flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-start-1"
@@ -699,18 +749,13 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
             <p className="text-muted-foreground">{t("checkout.address.none")}</p>
           )}
 
-          <section aria-labelledby="checkout-payment-heading" className="flex flex-col gap-2">
-            <h2 id="checkout-payment-heading" className={textStyles.sectionTitle}>
-              {t("checkout.payment.title")}
-            </h2>
-            <p className="text-foreground">
-              {t(
-                props.onlinePayment === true
-                  ? "checkout.payment.noteOnline"
-                  : "checkout.payment.note",
-              )}
-            </p>
-          </section>
+          <CheckoutPaymentView
+            t={t}
+            state={props.paymentMethods ?? initialPaymentMethodsState}
+            contextReady={paymentContext !== null}
+            onSelect={props.onSelectPaymentMethod ?? (() => {})}
+            onRetry={props.onRetryPaymentMethods ?? (() => {})}
+          />
 
           <LegalNotice t={t} kind="checkout" links={noticeLinks(locale)} />
           {/* "Place order" with the total sticks to the bottom of a phone screen (review D-03): a direct child of the form,
@@ -722,8 +767,12 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
             </p>
             <Button
               type="submit"
-              className="min-h-11 self-start max-lg:min-h-12 max-lg:self-stretch"
-              disabled={submitDisabled}
+              className="min-h-11 self-start aria-disabled:opacity-50 max-lg:min-h-12 max-lg:self-stretch"
+              // Payment discovery can still be loading when Tab reaches submit. Keep it reachable; the form guards it.
+              disabled={
+                props.pending || checkout.insecure || (block !== null && block !== "paymentMethod")
+              }
+              aria-disabled={submitDisabled || undefined}
               aria-busy={props.pending}
               {...(block !== null
                 ? { "aria-describedby": "checkout-blocked-reason" }
@@ -734,7 +783,11 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
               {props.pending ? t("checkout.submitting") : t("checkout.submit")}
             </Button>
             {block === null || block === "empty" ? null : (
-              <p id="checkout-blocked-reason" className="text-sm text-muted-foreground">
+              <p
+                id="checkout-blocked-reason"
+                role="status"
+                className="text-sm text-muted-foreground"
+              >
                 {t(BLOCK_KEYS[block])}
               </p>
             )}
@@ -754,10 +807,13 @@ export function CheckoutPage({
   exponent,
   onlinePayment = false,
   demoNotice = false,
+  controls = NO_CONTROLS,
 }: {
   exponent: number;
   onlinePayment?: boolean;
   demoNotice?: boolean;
+  /** The enabled feature controls (`pageControls` of `features/controls.server.ts`); none by default. */
+  controls?: EnabledControls;
 }) {
   const { locale, t } = useI18n();
   const client = useStoreClient();
@@ -772,6 +828,12 @@ export function CheckoutPage({
     shipping.getState,
     () => initialShippingState,
   );
+  const [paymentMethods] = useState(() => createPaymentMethodsStore(client));
+  const paymentMethodsState = useSyncExternalStore(
+    paymentMethods.subscribe,
+    paymentMethods.getState,
+    () => initialPaymentMethodsState,
+  );
   const [checkout] = useState(() =>
     createCheckoutStore({
       client,
@@ -779,6 +841,7 @@ export function CheckoutPage({
       shipping,
       locale,
       config: checkoutConfig,
+      paymentMethods,
       attempts: () =>
         createAttemptManager({
           storage: sessionAttemptStorage(() => window.sessionStorage),
@@ -800,12 +863,15 @@ export function CheckoutPage({
   }, [lineErrors]);
   const cart = cartState.cart;
   const requiresShipping = cart?.requiresShipping ?? true;
-  const fieldIds = useMemo(() => checkoutFieldIds(checkoutConfig), []);
+  const fieldIds = useMemo<Record<string, string>>(
+    () => ({ ...checkoutFieldIds(checkoutConfig), paymentMethod: PAYMENT_METHOD_ERROR_ID }),
+    [],
+  );
   // The chosen method is kept beside the form values (the form's field order depends on it) and joined to them below.
   const [methodCode, setMethodCode] = useState("");
   const mode = cart === null ? "none" : deliveryMode(cart, shippingState, methodCode);
   const fieldOrder = useMemo(
-    () => checkoutFieldOrder(requiresShipping, checkoutConfig, mode),
+    () => [...checkoutFieldOrder(requiresShipping, checkoutConfig, mode), "paymentMethod"],
     [requiresShipping, mode],
   );
   const form = useForm<CheckoutValues>({
@@ -817,6 +883,12 @@ export function CheckoutPage({
     () => ({ ...form.values, [SHIPPING_METHOD_FIELD]: methodCode }),
     [form.values, methodCode],
   );
+  const paymentContext = checkoutPaymentContext(cart, shippingState, values, checkoutConfig);
+  const paymentContextKey = paymentContext?.key ?? null;
+  useEffect(() => {
+    paymentMethods.schedule(paymentContext);
+  }, [paymentMethods, paymentContextKey]);
+  useEffect(() => () => paymentMethods.dispose(), [paymentMethods]);
   const prefilled = useRef(false);
   const { setValues } = form;
 
@@ -842,6 +914,7 @@ export function CheckoutPage({
     checkout.prepare();
     // Opened by navigation, the cart may be old: read it again (a direct load's first read is still in flight).
     if (cartStore.getState().status !== "loading") void cartStore.refresh();
+    return () => checkout.dispose();
   }, [checkout, cartStore]);
 
   // The delivery options depend on the destination the shopper typed and on the pickup point they chose (for the carrier's
@@ -895,10 +968,20 @@ export function CheckoutPage({
       cartState={cartState}
       checkout={checkoutState}
       shipping={shippingState}
+      paymentMethods={paymentMethodsState}
+      onSelectPaymentMethod={(code) => paymentMethods.select(code)}
+      onRetryPaymentMethods={() => void paymentMethods.refresh()}
       signedIn={signedIn}
       values={values}
       failure={form.failure}
       pending={form.pending || checkoutState.pending}
+      codeControl={
+        <FeatureControls
+          mount="checkout.code"
+          controls={controls}
+          disabled={form.pending || checkoutState.pending}
+        />
+      }
       summaryRef={form.summaryRef}
       ordersHref={ordersHref}
       signInHref={loginHref(locale, `/${locale}/checkout`)}
@@ -969,6 +1052,7 @@ export function CheckoutPage({
                 result.reason === "empty" ? "errors.cart_empty" : BLOCK_KEYS[result.reason],
               );
             }
+            if (result.kind === "paymentRejected") return result.failure;
             if (result.kind === "tooManyOpenOrders") setOrdersHref(result.ordersHref);
             return result.failure;
           },

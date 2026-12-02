@@ -201,6 +201,56 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
     });
   });
 
+  it("exports the COD closure evidence, the payout line and the shipment COD amounts (ADR 0063), null without them", () => {
+    const base = facts();
+    const [first] = base.orders;
+    if (first === undefined) throw new Error("fixture");
+    const plain = buildPersonalDataExport(base).orders[0];
+    expect(plain).toMatchObject({ codClosureEvidence: null, codPayout: null });
+    expect(plain?.shipments[0]?.cashOnDelivery).toBeNull();
+    const cod = buildPersonalDataExport({
+      ...base,
+      orders: [
+        {
+          ...first,
+          codClosureEvidence: "Carrier return act 42",
+          codPayout: {
+            carrier: "nova_post",
+            waybill: "20450000000001",
+            payoutReference: "NP-BATCH 7",
+            grossAmount: 200000,
+            netAmount: 196000,
+            currency: "UAH",
+            createdAt: at("2026-10-20T09:00:00.000Z"),
+          },
+          shipments: first.shipments.map((shipment) => ({
+            ...shipment,
+            codAmount: 200000,
+            codCurrency: "UAH",
+            codConfirmedAmount: 200000,
+            codConfirmedCurrency: "UAH",
+          })),
+        },
+      ],
+    }).orders[0];
+    expect(cod?.codClosureEvidence).toBe("Carrier return act 42");
+    expect(cod?.codPayout).toEqual({
+      carrier: "nova_post",
+      waybill: "20450000000001",
+      payoutReference: "NP-BATCH 7",
+      grossAmount: 200000,
+      netAmount: 196000,
+      currency: "UAH",
+      createdAt: "2026-10-20T09:00:00.000Z",
+    });
+    expect(cod?.shipments[0]?.cashOnDelivery).toEqual({
+      amount: 200000,
+      currency: "UAH",
+      confirmedAmount: 200000,
+      confirmedCurrency: "UAH",
+    });
+  });
+
   it("contains the account, the order contact snapshot, addresses, shipments, payments and mail the person caused", () => {
     const document = buildPersonalDataExport(facts());
     expect(document.account).toMatchObject({
@@ -257,6 +307,68 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
     ]);
   });
 
+  it("exports the discount: line and shipping allocations, the order's snapshot and the cart selection (discounts plan 10)", () => {
+    const input = facts();
+    const order = input.orders[0];
+    if (order === undefined || order.shippingMethod === null || input.cart === null) {
+      throw new Error("fixture");
+    }
+    const discounted = {
+      ...order,
+      lines: order.lines.map((line) => ({ ...line, discountAmount: 20000 })),
+      shippingMethod: { ...order.shippingMethod, discountAmount: 0, estimatedCarrierAmount: 6000 },
+      discount: {
+        source: "coupons",
+        revision: 2,
+        code: "SPRING10",
+        type: "percentage",
+        currency: "UAH",
+        basisPoints: 1000,
+        configuredAmount: null,
+        merchandiseAmount: 20000,
+        shippingAmount: 0,
+        createdAt: at("2026-02-01T10:00:00.000Z"),
+      },
+    };
+    const document = buildPersonalDataExport({
+      ...input,
+      orders: [discounted],
+      cart: { ...input.cart, discountSelection: { source: "coupons", code: "SUMMER5" } },
+    });
+    const exported = document.orders[0];
+    expect(exported?.lines[0]?.discountAmount).toBe(20000);
+    expect(exported?.shippingMethod).toMatchObject({
+      discountAmount: 0,
+      estimatedCarrierAmount: 6000,
+    });
+    expect(exported?.discount).toEqual({
+      source: "coupons",
+      revision: 2,
+      code: "SPRING10",
+      type: "percentage",
+      currency: "UAH",
+      basisPoints: 1000,
+      configuredAmount: null,
+      merchandiseAmount: 20000,
+      shippingAmount: 0,
+      createdAt: "2026-02-01T10:00:00.000Z",
+    });
+    expect(document.cart?.discountSelection).toEqual({ source: "coupons", code: "SUMMER5" });
+    expect(findForbiddenExportKeys(document)).toEqual([]);
+  });
+
+  it("writes the discount keys as zero or null for an order and cart without a discount", () => {
+    const document = buildPersonalDataExport(facts());
+    const exported = document.orders[0];
+    expect(exported?.lines[0]?.discountAmount).toBe(0);
+    expect(exported?.shippingMethod).toMatchObject({
+      discountAmount: 0,
+      estimatedCarrierAmount: null,
+    });
+    expect(exported?.discount).toBeNull();
+    expect(document.cart?.discountSelection).toBeNull();
+  });
+
   it("is stable: the same facts give byte-identical JSON", () => {
     expect(JSON.stringify(buildPersonalDataExport(facts()))).toBe(
       JSON.stringify(buildPersonalDataExport(facts())),
@@ -294,6 +406,50 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
     expect(document.account).toBeNull();
     expect(document.cart).toBeNull();
     expect(document.sessions).toEqual([]);
+  });
+
+  it("exports a refund's resolution outcome and time, never its evidence reference or actor (ADR 0062 §5)", () => {
+    const base = facts();
+    const [order] = base.orders;
+    const [payment] = order?.payments ?? [];
+    if (order === undefined || payment === undefined) throw new Error("fixture has no payment");
+    const refund = {
+      amount: 205000,
+      currency: "UAH",
+      status: "succeeded",
+      reason: "admin",
+      createdAt: at("2026-02-02T09:00:00.000Z"),
+      resolutionOutcome: "succeeded",
+      resolvedAt: at("2026-02-02T10:00:00.000Z"),
+      resolutionEvidenceReference: "CASE-42",
+      resolutionActorAdminId: "11111111-1111-4111-8111-111111111111",
+    };
+    const unresolved = { ...refund, resolutionOutcome: null, resolvedAt: null };
+    const document = buildPersonalDataExport({
+      ...base,
+      orders: [{ ...order, payments: [{ ...payment, refunds: [refund, unresolved] }] }],
+    });
+    expect(document.orders[0]?.payments[0]?.refunds).toEqual([
+      {
+        amount: 205000,
+        currency: "UAH",
+        status: "succeeded",
+        reason: "admin",
+        createdAt: "2026-02-02T09:00:00.000Z",
+        resolutionOutcome: "succeeded",
+        resolvedAt: "2026-02-02T10:00:00.000Z",
+      },
+      {
+        amount: 205000,
+        currency: "UAH",
+        status: "succeeded",
+        reason: "admin",
+        createdAt: "2026-02-02T09:00:00.000Z",
+        resolutionOutcome: null,
+        resolvedAt: null,
+      },
+    ]);
+    expect(JSON.stringify(document)).not.toContain("CASE-42");
   });
 
   it("copies only whitelisted keys: hashes, ids and keys smuggled into the facts never reach the document", () => {

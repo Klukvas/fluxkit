@@ -98,7 +98,7 @@ One warning per failure: `<operation>: <HTTP status | no answer | not sent> -> <
 
 | Item | What the plugin assumes | Fact |
 |---|---|---|
-| Page host of `pageUrl` | `https://pay.mbnk.biz` only (the host of every documented example) | M23 UNKNOWN |
+| Page host of `pageUrl` | `https://pay.mbnk.biz` (the host of every documented example) and `https://pay.monobank.ua` (answered for a live TEST-token invoice, 2026-12-02) | M23 confirmed for a test token; the production host is unseen |
 | Create dedupe by `reference` | none; a create is never repeated by the plugin | M5 UNKNOWN |
 | `extRef` dedupe of a refund | none assumed; a lost refund answer is never resent (core reads `cancelList`) | M13 UNKNOWN |
 | Several partial refunds | allowed (`multipleRefunds: true`) | M13 LIKELY |

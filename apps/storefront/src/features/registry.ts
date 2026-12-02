@@ -6,20 +6,16 @@
  */
 import { locales, type Locale } from "@fluxkit/ui";
 import type { NavigationLink } from "../layout/navigation";
+import { FEATURE_CONTROL_MOUNTS, isFeatureControlMount } from "./control-mounts";
+import { featureMessagePrefix } from "./namespace";
 import { featurePathProblem } from "./paths";
 import { generatedFeatures } from "./registry.generated";
 import type { FeatureLinkPlacement, RegisteredFeature, StorefrontFeature } from "./types";
 
-/** The namespace of every feature's messages: `features.<name>.<key>`. */
-export const FEATURES_NAMESPACE = "features";
-
 const FEATURE_NAME = /^[a-z][a-z0-9-]*$/;
 const PLACEMENTS: readonly FeatureLinkPlacement[] = ["header", "footer"];
 
-/** The prefix of a feature's own message keys. */
-export function featureMessagePrefix(name: string): string {
-  return `${FEATURES_NAMESPACE}.${name}.`;
-}
+export { FEATURES_NAMESPACE, featureMessagePrefix } from "./namespace";
 
 function messageProblems(feature: StorefrontFeature, locales: readonly Locale[]): string[] {
   const problems: string[] = [];
@@ -59,7 +55,7 @@ function navigationProblems(
 ): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
-  for (const link of feature.navigation) {
+  for (const link of feature.navigation ?? []) {
     if (!PLACEMENTS.includes(link.placement)) {
       problems.push(
         `feature "${feature.name}": unknown link placement "${String(link.placement)}"`,
@@ -86,9 +82,46 @@ function navigationProblems(
 }
 
 /**
+ * What is wrong with a slice's controls (discounts plan 4.1): a mount that is not one of `FEATURE_CONTROL_MOUNTS` or is listed
+ * twice; mounts without `_feature/controls.tsx` on disk, or the file without a mount; and a slice with neither a page nor a
+ * control (it would be nothing).
+ */
+function controlProblems(entry: RegisteredFeature): string[] {
+  const { feature, segments, hasControls } = entry;
+  const mounts: readonly unknown[] = feature.controls ?? [];
+  const problems: string[] = [];
+  const seen = new Set<unknown>();
+  for (const mount of mounts) {
+    if (seen.has(mount)) {
+      problems.push(
+        `feature "${feature.name}": the control mount "${String(mount)}" is listed twice`,
+      );
+    } else if (!isFeatureControlMount(mount)) {
+      problems.push(
+        `feature "${feature.name}": "${String(mount)}" is not a control mount (${FEATURE_CONTROL_MOUNTS.join(", ")})`,
+      );
+    }
+    seen.add(mount);
+  }
+  if (mounts.length > 0 && !hasControls) {
+    problems.push(
+      `feature "${feature.name}" names controls (${mounts.map(String).join(", ")}) but has no _feature/controls.tsx`,
+    );
+  } else if (mounts.length === 0 && hasControls) {
+    problems.push(
+      `feature "${feature.name}" has _feature/controls.tsx but its manifest names no control mount`,
+    );
+  } else if (mounts.length === 0 && segments.length === 0) {
+    problems.push(`feature "${feature.name}" has neither a page nor a control`);
+  }
+  return problems;
+}
+
+/**
  * What is wrong with a list of registered slices (empty when nothing is): a manifest whose `name` is not its folder's, a name
- * that is not a feature name, a name listed twice, messages outside `features.<name>.`, empty or missing in a locale, and a link
- * whose path is not one of the slice's own pages (`featurePathProblem`) or whose label is not one of the feature's own messages.
+ * that is not a feature name, a name listed twice, messages outside `features.<name>.`, empty or missing in a locale, a link
+ * whose path is not one of the slice's own pages (`featurePathProblem`) or whose label is not one of the feature's own
+ * messages, and the control problems (`controlProblems`).
  */
 export function featureRegistryProblems(
   entries: readonly RegisteredFeature[],
@@ -96,7 +129,8 @@ export function featureRegistryProblems(
 ): string[] {
   const problems: string[] = [];
   const names = new Set<string>();
-  for (const { folder, segments, feature } of entries) {
+  for (const entry of entries) {
+    const { folder, segments, feature } = entry;
     if (feature.name !== folder) {
       problems.push(
         `the manifest of (feature-${folder}) is named "${feature.name}": a slice's name is its folder's`,
@@ -109,6 +143,7 @@ export function featureRegistryProblems(
     names.add(feature.name);
     problems.push(...messageProblems(feature, messageLocales));
     problems.push(...navigationProblems(feature, segments, messageLocales));
+    problems.push(...controlProblems(entry));
   }
   return problems;
 }
@@ -149,7 +184,7 @@ export function featureNavigation(
   placement: FeatureLinkPlacement,
 ): NavigationLink[] {
   return enabledStorefrontFeatures(features, enabled).flatMap((feature) =>
-    feature.navigation
+    (feature.navigation ?? [])
       .filter((link) => link.placement === placement)
       .map((link) => ({ labelKey: link.labelKey, href: link.path })),
   );

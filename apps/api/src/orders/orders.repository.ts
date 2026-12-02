@@ -3,7 +3,9 @@ import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 
 import type { DbExecutor, Transaction } from "../common/transaction.js";
 import {
   domainEvent,
+  inventoryLevel,
   orderAdjustment,
+  orderDiscount,
   orderItem,
   orderItemReservation,
   orderShipping,
@@ -22,6 +24,7 @@ export type OrderStatusChangeRow = typeof orderStatusChange.$inferSelect;
 export type NewOrderStatusChange = typeof orderStatusChange.$inferInsert;
 export type OrderAdjustmentRow = typeof orderAdjustment.$inferSelect;
 export type OrderShippingRow = typeof orderShipping.$inferSelect;
+export type OrderDiscountRow = typeof orderDiscount.$inferSelect;
 export type NewDomainEvent = typeof domainEvent.$inferInsert;
 export type ShipmentRow = typeof shipment.$inferSelect;
 export type ShipmentStatusChangeRow = typeof shipmentStatusChange.$inferSelect;
@@ -68,6 +71,10 @@ export interface OrderStatusUpdate {
   expiredAt?: Date;
   cancellationReason?: string | null;
   paymentReference?: string | null;
+  /** COD dispatch: the pinned shipment; COD closure: the disposition and evidence (ADR 0063 §3). */
+  codShipmentId?: string;
+  codClosureDisposition?: string;
+  codClosureEvidence?: string | null;
 }
 
 function adminOrderWhere(filter: AdminOrderFilter): SQL | undefined {
@@ -347,6 +354,20 @@ export class OrdersRepository {
       .where(inArray(orderShipping.orderId, [...orderIds]));
   }
 
+  /**
+   * The discount snapshots of the orders (at most one each, UNIQUE order_id; none for an order without a discount and for
+   * every order placed before migration 0028). A core table: read with any feature on, off or deleted.
+   */
+  async listDiscounts(db: DbExecutor, orderIds: readonly string[]): Promise<OrderDiscountRow[]> {
+    if (orderIds.length === 0) {
+      return [];
+    }
+    return db
+      .select()
+      .from(orderDiscount)
+      .where(inArray(orderDiscount.orderId, [...orderIds]));
+  }
+
   /** The shipments of the orders, oldest first (ADR 0029 decision 10; at most one active per order). */
   async listShipments(db: DbExecutor, orderIds: readonly string[]): Promise<ShipmentRow[]> {
     if (orderIds.length === 0) {
@@ -412,6 +433,35 @@ export class OrdersRepository {
       .orderBy(asc(reservation.variantId), asc(reservation.locationId), asc(reservation.id));
   }
 
+  /**
+   * The level of each reservation as this transaction sees it, its quantity included. Takes no lock: the checkout calls it
+   * right after `reserveMany`, whose level locks it still holds (ADR 0063 §7, the COD backorder check under the lock).
+   */
+  async levelsOfReservations(
+    tx: Transaction,
+    reservationIds: readonly string[],
+  ): Promise<{ reservationId: string; quantity: number; onHand: number; reserved: number }[]> {
+    if (reservationIds.length === 0) {
+      return [];
+    }
+    return tx
+      .select({
+        reservationId: reservation.id,
+        quantity: reservation.quantity,
+        onHand: inventoryLevel.onHand,
+        reserved: inventoryLevel.reserved,
+      })
+      .from(reservation)
+      .innerJoin(
+        inventoryLevel,
+        and(
+          eq(inventoryLevel.variantId, reservation.variantId),
+          eq(inventoryLevel.locationId, reservation.locationId),
+        ),
+      )
+      .where(inArray(reservation.id, [...reservationIds]));
+  }
+
   /** Status and quantity of every reservation of the lines of many orders, in one statement. */
   async listItemReservations(
     db: DbExecutor,
@@ -450,6 +500,21 @@ export class OrdersRepository {
     if (row === undefined) {
       throw new Error("An updated order was not returned.");
     }
+    return row;
+  }
+
+  /** Intent only; caller holds the order lock and emits the method event in the same transaction. */
+  async updatePaymentMethod(
+    tx: Transaction,
+    orderId: string,
+    paymentMethod: string,
+  ): Promise<OrderRow> {
+    const [row] = await tx
+      .update(salesOrder)
+      .set({ paymentMethod })
+      .where(eq(salesOrder.id, orderId))
+      .returning();
+    if (row === undefined) throw new Error("An updated order was not returned.");
     return row;
   }
 

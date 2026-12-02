@@ -8,7 +8,7 @@ import {
   type ShippingProviderPort,
 } from "@fluxkit/core";
 import type { LoadedShippingProvider } from "./shipping-provider-loader.js";
-import { ShippingProviderRegistry } from "./shipping-provider-registry.js";
+import { implementsPort, ShippingProviderRegistry } from "./shipping-provider-registry.js";
 import { ShippingRegistryModule } from "./shipping-registry.module.js";
 
 /** A complete provider; the failing variants below are built from it. */
@@ -116,6 +116,34 @@ describe("ShippingProviderRegistry", () => {
     await expect(
       boot([providerModuleOf("nocaps", { port: { capabilities: undefined } })]),
     ).rejects.toThrow(/must be a static provider implementing ShippingProviderPort/);
+  });
+
+  it("loads a provider with a valid cash-on-delivery capability, and refuses a malformed one at startup (ADR 0063 §8)", async () => {
+    vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+    const registry = await start([
+      providerModuleOf("cod", { port: { cashOnDelivery: { currencies: ["UAH"] } } }),
+    ]);
+    expect(registry.get("cod")?.cashOnDelivery).toEqual({ currencies: ["UAH"] });
+    for (const cashOnDelivery of [{ currencies: [] }, { currencies: ["uah"] }, true, null]) {
+      await expect(
+        boot([
+          providerModuleOf("badcod", {
+            port: { cashOnDelivery } as unknown as Partial<ShippingProviderPort>,
+          }),
+        ]),
+      ).rejects.toThrow(/must be a static provider implementing ShippingProviderPort/);
+    }
+  });
+
+  it("implementsPort (also the check of a managed createOutboundClient) validates cashOnDelivery separately from the boolean capabilities", () => {
+    expect(implementsPort(portOf("plain"))).toBe(true);
+    expect(implementsPort({ ...portOf("cod"), cashOnDelivery: { currencies: ["UAH"] } })).toBe(
+      true,
+    );
+    expect(implementsPort({ ...portOf("cod"), cashOnDelivery: { currencies: ["XYZ"] } })).toBe(
+      false,
+    );
+    expect(implementsPort({ ...portOf("cod"), cashOnDelivery: "UAH" })).toBe(false);
   });
 
   it("fails startup when the class code differs from its metadata", async () => {

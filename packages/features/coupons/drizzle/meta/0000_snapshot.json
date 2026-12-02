@@ -1,0 +1,434 @@
+{
+  "id": "e69f6da0-0756-4297-b9f2-6c9f561532a6",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.coupon": {
+      "name": "coupon",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "basis_points": {
+          "name": "basis_points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "allow_sale_items": {
+          "name": "allow_sale_items",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_limit": {
+          "name": "total_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "per_customer_limit": {
+          "name": "per_customer_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "coupon_updated_at_id_idx": {
+          "name": "coupon_updated_at_id_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "coupon_code_key": {
+          "name": "coupon_code_key",
+          "nullsNotDistinct": false,
+          "columns": ["code"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "coupon_code_check": {
+          "name": "coupon_code_check",
+          "value": "\"coupon\".\"code\" ~ '^[A-Z0-9][A-Z0-9_-]{2,31}$'"
+        },
+        "coupon_type_check": {
+          "name": "coupon_type_check",
+          "value": "\"coupon\".\"type\" IN ('percentage', 'fixed', 'free_shipping')"
+        },
+        "coupon_scope_check": {
+          "name": "coupon_scope_check",
+          "value": "\"coupon\".\"scope\" IN ('order', 'category', 'product', 'variant')"
+        },
+        "coupon_basis_points_check": {
+          "name": "coupon_basis_points_check",
+          "value": "(\"coupon\".\"type\" = 'percentage' AND \"coupon\".\"basis_points\" IS NOT NULL AND \"coupon\".\"basis_points\" BETWEEN 1 AND 10000)\n        OR (\"coupon\".\"type\" <> 'percentage' AND \"coupon\".\"basis_points\" IS NULL)"
+        },
+        "coupon_free_shipping_scope_check": {
+          "name": "coupon_free_shipping_scope_check",
+          "value": "\"coupon\".\"type\" <> 'free_shipping' OR \"coupon\".\"scope\" = 'order'"
+        },
+        "coupon_dates_check": {
+          "name": "coupon_dates_check",
+          "value": "\"coupon\".\"starts_at\" IS NULL OR \"coupon\".\"ends_at\" IS NULL OR \"coupon\".\"starts_at\" < \"coupon\".\"ends_at\""
+        },
+        "coupon_total_limit_check": {
+          "name": "coupon_total_limit_check",
+          "value": "\"coupon\".\"total_limit\" IS NULL OR \"coupon\".\"total_limit\" > 0"
+        },
+        "coupon_per_customer_limit_check": {
+          "name": "coupon_per_customer_limit_check",
+          "value": "\"coupon\".\"per_customer_limit\" IS NULL OR \"coupon\".\"per_customer_limit\" > 0"
+        },
+        "coupon_revision_check": {
+          "name": "coupon_revision_check",
+          "value": "\"coupon\".\"revision\" > 0"
+        },
+        "coupon_deleted_inactive_check": {
+          "name": "coupon_deleted_inactive_check",
+          "value": "\"coupon\".\"deleted_at\" IS NULL OR NOT \"coupon\".\"active\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.coupon_category": {
+      "name": "coupon_category",
+      "schema": "",
+      "columns": {
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "coupon_category_category_id_idx": {
+          "name": "coupon_category_category_id_idx",
+          "columns": [
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "coupon_category_coupon_id_fkey": {
+          "name": "coupon_category_coupon_id_fkey",
+          "tableFrom": "coupon_category",
+          "tableTo": "coupon",
+          "columnsFrom": ["coupon_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "coupon_category_pkey": {
+          "name": "coupon_category_pkey",
+          "columns": ["coupon_id", "category_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.coupon_currency": {
+      "name": "coupon_currency",
+      "schema": "",
+      "columns": {
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fixed_amount": {
+          "name": "fixed_amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "minimum_subtotal": {
+          "name": "minimum_subtotal",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "coupon_currency_coupon_id_fkey": {
+          "name": "coupon_currency_coupon_id_fkey",
+          "tableFrom": "coupon_currency",
+          "tableTo": "coupon",
+          "columnsFrom": ["coupon_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "coupon_currency_pkey": {
+          "name": "coupon_currency_pkey",
+          "columns": ["coupon_id", "currency"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "coupon_currency_currency_check": {
+          "name": "coupon_currency_currency_check",
+          "value": "\"coupon_currency\".\"currency\" ~ '^[A-Z]{3}$'"
+        },
+        "coupon_currency_terms_check": {
+          "name": "coupon_currency_terms_check",
+          "value": "\"coupon_currency\".\"fixed_amount\" IS NOT NULL OR \"coupon_currency\".\"minimum_subtotal\" IS NOT NULL"
+        },
+        "coupon_currency_fixed_amount_check": {
+          "name": "coupon_currency_fixed_amount_check",
+          "value": "\"coupon_currency\".\"fixed_amount\" IS NULL OR \"coupon_currency\".\"fixed_amount\" BETWEEN 1 AND 1000000000000"
+        },
+        "coupon_currency_minimum_subtotal_check": {
+          "name": "coupon_currency_minimum_subtotal_check",
+          "value": "\"coupon_currency\".\"minimum_subtotal\" IS NULL OR \"coupon_currency\".\"minimum_subtotal\" BETWEEN 0 AND 1000000000000"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.coupon_product": {
+      "name": "coupon_product",
+      "schema": "",
+      "columns": {
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "coupon_product_product_id_idx": {
+          "name": "coupon_product_product_id_idx",
+          "columns": [
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "coupon_product_coupon_id_fkey": {
+          "name": "coupon_product_coupon_id_fkey",
+          "tableFrom": "coupon_product",
+          "tableTo": "coupon",
+          "columnsFrom": ["coupon_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "coupon_product_pkey": {
+          "name": "coupon_product_pkey",
+          "columns": ["coupon_id", "product_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.coupon_variant": {
+      "name": "coupon_variant",
+      "schema": "",
+      "columns": {
+        "coupon_id": {
+          "name": "coupon_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "variant_id": {
+          "name": "variant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "coupon_variant_variant_id_idx": {
+          "name": "coupon_variant_variant_id_idx",
+          "columns": [
+            {
+              "expression": "variant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "coupon_variant_coupon_id_fkey": {
+          "name": "coupon_variant_coupon_id_fkey",
+          "tableFrom": "coupon_variant",
+          "tableTo": "coupon",
+          "columnsFrom": ["coupon_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "coupon_variant_pkey": {
+          "name": "coupon_variant_pkey",
+          "columns": ["coupon_id", "variant_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

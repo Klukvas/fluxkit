@@ -155,6 +155,7 @@ describe("the audit query in the URL", () => {
         "email_suppression.removed",
         "admin_user.step_up_failed",
         "integration.secret_changed",
+        "integration.cod_bank_profile_saved",
         "integration.secret_retired",
         "integration.activated",
         "integration.disabled",
@@ -162,6 +163,8 @@ describe("the audit query in the URL", () => {
         "integration.route_changed",
         "integration.check_requested",
         "integration.check_completed",
+        "cod_attention.resolved",
+        "shipment.confirmed_absent",
       ].sort(),
     );
   });

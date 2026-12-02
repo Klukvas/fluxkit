@@ -134,6 +134,7 @@ describe("docs/api/privacy.md", () => {
     "awaiting_customer",
     "awaiting_payment",
     "cancellation_reason",
+    "cod_closure_evidence",
     "contact_erased_at",
     "create_unknown",
     "customer_id",

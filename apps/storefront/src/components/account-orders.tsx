@@ -44,6 +44,7 @@ import { AccountGate } from "./account-gate";
 import { OrderStatusView } from "./guest-order-page";
 import { useI18n } from "./i18n-provider";
 import { OrderDetailsView } from "./order-details";
+import { accountMethodChangeSource } from "../lib/payment-method-change";
 import { OrderPayment } from "./order-payment";
 import { useCancelFocus } from "./use-cancel-focus";
 import { useAccount, useStoreClient } from "./session-provider";
@@ -80,7 +81,7 @@ function OrderSummaryCard({
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <Badge>{t(orderStatusKey(order.status))}</Badge>
+          <Badge>{t(orderStatusKey(order.status, order.paymentMethod))}</Badge>
           <p className="font-semibold text-foreground">
             {t("account.orders.total", { total: orderMoney(order.total, shop, locale) })}
           </p>
@@ -299,7 +300,8 @@ function OrderDetail({
                 model={payment}
                 orderExpiresAt={state.load.order.expiresAt}
                 makeSource={makePaySource}
-                onOrderChanged={() => void store.load()}
+                changeSource={accountMethodChangeSource(client, number, locale)}
+                onOrderChanged={() => store.load()}
                 onSignedOut={() => account.sessionEnded()}
               />
             )

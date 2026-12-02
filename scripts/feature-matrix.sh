@@ -1,59 +1,38 @@
 #!/usr/bin/env bash
 # Feature and provider matrix (AGENTS.md section 18).
-# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|search-on|search-off|
-#   on      build, migrate and start the API with FEATURES_ENABLED=example,blog: expect /health, /example/ping, the blog's
-#           table and migrations table, `features` ["blog","example"] in GET /store/config, the blog's store routes (200, an
-#           unknown post 404) and its admin routes with their permissions (every one 401 signed out, where an unknown /admin
-#           path is 404; a viewer reads the list 200 and is refused a write 403)
-#   off     build, migrate and start the API with no features on a database never migrated with the blog: expect /health, 404
-#           on /example/ping and on every blog route (store and admin), no feature in `features`, and neither the `blog_post`
-#           table nor `drizzle.__drizzle_migrations_feature_blog` after the migration and after the API ran (no DB side effects)
-#   deleted remove the feature packages (packages/features/_example and blog) with the blog's storefront and admin slices and
-#           e2e files (the blog README's removal steps), reinstall, generate the storefront registry again (it must name no
-#           blog), then lint, typecheck, boundaries and tests (which build every app) must pass (destructive: CI only)
+# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off
+# Groups: scripts/feature-matrix.sh group <name> runs sequential modes with a service reset before each (CI=true only).
+# See scripts/feature-matrix-group.sh for the five groups, coverage guard and failure summary.
+#   on      build, migrate and start the API with FEATURES_ENABLED=example,blog,coupons (the combined run): expect /health,
+#           /example/ping, the blog's and the coupons' tables and migrations tables, `features` ["blog","coupons","example"] in
+#           GET /store/config, the blog's store routes (200, an unknown post 404) and its admin routes with their permissions
+#           (every one 401 signed out, where an unknown /admin path is 404; a viewer reads the list 200 and is refused a write
+#           403); the coupons' admin routes (every one 401 signed out; the viewer, without orders.read, 403 on the list) and
+#           store routes (a malformed code 400 before any lookup, no CSRF header 403)
+#   off     build, migrate and start the API with no features on a database never migrated with the blog or the coupons:
+#           expect /health, 404 on /example/ping and on every blog and coupon route (store and admin), no feature in
+#           `features`, and none of `blog_post`, `coupon` (and its child tables), `drizzle.__drizzle_migrations_feature_blog`,
+#           `drizzle.__drizzle_migrations_feature_coupons` after the migration and after the API ran (no DB side effects)
+#   deleted first (before any file is removed) build the discounted history: the coupons' historical fixture runs ON then OFF on
+#           one disposable database it keeps, and writes a manifest (DISCOUNT_HISTORY_MANIFEST); then remove the feature
+#           packages (packages/features/_example, blog and coupons) with the blog's storefront and admin slices and e2e files,
+#           the coupons' storefront and admin slices, e2e files (with the admin's blog-and-coupons file
+#           features-combined.e2e.ts) and e2e helper (admin support/coupons.ts) and its
+#           host specs (apps/api/src/test/feature-coupons) (each feature
+#           README's removal steps), reinstall, generate the storefront registry and controls entry again (they must name no
+#           feature), then lint, typecheck, boundaries and tests (which
+#           build every app) must pass and the built admin must name neither feature; then the coupons' down script (README removal step 2; copied to the temporary
+#           directory before the package is deleted) runs on the kept database; last, the core history check
+#           (apps/api/vitest.history.config.ts) asserts the coupon tables are gone and their migrations table records nothing,
+#           reads the kept history with the coupons code gone (refunds capped by the discounted total) and drops the database
+#           (destructive: CI only)
 # No mode deletes the features AND the providers: the table guard of apps/api/src/privacy/inventory/source-guards.spec.ts
 # needs files in at least one of the two roots to be a real scan.
-# The provider modes do the same for the test-only shipping provider packages/providers/_fake (ADR 0029 decision 8). Their
-# observable is the line the provider registry logs at startup, "Shipping providers loaded: <codes|none>": it needs no route
-# and so no new public contract.
-#   providers-on      build, start the API with SHIPPING_PROVIDERS_ENABLED=fake, expect the log line to name fake
-#   providers-off     build, start the API with no providers, expect "none" and no mention of fake
-#   providers-deleted remove packages/providers/_fake, _fake-email, _fake-payment, nova-post, resend, brevo, monobank and
-#                     liqpay, reinstall, then lint, typecheck, boundaries and tests must pass, and an API told to load fake
-#                     or nova_post (shipping), or started with EMAIL_PROVIDER=fake or EMAIL_PROVIDER=resend, or with
-#                     PAYMENT_PROVIDERS_ENABLED=fake or PAYMENT_PROVIDERS_ENABLED=monobank or PAYMENT_PROVIDERS_ENABLED=liqpay,
-#                     must refuse to start, loudly (destructive: CI only)
-#   providers-nova-post build; an API with SHIPPING_PROVIDERS_ENABLED=nova_post and no NOVA_POST_API_KEY must refuse to
-#                     start naming the variable; with an invented key it must start and report nova_post, never print the
-#                     key, and send nothing to Nova Post at startup (the JWT is fetched on first use): the API runs with a
-#                     preloaded fetch wrapper that logs and refuses any request to a Nova Post host, and the log must show
-#                     the wrapper active and no such request
-# The email provider (ADR 0031 decision 4) has the same kind of observable, "Email provider loaded: <code|none>", and the
-# public flag `emailDelivery` of GET /store/config:
-#   providers-email-none start the API without EMAIL_PROVIDER (none), expect "none", emailDelivery false and no mention of fake
-#   providers-email-fake start the API with EMAIL_PROVIDER=fake (and EMAIL_FROM, STOREFRONT_PUBLIC_URL), expect "fake" and
-#                     emailDelivery true
-#   providers-email-brevo same startup/no-network checks as Resend, with BREVO_API_KEY.
-#   providers-email-resend build; an API with EMAIL_PROVIDER=resend and no RESEND_API_KEY must refuse to start naming the
-#                     variable; with an invented key it must start, report resend and emailDelivery true, never print the
-#                     key, and send nothing to Resend at startup: the API runs with a preloaded fetch wrapper that logs and
-#                     refuses any request to a *.resend.com host, and the log must show the wrapper active and no such
-#                     request (run it on a database without queued mail: job 9 would otherwise try to send it)
-# The payment providers (ADR 0032 decision 3) have the observable "Payment providers loaded: <codes|none>" and the public flag
-# `onlinePayment` of GET /store/config (true when any provider is enabled):
-#   providers-payment-none start the API without PAYMENT_PROVIDERS_ENABLED, expect "none", onlinePayment false and no
-#                     mention of fake
-#   providers-payment-fake start the API with PAYMENT_PROVIDERS_ENABLED=fake, expect "fake" and onlinePayment true
-#   providers-payment-monobank build; an API with PAYMENT_PROVIDERS_ENABLED=monobank and no MONOBANK_TOKEN must refuse to
-#                     start naming the variable; with an invented token it must start, report monobank and onlinePayment
-#                     true, never print the token, and send nothing to Monobank at startup (the webhook key is fetched on
-#                     the first webhook): the API runs with a preloaded fetch wrapper that logs and refuses any request to
-#                     a *.monobank.ua host, and the log must show the wrapper active and no such request
-#   providers-payment-liqpay build; an API with PAYMENT_PROVIDERS_ENABLED=liqpay and no LIQPAY_* keys must refuse to start
-#                     naming the variable; with invented keys it must start, report liqpay and onlinePayment true, never
-#                     print the keys, and send nothing to LiqPay at startup (create is local; status/refund call on demand):
-#                     the API runs with a preloaded fetch wrapper that logs and refuses any request to www.liqpay.ua /
-#                     liqpay.ua, and the log must show the wrapper active and no such request
+# The provider modes (providers-*) live in scripts/feature-matrix-providers.sh, sourced for those modes only; its header
+# documents each of them.
+# The cash-on-delivery modes (payment-cod-on, payment-cod-off, payment-cod-ineligible; ADR 0063) live in
+# scripts/feature-matrix-cod.sh (HTTP steps in scripts/feature-matrix-cod.mjs), sourced for those modes only; its header
+# documents each of them.
 # Catalog search (ADR 0034) has the observable "Search: <disabled|enabled (<prefix>)>" and the public flag `search` of
 # GET /store/config:
 #   search-off   migrate and seed the test fixture with SEARCH_ENABLED=false, start the API the same way: expect "Search: disabled",
@@ -71,7 +50,10 @@
 #                The key and the prefix's indexes are deleted at the end.
 set -euo pipefail
 
-mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|search-on|search-off}"
+mode="${1:?usage: scripts/feature-matrix.sh <mode>|group <name> (modes listed in the header)}"
+if [ "$mode" = "group" ]; then
+  exec bash "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-group.sh" "${2:?usage: scripts/feature-matrix.sh group <name>}"
+fi
 : "${DATABASE_URL:?DATABASE_URL must be set}"
 port="${MATRIX_PORT:-3999}"
 # The API refuses to start without it (ADR 0023); this one is throwaway and only lives in the process started below.
@@ -79,6 +61,7 @@ export ORDER_TOKEN_SECRET="${ORDER_TOKEN_SECRET:-feature-matrix-throwaway-secret
 
 # Rows in the three search tables of migration 0010 (queue, index state, synonyms), read with the API package's pg.
 search_rows() {
+  # shellcheck disable=SC2016 # JavaScript source: node expands the template literal, not bash
   pnpm --silent --filter @fluxkit/api exec node --input-type=module -e '
 import pg from "pg";
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
@@ -91,16 +74,17 @@ await client.end();
 ' | tail -n 1
 }
 
-# One value from the database (the first column of the first row), read with the API package's pg: db_value "<sql>".
+# One value from the database (the first column of the first row), read with the API package's pg:
+# db_value "<sql>" [parameters for $1, $2, ...].
 db_value() {
   pnpm --silent --filter @fluxkit/api exec node --input-type=module -e '
 import pg from "pg";
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
-const { rows } = await client.query(process.argv[1]);
+const { rows } = await client.query(process.argv[1], process.argv.slice(2));
 console.log(String(Object.values(rows[0])[0]));
 await client.end();
-' "$1" | tail -n 1
+' "$@" | tail -n 1
 }
 
 # "<blog_post> <the blog's migrations table>", each "present" or "absent".
@@ -108,6 +92,36 @@ blog_tables() {
   db_value "select concat_ws(' ',
     case when to_regclass('public.blog_post') is null then 'absent' else 'present' end,
     case when to_regclass('drizzle.__drizzle_migrations_feature_blog') is null then 'absent' else 'present' end)"
+}
+
+# "<coupon tables> <the coupons' migrations table>": "present" when all five coupon tables exist, "absent" when none
+# does, "partial" otherwise; the migrations table "present" (with its one row of 0000_coupons) or "absent".
+coupon_tables() {
+  db_value "select concat_ws(' ',
+    case (select count(*) from unnest(array['coupon','coupon_currency','coupon_category','coupon_product','coupon_variant']) as t(name)
+            where to_regclass('public.' || name) is not null)
+      when 5 then 'present' when 0 then 'absent' else 'partial' end,
+    case when to_regclass('drizzle.__drizzle_migrations_feature_coupons') is null then 'absent' else 'present' end)"
+}
+
+# run_history_down <absolute .sql path>: a feature's hand-written down script on the database the discounted-history fixture
+# kept (DISCOUNT_HISTORY_MANIFEST names it; a _test database only), in one implicit transaction (one simple query).
+run_history_down() {
+  pnpm --silent --filter @fluxkit/api exec node --input-type=module -e '
+import { readFileSync } from "node:fs";
+import pg from "pg";
+const manifest = JSON.parse(readFileSync(process.env.DISCOUNT_HISTORY_MANIFEST, "utf8"));
+if (!new URL(manifest.databaseUrl).pathname.endsWith("_test")) {
+  throw new Error("the kept history database is not a disposable _test database");
+}
+const client = new pg.Client({ connectionString: manifest.databaseUrl });
+await client.connect();
+try {
+  await client.query(readFileSync(process.argv[1], "utf8"));
+} finally {
+  await client.end();
+}
+' "$1"
 }
 
 # expect_status <code> <method> <path> [curl args...]: the API must answer with that status.
@@ -126,6 +140,11 @@ blog_id=00000000-0000-4000-8000-000000000000
 blog_admin_routes=("GET /admin/blog/posts" "GET /admin/blog/posts/${blog_id}" "POST /admin/blog/posts"
   "PATCH /admin/blog/posts/${blog_id}" "POST /admin/blog/posts/${blog_id}/publish"
   "POST /admin/blog/posts/${blog_id}/unpublish" "DELETE /admin/blog/posts/${blog_id}")
+# The coupons' routes (docs/api/features-coupons.md); the id is any well-formed uuid.
+coupon_store_routes=("PUT /store/cart/coupon" "DELETE /store/cart/coupon")
+coupon_admin_routes=("GET /admin/coupons" "GET /admin/coupons/report?from=2045-01-01T00:00:00Z&to=2045-02-01T00:00:00Z"
+  "GET /admin/coupons/${blog_id}" "GET /admin/coupons/${blog_id}/uses" "POST /admin/coupons"
+  "PATCH /admin/coupons/${blog_id}" "DELETE /admin/coupons/${blog_id}" "POST /admin/coupons/code-suggestions")
 
 # Calls the engine with the master key: meili_master <method> <path> [json body]; prints the answer.
 meili_master() {
@@ -236,17 +255,22 @@ case "$mode" in
     # Enabling a feature (docs/deployment.md): the same FEATURES_ENABLED for the migration and the API, the migration first
     # (the API refuses to start while an enabled feature's migrations are missing).
     pnpm build
-    FEATURES_ENABLED=example,blog node apps/api/dist/database/migrate.js
+    FEATURES_ENABLED=example,blog,coupons node apps/api/dist/database/migrate.js
     tables="$(blog_tables)"
     echo "blog tables after the migration: $tables"
     [ "$tables" = "present present" ] || { echo "expected blog_post and its migrations table with the blog enabled" >&2; exit 1; }
-    run_api "example,blog"
+    tables="$(coupon_tables)"
+    echo "coupon tables after the migration: $tables"
+    [ "$tables" = "present present" ] || { echo "expected the coupon tables and their migrations table with coupons enabled" >&2; exit 1; }
+    [ "$(db_value "select count(*) from drizzle.__drizzle_migrations_feature_coupons")" = "1" ] \
+      || { echo "expected the one coupons migration (0000_coupons) recorded" >&2; exit 1; }
+    run_api "example,blog,coupons"
     body="$(curl -fsS "http://127.0.0.1:${port}/example/ping")"
     echo "example/ping -> $body"
     echo "$body" | grep -q '"feature":"example"' || { echo "expected the example feature route" >&2; exit 1; }
     config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
     echo "store/config -> $config"
-    echo "$config" | grep -qF '"features":["blog","example"]' || { echo "expected both enabled features in GET /store/config" >&2; exit 1; }
+    echo "$config" | grep -qF '"features":["blog","coupons","example"]' || { echo "expected the three enabled features in GET /store/config" >&2; exit 1; }
     expect_status 200 GET "/store/blog/posts?locale=uk"
     expect_status 200 GET "/store/blog/sitemap"
     expect_status 404 GET "/store/blog/posts/matrix-post?locale=uk"
@@ -263,17 +287,31 @@ case "$mode" in
     expect_status 200 GET /admin/blog/posts -b "$jar"
     expect_status 403 POST /admin/blog/posts -b "$jar" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
       --data '{"title":{"uk":"Matrix"}}'
+    # The coupons: every admin route 401 signed out (it exists and is guarded); the viewer has no orders.read: 403.
+    for route in "${coupon_admin_routes[@]}"; do
+      expect_status 401 "${route%% *}" "${route#* }" -H 'X-Fluxkit-CSRF: 1'
+    done
+    expect_status 403 GET /admin/coupons -b "$jar"
+    expect_status 403 POST /admin/coupons -b "$jar" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
+      --data '{"code":"MATRIX10","type":"percentage","basisPoints":1000,"scope":"order"}'
     rm -f "$jar"
+    # The coupon store routes exist: a malformed code is 400 before any lookup (no cart needed); without the CSRF header 403.
+    expect_status 400 PUT /store/cart/coupon -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' --data '{"code":"ab"}'
+    expect_status 403 DELETE /store/cart/coupon
     ;;
   off)
-    # The proof needs a database the blog never touched (CI: a fresh service container).
-    tables="$(blog_tables)"
-    [ "$tables" = "absent absent" ] || { echo "run 'off' on a database never migrated with the blog (found: $tables)" >&2; exit 1; }
+    # The proof needs a database the blog and the coupons never touched (CI: a fresh service container).
+    tables="$(blog_tables) $(coupon_tables)"
+    [ "$tables" = "absent absent absent absent" ] \
+      || { echo "run 'off' on a database never migrated with the blog or the coupons (found: $tables)" >&2; exit 1; }
     pnpm build
     FEATURES_ENABLED='' node apps/api/dist/database/migrate.js
     tables="$(blog_tables)"
     echo "blog tables after the migration: $tables"
     [ "$tables" = "absent absent" ] || { echo "the migration without the blog created its tables ($tables)" >&2; exit 1; }
+    tables="$(coupon_tables)"
+    echo "coupon tables after the migration: $tables"
+    [ "$tables" = "absent absent" ] || { echo "the migration without the coupons created their tables ($tables)" >&2; exit 1; }
     run_api ""
     code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/example/ping")"
     echo "example/ping -> HTTP $code"
@@ -287,20 +325,58 @@ case "$mode" in
     for route in "${blog_admin_routes[@]}"; do
       expect_status 404 "${route%% *}" "${route#* }" -H 'X-Fluxkit-CSRF: 1'
     done
+    # The coupon routes answer like an unknown path, with a well-formed request (CSRF header, a valid code).
+    for route in "${coupon_store_routes[@]}"; do
+      expect_status 404 "${route%% *}" "${route#* }" -H 'Content-Type: application/json' -H 'X-Fluxkit-CSRF: 1' \
+        --data '{"code":"MATRIX10"}'
+    done
+    for route in "${coupon_admin_routes[@]}"; do
+      expect_status 404 "${route%% *}" "${route#* }" -H 'X-Fluxkit-CSRF: 1'
+    done
     # Give the scheduler's first tick a moment to run before the tables are checked again.
     sleep 3
     tables="$(blog_tables)"
     echo "blog tables after the API ran: $tables"
     [ "$tables" = "absent absent" ] || { echo "the API without the blog created its tables ($tables)" >&2; exit 1; }
+    tables="$(coupon_tables)"
+    echo "coupon tables after the API ran: $tables"
+    [ "$tables" = "absent absent" ] || { echo "the API without the coupons created their tables ($tables)" >&2; exit 1; }
     ;;
   deleted)
     [ "${CI:-}" = "true" ] || { echo "refusing to delete files outside CI (set CI=true on a throwaway copy)" >&2; exit 1; }
-    # The blog README's removal steps: the package, its storefront and admin slices and their e2e files. Nothing else of the
-    # template may need them.
-    rm -rf packages/features/_example packages/features/blog \
+    # Before anything is deleted: the coupons' historical fixture places discounted orders with the feature on, reads them
+    # with it off, and keeps its disposable database for the deleted build (discounts plan 13, PR 3). The manifest holds
+    # throwaway test credentials and order tokens of that database only; it lives in a temporary directory.
+    pnpm build
+    history_dir="$(mktemp -d)"
+    export DISCOUNT_HISTORY_MANIFEST="${history_dir}/discount-history.json"
+    pnpm --filter @fluxkit/api exec vitest run src/test/feature-coupons/coupons-history.spec.ts
+    [ -s "$DISCOUNT_HISTORY_MANIFEST" ] || { echo "the historical fixture wrote no manifest" >&2; exit 1; }
+    # The coupons' down script goes with the package: keep a copy for README removal step 2 on the kept database below.
+    coupons_down="${history_dir}/0000_coupons.down.sql"
+    cp packages/features/coupons/drizzle/0000_coupons.down.sql "$coupons_down"
+    # Each feature README's removal steps: the blog's package, its storefront and admin slices and their e2e files; the
+    # coupons' package, its storefront slice (control-only) and admin slice, their e2e files and helper (the admin's SQL
+    # and order helper) and its host specs. The storefront's second-stack helper (support/extra-stack.ts) is core: the cash on
+    # delivery spec uses it too. Nothing else of the template may need them. (Its helper methods in apps/storefront/e2e/support/api.ts
+    # are part of a shared file: README removal step 3 deletes them by hand; left in place they call only the API.)
+    rm -rf packages/features/_example packages/features/blog packages/features/coupons \
       "apps/storefront/src/app/[locale]/(feature-blog)" apps/admin/src/features/blog \
-      apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts
+      apps/storefront/e2e/tests/blog.e2e.ts apps/storefront/e2e/tests/blog-off.e2e.ts apps/admin/e2e/tests/blog.e2e.ts \
+      "apps/storefront/src/app/[locale]/(feature-coupons)" \
+      apps/storefront/e2e/tests/coupons.e2e.ts apps/storefront/e2e/tests/coupons-off.e2e.ts \
+      apps/api/src/test/feature-coupons \
+      apps/admin/src/features/coupons apps/admin/e2e/tests/coupons.e2e.ts apps/admin/e2e/support/coupons.ts \
+      apps/admin/e2e/tests/features-combined.e2e.ts
+    # The build above (for the historical fixture) left Next's generated route types in apps/storefront/.next; they still
+    # name the deleted slices' pages and would fail the storefront typecheck, so the stale build output goes too.
+    rm -rf apps/storefront/.next
     pnpm install --no-frozen-lockfile
+    # The install rewrote pnpm-lock.yaml after the history spec above ran Vitest. Vitest 5 clears its shared fs module cache
+    # (node_modules/.vitest-cache) when the lockfile hash differs from the one it recorded, and the parallel `pnpm test`
+    # below would have every package's run remove the same directory at once (ENOTEMPTY, a random package fails).
+    # Removing it here leaves no recorded hash, so each run only writes a fresh one.
+    rm -rf node_modules/.vitest-cache
     # The storefront's registry comes from the slices on disk (its prebuild, pretypecheck and pretest below run this too).
     node scripts/generate-feature-registry.mjs
     # A missing or foreign file must fail too: `! grep` alone would pass on grep's "no such file" exit code.
@@ -308,389 +384,38 @@ case "$mode" in
       || { echo "the storefront registry was not generated" >&2; exit 1; }
     ! grep -qi "blog" apps/storefront/src/features/registry.generated.ts \
       || { echo "the generated storefront registry still names the blog" >&2; cat apps/storefront/src/features/registry.generated.ts >&2; exit 1; }
+    ! grep -qi "coupon" apps/storefront/src/features/registry.generated.ts \
+      || { echo "the generated storefront registry still names the coupons" >&2; exit 1; }
+    # The controls entry (discounts plan 4.1) is written next to it: present, and without any slice's import.
+    grep -q "generatedControls" apps/storefront/src/features/controls.generated.tsx \
+      || { echo "the storefront controls entry was not generated" >&2; exit 1; }
+    ! grep -q "import(" apps/storefront/src/features/controls.generated.tsx \
+      || { echo "the generated storefront controls entry still imports a slice" >&2; cat apps/storefront/src/features/controls.generated.tsx >&2; exit 1; }
     pnpm lint
     pnpm typecheck
     pnpm check:boundaries
     pnpm test
+    # The admin finds its slices with a glob at build time (no generated registry file): the admin built by `pnpm test`
+    # must name neither feature (no route, entry, message or discount-source link).
+    [ -f apps/admin/dist/index.html ] || { echo "the admin was not built" >&2; exit 1; }
+    ! grep -rqE "features\.(blog|coupons)\.|/features/(blog|coupons)" apps/admin/dist/assets \
+      || { echo "the built admin still names the blog or the coupons" >&2; exit 1; }
+    # Coupons README removal step 2 on the kept database: the definitions go, the order history (core tables) stays.
+    run_history_down "$coupons_down"
+    # The discounted history, read by this build without the coupons code and their tables (core only; asserts the down
+    # script's effect, drops the kept database).
+    pnpm --filter @fluxkit/api exec vitest run -c vitest.history.config.ts
+    rm -rf "$history_dir"
     ;;
-  providers-on)
-    run_api "" "fake"
-    grep -F "Shipping providers loaded: fake" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the registry to report the fake provider" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+  providers-*)
+    # shellcheck source=scripts/feature-matrix-providers.sh
+    . "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-providers.sh"
+    run_provider_mode
     ;;
-  providers-off)
-    run_api "" ""
-    grep -F "Shipping providers loaded: none" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the registry to report no provider" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -qi "fake" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fake provider must leave no trace when it is not enabled" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ;;
-  providers-deleted)
-    [ "${CI:-}" = "true" ] || { echo "refusing to delete files outside CI (set CI=true on a throwaway copy)" >&2; exit 1; }
-    rm -rf packages/providers/_fake packages/providers/_fake-email packages/providers/_fake-payment packages/providers/nova-post packages/providers/resend packages/providers/brevo packages/providers/monobank packages/providers/liqpay
-    pnpm install --no-frozen-lockfile
-    pnpm lint
-    pnpm typecheck
-    pnpm check:boundaries
-    pnpm test
-    # A provider that is enabled but gone must stop the startup, not be skipped. The check runs before any connection.
-    for code in fake nova_post; do
-      if SHIPPING_PROVIDERS_ENABLED="$code" NOVA_POST_API_KEY=matrix-invented-key-0000000000000000 PORT="$port" \
-        timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-        echo "the API started although the enabled $code provider is deleted" >&2
-        exit 1
-      fi
-      grep -F "Shipping provider \"$code\" is enabled" /tmp/fluxkit-matrix-api.log \
-        || { echo "expected a loud startup error naming the missing provider $code" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    done
-    # The same for the email providers: the one EMAIL_PROVIDER names is gone.
-    for code in fake resend brevo; do
-      if EMAIL_PROVIDER="$code" EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 \
-        RESEND_API_KEY=re_matrix_invented_key_0000000000 PORT="$port" \
-        timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-        echo "the API started although the selected email provider $code is deleted" >&2
-        exit 1
-      fi
-      grep -F "Email provider \"$code\" is enabled in EMAIL_PROVIDER" /tmp/fluxkit-matrix-api.log \
-        || { echo "expected a loud startup error naming the missing email provider $code" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    done
-    # And for the payment providers: an enabled one that is gone stops the startup.
-    for code in fake monobank liqpay; do
-      if PAYMENT_PROVIDERS_ENABLED="$code" MONOBANK_TOKEN=matrix-invented-monobank-token-0000000000 \
-        LIQPAY_PUBLIC_KEY=matrixpk LIQPAY_PRIVATE_KEY=matrixsk PORT="$port" \
-        timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-        echo "the API started although the enabled payment provider $code is deleted" >&2
-        exit 1
-      fi
-      grep -F "Payment provider \"$code\" is enabled in PAYMENT_PROVIDERS_ENABLED" /tmp/fluxkit-matrix-api.log \
-        || { echo "expected a loud startup error naming the missing payment provider $code" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    done
-    ;;
-  providers-nova-post)
-    pnpm build
-    # Without the key: a loud refusal that names the variable, before anything listens.
-    if env -u NOVA_POST_API_KEY SHIPPING_PROVIDERS_ENABLED=nova_post PORT="$port" \
-      timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-      echo "the API started with nova_post enabled and no NOVA_POST_API_KEY" >&2
-      exit 1
-    fi
-    grep -F "NOVA_POST_API_KEY is required" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected a startup error naming NOVA_POST_API_KEY" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    # With an invented key: it starts, reports nova_post and the sandbox, never prints the key. No call is made at startup:
-    # a preloaded wrapper of fetch (the plugin's only way to the network) logs and refuses any request to a Nova Post host.
-    guard_dir="$(mktemp -d)"
-    cat > "$guard_dir/no-nova-post.mjs" <<'GUARD'
-const realFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const host = new URL(url).hostname;
-  if (host.endsWith("novapost.com")) {
-    console.log(`matrix-guard: refused a request to ${host}`);
-    return Promise.reject(new TypeError("matrix-guard: no Nova Post request at startup"));
-  }
-  return realFetch(input, init);
-};
-console.log("matrix-guard: active");
-GUARD
-    invented_key="matrix-invented-key-$(date +%s)-0000000000"
-    NOVA_POST_API_KEY="$invented_key" MATRIX_NODE_IMPORT="$guard_dir/no-nova-post.mjs" run_api "" "nova_post"
-    # Give anything started in the background at boot a moment to run before the log is read.
-    sleep 3
-    grep -F "Shipping providers loaded: nova_post" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the registry to report nova_post" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    grep -F "Nova Post environment: sandbox" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the sandbox environment by default" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -qF "$invented_key" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API log contains the Nova Post key" >&2; exit 1; }
-    grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API sent a request to Nova Post at startup" >&2; exit 1; }
-    rm -rf "$guard_dir"
-    ;;
-  providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression)
-    # Explicit NODE_ENV=test fixtures mount two independent authenticated in-process provider modules.
-    # Every send stays inside the fixture; these modes never load real provider credentials or call remote HTTP.
-    pnpm build
-    case "$mode" in
-      providers-email-failover) pattern="advances after proven|deferred B|single recovery probe" ;;
-      providers-email-failover-exhausted) pattern="exhausted routes" ;;
-      providers-email-failover-pinned) pattern="ambiguous acceptance|never advances" ;;
-      providers-email-suppression) pattern="shared suppression again" ;;
-    esac
-    NODE_ENV=test pnpm --filter @fluxkit/api exec vitest run src/email/outbox/email-fallback.spec.ts --testNamePattern "$pattern"
-    ;;
-  providers-email-none)
-    run_api "" "" "none"
-    expect_status 404 POST /webhooks/email/resend -H 'Content-Type: application/json' -d '{}'
-    expect_status 404 POST /webhooks/email/brevo -H 'Content-Type: application/json' -d '{}'
-    grep -F "Email provider loaded: none" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the email registry to report no provider" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -qi "fake" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fake email provider must leave no trace when EMAIL_PROVIDER is none" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"emailDelivery":false' || { echo "expected emailDelivery false with no email provider" >&2; exit 1; }
-    ;;
-  providers-email-fake)
-    EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 run_api "" "" "fake"
-    grep -F "Email provider loaded: fake" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the email registry to report the fake provider" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"emailDelivery":true' || { echo "expected emailDelivery true with the email provider loaded" >&2; exit 1; }
-    ;;
-  providers-email-resend)
-    pnpm build
-    # Without the key: a loud refusal that names the variable, before anything listens.
-    if env -u RESEND_API_KEY EMAIL_PROVIDER=resend EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" \
-      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 PORT="$port" \
-      timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-      echo "the API started with EMAIL_PROVIDER=resend and no RESEND_API_KEY" >&2
-      exit 1
-    fi
-    grep -F "RESEND_API_KEY is required when EMAIL_PROVIDER=resend" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected a startup error naming RESEND_API_KEY" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    # With an invented key: it starts, reports resend, never prints the key. No call is made at startup: a preloaded
-    # wrapper of fetch (the plugin's only way to the network) logs and refuses any request to a Resend host.
-    guard_dir="$(mktemp -d)"
-    cat > "$guard_dir/no-resend.mjs" <<'GUARD'
-const realFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const host = new URL(url).hostname;
-  if (host === "resend.com" || host.endsWith(".resend.com")) {
-    console.log(`matrix-guard: refused a request to ${host}`);
-    return Promise.reject(new TypeError("matrix-guard: no Resend request at startup"));
-  }
-  return realFetch(input, init);
-};
-console.log("matrix-guard: active");
-GUARD
-    invented_key="re_matrix_invented_$(date +%s)_0000000000"
-    RESEND_API_KEY="$invented_key" EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" \
-      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 RESEND_WEBHOOK_SECRET= BREVO_WEBHOOK_SECRET= MATRIX_NODE_IMPORT="$guard_dir/no-resend.mjs" run_api "" "" "resend"
-    expect_status 404 POST /webhooks/email/resend -H 'Content-Type: application/json' -d '{}'
-    expect_status 404 POST /webhooks/email/brevo -H 'Content-Type: application/json' -d '{}'
-    # Give anything started in the background at boot (the scheduler's first tick) a moment to run.
-    sleep 3
-    grep -F "Email provider loaded: resend" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the email registry to report resend" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"emailDelivery":true' || { echo "expected emailDelivery true with resend loaded" >&2; exit 1; }
-    ! grep -qF "$invented_key" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API log contains the Resend key" >&2; exit 1; }
-    grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API sent a request to Resend at startup" >&2; exit 1; }
-    stop_api
-    RESEND_API_KEY="$invented_key" RESEND_WEBHOOK_SECRET="whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" \
-      EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 \
-      MATRIX_NODE_IMPORT="$guard_dir/no-resend.mjs" run_api "" "" "resend"
-    node --input-type=module - "$port" "resend" <<'EMAIL_WEBHOOK'
-import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-const [port, provider] = process.argv.slice(2);
-const body = provider === "resend" ? '{"type":"email.delivered"}' : '{"event":"delivered"}';
-const headers = {"content-type": "application/json"};
-if (provider === "resend") {
-  const id = "msg_matrix_authenticated";
-  const timestamp = String(Math.floor(Date.now()/1000));
-  const signature = createHmac("sha256", Buffer.from("MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "base64"))
-    .update(`${id}.${timestamp}.${body}`).digest("base64");
-  Object.assign(headers, {"svix-id": id, "svix-timestamp": timestamp, "svix-signature": `v1,${signature}`});
-} else headers.authorization = "Bearer matrix_webhook_public_test_token_01234567890123456789";
-const url = `http://127.0.0.1:${port}/webhooks/email/${provider}`;
-const result = await fetch(url, {method:"POST", headers, body});
-assert.equal(result.status, 204, await result.text());
-const rejected = await fetch(url, {method:"POST", headers:{"content-type":"application/json"}, body});
-assert.equal(rejected.status, 401);
-console.log(`${provider} authenticated ignored webhook -> 204; missing auth -> 401`);
-EMAIL_WEBHOOK
-    rm -rf "$guard_dir"
-    ;;
-  providers-email-brevo)
-    pnpm build
-    # Without the key: a loud refusal that names the variable, before anything listens.
-    if env -u BREVO_API_KEY EMAIL_PROVIDER=brevo EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" \
-      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 PORT="$port" \
-      timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-      echo "the API started with EMAIL_PROVIDER=brevo and no BREVO_API_KEY" >&2
-      exit 1
-    fi
-    grep -F "BREVO_API_KEY is required when EMAIL_PROVIDER=brevo" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected a startup error naming BREVO_API_KEY" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    # With an invented key: it starts, reports brevo, never prints the key. No call is made at startup: a preloaded
-    # wrapper of fetch (the plugin's only way to the network) logs and refuses any request to a Brevo host.
-    guard_dir="$(mktemp -d)"
-    cat > "$guard_dir/no-brevo.mjs" <<'GUARD'
-const realFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const host = new URL(url).hostname;
-  if (host === "brevo.com" || host.endsWith(".brevo.com")) {
-    console.log(`matrix-guard: refused a request to ${host}`);
-    return Promise.reject(new TypeError("matrix-guard: no Brevo request at startup"));
-  }
-  return realFetch(input, init);
-};
-console.log("matrix-guard: active");
-GUARD
-    invented_key="matrix_invented_$(date +%s)_0000000000"
-    BREVO_API_KEY="$invented_key" EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" \
-      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 RESEND_WEBHOOK_SECRET= BREVO_WEBHOOK_SECRET= MATRIX_NODE_IMPORT="$guard_dir/no-brevo.mjs" run_api "" "" "brevo"
-    expect_status 404 POST /webhooks/email/resend -H 'Content-Type: application/json' -d '{}'
-    expect_status 404 POST /webhooks/email/brevo -H 'Content-Type: application/json' -d '{}'
-    # Give anything started in the background at boot (the scheduler's first tick) a moment to run.
-    sleep 3
-    grep -F "Email provider loaded: brevo" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the email registry to report brevo" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"emailDelivery":true' || { echo "expected emailDelivery true with brevo loaded" >&2; exit 1; }
-    ! grep -qF "$invented_key" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API log contains the Brevo key" >&2; exit 1; }
-    grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API sent a request to Brevo at startup" >&2; exit 1; }
-    stop_api
-    BREVO_API_KEY="$invented_key" BREVO_WEBHOOK_SECRET="matrix_webhook_public_test_token_01234567890123456789" \
-      EMAIL_FROM="Fluxkit Demo Shop <shop@mail.example>" STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 \
-      MATRIX_NODE_IMPORT="$guard_dir/no-brevo.mjs" run_api "" "" "brevo"
-    node --input-type=module - "$port" "brevo" <<'EMAIL_WEBHOOK'
-import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-const [port, provider] = process.argv.slice(2);
-const body = provider === "resend" ? '{"type":"email.delivered"}' : '{"event":"delivered"}';
-const headers = {"content-type": "application/json"};
-if (provider === "resend") {
-  const id = "msg_matrix_authenticated";
-  const timestamp = String(Math.floor(Date.now()/1000));
-  const signature = createHmac("sha256", Buffer.from("MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", "base64"))
-    .update(`${id}.${timestamp}.${body}`).digest("base64");
-  Object.assign(headers, {"svix-id": id, "svix-timestamp": timestamp, "svix-signature": `v1,${signature}`});
-} else headers.authorization = "Bearer matrix_webhook_public_test_token_01234567890123456789";
-const url = `http://127.0.0.1:${port}/webhooks/email/${provider}`;
-const result = await fetch(url, {method:"POST", headers, body});
-assert.equal(result.status, 204, await result.text());
-const rejected = await fetch(url, {method:"POST", headers:{"content-type":"application/json"}, body});
-assert.equal(rejected.status, 401);
-console.log(`${provider} authenticated ignored webhook -> 204; missing auth -> 401`);
-EMAIL_WEBHOOK
-    rm -rf "$guard_dir"
-    ;;
-  providers-payment-none)
-    run_api "" "" "none" ""
-    grep -F "Payment providers loaded: none" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the payment registry to report no provider" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -qi "fake" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fake payment provider must leave no trace when PAYMENT_PROVIDERS_ENABLED is empty" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"onlinePayment":false' || { echo "expected onlinePayment false with no payment provider" >&2; exit 1; }
-    ;;
-  providers-payment-fake)
-    run_api "" "" "none" "fake"
-    grep -F "Payment providers loaded: fake" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the payment registry to report the fake provider" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"onlinePayment":true' || { echo "expected onlinePayment true with the payment provider loaded" >&2; exit 1; }
-    ;;
-  providers-payment-monobank)
-    pnpm build
-    # Without the token: a loud refusal that names the variable, before anything listens.
-    if env -u MONOBANK_TOKEN PAYMENT_PROVIDERS_ENABLED=monobank STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 PORT="$port" \
-      timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-      echo "the API started with PAYMENT_PROVIDERS_ENABLED=monobank and no MONOBANK_TOKEN" >&2
-      exit 1
-    fi
-    grep -F "MONOBANK_TOKEN is required when monobank is in PAYMENT_PROVIDERS_ENABLED" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected a startup error naming MONOBANK_TOKEN" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    # With an invented token: it starts, reports monobank, never prints the token. No call is made at startup: a preloaded
-    # wrapper of fetch (the plugin's only way to the network) logs and refuses any request to a Monobank host.
-    guard_dir="$(mktemp -d)"
-    cat > "$guard_dir/no-monobank.mjs" <<'GUARD'
-const realFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const host = new URL(url).hostname;
-  if (host === "monobank.ua" || host.endsWith(".monobank.ua")) {
-    console.log(`matrix-guard: refused a request to ${host}`);
-    return Promise.reject(new TypeError("matrix-guard: no Monobank request at startup"));
-  }
-  return realFetch(input, init);
-};
-console.log("matrix-guard: active");
-GUARD
-    invented_token="matrix-invented-monobank-$(date +%s)-0000000000"
-    MONOBANK_TOKEN="$invented_token" STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 \
-      MATRIX_NODE_IMPORT="$guard_dir/no-monobank.mjs" run_api "" "" "none" "monobank"
-    # Give anything started in the background at boot (the scheduler's first tick) a moment to run.
-    sleep 3
-    grep -F "Payment providers loaded: monobank" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the payment registry to report monobank" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"onlinePayment":true' || { echo "expected onlinePayment true with monobank loaded" >&2; exit 1; }
-    ! grep -qF "$invented_token" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API log contains the Monobank token" >&2; exit 1; }
-    grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API sent a request to Monobank at startup" >&2; exit 1; }
-    rm -rf "$guard_dir"
-    ;;
-  providers-payment-liqpay)
-    pnpm build
-    # Without the keys: a loud refusal that names the variable, before anything listens.
-    if env -u LIQPAY_PUBLIC_KEY -u LIQPAY_PRIVATE_KEY PAYMENT_PROVIDERS_ENABLED=liqpay \
-      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 PORT="$port" \
-      timeout 60 node apps/api/dist/main.js > /tmp/fluxkit-matrix-api.log 2>&1; then
-      echo "the API started with PAYMENT_PROVIDERS_ENABLED=liqpay and no LIQPAY_* keys" >&2
-      exit 1
-    fi
-    grep -E "LIQPAY_(PUBLIC|PRIVATE)_KEY is required when liqpay is in PAYMENT_PROVIDERS_ENABLED" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected a startup error naming LIQPAY_PUBLIC_KEY or LIQPAY_PRIVATE_KEY" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    # With invented keys: it starts, reports liqpay, never prints the keys. Create is local; status/refund would
-    # call on demand. A preloaded wrapper of fetch logs and refuses any request to a LiqPay host.
-    guard_dir="$(mktemp -d)"
-    cat > "$guard_dir/no-liqpay.mjs" <<'GUARD'
-const realFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const host = new URL(url).hostname;
-  if (host === "liqpay.ua" || host.endsWith(".liqpay.ua")) {
-    console.log(`matrix-guard: refused a request to ${host}`);
-    return Promise.reject(new TypeError("matrix-guard: no LiqPay request at startup"));
-  }
-  return realFetch(input, init);
-};
-console.log("matrix-guard: active");
-GUARD
-    invented_public="matrix-invented-liqpay-pk-$(date +%s)"
-    invented_private="matrix-invented-liqpay-sk-$(date +%s)"
-    LIQPAY_PUBLIC_KEY="$invented_public" LIQPAY_PRIVATE_KEY="$invented_private" \
-      STOREFRONT_PUBLIC_URL=http://127.0.0.1:3001 \
-      MATRIX_NODE_IMPORT="$guard_dir/no-liqpay.mjs" run_api "" "" "none" "liqpay"
-    sleep 3
-    grep -F "Payment providers loaded: liqpay" /tmp/fluxkit-matrix-api.log \
-      || { echo "expected the payment registry to report liqpay" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    config="$(curl -fsS "http://127.0.0.1:${port}/store/config")"
-    echo "store/config -> $config"
-    echo "$config" | grep -q '"onlinePayment":true' || { echo "expected onlinePayment true with liqpay loaded" >&2; exit 1; }
-    ! grep -qF "$invented_public" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API log contains the LiqPay public key" >&2; exit 1; }
-    ! grep -qF "$invented_private" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API log contains the LiqPay private key" >&2; exit 1; }
-    grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
-      || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-    ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API sent a request to LiqPay at startup" >&2; exit 1; }
-    rm -rf "$guard_dir"
+  payment-cod-*)
+    # shellcheck source=scripts/feature-matrix-cod.sh
+    . "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-cod.sh"
+    run_cod_mode
     ;;
   search-off)
     # The commands run from the built output without the root .env (like run_api): only the variables set here count.

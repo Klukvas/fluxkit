@@ -189,8 +189,8 @@ describe("managed shipping activation (real Postgres and Redis)", () => {
     const order = randomUUID(),
       shipment = randomUUID();
     await owner.db
-      .execute(sql`insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at)
-      values(${order}::uuid,'01D1-W0RK','paid','uk','UAH',100,0,0,0,100,now(),gen_random_uuid(),repeat('a',64),now()+interval '1 hour')`);
+      .execute(sql`insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at,paid_at)
+      values(${order}::uuid,'01D1-W0RK','paid','uk','UAH',100,0,0,0,100,now(),gen_random_uuid(),repeat('a',64),now()+interval '1 hour',now())`);
     await owner.db
       .execute(sql`insert into shipment(id,order_id,provider_code,status,client_reference,declared_value_amount,currency,payer,weight_grams,length_mm,width_mm,height_mm,seats)
       values(${shipment}::uuid,${order}::uuid,'testship','pending','01D1-W0RK',100,'UAH','sender',1,1,1,1,1)`);

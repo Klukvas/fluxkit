@@ -91,6 +91,46 @@ describe("the core inventory against the Drizzle schema", () => {
     });
   });
 
+  it("classifies COD bank profiles as restricted merchant and staff data outside customer rights", () => {
+    const table = "cod_bank_profile_version";
+    for (const column of ["id", "provider_code", "version", "currency", "created_at"]) {
+      expect(entryOf(table, column)).toEqual({
+        class: "none",
+        ref: "D22",
+        export: "not_applicable",
+        erasure: "not_applicable",
+      });
+    }
+    for (const column of ["contract_number", "merchant_tax_id", "iban"]) {
+      expect(entryOf(table, column)).toMatchObject({
+        class: "personal",
+        ref: "D22",
+        export: "excluded",
+        erasure: "out_of_scope",
+        reason: expect.stringContaining("sole proprietor"),
+      });
+    }
+    expect(entryOf(table, "created_by")).toMatchObject({
+      class: "staff",
+      ref: "D22",
+      export: "excluded",
+      erasure: "set_null",
+      reason: expect.stringContaining("staff deletion"),
+    });
+  });
+
+  it.each([
+    ["sales_order", "D8"],
+    ["shipment", "D13"],
+  ])("retains the internal payout profile pin on %s without exporting it", (table, ref) => {
+    expect(entryOf(table, "cod_bank_profile_version_id")).toMatchObject({
+      class: "pseudonymous",
+      ref,
+      export: "excluded",
+      erasure: "keep",
+    });
+  });
+
   it("never exports a hash", () => {
     for (const [table, columns] of Object.entries(coreInventory)) {
       for (const [column, entry] of Object.entries(columns)) {

@@ -111,6 +111,7 @@ function list(state: IntegrationsState, options: { canManage?: boolean; busy?: b
       busy={options.busy ?? false}
       onRetry={noop}
       onAction={noop}
+      onOpenCodProfile={noop}
     />,
   );
 }
@@ -141,6 +142,14 @@ const isDisabled = (tag: string) => /\sdisabled=""/.test(tag);
 const inputs = (html: string) => html.match(/<input[^>]*>/g) ?? [];
 
 describe("the Integrations list", () => {
+  it("offers the payout dialog only for Nova Post and even without saved or enabled credentials", () => {
+    const novaPost: AdminIntegration = { ...unknown, providerCode: "nova_post", secrets: [] };
+    const state = ready([novaPost, monobank, resend], "disabled");
+    const open = "§intg.codProfile.open";
+    expect(list(state).split(open)).toHaveLength(2);
+    expect(list(state, { canManage: false })).not.toContain(open);
+    expect(list(ready([unknown], "disabled"))).not.toContain(open);
+  });
   it("says first that saved keys are stored and not used yet", () => {
     const html = list(ready([resend]));
     expect(html).toContain("§intg.inactive.title");
@@ -666,6 +675,7 @@ describe("the provider guides", () => {
       "monobank",
       "nova_post",
       "resend",
+      "wayforpay",
     ]);
     const hosts = GUIDED_PROVIDER_CODES.flatMap((code) =>
       (providerGuide(code)?.links ?? []).map((link) => new URL(link.href)),
@@ -676,11 +686,35 @@ describe("the provider guides", () => {
       "new.novaposhta.ua",
       "onboarding.brevo.com",
       "resend.com",
+      "wayforpay.com",
       "web.monobank.ua",
       "www.liqpay.ua",
     ]);
     for (const code of GUIDED_PROVIDER_CODES) {
       expect(providerGuide(code)?.stepKeys.length, code).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("says WayForPay is stub-tested only and blocked, in every language, with its own field names", async () => {
+    const guide = providerGuide("wayforpay");
+    if (guide === null) throw new Error("wayforpay_guide_missing");
+    expect(Object.keys(guide.fieldHintKeys).sort()).toEqual(["merchant_account", "secret_key"]);
+    const blocked: Record<string, RegExp> = {
+      en: /Stub-tested only; live activation blocked pending S1/,
+      uk: /Перевірено лише на заглушках; живу активацію заблоковано до S1/,
+    };
+    for (const locale of locales) {
+      const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
+      const texts = [
+        ...guide.stepKeys,
+        ...guide.links.map((link) => link.labelKey),
+        ...Object.values(guide.fieldHintKeys),
+        "intg.provider.wayforpay",
+        "intg.field.merchant_account",
+        "intg.field.secret_key",
+      ].map((key) => t(key));
+      expect(texts.some((text) => text.startsWith("intg."))).toBe(false);
+      expect(t(guide.stepKeys[0] ?? "")).toMatch(blocked[locale] ?? /^$/);
     }
   });
 

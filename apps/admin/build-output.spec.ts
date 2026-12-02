@@ -43,8 +43,27 @@ const dist = join(import.meta.dirname, "dist");
  * Admin sidebar overflow (PR 325: compact navigation, scroll hint and reveal; already trimmed to fit) plus the
  * payments-to-review counter (PR 314): 461 176 raw, 138 412 gzip (Node 22, gzip level 9; 3 chunks), 12 bytes over the
  * gzip cap; raw moves to 465 800 and gzip to 139 800 (again about measured size plus 1 %, owner's decision 2026-11-15).
+ * WayForPay PR #385 (the refund-resolution operation and method of the admin api-client, which the entry imports: +218
+ * bytes, 465 857 raw alone) and discounts PR 2 (the API's problem code `discount_unavailable` in the eager problem-code
+ * list and its uk and en `errors` messages: +220 bytes, 465 859 raw alone), each raised from 465 639 raw; merged: 466 077
+ * raw, 139 350 gzip (Node 22, gzip level 9; 3 chunks), 277 bytes over the raw cap; raw moves to 470 800 (about measured
+ * size plus 1 %; ONE orchestrator decision of 2026-11-30 covering both increments), gzip is unchanged.
+ * Cash on delivery step 3 (the admin client's COD routes plus eleven uk and en COD rule messages in the eager `errors`
+ * file): 470 448 raw, 140 242 gzip, 442 bytes over the gzip cap. Orchestrator decision 2026-12-01: the caps stay; the COD
+ * rule messages move to the lazy `orders` file (`ORDER_AREA_REASON_CODES` in `src/lib/problem-messages.ts`, only the
+ * orders and payments areas meet them and both load `orders`): 467 249 raw, 139 578 gzip (Node 22, gzip level 9; 3 chunks).
+ * Discounts PR 5: the growth is the coupons' manifest (in the entry, eager by ADR 0049 E8, like the blog's), the preload
+ * list of its lazy chunks (the screens and the messages, whose hashed names the entry names) and the shell's
+ * enabled-features context for the order detail's discount-source extension point. 466 077 raw, 139 357 gzip before and
+ * 468 005 raw, 139 798 to 139 818 gzip after across builds of the same code (Node 22, gzip level 9; 3 chunks: the hashed
+ * names change the entry's gzip size by a few bytes), at or above the cap, so gzip moves from 139 800 to 141 200 (about
+ * measured size plus 1 %), APPROVED by the orchestrator on 2026-12-01 (plan section 16, "PR 5 decisions" (b)); raw stays
+ * 470 800.
+ * Security bump of react-router 8.4.0 to 8.5.1 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj; owner-approved 2026-12-01):
+ * 468 005 raw, 139 566 gzip before and 471 264 raw, 140 493 gzip after (gzip level 9; 3 chunks), 464 bytes over the raw
+ * cap; raw moves to 476 000 (about measured size plus 1 %, orchestrator decision 2026-12-01), gzip is unchanged.
  */
-const INITIAL_JS_BUDGET = { raw: 465_800, gzip: 139_800 };
+const INITIAL_JS_BUDGET = { raw: 476_000, gzip: 141_200 };
 
 /** Every lazily loaded area module of the route table. */
 const AREA_MODULES = [

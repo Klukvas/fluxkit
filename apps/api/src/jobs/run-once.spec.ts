@@ -31,7 +31,21 @@ interface Outcome {
   stderr: string;
 }
 
+async function withMediaRoot<T>(run: (directory: string) => Promise<T>): Promise<T> {
+  const directory = await mkdtemp(join(tmpdir(), "fluxkit-run-once-media-"));
+  try {
+    return await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 function runEntry(args: string[], env: Record<string, string | undefined>): Promise<Outcome> {
+  if (env["MEDIA_DIR"] !== undefined) return spawnEntry(args, env);
+  return withMediaRoot((directory) => spawnEntry(args, { ...env, MEDIA_DIR: directory }));
+}
+
+function spawnEntry(args: string[], env: Record<string, string | undefined>): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [ENTRY, ...args], {
       env: { PATH: process.env["PATH"], ...env } as NodeJS.ProcessEnv,
@@ -82,45 +96,48 @@ describe("pnpm jobs:run-once (real Postgres)", () => {
       const lines = result.stdout.trim().split("\n");
       expect(lines.map((line) => line.split(":")[0])).toEqual([...JOB_NAMES]);
       expect(lines[0]).toMatch(
-        /^expire-orders: scanned=\d+ expired=\d+ deferred=\d+ notDue=\d+ failures=0 truncated=false$/,
+        /^expire-orders: scanned=\d+ expired=\d+ deferred=\d+ notDue=\d+ waybillPending=\d+ failures=0 truncated=false$/,
       );
       expect(lines.every((line) => !line.includes("FAILED"))).toBe(true);
     });
 
     it("deletes an abandoned upload and its file in a real process (a real MEDIA_DIR)", async () => {
-      const mediaDir = await mkdtemp(join(tmpdir(), "fluxkit-run-once-media-"));
-      const pool = new pg.Pool({ connectionString: databaseUrl });
-      const key = `${randomBytes(16).toString("hex")}.png` as MediaKey;
-      const path = join(mediaDir, keyToRelativePath(key));
-      try {
-        await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, "png-bytes");
-        await pool.query(
-          `insert into media_upload (storage_key, content_type, byte_size, width, height, sha256, created_at)
-           values ($1, 'image/png', 9, 1, 1, $2, now() - interval '3 days')`,
-          [key, "c".repeat(64)],
-        );
-        const result = await runEntry([], {
-          ...env,
-          MEDIA_DIR: mediaDir,
-          MEDIA_PUBLIC_BASE_URL: "https://shop.example.test/media",
-        });
-        expect(result.stderr).toBe("");
-        expect(result.code).toBe(0);
-        const line = result.stdout
-          .split("\n")
-          .find((candidate) => candidate.startsWith("delete-abandoned-uploads:"));
-        expect(line).toMatch(
-          /^delete-abandoned-uploads: deleted=[1-9]\d* truncated=false fileErrors=0$/,
-        );
-        const left = await pool.query("select 1 from media_upload where storage_key = $1", [key]);
-        expect(left.rowCount).toBe(0);
-        expect(existsSync(path)).toBe(false);
-      } finally {
-        await pool.query("delete from media_upload where storage_key = $1", [key]);
-        await pool.end();
-        await rm(mediaDir, { recursive: true, force: true });
-      }
+      await withMediaRoot(async (mediaDir) => {
+        const pool = new pg.Pool({ connectionString: databaseUrl });
+        const key = `${randomBytes(16).toString("hex")}.png` as MediaKey;
+        const path = join(mediaDir, keyToRelativePath(key));
+        try {
+          await mkdir(dirname(path), { recursive: true });
+          await writeFile(path, "png-bytes");
+          await pool.query(
+            `insert into media_upload (storage_key, content_type, byte_size, width, height, sha256, created_at)
+             values ($1, 'image/png', 9, 1, 1, $2, now() - interval '3 days')`,
+            [key, "c".repeat(64)],
+          );
+          const result = await runEntry([], {
+            ...env,
+            MEDIA_DIR: mediaDir,
+            MEDIA_PUBLIC_BASE_URL: "https://shop.example.test/media",
+          });
+          expect(result.stderr).toBe("");
+          expect(result.code).toBe(0);
+          const line = result.stdout
+            .split("\n")
+            .find((candidate) => candidate.startsWith("delete-abandoned-uploads:"));
+          expect(line).toMatch(
+            /^delete-abandoned-uploads: deleted=[1-9]\d* truncated=false fileErrors=0$/,
+          );
+          const left = await pool.query("select 1 from media_upload where storage_key = $1", [key]);
+          expect(left.rowCount).toBe(0);
+          expect(existsSync(path)).toBe(false);
+        } finally {
+          try {
+            await pool.query("delete from media_upload where storage_key = $1", [key]);
+          } finally {
+            await pool.end();
+          }
+        }
+      });
     });
 
     it("does not wait for a running scheduler: it says so, runs nothing and exits 2", async () => {
@@ -169,7 +186,9 @@ describe("pnpm jobs:run-once (real Postgres)", () => {
       vi.spyOn(JobsRepository.prototype, "deleteExpiredCarts").mockRejectedValue(
         new Error(`connect failed for ${databaseUrl}`),
       );
-      const outcome = await runJobsOnceCommand([], env);
+      const outcome = await withMediaRoot((directory) =>
+        runJobsOnceCommand([], { ...env, MEDIA_DIR: directory }),
+      );
       expect(outcome.kind).toBe("ran");
       expect(exitCodeOf(outcome)).toBe(RUN_ONCE_EXIT.jobFailed);
       const text = formatRunOnce(outcome).split("\n");
@@ -185,7 +204,9 @@ describe("pnpm jobs:run-once (real Postgres)", () => {
 
     it("answers lock_held (exit 2) without running a job while the lock is taken elsewhere", async () => {
       await holdTheLock();
-      const outcome = await runJobsOnceCommand([], env);
+      const outcome = await withMediaRoot((directory) =>
+        runJobsOnceCommand([], { ...env, MEDIA_DIR: directory }),
+      );
       expect(outcome).toEqual({ kind: "lock_held" });
       expect(exitCodeOf(outcome)).toBe(2);
       expect(describeFailedJobs(outcome, databaseUrl)).toEqual([]);

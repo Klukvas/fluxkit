@@ -20,6 +20,7 @@ export const ADMIN_AUDIT_ACTIONS = Object.freeze([
   "email_suppression.removed",
   "admin_user.step_up_failed",
   "integration.secret_changed",
+  "integration.cod_bank_profile_saved",
   "integration.secret_retired",
   "integration.activated",
   "integration.disabled",
@@ -27,6 +28,8 @@ export const ADMIN_AUDIT_ACTIONS = Object.freeze([
   "integration.route_changed",
   "integration.check_requested",
   "integration.check_completed",
+  "cod_attention.resolved",
+  "shipment.confirmed_absent",
 ] as const);
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];

@@ -77,3 +77,5 @@ The owner's condition was to stop in that case and use the plan's fallback, whic
 ## Layout
 
 See `docs/files/api-client.md`. Tests: `pnpm --filter @fluxkit/api-client test`.
+
+The owner-only `getCodBankProfile(id)` and `putCodBankProfile(id, body)` methods expose the current shipping integration payout details (ADR 0064). Read first, then send the returned version as `expectedVersion` (0 when the profile is null) with the current password and payout fields. On `409 cod_bank_profile_version_stale`, read the current profile again.

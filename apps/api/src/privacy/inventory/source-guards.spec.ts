@@ -265,3 +265,143 @@ describe("core provider removal boundary", () => {
     ).toEqual([]);
   });
 });
+
+const COD_BANK_PROFILE_CONSUMERS = new Set([
+  "apps/api/src/database/schema/cod-bank-profile.ts",
+  "apps/api/src/database/schema/orders.ts",
+  "apps/api/src/database/schema/shipping.ts",
+  "apps/api/src/database/schema/index.ts",
+  "apps/api/src/integrations/cod-bank-profile.service.ts",
+  "apps/api/src/integrations/cod-bank-profile-metadata.ts",
+  "apps/api/src/integrations/cod-bank-profile-runtime.ts",
+  "apps/api/src/privacy/inventory/tables-fulfilment.ts",
+]);
+
+function bankProfileOffenders(files: readonly string[], read: (path: string) => string): string[] {
+  return files.filter(
+    (path) =>
+      !COD_BANK_PROFILE_CONSUMERS.has(path) &&
+      /\bcodBankProfileVersion\b|\bcod_bank_profile_version\b|schema\/cod-bank-profile\.[jt]s\b/.test(
+        read(path),
+      ),
+  );
+}
+
+describe("COD bank data stays inside the restricted integration store (ADR 0064)", () => {
+  it("keeps all other production consumers away from the table", () => {
+    const files = ["apps/api/src", "apps/admin/src", "apps/storefront/src", "packages", "seeds/src"]
+      .flatMap((root) => sourceFiles(join(ROOT, root), /\.tsx?$/))
+      .filter((path) => !isSpec(path) && !rel(path).startsWith("apps/api/src/test/"))
+      .map(rel);
+    expect(files).toContain("apps/api/src/integrations/cod-bank-profile.service.ts");
+    expect(bankProfileOffenders(files, (path) => text(join(ROOT, path)))).toEqual([]);
+  });
+
+  it("catches an aliased table import from shipping and a raw export query", () => {
+    const sources: Record<string, string> = {
+      "apps/api/src/shipping/shipments/shipment.ts":
+        'import { codBankProfileVersion as profiles } from "../../database/schema/index.js";',
+      "apps/api/src/privacy/export/customer-export.ts":
+        'const rows = sql`select * from "cod_bank_profile_version"`;',
+    };
+    expect(bankProfileOffenders(Object.keys(sources), (path) => sources[path] ?? "")).toEqual(
+      Object.keys(sources),
+    );
+  });
+});
+
+const RUNTIME_READER = "apps/api/src/integrations/cod-bank-profile-runtime.ts";
+const SHIPMENT_CREATE = "apps/api/src/shipping/shipments/shipments.service.ts";
+const SHIPPING_PORT = "packages/core/src/shipping/provider-port.ts";
+const COD_BUILDER = "packages/providers/nova-post/src/cod-request.ts";
+
+const METADATA_PROJECTIONS = new Set([
+  "{id:codBankProfileVersion.id}",
+  "{id:integration.id}",
+  "{orderId:salesOrder.id,orderNumber:salesOrder.number}",
+  "{id:shipment.id}",
+]);
+
+function metadataProjectionOffenders(source: string): string[] {
+  const projections = [...source.matchAll(/\.\s*select\s*\(([^)]*)\)/g)].map((match) =>
+    (match[1] ?? "").replace(/\s/g, "").replace(/,}/g, "}"),
+  );
+  return [
+    ...projections.filter((projection) => !METADATA_PROJECTIONS.has(projection)),
+    // Alternate query APIs bypass the explicit Drizzle projection allowlist.
+    ...(source.match(/\.\s*(?:selectDistinct(?:On)?|query|execute)\b|\bsql`[^`]*\bselect\b/gi) ??
+      []),
+  ];
+}
+
+describe("COD bank profile metadata selects only approved IDs and order numbers", () => {
+  it("keeps bank columns and implicit full rows out of checkout and staff queries", () => {
+    const source = text(join(ROOT, "apps/api/src/integrations/cod-bank-profile-metadata.ts"));
+    expect(source).toMatch(/\.from\(codBankProfileVersion\)/);
+    expect(metadataProjectionOffenders(source)).toEqual([]);
+  });
+
+  it.each([
+    "db.select().from(codBankProfileVersion)",
+    "db.select({ ...getTableColumns(codBankProfileVersion) }).from(codBankProfileVersion)",
+    "db.select({ id: codBankProfileVersion.id, payout: codBankProfileVersion.iban })",
+    "db.select({ payout: codBankProfileVersion.contractNumber })",
+    "db.select({ payout: codBankProfileVersion.merchantTaxId })",
+    "sql`select * from cod_bank_profile_version`",
+  ])("rejects an unsafe projection: %s", (source) => {
+    expect(metadataProjectionOffenders(source)).not.toEqual([]);
+  });
+});
+
+// The Nova Post README carries the same statement; its check lives in that package so it disappears with it.
+it("documents Recipient as the fixed fixture commission payer and defers configuration", () => {
+  const source = text(join(ROOT, "docs/HANDOFF.md"));
+  expect(source.includes("The stub fixture fixes `commissionPayer` to `Recipient`.")).toBe(true);
+  expect(
+    source.includes("The payer is not configurable and changing that needs the owner's approval."),
+  ).toBe(true);
+});
+
+function bankRuntimeOffenders(files: readonly string[], read: (path: string) => string): string[] {
+  return files.filter((path) => {
+    const source = read(path);
+    const forbiddenReader =
+      path !== RUNTIME_READER &&
+      path !== SHIPMENT_CREATE &&
+      /cod-bank-profile-runtime|\bresolvePinnedCodBankProfile\b/.test(source);
+    // Shipment preparation may attach the accessor, but only the builder may invoke it.
+    const forbiddenAccessor =
+      path !== COD_BUILDER &&
+      /\breadBankProfile\b/.test(
+        path === SHIPPING_PORT
+          ? source.replace(/\breadBankProfile\?\s*:/g, "")
+          : path === SHIPMENT_CREATE
+            ? source.replace(/\breadBankProfile\s*:\s*input\.bankProfile\b/g, "")
+            : source,
+      );
+    return forbiddenReader || forbiddenAccessor;
+  });
+}
+
+describe("the pinned payout reader and request-local accessor have one consumer each", () => {
+  it("keeps the restricted reader in shipment preparation and the accessor in the COD wire builder", () => {
+    const files = ["apps/api/src", "apps/admin/src", "apps/storefront/src", "packages", "seeds/src"]
+      .flatMap((root) => sourceFiles(join(ROOT, root), /\.tsx?$/))
+      .filter((path) => !isSpec(path) && !rel(path).startsWith("apps/api/src/test/"))
+      .map(rel);
+    expect(files).toEqual(expect.arrayContaining([RUNTIME_READER, SHIPMENT_CREATE, SHIPPING_PORT]));
+    expect(bankRuntimeOffenders(files, (path) => text(join(ROOT, path)))).toEqual([]);
+  });
+
+  it("catches aliased imports and accessor reads outside the builder", () => {
+    const sources: Record<string, string> = {
+      "checkout.ts":
+        'import { resolvePinnedCodBankProfile as load } from "../cod-bank-profile-runtime.js";',
+      "fake.ts": "const { readBankProfile: read } = request.cod;",
+      [SHIPMENT_CREATE]: 'request.cod?.["readBankProfile"]?.();',
+    };
+    expect(bankRuntimeOffenders(Object.keys(sources), (path) => sources[path] ?? "")).toEqual(
+      Object.keys(sources),
+    );
+  });
+});

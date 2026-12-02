@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
-import { Controller, HttpCode, Inject, Logger, Param, Post, Req } from "@nestjs/common";
+import { Controller, HttpCode, Inject, Logger, Param, Post, Req, Res } from "@nestjs/common";
+import type { Response } from "express";
 import { ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } from "@nestjs/swagger";
 import {
   buildWebhookDedupeKey,
   isProviderPaymentFact,
+  serializePaymentWebhookAcknowledgement,
+  type PaymentWebhookAcknowledgement,
   type ProviderPaymentFact,
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../../auth/clock.js";
@@ -13,7 +16,6 @@ import {
   notFound,
   ProblemException,
   serviceUnavailable,
-  unauthorized,
   validationFailed,
 } from "../../common/problem.js";
 import { RateLimit } from "../../rate-limit/rate-limit.decorator.js";
@@ -52,9 +54,9 @@ function headersOf(request: RequestWithRawWebhookBody): Record<string, string> {
  * address. The raw body bytes are read by `paymentWebhookRawBody` (app factory) before any parser, and the signature is
  * checked by the provider port over EXACTLY those bytes BEFORE anything of the body is read: an invalid signature is
  * `401` with no detail and stores nothing. A verified fact goes through `PaymentFactsService` (dedupe by the SHA-256 of
- * the raw body, binding, ordering, `markPaidIn`) in one transaction; the answer is `200` with an empty body once it is
- * durably recorded, also for a duplicate and for an attempt we do not know (a retry would not help). A database failure
- * answers `503` so the provider sends it again (Monobank: up to 3 more times, M9). No outbound call on this path except
+ * the raw body, binding, ordering, `markPaidIn`) in one transaction. After handling, the same selected port may sign a
+ * bounded JSON acknowledgement (ADR 0062); legacy ports keep an empty 200. An unknown attempt is successfully ignored,
+ * not stored. Selection, persistence, authority and acknowledgement failures answer `503` so the provider retries (Monobank: up to 3 more times, M9). No outbound call on this path except
  * what the plugin needs to verify (its key refetch). Bodies, signatures and headers are never logged.
  */
 @ApiTags("webhooks")
@@ -75,7 +77,7 @@ export class PaymentWebhookController {
   @ApiOperation({
     summary: "Receive a payment provider's signed status notification",
     description:
-      "Called by the payment provider, never by a browser. The signature is verified over the exact raw body bytes before anything is parsed. 200 with an empty body once the fact is recorded (also for a duplicate or an unknown payment); 401 for a missing or invalid signature; 404 when the provider is not enabled; 503 when it could not be recorded (the provider retries).",
+      "Called by the payment provider, never by a browser. The signature is verified over the exact raw body bytes before anything is parsed. 200 after successful handling (also duplicates and verified unknown payments): empty for legacy providers, or the provider's bounded JSON acknowledgement. Missing or invalid signatures receive an empty 401. 404 when the provider is not enabled; 503 on selection, persistence, authority or acknowledgement failures (the provider retries).",
   })
   @ApiParam({ name: "provider", description: "An enabled payment provider code, e.g. `monobank`." })
   @ApiBody({
@@ -83,15 +85,58 @@ export class PaymentWebhookController {
       "The provider's own notification: JSON (Monobank) or `application/x-www-form-urlencoded` with `data` and `signature` (LiqPay, ADR 0059). Verified by the plugin over the exact raw bytes.",
     schema: { type: "object" },
   })
-  @ApiResponse({ status: 200, description: "Recorded (or a duplicate, or not ours). Empty body." })
-  @ApiProblemResponses(400, 401, 404, 413, 415, 429, 503)
+  @ApiResponse({
+    status: 200,
+    description:
+      "Successfully handled (or a duplicate, or not ours). Empty body for legacy providers; otherwise bounded provider JSON acknowledgement.",
+    content: {
+      "application/json": {
+        schema: {
+          type: "object",
+          minProperties: 1,
+          maxProperties: 8,
+          description:
+            "At most 2048 serialized UTF-8 bytes. Keys match ^[A-Za-z][A-Za-z0-9_]{0,63}$; own scalar data properties only.",
+          additionalProperties: {
+            oneOf: [
+              { type: "string", maxLength: 256, nullable: true },
+              {
+                type: "integer",
+                minimum: -Number.MAX_SAFE_INTEGER,
+                maximum: Number.MAX_SAFE_INTEGER,
+              },
+              { type: "boolean" },
+            ],
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      "Invalid signature or malformed/conflicting locator hints. Empty body; no acknowledgement.",
+  })
+  @ApiProblemResponses(400, 404, 413, 415, 429, 503)
   async receive(
     @Param("provider") code: string,
     @Req() request: RequestWithRawWebhookBody,
+    @Res() response: Response,
   ): Promise<void> {
     const rawBody = request[RAW_WEBHOOK_BODY] ?? Buffer.alloc(0);
     const input = { headers: headersOf(request), rawBody: new Uint8Array(rawBody) };
-    const selected = await this.registry.webhook(code, input);
+    let selected;
+    try {
+      selected = await this.registry.webhook(code, input);
+    } catch (error) {
+      // Malformed/conflicting locator hints are existing invalid-notification refusals, not retryable selection faults.
+      if (error instanceof ProblemException && error.getStatus() === 401) {
+        response.status(401).end();
+        return;
+      }
+      this.logger.error(`Payment webhook selection failed: ${summarizeError(error)}`);
+      throw serviceUnavailable(5);
+    }
     if (selected === undefined) {
       throw notFound("Payment provider");
     }
@@ -111,7 +156,8 @@ export class PaymentWebhookController {
       const { reason } = verified.result;
       if (reason === "invalid_signature") {
         this.logger.warn(`Payment webhook of provider ${provider.code}: invalid signature`);
-        throw unauthorized("The notification could not be verified.");
+        response.status(401).end();
+        return;
       }
       this.logger.warn(
         `Payment webhook of provider ${provider.code}: verifyWebhook ${describePaymentCall(verified)}`,
@@ -147,6 +193,34 @@ export class PaymentWebhookController {
       // The class and the cause only: a database error text embeds the statement and its parameters.
       this.logger.error(
         `Payment webhook of provider ${provider.code}: not recorded: ${summarizeError(error)}`,
+      );
+      throw serviceUnavailable(5);
+    }
+    const acknowledge = provider.webhookAcknowledgement;
+    if (acknowledge === undefined) {
+      response.status(200).end();
+      return;
+    }
+    try {
+      const now = Math.floor(this.clock.now().getTime() / 1000);
+      if (!Number.isSafeInteger(now) || now < 0)
+        throw new RangeError("Invalid acknowledgement clock");
+      const outcome = await callPaymentProvider<PaymentWebhookAcknowledgement>(
+        () => acknowledge.call(provider, fact, now),
+        this.config.providerTimeoutMs,
+      );
+      if (!outcome.result.ok) {
+        this.logger.warn(
+          `Payment webhook of provider ${provider.code}: acknowledgement ${describePaymentCall(outcome)}`,
+        );
+        throw serviceUnavailable(5);
+      }
+      const body = serializePaymentWebhookAcknowledgement(outcome.result.value);
+      if (body === null) throw new TypeError("Malformed acknowledgement");
+      response.status(200).type("application/json").send(body);
+    } catch (error) {
+      this.logger.error(
+        `Payment webhook of provider ${provider.code}: not acknowledged: ${summarizeError(error)}`,
       );
       throw serviceUnavailable(5);
     }

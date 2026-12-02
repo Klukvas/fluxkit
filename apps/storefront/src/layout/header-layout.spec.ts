@@ -36,6 +36,31 @@ describe("the header config in config/header.ts", () => {
 });
 
 describe("headerView", () => {
+  it("moves language into a rendered phone menu only when the controls block lists it", () => {
+    const input = {
+      locale: "en",
+      t,
+      categories,
+      searchEnabled: true,
+      showThemeSwitch: true,
+    } as const;
+    const view = headerView(base, input);
+    expect(view[0]).toMatchObject({ kind: "menu", withLanguage: true });
+    expect(view.at(-1)).toMatchObject({ kind: "controls", languageInMenu: true });
+    for (const config of [
+      { ...base, blocks: ["logo", "controls"] },
+      { ...base, navigation: { categoryLimit: 0, links: [] } },
+      { ...base, controls: ["cart"] },
+      { ...base, blocks: ["menu", "logo", "navigation"] },
+    ] satisfies HeaderConfig[]) {
+      const blocks = headerView(config, input);
+      for (const block of blocks) {
+        if (block.kind === "menu") expect(block).toMatchObject({ withLanguage: false });
+        if (block.kind === "controls") expect(block).toMatchObject({ languageInMenu: false });
+      }
+    }
+  });
+
   it("keeps the configured block order and resolves the links: categories (limited, slug encoded) first, then the links", () => {
     const view = headerView(base, {
       locale: "uk",
@@ -56,12 +81,19 @@ describe("headerView", () => {
       { key: "c:a b/c", href: "/uk/c/a%20b%2Fc", label: "Odd" },
       { key: "/catalog", href: "/uk/catalog", label: "§nav.catalog" },
     ];
-    expect(view[0]).toEqual({ kind: "menu", links, align: "start", withTheme: false });
+    expect(view[0]).toEqual({
+      kind: "menu",
+      links,
+      align: "start",
+      withTheme: false,
+      withLanguage: true,
+    });
     expect(view[2]).toEqual({ kind: "navigation", links });
     expect(view[4]).toEqual({
       kind: "controls",
       controls: ["language", "cart", "account"],
       themeInMenu: false,
+      languageInMenu: true,
     });
   });
 
@@ -73,7 +105,12 @@ describe("headerView", () => {
     expect(view).toEqual([
       { kind: "search" },
       { kind: "logo" },
-      { kind: "controls", controls: ["cart", "language"], themeInMenu: false },
+      {
+        kind: "controls",
+        controls: ["cart", "language"],
+        themeInMenu: false,
+        languageInMenu: false,
+      },
     ]);
   });
 
@@ -130,6 +167,7 @@ describe("headerView", () => {
       links: [{ key: "/catalog", href: "/en/catalog", label: "§nav.catalog" }],
       align: "start",
       withTheme: false,
+      withLanguage: true,
     });
     const nothing = headerView(
       { ...base, navigation: { categoryLimit: 0, links: [] } },
@@ -298,6 +336,7 @@ describe("headerView: the picker display (round 4)", () => {
       ],
       align: "start",
       withTheme: false,
+      withLanguage: true,
     });
     const block = view[2];
     if (block?.kind !== "picker") throw new Error("no picker");
@@ -374,6 +413,7 @@ describe("headerView: the theme control (round 4)", () => {
       kind: "controls",
       controls: ["language", "theme", "cart", "account"],
       themeInMenu: true,
+      languageInMenu: true,
     });
   });
 
@@ -392,11 +432,12 @@ describe("headerView: the theme control (round 4)", () => {
 
   it("drops the control (and an emptied controls block) while config/theme.ts hides the switch", () => {
     const view = headerView(withTheme, { ...input, showThemeSwitch: false });
-    expect(view[0]).toMatchObject({ kind: "menu", withTheme: false });
+    expect(view[0]).toMatchObject({ kind: "menu", withTheme: false, withLanguage: true });
     expect(view.at(-1)).toEqual({
       kind: "controls",
       controls: ["language", "cart", "account"],
       themeInMenu: false,
+      languageInMenu: true,
     });
     const onlyTheme = headerView(
       { ...withTheme, controls: ["theme"] },

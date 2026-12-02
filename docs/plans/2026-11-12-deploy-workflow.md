@@ -23,19 +23,19 @@ workflow is skipped (forks and the template itself see a skipped run, not a fail
 |---|---|---|
 | Trigger | `workflow_run` of `CI` on `main`, conclusion `success`, event `push`; plus a manual run with a commit on `main` | Deploys only what passed every CI job; the manual run redeploys or rolls forward/back |
 | Build | One job, Buildx, `linux/amd64`, three targets, GitHub Actions cache | The host (1 vCPU, 2 GB) no longer builds; the runner is amd64 like the host |
-| Image names | `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<7-char SHA>` | Matches the Compose naming; the tag is the commit, as on the host today |
+| Image names | `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<full SHA>` | Binds each new image tag to the full Git commit |
 | Storefront build arguments | `STOREFRONT_IMAGE_HOSTS`, `STOREFRONT_REQUIRE_LEGAL_TEXT` from repository variables | Both are build-time values (Dockerfile) |
-| Transport | SSH with a dedicated key whose `authorized_keys` line forces `/usr/local/sbin/fluxkit-deploy` (`restrict`) | The key can only start a deployment of a tag, not run a shell |
-| Release files on the host | `git archive HEAD infra` sent on stdin, kept as `/opt/fluxkit/releases/<tag>/infra` | Same layout as today; Compose and proxy files follow the release; private client forks need no token on the host |
+| Transport | SSH with a dedicated key whose `authorized_keys` line forces `/usr/local/sbin/fluxkit-deploy` (`restrict`) | The key can deploy any commit on `main` by sending its full SHA |
+| Release files on the host | The host fetches `main` from a configured bare Git source, verifies ancestry, then stages the commit's `infra/` under `/opt/fluxkit/releases/<sha7>/` | Compose and proxy files follow the verified commit. Private forks use a separate read-only source key ([ADR 0061](../adr/0061-deploy-host-trust-model.md)) |
 | Host key | Pinned in the variable `DEPLOY_KNOWN_HOSTS` (`StrictHostKeyChecking=yes`) | No trust on first use in CI |
-| Order on the host | lock, pull every image (nothing changes if one is missing), backup, switch tag and `current`, `up -d --wait --no-build` | A failed pull or backup leaves the running release untouched |
+| Order on the host | lock, fetch and verify the candidate and rollback commits, stage files privately, pull, back up, publish, switch tag and `current`, roll out | A failed fetch, verification, pull or backup leaves the running release untouched |
 | Failure | Restore the env file and `current`, start the previous release, exit 1 | Works when the new release ran no migration; after a migration the old API refuses a newer database (documented) |
 | Cleanup | `fluxkit-prune-images` after success when installed | Keeps the running and the previous tag |
 | Check | `GET /store/config` and `GET /` through the public URL | Proves the edge, API and storefront answer |
 
 ## Files
 
-- `.github/workflows/deploy.yml` (new), `infra/deploy/fluxkit-deploy` (new, installed on the host by hand).
+- `.github/workflows/deploy.yml` (new), `infra/deploy/fluxkit-deploy` and `infra/deploy/fluxkit-deploy-lib.sh` (installed together on the host).
 - Docs: `docs/deployment.md` ("Automatic deployment"), `docs/files/workspace.md`, `docs/dependencies.md` (Docker Hub, the Docker
   actions), `CHANGELOG.md`, `docs/HANDOFF.md`; results on the test server in `docs/plans/2026-11-10-hetzner-first-deploy.md`.
 
@@ -45,7 +45,8 @@ No application code, API, schema, configuration variable of the apps, token or p
 
 - Images on Docker Hub are public unless the repository is made private (the GitHub repository is public; a client fork should use
   private repositories or another registry).
-- The deploy key is root on the host through one command; whoever controls `main` and the Docker Hub token controls the host.
+- Push access to `main` grants control of the host. The deploy key can redeploy old commits on `main`.
+  A Docker Hub write token can replace image tags until the host verifies their signatures.
 - A short `502` while the single API restarts (no zero-downtime rollout, `docs/deployment.md`).
 - An automatic return to the previous release cannot undo a migration.
 

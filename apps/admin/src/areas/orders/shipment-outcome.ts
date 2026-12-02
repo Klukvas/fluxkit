@@ -32,6 +32,10 @@ export const SHIPMENT_REFUSAL_RULES = [
   // The contact data was erased (privacy plan, ADR 0033): unreachable through the privacy service, which refuses an order with
   // an active shipment, but a route a script calls must still be explained.
   "contact_erased",
+  // Cash on delivery (ADR 0063 §7): the carrier does not collect cash on delivery in the order currency. Its
+  // `errors.reason.*` message is the shipping-method one (lazy `shipping` file), so the orders area has its own text.
+  "carrier_no_cod",
+  "cod_profile_unavailable",
 ] as const;
 
 /** Whole seconds of a `Retry-After` header, or `null` when it is missing or not a plausible wait. */
@@ -57,6 +61,18 @@ export function describeShipmentProblem(
       : { key: "shipment.unavailableRetry", values: { seconds } };
   }
   const rule = problem.code === "rule_violation" ? problem.rule : undefined;
+  if (rule === "cod_profile_unavailable")
+    return { key: "shipment.refusal.cod_profile_unavailable" };
+  if (rule === "claim_too_recent") {
+    // Confirm-absent on a claim whose own carrier answer may still arrive: say when to ask again (`Retry-After`).
+    const seconds = retrySeconds(retryAfter);
+    if (seconds !== null) {
+      return {
+        key: "shipment.refusal.claimTooRecentRetry",
+        values: { minutes: Math.ceil(seconds / 60) },
+      };
+    }
+  }
   if (rule !== undefined && (SHIPMENT_REFUSAL_RULES as readonly string[]).includes(rule)) {
     const codes = safeCarrierCodes(problem.providerCodes);
     return codes.length === 0
@@ -97,7 +113,8 @@ export type ShipmentNotice =
   | { kind: "refreshed" }
   | { kind: "cancelled" }
   | { kind: "labelReady" }
-  | { kind: "lost"; action: "reconcile" | "refresh" | "cancel" | "label" };
+  | { kind: "confirmedAbsent" }
+  | { kind: "lost"; action: "reconcile" | "refresh" | "cancel" | "label" | "confirmAbsent" };
 
 /**
  * The notice for the answer of a create. `201` is the answer for every outcome at the carrier: `created`, `failed` (a

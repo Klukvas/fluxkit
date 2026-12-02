@@ -52,6 +52,8 @@ const EMPTY_CART: Cart = {
   requiresShipping: false,
   freeShipping: null,
   notices: [],
+  discount: null,
+  discountTotal: { amount: 0, currency: "UAH" },
 };
 
 const CHECKOUT_BODY: CheckoutBody = {
@@ -84,6 +86,16 @@ const INVOCATIONS: Record<keyof StoreClient, (client: StoreClient) => Promise<un
   acknowledgeCart: (c) => c.acknowledgeCart(),
   checkout: (c) =>
     c.checkout(CHECKOUT_BODY, { idempotencyKey: "0b4c5c2e-1d2f-4c0e-9a55-3f7f2f1d9a10" }),
+  getPaymentMethods: (c) => c.getPaymentMethods({}),
+  setOrderPaymentMethod: (c) =>
+    c.setOrderPaymentMethod({
+      number: "FK-1",
+      accessToken: "tok",
+      paymentMethod: "fake",
+      expectedPaymentMethod: null,
+    }),
+  setAccountOrderPaymentMethod: (c) =>
+    c.setAccountOrderPaymentMethod("FK-1", { paymentMethod: "fake", expectedPaymentMethod: null }),
   lookupOrder: (c) => c.lookupOrder({ number: "FK-1", accessToken: "tok" }),
   cancelOrder: (c) => c.cancelOrder({ number: "FK-1", accessToken: "tok" }),
   listAccountOrders: (c) => c.listAccountOrders(),

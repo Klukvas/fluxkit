@@ -13,6 +13,7 @@ import { CODE_PATTERN_SOURCE, type FormIssues } from "../catalog-dictionaries/fo
 import {
   METHOD_KINDS,
   PROVIDER_SERVICE_MAX_LENGTH,
+  codEnabledToSave,
   kindUsesProvider,
   type MethodFormMode,
   type MethodFormValues,
@@ -67,6 +68,8 @@ export function MethodFormView({
   const create = mode === "create";
   const usesProvider = kindUsesProvider(values.kind);
   const activeHintId = `${idPrefix}-active-hint`;
+  const codHintId = `${idPrefix}-cod-hint`;
+  const hasCarrier = usesProvider && values.providerCode.trim() !== "";
   const kindIssue = issues["kind"];
   return (
     <form method="post" onSubmit={onSubmit} className="flex max-w-2xl flex-col gap-6" noValidate>
@@ -182,6 +185,20 @@ export function MethodFormView({
             error={issues["providerService"]}
             onChange={(providerService) => onChange({ ...values, providerService })}
           />
+          <div className="flex flex-col gap-1">
+            <Checkbox
+              id={`${idPrefix}-cod`}
+              name="codEnabled"
+              label={t("ship.form.codEnabled")}
+              checked={codEnabledToSave(values)}
+              disabled={!canManage || !hasCarrier}
+              aria-describedby={codHintId}
+              onChange={(event) => onChange({ ...values, codEnabled: event.target.checked })}
+            />
+            <p id={codHintId} className="max-w-prose text-sm text-muted-foreground">
+              {t(hasCarrier ? "ship.form.codEnabledHint" : "ship.form.codEnabledNoCarrier")}
+            </p>
+          </div>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t("ship.form.noCarrierForPickup")}</p>

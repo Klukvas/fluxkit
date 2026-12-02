@@ -234,6 +234,9 @@ describe("cart API: requiresShipping", () => {
           "freeShipping",
           "subtotal",
           "total",
+          // Additive (discounts PR 2).
+          "discount",
+          "discountTotal",
         ].sort(),
       );
       const text = JSON.stringify(cart);

@@ -1,0 +1,124 @@
+/*
+ * Storefront token overrides: FORK-OWNED, empty upstream (plan 2026-11-08-design-changeability.md, principle 6). Upstream
+ * never edits this file after creating it, so a client fork rebrands here without touching tokens.css and without merge
+ * conflicts. Contract: docs/contracts/theme-tokens.md, "Storefront overrides"; steps: docs/customization.md.
+ *
+ * apps/storefront/src/app/globals.css imports this file LAST, after tokens.css and tailwind.css. The admin follows the shop
+ * (ADR 0047): apps/admin/src/styles.css imports it before its own fork-owned overrides file, and only the light rule below
+ * matches the admin's page. A font token with var(--font-...) is restated for the admin there (it has no next/font).
+ *
+ * How the cascade works: use exactly the three rules of tokens.css below, in this order. They have the same specificity as
+ * the rules of tokens.css, so the later file wins. A colour or shadow you set for light must also be set for dark and
+ * system: on <html data-theme="dark"> the `:root` rule matches too and, coming after the dark rule of tokens.css, would
+ * otherwise win (light colours in dark mode). The system rule repeats the dark rule exactly. Fonts, radii, the type scale
+ * and the spacing unit go in the light rule only (dark and system inherit them). The checks refuse anything else.
+ *
+ *   :root,
+ *   [data-theme="light"] {
+ *     --fk-color-primary: #1f5f4a;
+ *     --fk-color-ring: #1f5f4a;
+ *     --fk-radius-card: 0.5rem;
+ *     --fk-font-display: ui-serif, Georgia, serif;
+ *   }
+ *
+ *   [data-theme="dark"] {
+ *     --fk-color-primary: #62b796;
+ *     --fk-color-ring: #62b796;
+ *   }
+ *
+ *   @media (prefers-color-scheme: dark) {
+ *     [data-theme="system"] {
+ *       --fk-color-primary: #62b796;
+ *       --fk-color-ring: #62b796;
+ *     }
+ *   }
+ *
+ * Rules:
+ * - Existing `--fk-*` tokens only (names: docs/contracts/theme-tokens.md), 6-digit hex colours, no !important.
+ * - `pnpm --filter @fluxkit/theme test` computes the EFFECTIVE values (tokens.css, then this file) and checks the contrast
+ *   pairs of contrast.spec.ts in light, dark and system on them.
+ * - Two literal copies cannot read CSS and still follow by hand: the mail colours, fonts and radii in email-theme.ts and the
+ *   page backgrounds in theme-color.ts. Their specs fail with the value to write until they equal the effective tokens.
+ * - A web font comes from apps/storefront/src/config/fonts.ts; name its variable here: `--fk-font-display: var(--font-...), ...`.
+ */
+
+/*
+ * Heisenberg Ice, direction D "Fresh every morning": pine ink, fresh green actions, mint accents on a cool mint-white page.
+ * Shapes: pill controls, 1rem cards, soft green-tinted shadows (no sticker offsets). Fonts: Montserrat headings and Golos Text
+ * body, self-hosted under SIL OFL 1.1 (owner approval for this fork, 2026-12-01).
+ */
+:root,
+[data-theme="light"] {
+  --fk-color-background: #f4f8f5;
+  --fk-color-foreground: #0f2a1f;
+  --fk-color-muted: #e3efe7;
+  --fk-color-muted-foreground: #4b6357;
+  --fk-color-border: #c5d9cc;
+  --fk-color-border-input: #5f7a6c;
+  --fk-color-primary: #1f7a4d;
+  --fk-color-primary-foreground: #ffffff;
+  --fk-color-accent: #227266;
+  --fk-color-accent-foreground: #ffffff;
+  --fk-color-danger: #b3261e;
+  --fk-color-danger-foreground: #ffffff;
+  --fk-color-success: #1b7047;
+  --fk-color-warning: #8a5a00;
+  --fk-color-ring: #1f7a4d;
+  --fk-color-scrim: #0f2a1f80;
+  --fk-font-display: var(--font-heading-face), ui-sans-serif, system-ui, sans-serif;
+  --fk-font-sans: var(--font-body-face), ui-sans-serif, system-ui, sans-serif;
+  --fk-radius-control: 1.5rem;
+  --fk-radius-card: 1rem;
+  --fk-radius-panel: 0.75rem;
+  --fk-radius-overlay: 1rem;
+  --fk-radius-media: 0.75rem;
+  --fk-shadow-card: 0 2px 6px 0 rgb(15 42 31 / 0.08);
+  --fk-shadow-raised: 0 8px 20px -4px rgb(15 42 31 / 0.16);
+  --fk-shadow-overlay: 0 12px 32px -8px rgb(15 42 31 / 0.24);
+}
+
+[data-theme="dark"] {
+  --fk-color-background: #0b1a14;
+  --fk-color-foreground: #e6f2ea;
+  --fk-color-muted: #13281f;
+  --fk-color-muted-foreground: #a9c2b4;
+  --fk-color-border: #24443a;
+  --fk-color-border-input: #6f8f80;
+  --fk-color-primary: #5fd49a;
+  --fk-color-primary-foreground: #0b1a14;
+  --fk-color-accent: #a7e3c4;
+  --fk-color-accent-foreground: #0b1a14;
+  --fk-color-danger: #ff8a7a;
+  --fk-color-danger-foreground: #0b1a14;
+  --fk-color-success: #8fe0b5;
+  --fk-color-warning: #f2c66d;
+  --fk-color-ring: #5fd49a;
+  --fk-color-scrim: #02060480;
+  --fk-shadow-card: 0 2px 6px 0 rgb(0 0 0 / 0.4);
+  --fk-shadow-raised: 0 8px 20px -4px rgb(0 0 0 / 0.5);
+  --fk-shadow-overlay: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-theme="system"] {
+    --fk-color-background: #0b1a14;
+    --fk-color-foreground: #e6f2ea;
+    --fk-color-muted: #13281f;
+    --fk-color-muted-foreground: #a9c2b4;
+    --fk-color-border: #24443a;
+    --fk-color-border-input: #6f8f80;
+    --fk-color-primary: #5fd49a;
+    --fk-color-primary-foreground: #0b1a14;
+    --fk-color-accent: #a7e3c4;
+    --fk-color-accent-foreground: #0b1a14;
+    --fk-color-danger: #ff8a7a;
+    --fk-color-danger-foreground: #0b1a14;
+    --fk-color-success: #8fe0b5;
+    --fk-color-warning: #f2c66d;
+    --fk-color-ring: #5fd49a;
+    --fk-color-scrim: #02060480;
+    --fk-shadow-card: 0 2px 6px 0 rgb(0 0 0 / 0.4);
+    --fk-shadow-raised: 0 8px 20px -4px rgb(0 0 0 / 0.5);
+    --fk-shadow-overlay: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  }
+}

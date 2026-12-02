@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { adminUser } from "./admin-auth.js";
+import { codBankProfileVersion } from "./cod-bank-profile.js";
 import { integrationCredentialVersion } from "./integrations.js";
 import { salesOrder } from "./orders.js";
 
@@ -51,6 +52,9 @@ const INACTIVE_SHIPMENT_STATUS_LIST = "'cancelled', 'failed'";
 const TERMINAL_SHIPMENT_STATUS_LIST = "'delivered', 'returned', 'cancelled', 'failed'";
 const SHIPMENT_ACTOR_LIST = "'admin', 'system'";
 const SHIPMENT_PAYER_LIST = "'sender', 'recipient'";
+// Cash on delivery (ADR 0063 §6): the carrier operation a COD shipment has claimed before its I/O.
+const SHIPMENT_OPERATION_LIST = "'create', 'cancel'";
+const STATUS_CHANGE_REASON_MAX_LENGTH = 500;
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -86,6 +90,8 @@ export const shippingMethod = pgTable(
     // A new method is inactive: activating one tightens the checkout (shipping_method_required).
     isActive: boolean("is_active").notNull().default(false),
     position: integer("position").notNull().default(0),
+    // Offers cash on delivery at checkout (ADR 0063 §7); the admin sets it only when the provider declares the capability.
+    codEnabled: boolean("cod_enabled").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -129,6 +135,11 @@ export const shippingMethod = pgTable(
       sql`array_ndims(${t.countryCodes}) = 1 AND cardinality(${t.countryCodes}) BETWEEN 1 AND ${sql.raw(`${MAX_COUNTRIES_PER_METHOD}`)} AND array_position(${t.countryCodes}, NULL) IS NULL AND array_to_string(${t.countryCodes}, ',') ~ ${sql.raw(`'${COUNTRY_LIST_PATTERN}'`)} AND char_length(array_to_string(${t.countryCodes}, ',')) = 3 * cardinality(${t.countryCodes}) - 1`,
     ),
     check("shipping_method_position_check", sql`${t.position} >= 0`),
+    // A carrier collects the money: never a method without a provider, never store pickup (ADR 0063 §7).
+    check(
+      "shipping_method_cod_enabled_check",
+      sql`NOT ${t.codEnabled} OR (${t.providerCode} IS NOT NULL AND ${t.kind} <> 'store_pickup')`,
+    ),
   ],
 );
 
@@ -177,6 +188,8 @@ export const orderShipping = pgTable(
     // Every locale of the method title at purchase time.
     title: jsonb("title").notNull(),
     amount: money("amount").notNull(),
+    // Positive savings of the order's discount snapshot on this charge (a shop-charge waiver); `amount` stays gross.
+    discountAmount: money("discount_amount").notNull().default(0),
     currency: text("currency").notNull(),
     payer: text("payer").notNull(),
     // The carrier's informational estimate shown at checkout; never charged.
@@ -215,6 +228,11 @@ export const orderShipping = pgTable(
     check(
       "order_shipping_amount_check",
       sql`${t.amount} >= 0 AND ${t.amount} <= ${sql.raw(`${MAX_AMOUNT}`)}`,
+    ),
+    // greatest(): a negative amount is reported by its own CHECK, not as a discount larger than the charge.
+    check(
+      "order_shipping_discount_amount_check",
+      sql`${t.discountAmount} >= 0 AND ${t.discountAmount} <= greatest(${t.amount}, 0)`,
     ),
     check(
       "order_shipping_currency_check",
@@ -280,6 +298,18 @@ export const shipment = pgTable(
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     nextTrackAt: timestamp("next_track_at", { withTimezone: true }),
     trackingAttempts: integer("tracking_attempts").notNull().default(0),
+    // The open carrier operation claim of a COD shipment (ADR 0063 §6): all three set while a create or cancel is in
+    // flight or uncertain, all three NULL otherwise. Results apply only for the matching token.
+    operation: text("operation"),
+    operationToken: uuid("operation_token"),
+    operationClaimedAt: timestamp("operation_claimed_at", { withTimezone: true }),
+    // The amount the carrier is asked to collect (the order total); NULL for a shipment that is not cash on delivery.
+    codAmount: money("cod_amount"),
+    codCurrency: text("cod_currency"),
+    codBankProfileVersionId: uuid("cod_bank_profile_version_id"),
+    // The amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); NULL until confirmed.
+    codConfirmedAmount: money("cod_confirmed_amount"),
+    codConfirmedCurrency: text("cod_confirmed_currency"),
   },
   (t) => [
     foreignKey({
@@ -334,6 +364,31 @@ export const shipment = pgTable(
       sql`${t.seats} BETWEEN 1 AND ${sql.raw(`${SEATS_PER_SHIPMENT}`)}`,
     ),
     check("shipment_tracking_attempts_check", sql`${t.trackingAttempts} >= 0`),
+    check(
+      "shipment_operation_check",
+      sql`${t.operation} IS NULL OR ${t.operation} IN (${sql.raw(SHIPMENT_OPERATION_LIST)})`,
+    ),
+    check(
+      "shipment_operation_claim_check",
+      sql`(${t.operation} IS NULL) = (${t.operationToken} IS NULL) AND (${t.operation} IS NULL) = (${t.operationClaimedAt} IS NULL)`,
+    ),
+    // Claims are COD only; a non-COD shipment keeps the ADR 0029 behaviour.
+    check(
+      "shipment_operation_cod_check",
+      sql`${t.operation} IS NULL OR ${t.codAmount} IS NOT NULL`,
+    ),
+    check(
+      "shipment_cod_amount_check",
+      sql`(${t.codAmount} IS NULL) = (${t.codCurrency} IS NULL) AND (${t.codAmount} IS NULL OR (${t.codAmount} > 0 AND ${t.codAmount} <= ${sql.raw(`${MAX_AMOUNT}`)})) AND (${t.codCurrency} IS NULL OR ${t.codCurrency} ~ ${sql.raw(`'${CURRENCY_PATTERN}'`)})`,
+    ),
+    // Only a COD shipment has a confirmed COD amount.
+    check(
+      "shipment_cod_confirmed_amount_check",
+      sql`(${t.codConfirmedAmount} IS NULL) = (${t.codConfirmedCurrency} IS NULL) AND (${t.codConfirmedAmount} IS NULL OR (${t.codAmount} IS NOT NULL AND ${t.codConfirmedAmount} > 0 AND ${t.codConfirmedAmount} <= ${sql.raw(`${MAX_AMOUNT}`)})) AND (${t.codConfirmedCurrency} IS NULL OR ${t.codConfirmedCurrency} ~ ${sql.raw(`'${CURRENCY_PATTERN}'`)})`,
+    ),
+    // The target of the composite foreign keys that bind a COD order, payout or attention item to a shipment of the
+    // same order (migration 0029).
+    unique("shipment_order_id_id_key").on(t.orderId, t.id),
     foreignKey({
       name: "shipment_integration_credential_version_id_fkey",
       columns: [t.integrationCredentialVersionId],
@@ -341,15 +396,33 @@ export const shipment = pgTable(
     }).onDelete("restrict"),
     index("shipment_integration_credential_version_id_idx").on(t.integrationCredentialVersionId),
     index("shipment_order_id_idx").on(t.orderId),
-    // One active shipment per order (owner answer 9); cancel and create again is allowed.
+    foreignKey({
+      name: "shipment_cod_bank_profile_version_id_fkey",
+      columns: [t.codBankProfileVersionId],
+      foreignColumns: [codBankProfileVersion.id],
+    }).onDelete("restrict"),
+    index("shipment_cod_bank_profile_version_id_idx").on(t.codBankProfileVersionId),
+    check(
+      "shipment_cod_bank_profile_pin_check",
+      sql`${t.codBankProfileVersionId} IS NULL OR ${t.codAmount} IS NOT NULL`,
+    ),
+    // One active shipment per order (owner answer 9); cancel and create again is allowed. A COD waybill that came back
+    // (`returned`) before dispatch no longer holds the order either, so it may get a new label (ADR 0063, step 3
+    // review); a non-COD `returned` shipment stays active as before (migration 0029).
     uniqueIndex("shipment_order_id_active_key")
       .on(t.orderId)
-      .where(sql`${t.status} NOT IN (${sql.raw(INACTIVE_SHIPMENT_STATUS_LIST)})`),
+      .where(
+        sql`${t.status} NOT IN (${sql.raw(INACTIVE_SHIPMENT_STATUS_LIST)}) AND NOT (${t.status} = 'returned' AND ${t.codAmount} IS NOT NULL)`,
+      ),
     // The tracking job: due shipments whose status is not terminal.
     index("shipment_next_track_at_idx")
       .on(t.nextTrackAt)
       .where(sql`${t.status} NOT IN (${sql.raw(TERMINAL_SHIPMENT_STATUS_LIST)})`),
     index("shipment_created_by_idx").on(t.createdBy),
+    // Open COD operation claims, oldest first (the overdue-claim attention list, ADR 0063 §6).
+    index("shipment_operation_claimed_at_idx")
+      .on(t.operationClaimedAt)
+      .where(sql`${t.operation} IS NOT NULL`),
   ],
 );
 
@@ -367,6 +440,8 @@ export const shipmentStatusChange = pgTable(
     actorType: text("actor_type").notNull(),
     // SET NULL when the admin user is deleted (same depth-guarded exception as order_status_change.actor_admin_id).
     actorAdminId: uuid("actor_admin_id"),
+    // The operator's reason for a change without a carrier answer (ADR 0063 §6, confirm absence); NULL otherwise.
+    reason: text("reason"),
     // clock_timestamp(), not now(): several changes in one transaction keep their order.
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -398,6 +473,10 @@ export const shipmentStatusChange = pgTable(
     check(
       "shipment_status_change_actor_type_check",
       sql`${t.actorType} IN (${sql.raw(SHIPMENT_ACTOR_LIST)})`,
+    ),
+    check(
+      "shipment_status_change_reason_check",
+      sql`${t.reason} IS NULL OR char_length(${t.reason}) BETWEEN 1 AND ${sql.raw(`${STATUS_CHANGE_REASON_MAX_LENGTH}`)}`,
     ),
     index("shipment_status_change_shipment_id_created_at_idx").on(t.shipmentId, t.createdAt),
     index("shipment_status_change_actor_admin_id_idx").on(t.actorAdminId),

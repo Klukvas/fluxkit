@@ -220,17 +220,22 @@ function factOfBody(body: TestPaymentWebhookBody): ProviderPaymentFact {
 @Injectable()
 @SetMetadata(PAYMENT_PROVIDER_METADATA, paymentProviderMetadata(TEST_PAYMENT_PROVIDER_CODE))
 export class TestPaymentProvider implements PaymentProviderPort {
-  readonly code = TEST_PAYMENT_PROVIDER_CODE;
+  readonly code: string = TEST_PAYMENT_PROVIDER_CODE;
   /**
    * When true, create returns the API's same-origin handoff URL and `buildCheckoutHandoff` answers a
    * www.liqpay.ua form (the only allow-listed handoff host). Specs that exercise ADR 0059 turn this on.
    */
   formHandoff = false;
+  /**
+   * When false, the provider takes one refund per payment, like LiqPay (`@fluxkit/provider-liqpay`: partial refunds yes,
+   * multiple no); core `decideRefund` then refuses a second one while the first is active (`refund_not_allowed`).
+   */
+  multipleRefunds = true;
   get capabilities() {
     return Object.freeze({
       currencies: Object.freeze([...CURRENCY_CODES]),
       partialRefunds: true,
-      multipleRefunds: true,
+      multipleRefunds: this.multipleRefunds,
       invalidateUnpaid: true,
       webhooks: true,
       formHandoff: this.formHandoff,
@@ -301,6 +306,7 @@ export class TestPaymentProvider implements PaymentProviderPort {
     this.gates.clear();
     this.refundMode = "succeeded";
     this.formHandoff = false;
+    this.multipleRefunds = true;
     this.tick = 0;
     this.runId = randomBytes(4).toString("hex");
   }

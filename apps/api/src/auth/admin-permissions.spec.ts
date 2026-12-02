@@ -91,20 +91,29 @@ const ORDERS_ROUTES = [
   "POST /admin/orders/:id/shipments/:shipmentId/reconcile",
   "POST /admin/orders/:id/shipments/:shipmentId/cancel",
   "POST /admin/orders/:id/shipments/:shipmentId/refresh",
+  // COD only (ADR 0063 §6): the operator confirms an open carrier operation's waybill absent.
+  "POST /admin/orders/:id/shipments/:shipmentId/confirm-absent",
   "GET /admin/orders/:id/shipments/:shipmentId/label",
   // Payments of an order (ADR 0032 decision 18): the same pair; the refund is `payments.refund` (PAYMENTS_ROUTES).
   "GET /admin/orders/:id/payments",
   "POST /admin/orders/:id/payments/:paymentId/resync",
+  // Cash on delivery (ADR 0063): the same pair on their own controllers, the shop-wide attention list included.
+  "POST /admin/orders/:id/cod-settlement",
+  "POST /admin/orders/:id/cod-closure",
+  "POST /admin/orders/:id/cod-attention/:attentionId/resolve",
+  "GET /admin/cod-attention",
 ];
 
 /**
  * Online payments (ADR 0032 decisions 11 and 18): the attention list reads with `orders.read` (its controller's default
- * pair is `orders.read` / `payments.refund`); a refund (declared on the route) and the attention clear need `payments.refund`.
+ * pair is `orders.read` / `payments.refund`); a refund (declared on the route), the attention clear and the operator refund
+ * resolution (ADR 0062 §5) need `payments.refund`.
  */
 const PAYMENTS_ROUTES = [
   "GET /admin/payments",
   "POST /admin/payments/:paymentId/attention/clear",
   "POST /admin/orders/:id/payments/:paymentId/refunds",
+  "POST /admin/payments/:paymentId/refunds/:refundId/resolve",
 ];
 
 /** Shipping settings: declared once on the controllers with their own default pair (`shipping.manage` for reads and writes). */
@@ -144,6 +153,8 @@ const INTEGRATIONS_ROUTES = [
   "POST /admin/integrations/:id/check",
   "POST /admin/integrations/:id/disable",
   "POST /admin/integrations/:id/revoke-secret",
+  "GET /admin/integrations/:id/cod-bank-profile",
+  "PUT /admin/integrations/:id/cod-bank-profile",
 ];
 
 /** The one route under /admin/products that needs an order permission: it links the orders that hold a variant's units. */
@@ -304,7 +315,8 @@ describe("admin route permissions", () => {
     it("gives the orders routes the order pair by the controller default: read for GET, write for the rest", () => {
       const orders = declaredAdminRoutes(manager.app).filter(
         ({ method, pattern }) =>
-          pattern.startsWith("/admin/orders") && !PAYMENTS_ROUTES.includes(`${method} ${pattern}`),
+          (pattern.startsWith("/admin/orders") || pattern.startsWith("/admin/cod-attention")) &&
+          !PAYMENTS_ROUTES.includes(`${method} ${pattern}`),
       );
       expect(orders.map(({ method, pattern }) => `${method} ${pattern}`).sort()).toEqual(
         [...ORDERS_ROUTES].sort(),
@@ -329,7 +341,8 @@ describe("admin route permissions", () => {
         expect(access, `${method} ${pattern}`).toEqual({
           kind: "permission",
           permission: method === "GET" ? "orders.read" : "payments.refund",
-          source: pattern.endsWith("/refunds") ? "route" : "default",
+          source:
+            pattern.endsWith("/refunds") || pattern.endsWith("/resolve") ? "route" : "default",
         });
       }
     });
@@ -458,6 +471,9 @@ describe("admin route permissions", () => {
       // Refunds move money: owner and manager, not the viewer.
       expect(permissionsOf("manager")).toContain("payments.refund");
       expect(permissionsOf("viewer")).not.toContain("payments.refund");
+      // Discount campaigns change what shoppers pay: owner and manager, not the viewer (discounts plan 15, answer 3A).
+      expect(permissionsOf("manager")).toContain("discounts.manage");
+      expect(permissionsOf("viewer")).not.toContain("discounts.manage");
       // The customer permissions hold personal data: manager and owner have them, the viewer has neither.
       for (const permission of [
         "customers.read",
@@ -685,6 +701,21 @@ describe("admin route permissions", () => {
         permission: "orders.write",
         call: (url) => http(url, "POST", `/admin/orders/${SOME_ID}/mark-fulfilled`),
         allowedStatus: 404,
+      },
+      {
+        name: "POST /admin/orders/:id/cod-settlement",
+        permission: "orders.write",
+        call: (url) =>
+          http(url, "POST", `/admin/orders/${SOME_ID}/cod-settlement`, {
+            body: { payoutReference: "NP-1", gross: { amount: 1, currency: "UAH" } },
+          }),
+        allowedStatus: 404,
+      },
+      {
+        name: "GET /admin/cod-attention",
+        permission: "orders.read",
+        call: (url) => http(url, "GET", "/admin/cod-attention"),
+        allowedStatus: 200,
       },
       {
         name: "GET /admin/shipping/methods",

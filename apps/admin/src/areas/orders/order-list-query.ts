@@ -19,6 +19,7 @@ export const ORDER_STATUS_FILTERS: readonly OrderStatus[] = [
   "fulfilled",
   "cancelled",
   "expired",
+  "fulfilled_unpaid",
 ];
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

@@ -25,6 +25,8 @@ import {
   refundStatusOf,
 } from "../attempts/payment-changes.js";
 import type { PaymentEventRow, PaymentRow, RefundRow } from "../attempts/payments.repository.js";
+import { projectedProviderModifiedAt } from "../payment-observation-policy.js";
+import { isResolvableRefund } from "../payment-refund-eligibility.js";
 
 /*
  * The ONE admin view of a payment attempt (ADR 0032 decision 18): the `payments` of `GET /admin/orders/{id}` (and of
@@ -55,7 +57,12 @@ function instant(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
 }
 
-export function toAdminRefund(row: RefundRow): AdminPaymentRefundView {
+/** One refund of `payment`; `refunds` are all refunds of that attempt (the resolution rule looks at the others too). */
+function toAdminRefund(
+  row: RefundRow,
+  payment: PaymentRow,
+  refunds: readonly RefundRow[],
+): AdminPaymentRefundView {
   return {
     id: row.id,
     amount: { amount: row.amount, currency: row.currency },
@@ -64,9 +71,19 @@ export function toAdminRefund(row: RefundRow): AdminPaymentRefundView {
     note: row.note,
     actorAdminId: row.actorAdminId,
     failureCode: row.failureCode,
+    resolvable: isResolvableRefund(payment, row, refunds),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+/** The view of one refund inside its payment's view (built with the payment's other refunds). */
+export function refundViewOf(payment: AdminPaymentView, refundId: string): AdminPaymentRefundView {
+  const view = payment.refunds.find((refund) => refund.id === refundId);
+  if (view === undefined) {
+    throw new Error("A refund is missing from its payment view");
+  }
+  return view;
 }
 
 /**
@@ -77,13 +94,13 @@ function isShownEntry(row: PaymentEventRow): boolean {
   return row.toStatus !== null || row.providerStatus !== null || row.source === "admin";
 }
 
-function toHistoryEntry(row: PaymentEventRow): AdminPaymentHistoryEntry {
+function toHistoryEntry(row: PaymentEventRow, providerCode: string): AdminPaymentHistoryEntry {
   return {
     source: member<PaymentEventSource>(PAYMENT_EVENT_SOURCES, row.source, "journal source"),
     fromStatus: row.fromStatus === null ? null : paymentStatusOf(row.fromStatus),
     toStatus: row.toStatus === null ? null : paymentStatusOf(row.toStatus),
     providerStatus: row.providerStatus,
-    providerModifiedAt: instant(row.providerModifiedAt),
+    providerModifiedAt: projectedProviderModifiedAt(providerCode, row.providerModifiedAt),
     applied: row.applied,
     failureCode: row.failureCode,
     actorAdminId: row.actorAdminId,
@@ -119,7 +136,7 @@ export function toAdminPayment(
     refundedAmount: { amount: row.refundedAmount, currency: row.currency },
     refundableAmount: { amount: refundable, currency: row.currency },
     providerStatus: row.providerStatus,
-    providerModifiedAt: instant(row.providerModifiedAt),
+    providerModifiedAt: projectedProviderModifiedAt(row.providerCode, row.providerModifiedAt),
     failureCode: row.failureCode,
     orderOutcome:
       row.orderOutcome === null
@@ -143,8 +160,8 @@ export function toAdminPayment(
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     nextCheckAt: instant(row.nextCheckAt),
-    refunds: refunds.map(toAdminRefund),
-    history: events.filter(isShownEntry).map(toHistoryEntry),
+    refunds: refunds.map((refund) => toAdminRefund(refund, row, refunds)),
+    history: events.filter(isShownEntry).map((event) => toHistoryEntry(event, row.providerCode)),
   };
 }
 

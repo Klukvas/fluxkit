@@ -7,7 +7,8 @@ import type {
   StoreResult,
 } from "@fluxkit/api-client";
 import type { Locale } from "@fluxkit/ui";
-import { failureFromResult, failureFromThrown, type Failure } from "./failure";
+import { codPlacementMessageKey } from "./cash-on-delivery";
+import { clientFailure, failureFromResult, failureFromThrown, type Failure } from "./failure";
 import { accountOrderHref, accountOrdersHref, guestOrderHref } from "./order-links";
 import { fieldErrorMessageKey } from "./problem-messages";
 
@@ -217,10 +218,17 @@ export interface LineError {
  * submit of the same body replays safely) or forgotten ("clear"). Every outcome but `placed` carries the message to show.
  */
 export type CheckoutOutcome =
+  | { kind: "paymentRejected"; attempt: "clear"; failure: Failure }
   | { kind: "placed"; attempt: "clear"; refreshCart: true; replay: boolean; href: string }
   | { kind: "retry"; attempt: "keep"; failure: Failure }
   | { kind: "rateLimited"; attempt: "keep"; failure: Failure }
   | { kind: "cartChanged"; attempt: "keep"; cart: Cart; failure: Failure }
+  /**
+   * `409 discount_unavailable`: the cart's code cannot be used for this order now (never says why). Nothing was reserved;
+   * the answer's fresh cart replaces the shown one, so the summary shows the fresh total. The code stays selected until the
+   * shopper removes it.
+   */
+  | { kind: "discountUnavailable"; attempt: "keep"; cart: Cart; failure: Failure }
   | { kind: "refused"; attempt: "keep"; lineErrors: LineError[]; failure: Failure }
   /**
    * `409 shipping_changed`: only the delivery price or the method's availability changed. Nothing was reserved. The shopper
@@ -278,6 +286,28 @@ function problemOutcome(result: StoreFailure, context: OutcomeContext): Checkout
     return { kind: "invalid", attempt: "keep", failure };
   }
   if (result.status === 409) {
+    const rule = result.problem.rule ?? code;
+    // A refused cash-on-delivery choice says why (over the cap, a line not on hand); every other refusal asks again.
+    const codKey = codPlacementMessageKey(rule);
+    if (
+      codKey !== null ||
+      ["payment_method_required", "payment_method_unavailable", "payment_method_stale"].includes(
+        rule,
+      )
+    ) {
+      const messageKey = codKey ?? "payment.method.unavailable";
+      return {
+        kind: "paymentRejected",
+        attempt: "clear",
+        failure: clientFailure(messageKey, [
+          {
+            path: "paymentMethod",
+            code: codKey === null ? "payment_method_unavailable" : rule,
+            messageKey,
+          },
+        ]),
+      };
+    }
     if (code === "shipping_changed") {
       return {
         kind: "shippingChanged",
@@ -288,6 +318,9 @@ function problemOutcome(result: StoreFailure, context: OutcomeContext): Checkout
     }
     if (code === "cart_changed" && result.problem.cart !== undefined) {
       return { kind: "cartChanged", attempt: "keep", cart: result.problem.cart, failure };
+    }
+    if (code === "discount_unavailable" && result.problem.cart !== undefined) {
+      return { kind: "discountUnavailable", attempt: "keep", cart: result.problem.cart, failure };
     }
     if (code === "checkout_refused") {
       return { kind: "refused", attempt: "keep", lineErrors: lineErrors(result), failure };

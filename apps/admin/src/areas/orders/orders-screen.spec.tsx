@@ -102,6 +102,8 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
         compareAtAmount: null,
         quantity: 2,
         lineTotal: { amount: 3998, currency: "UAH" },
+        discountAmount: { amount: 0, currency: "UAH" },
+        paidLineTotal: { amount: 3998, currency: "UAH" },
         requiresShipping: true,
         reservations: [{ status: "active", quantity: 2 }],
       },
@@ -112,6 +114,9 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     taxTotal: { amount: 0, currency: "UAH" },
     total: { amount: 3998, currency: "UAH" },
     adjustments: [],
+    discounts: [],
+    merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+    shippingDiscountTotal: { amount: 0, currency: "UAH" },
     history: [
       {
         fromStatus: null,
@@ -130,6 +135,12 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     expiredAt: null,
     cancellationReason: null,
     paymentReference: null,
+    codShipmentId: null,
+    codClosureDisposition: null,
+    codClosureEvidence: null,
+    codPayout: null,
+    codAttention: [],
+    paymentMethod: null,
     ...overrides,
   };
 }
@@ -153,7 +164,7 @@ function detail(t: Translator, value: AdminOrder, permissions: readonly string[]
       order={value}
       money={{ locale: "en", config }}
       history={history(value, null)}
-      actions={offeredActions(value.status, permissions)}
+      actions={offeredActions(value, permissions)}
       onAction={noop}
       busy={false}
       statusLine={<StatusLine />}
@@ -173,6 +184,11 @@ const summary: AdminOrderSummary = {
   customerId: null,
   email: "guest@example.com",
   itemCount: 2,
+  paymentMethod: null,
+  discountTotal: { amount: 0, currency: "UAH" },
+  discounts: [],
+  merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+  shippingDiscountTotal: { amount: 0, currency: "UAH" },
 };
 
 function results(t: Translator, state: OrderListState, search = ""): string {
@@ -373,6 +389,56 @@ describe("order detail screen", () => {
   });
 });
 
+describe("intended order payment method", () => {
+  it("renders stored methods in list and detail in uk and en, including historical and test labels", async () => {
+    const cases = [
+      ["monobank", "order.paymentMethod.monobank"],
+      ["liqpay", "order.paymentMethod.liqpay"],
+      ["wayforpay", "order.paymentMethod.wayforpay"],
+      ["fake", "order.paymentMethod.fake"],
+      [null, "order.paymentMethod.unspecified"],
+      [undefined, "order.paymentMethod.unspecified"],
+      ["removed-provider", "order.paymentMethod.unknown"],
+    ] as const;
+    for (const locale of ["uk", "en"] as const) {
+      const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
+      for (const [paymentMethod, key] of cases) {
+        const detailHtml = detail(t, order({ paymentMethod }), null);
+        const listHtml = results(t, {
+          status: "ready",
+          data: { items: [{ ...summary, paymentMethod }], total: 1, limit: 20, offset: 0 },
+        });
+        expect(detailHtml).toContain(t("order.detail.paymentMethod"));
+        expect(listHtml).toContain(t("order.list.columnPaymentMethod"));
+        for (const html of [detailHtml, listHtml]) {
+          expect(html).toContain(t(key));
+          expect(html).not.toContain("removed-provider");
+        }
+      }
+    }
+  });
+
+  it("keeps intended method independent from the actual payment panel evidence", () => {
+    const html = renderInRouter(
+      <OrderDetailView
+        t={sentinel}
+        uiLocale="en"
+        order={order({ paymentMethod: "liqpay" })}
+        money={{ locale: "en", config }}
+        history={[]}
+        actions={[]}
+        onAction={noop}
+        busy={false}
+        statusLine={null}
+        payments={<section>Actual monobank attempt</section>}
+      />,
+    );
+    expect(html).toContain("§order.paymentMethod.liqpay");
+    expect(html).toContain("Actual monobank attempt");
+    expect(html).not.toContain("§order.paymentMethod.monobank");
+  });
+});
+
 describe("action dialogs", () => {
   it("mark paid: the amount is text (no amount input), a reference and a required confirmation", () => {
     const html = renderInRouter(
@@ -561,19 +627,20 @@ describe("with the real messages", () => {
           ),
         ).toContain("R-1");
       }
-      for (const action of ["markPaid", "markFulfilled", "cancel"] as const) {
+      for (const action of [...ORDER_ACTIONS, "resolveAttention"] as const) {
         renderInRouter(<OrderNoticeView t={t} notice={{ kind: "done", action }} />);
-      }
-      for (const action of ["markFulfilled", "cancel"] as const) {
-        renderInRouter(<OrderNoticeView t={t} notice={{ kind: "unknown", action }} />);
+        if (action !== "markPaid") {
+          renderInRouter(<OrderNoticeView t={t} notice={{ kind: "unknown", action }} />);
+        }
       }
     }
   });
 });
 
 describe("order header action hierarchy", () => {
-  // Include every opaque slot subset, even both mark actions (currently mutually exclusive in offeredActions).
-  for (let mask = 0; mask < 8; mask += 1) {
+  // Include every subset of the actions, even those offeredActions never combines (both mark actions, a COD and a
+  // non-COD action).
+  for (let mask = 0; mask < 2 ** ORDER_ACTIONS.length; mask += 1) {
     const actions: OrderAction[] = ORDER_ACTIONS.filter((_, index) => (mask & (1 << index)) !== 0);
     for (const busy of [false, true]) {
       it(`keeps one promotion for ${actions.join(",") || "none"}, busy=${busy}`, () => {
@@ -592,10 +659,11 @@ describe("order header action hierarchy", () => {
         );
         const header = pageHeaderMarkup(html);
         const primary = primaryHeaderControls(header);
-        expect(primary).toHaveLength(actions.some((action) => action !== "cancel") ? 1 : 0);
-        if (actions.includes("markPaid")) expect(primary[0]).toContain("§order.action.markPaid");
-        else if (actions.includes("markFulfilled"))
-          expect(primary[0]).toContain("§order.action.markFulfilled");
+        const promoted = actions.find((action) => action !== "cancel" && action !== "closeCod");
+        expect(primary).toHaveLength(promoted === undefined ? 0 : 1);
+        if (promoted !== undefined) expect(primary[0]).toContain(`§order.action.${promoted}`);
+        if (actions.includes("closeCod"))
+          expect(header).toMatch(/<button[^>]*text-danger[^>]*>§order.action.closeCod<\/button>/);
         if (actions.includes("cancel"))
           expect(header).toMatch(/<button[^>]*text-danger[^>]*>§order.action.cancel<\/button>/);
         if (actions.length > 0) {
@@ -627,7 +695,7 @@ describe("order header action hierarchy", () => {
     ]) {
       it(`respects permission-filtered ${status} actions: ${permissions?.join(",") ?? "loading"}`, () => {
         const header = pageHeaderMarkup(detail(sentinel, order({ status }), permissions));
-        const actions = offeredActions(status, permissions);
+        const actions = offeredActions(order({ status }), permissions);
         expect(primaryHeaderControls(header)).toHaveLength(
           actions.some((action) => action !== "cancel") ? 1 : 0,
         );

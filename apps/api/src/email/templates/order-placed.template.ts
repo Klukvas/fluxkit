@@ -3,6 +3,7 @@ import {
   EMAIL_TEMPLATE_METADATA,
   emailTemplateMetadata,
   html,
+  isCodPaymentMethod,
   type EmailRenderContext,
   type EmailRenderOutput,
   type EmailTemplate,
@@ -12,6 +13,7 @@ import { BUILT_IN_EMAIL_CATALOGS, catalogsWithPrefix, formatMessage } from "./em
 import { shopNameOf } from "./email-layout.js";
 import type { EmailTemplateProvider } from "./email-template-provider.js";
 import {
+  paymentMethodParts,
   orderLinesHtml,
   orderLinesText,
   orderLinkParts,
@@ -19,6 +21,7 @@ import {
   totalsText,
   type TotalRow,
 } from "./order-mail-parts.js";
+import { formatOrderMoney } from "./order-mail-money.js";
 import { formatUtcDateTime } from "./order-mail-time.js";
 import {
   ORDER_PLACED_SAMPLE,
@@ -50,7 +53,74 @@ function deliveryLines(context: EmailRenderContext, variables: OrderPlacedVariab
   return lines;
 }
 
+/**
+ * The discount rows (discounts plan 11): gross subtotal and shipping above them, the payable total below. With the split of
+ * a discount snapshot: the merchandise saving labelled with the code and the shipping saving, each only when not zero. A
+ * legacy order (no split): the one discount line of the stored total. Savings are shown as reductions (the money
+ * formatter's minus sign); no amount is computed. A code-free order has no row.
+ */
+function discountRows(context: EmailRenderContext, variables: OrderPlacedVariables): TotalRow[] {
+  const { messages } = context;
+  const split = variables.discountLines;
+  if (split === undefined) {
+    return variables.discount > 0
+      ? [
+          {
+            label: formatMessage(messages, `${KEY}.discount`),
+            amount: variables.discount,
+            reduction: true,
+          },
+        ]
+      : [];
+  }
+  return [
+    ...(split.merchandise > 0
+      ? [
+          {
+            label: formatMessage(messages, `${KEY}.discount_code`, { code: split.code }),
+            amount: split.merchandise,
+            reduction: true,
+          },
+        ]
+      : []),
+    ...(split.shipping > 0
+      ? [
+          {
+            label: formatMessage(messages, `${KEY}.shipping_discount`),
+            amount: split.shipping,
+            reduction: true,
+          },
+        ]
+      : []),
+  ];
+}
+
+/**
+ * What the shopper does about the payment. Cash on delivery (ADR 0063 step 5): pay the total on delivery, plus the carrier's
+ * transfer fee note; never an online deadline, whatever `payBefore` holds (a COD `expires_at` is a dispatch deadline and is
+ * not printed: a carrier hold may keep the order past it). Otherwise the payment deadline while it applies (as before).
+ */
+function paymentLines(context: EmailRenderContext, variables: OrderPlacedVariables): string[] {
+  const { messages } = context;
+  if (isCodPaymentMethod(variables.paymentMethod)) {
+    return [
+      formatMessage(messages, `${KEY}.cod_payment_notice`, {
+        total: formatOrderMoney(variables.total, variables.currency),
+      }),
+      formatMessage(messages, `${KEY}.cod_fee_note`),
+    ];
+  }
+  return variables.payBefore === null
+    ? []
+    : [
+        formatMessage(messages, `${KEY}.payment_notice`, {
+          deadline: formatUtcDateTime(variables.payBefore),
+        }),
+      ];
+}
+
 function render(variables: OrderPlacedVariables, context: EmailRenderContext): EmailRenderOutput {
+  const method = paymentMethodParts(context, KEY, variables.paymentMethod);
   const { messages } = context;
   const shop = shopNameOf(context);
   const number = variables.orderNumber;
@@ -60,23 +130,16 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
   const rows: TotalRow[] = [
     { label: formatMessage(messages, `${KEY}.subtotal`), amount: variables.subtotal },
     { label: formatMessage(messages, `${KEY}.shipping`), amount: variables.shipping },
-    ...(variables.discount > 0
-      ? [{ label: formatMessage(messages, `${KEY}.discount`), amount: variables.discount }]
-      : []),
+    ...discountRows(context, variables),
     { label: formatMessage(messages, `${KEY}.total`), amount: variables.total, strong: true },
   ];
   const delivery = deliveryLines(context, variables);
   const deliveryHeading = formatMessage(messages, `${KEY}.delivery_heading`);
-  const payment =
-    variables.payBefore === null
-      ? null
-      : formatMessage(messages, `${KEY}.payment_notice`, {
-          deadline: formatUtcDateTime(variables.payBefore),
-        });
+  const payment = paymentLines(context, variables);
   const link = orderLinkParts(context, KEY);
   return {
     subject: formatMessage(messages, `${KEY}.subject`, { shop, number }),
-    html: html`${headingHtml(context, heading)}${paragraphHtml(context, intro)}${paragraphHtml(
+    html: html`${method.html}${headingHtml(context, heading)}${paragraphHtml(context, intro)}${paragraphHtml(
       context,
       itemsHeading,
     )}${orderLinesHtml(context, variables.lines, variables.currency, variables.moreLines)}${totalsHtml(
@@ -89,11 +152,12 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
         : html`${paragraphHtml(context, deliveryHeading)}${delivery.map((line) =>
             paragraphHtml(context, line),
           )}`
-    }${payment === null ? html`` : paragraphHtml(context, payment)}${link.html}${noteHtml(
+    }${payment.map((line) => paragraphHtml(context, line))}${link.html}${noteHtml(
       context,
       formatMessage(messages, `${KEY}.note`, { shop }),
     )}`,
     text: [
+      ...method.text,
       heading,
       "",
       intro,
@@ -103,7 +167,7 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
       "",
       ...totalsText(rows, variables.currency),
       ...(delivery.length === 0 ? [] : ["", deliveryHeading, ...delivery]),
-      ...(payment === null ? [] : ["", payment]),
+      ...(payment.length === 0 ? [] : ["", ...payment]),
       ...link.text,
       "",
       formatMessage(messages, `${KEY}.note`, { shop }),
@@ -113,8 +177,9 @@ function render(variables: OrderPlacedVariables, context: EmailRenderContext): E
 
 /**
  * `order.placed` (ADR 0031 decision 14, plan 6.3): the confirmation with the lines, totals, delivery and, while the
- * order awaits payment, the payment deadline. The link to the order is `context.links.action` (a guest's link carries the
- * derived token in the fragment; a customer's goes to the account page).
+ * order awaits payment, the payment deadline; for cash on delivery the pay-on-delivery notice instead (ADR 0063 step 5).
+ * The link to the order is `context.links.action` (a guest's link carries the derived token in the fragment; a customer's
+ * goes to the account page).
  */
 export const orderPlacedTemplate: EmailTemplate<OrderPlacedVariables> = Object.freeze({
   key: KEY,
@@ -131,6 +196,7 @@ export const orderPlacedTemplate: EmailTemplate<OrderPlacedVariables> = Object.f
     "subtotal",
     "shipping",
     "discount",
+    "discountLines",
     "total",
     "delivery",
     "payBefore",

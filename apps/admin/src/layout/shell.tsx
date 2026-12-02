@@ -24,7 +24,12 @@ import { NotAllowedView } from "../views/status-views";
 import { routeById } from "../routes";
 import { ScreenAccessProvider, type ScreenAccess } from "../router/screen-access";
 import { contextHelpFor, helpArticlePath } from "./context-help";
-import { featureRouteGate, shownFeatures, useEnabledFeatures } from "./enabled-features";
+import {
+  EnabledFeatureNamesContext,
+  featureRouteGate,
+  shownFeatures,
+  useEnabledFeatures,
+} from "./enabled-features";
 import { FeatureRouteFallback, fallbackTitleKey } from "./feature-route-view";
 import { LanguageSwitch } from "./language-switch";
 import { isCurrentPath, visibleNavigation } from "./navigation";
@@ -321,7 +326,8 @@ export function Shell() {
     allowed && handle !== undefined && handle.feature === undefined
       ? contextHelpFor(handle.routeId, new URLSearchParams(location.search).get("tab"))
       : null;
-  const visibleGroups = visibleNavigation(me?.permissions ?? null, shownFeatures(features.state));
+  const enabledNames = shownFeatures(features.state);
+  const visibleGroups = visibleNavigation(me?.permissions ?? null, enabledNames);
   const groups: SideNavGroup[] = visibleGroups.map((group) => ({
     id: group.id,
     ...(group.headingKey ? { heading: t(group.headingKey) } : {}),
@@ -356,20 +362,22 @@ export function Shell() {
               )
             }
           >
-            <Fragment key={session.state.generation}>
-              {heldBack !== null ? (
-                <FeatureRouteFallback
-                  t={t}
-                  gate={heldBack}
-                  state={features.state}
-                  onRetry={features.retry}
-                />
-              ) : allowed ? (
-                <Outlet />
-              ) : (
-                <NotAllowedView t={t} />
-              )}
-            </Fragment>
+            <EnabledFeatureNamesContext.Provider value={enabledNames}>
+              <Fragment key={session.state.generation}>
+                {heldBack !== null ? (
+                  <FeatureRouteFallback
+                    t={t}
+                    gate={heldBack}
+                    state={features.state}
+                    onRetry={features.retry}
+                  />
+                ) : allowed ? (
+                  <Outlet />
+                ) : (
+                  <NotAllowedView t={t} />
+                )}
+              </Fragment>
+            </EnabledFeatureNamesContext.Provider>
           </ShellFrame>
           {session.state.status === "expired" ? <ReauthDialog /> : null}
         </UnsavedChangesContext.Provider>

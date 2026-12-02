@@ -26,8 +26,17 @@ import {
   type SearchEnv,
 } from "./search.js";
 import {
+  cashOnDeliveryEnv,
+  cashOnDeliveryIssue,
+  COD_MAX_AMOUNT_LIMIT,
+  DEFAULT_ORDER_COD_DISPATCH_TTL_HOURS,
+  ORDER_COD_DISPATCH_TTL_HOURS_RANGE,
+  type CashOnDeliveryEnv,
+} from "./cash-on-delivery.js";
+import {
   MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER,
   parsePaymentProvidersVariable,
+  STUB_ONLY_PAYMENT_PROVIDERS,
   TEST_ONLY_PAYMENT_PROVIDERS,
 } from "./payments.js";
 import {
@@ -316,6 +325,12 @@ const envSchema = z
     SHIPPING_PROVIDERS_ENABLED: z.string().optional(),
     // The list is checked in `superRefine` (a problem names the rule, never an entry); no value means no online payment.
     PAYMENT_PROVIDERS_ENABLED: z.string().optional(),
+    // Cash on delivery (ADR 0063): NEW COD checkouts only; the cap is required when it is on (`superRefine`), blank is unset.
+    PAYMENT_COD_ENABLED: strictBoolean.default(false),
+    PAYMENT_COD_MAX_AMOUNT: z.preprocess(
+      blankToUndefined,
+      positiveInteger(COD_MAX_AMOUNT_LIMIT).optional(),
+    ),
     // Blank counts as unset; trim/lowercase before strict choice validation. A typo never silently means `none`.
     EMAIL_PROVIDER: z.preprocess(
       (value) => (typeof value === "string" ? blankToUndefined(value.trim().toLowerCase()) : value),
@@ -363,6 +378,9 @@ const envSchema = z
       .default(DEFAULT_ORDER_PAYMENT_TTL_MINUTES),
     ORDER_GUEST_ACCESS_DAYS: positiveInteger(MAX_ORDER_GUEST_ACCESS_DAYS).default(
       DEFAULT_ORDER_GUEST_ACCESS_DAYS,
+    ),
+    ORDER_COD_DISPATCH_TTL_HOURS: positiveInteger(ORDER_COD_DISPATCH_TTL_HOURS_RANGE.max).default(
+      DEFAULT_ORDER_COD_DISPATCH_TTL_HOURS,
     ),
     // No default (ADR 0033 decision 8): unset keeps order contact data without a period and job 12 off; the owner sets it
     // with an accountant. TODO(fluxkit): legal review of the period per market.
@@ -500,6 +518,17 @@ const envSchema = z
           });
         }
       }
+      for (const code of STUB_ONLY_PAYMENT_PROVIDERS.filter((stub) =>
+        payments.codes.includes(stub),
+      )) {
+        if (inProduction) {
+          context.addIssue({
+            code: "custom",
+            path: ["PAYMENT_PROVIDERS_ENABLED"],
+            message: `"${code}" is stub-tested only; live activation is blocked pending S1 (ADR 0062), so it is refused when NODE_ENV is production`,
+          });
+        }
+      }
       if (env.ORDER_PAYMENT_TTL_MINUTES < MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER) {
         context.addIssue({
           code: "custom",
@@ -524,6 +553,8 @@ const envSchema = z
         });
       }
     }
+    const codIssue = cashOnDeliveryIssue(env.PAYMENT_COD_ENABLED, env.PAYMENT_COD_MAX_AMOUNT);
+    if (codIssue !== undefined) context.addIssue({ code: "custom", ...codIssue });
     const emailProvider = env.EMAIL_PROVIDER ?? DEFAULT_EMAIL_PROVIDER;
     for (const issue of emailRoutingIssues(
       emailProvider,
@@ -653,11 +684,13 @@ export interface AppEnv {
   /**
    * Codes from `PAYMENT_PROVIDERS_ENABLED` (ADR 0032 decision 16); the API loads exactly these provider packages. Empty
    * (the default) means no online payment: orders are paid by hand as before. `fake` is test-only and refused in
-   * production; with a provider `ORDER_PAYMENT_TTL_MINUTES` is at least 8.
+   * production, `wayforpay` is stub-only (ADR 0062) and refused there too; with a provider `ORDER_PAYMENT_TTL_MINUTES` is at least 8.
    */
   enabledPaymentProviders: string[];
   /** Absent enablement delegates new payments to the admin; present blank remains off. */
   paymentDelegated: boolean;
+  /** `PAYMENT_COD_ENABLED` and `PAYMENT_COD_MAX_AMOUNT` (ADR 0063 §1, §7): new cash-on-delivery checkouts and their cap. */
+  cashOnDelivery: CashOnDeliveryEnv;
   shippingDelegated: boolean;
   /**
    * `EMAIL_PROVIDER` (ADR 0031): `none` (default) loads no provider and no mail is sent; `resend`, `brevo` or `fake` names the primary
@@ -705,6 +738,8 @@ export interface AppEnv {
   orderPaymentTtlMinutes: number;
   /** A guest can open their order with its access token for this many days (1 to 3650). */
   orderGuestAccessDays: number;
+  /** A cash-on-delivery order waits this many hours for dispatch (1 to 720, default 72; ADR 0063 §5). */
+  orderCodDispatchTtlHours: number;
   /**
    * Days after an order closed (or its newest refund) before job 12 anonymises its contact data (1 to 36 500); with it, job
    * 12 also purges old privacy requests and audit events. Unset: job 12 is off (ADR 0033 decision 8).
@@ -830,6 +865,7 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnv {
     emailProvider: env.EMAIL_PROVIDER ?? DEFAULT_EMAIL_PROVIDER,
     emailProviderDelegated: source.EMAIL_PROVIDER === undefined,
     paymentDelegated: source.PAYMENT_PROVIDERS_ENABLED === undefined,
+    cashOnDelivery: cashOnDeliveryEnv(env.PAYMENT_COD_ENABLED, env.PAYMENT_COD_MAX_AMOUNT),
     shippingDelegated: source.SHIPPING_PROVIDERS_ENABLED === undefined,
     ...emailRoutingValues(
       env.EMAIL_PROVIDER ?? DEFAULT_EMAIL_PROVIDER,
@@ -851,6 +887,7 @@ export function loadEnv(source: Record<string, string | undefined>): AppEnv {
     cartTtlDays: env.CART_TTL_DAYS,
     orderPaymentTtlMinutes: env.ORDER_PAYMENT_TTL_MINUTES,
     orderGuestAccessDays: env.ORDER_GUEST_ACCESS_DAYS,
+    orderCodDispatchTtlHours: env.ORDER_COD_DISPATCH_TTL_HOURS,
     ...(env.ORDER_CONTACT_RETENTION_DAYS === undefined
       ? {}
       : { orderContactRetentionDays: env.ORDER_CONTACT_RETENTION_DAYS }),

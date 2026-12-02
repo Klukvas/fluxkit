@@ -60,14 +60,22 @@ export const RATE_LIMITS = Object.freeze({
   // banners) share one window per address. A shopper's browser never calls them (pages are rendered by the Next server),
   // so the window is for scripts that read `/store/*` through the edge; 5 a second leaves room for an honest integration.
   catalogRead: { maxAttempts: 300, windowMinutes: 1 },
+  // Discounts plan 10: applying and removing a discount code through the cart extension port, counted by
+  // `CartExtensionService` before the shopper is resolved, successes and refusals alike: per client address, and per cart
+  // credential when the request carries one. Removal has its own budgets, so a shopper can drop a code after apply ran out.
+  couponApply: { maxAttempts: 20, windowMinutes: 10 },
+  couponApplyCart: { maxAttempts: 10, windowMinutes: 10 },
+  couponRemove: { maxAttempts: 20, windowMinutes: 10 },
+  couponRemoveCart: { maxAttempts: 10, windowMinutes: 10 },
 } satisfies Record<string, WindowLimit>);
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
 
 /**
  * Who a limit counts: the client address (`request.ip`), the signed-in admin user of an `/admin` route, or a key the
- * service chooses (`account`: a requested email, a customer id), counted by the service itself with
- * `RateLimiter.attempt` because the guard cannot know the key before the body is read.
+ * service chooses (`account`: a requested email, a customer id; for the coupon windows the client address and the cart
+ * credential, counted inside the cart extension port because the route belongs to a feature), counted by the service
+ * itself with `RateLimiter.attempt` because the guard cannot know the key before the body is read.
  *
  * `proxiedClientAddress` is the client address of a request that came through the trusted proxies. With `TRUST_PROXY`
  * above 0 the API must be reachable only through them, so a request that carries no forwarded hop comes from inside the
@@ -110,6 +118,10 @@ export const RATE_LIMIT_SUBJECTS: Readonly<Record<RateLimitName, RateLimitSubjec
     search: "clientAddress",
     searchSuggest: "clientAddress",
     catalogRead: "proxiedClientAddress",
+    couponApply: "account",
+    couponApplyCart: "account",
+    couponRemove: "account",
+    couponRemoveCart: "account",
   },
 );
 

@@ -10,6 +10,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 export interface FingerprintInput {
   readonly cartId: string;
+  readonly paymentMethod?: string;
   /** The values after normalization (trimmed, lower-cased email, `+digits` phone), never the raw request text. */
   readonly email: string;
   readonly phone: string;
@@ -22,11 +23,17 @@ export interface FingerprintInput {
   readonly expectedTotal: { readonly amount: number; readonly currency: string };
   /** The normalized shipping member (version 2); `null` when none was sent. */
   readonly shipping: { readonly methodCode: string; readonly pickupPointRef?: string } | null;
+  /** The normalized submitted code (discounts plan 6.3); never the cart's selection or a definition lookup. */
+  readonly discountCode?: string | undefined;
+  /** The signed discount total the shopper agreed to; sent together with `discountCode`. */
+  readonly expectedDiscountTotal?:
+    { readonly amount: number; readonly currency: string } | undefined;
 }
 
 /**
- * Bump when the fields above change, so an old order is never matched against a new layout by accident. Version 2 (ADR 0029
- * decision 4) adds `shipping`; a replay of an order placed under version 1 answers `idempotency_key_reused` (accepted).
+ * A request without any optional member (paymentMethod, discountCode, expectedDiscountTotal) keeps the deployed
+ * version-2 layout byte for byte. Any optional member sent makes it version 3, which carries exactly the optional members
+ * that were sent (payment choice #372 and discounts share this one layout). Never add absent members as null/defaults.
  */
 export const FINGERPRINT_VERSION = 2;
 
@@ -57,9 +64,24 @@ export function canonicalJson(value: unknown): string {
 }
 
 export function requestFingerprint(input: FingerprintInput): string {
-  return createHash("sha256")
-    .update(canonicalJson({ v: FINGERPRINT_VERSION, ...input }))
-    .digest("hex");
+  const { paymentMethod, discountCode, expectedDiscountTotal, ...legacy } = input;
+  const optional = {
+    ...(paymentMethod === undefined ? {} : { paymentMethod }),
+    ...(discountCode === undefined ? {} : { discountCode }),
+    ...(expectedDiscountTotal === undefined
+      ? {}
+      : {
+          expectedDiscountTotal: {
+            amount: expectedDiscountTotal.amount,
+            currency: expectedDiscountTotal.currency,
+          },
+        }),
+  };
+  const fields =
+    Object.keys(optional).length === 0
+      ? { v: FINGERPRINT_VERSION, ...legacy }
+      : { v: 3, ...legacy, ...optional };
+  return createHash("sha256").update(canonicalJson(fields)).digest("hex");
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;

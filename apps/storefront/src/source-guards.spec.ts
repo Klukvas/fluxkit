@@ -547,11 +547,15 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
     expect(paymentFiles.map((file) => file.path).sort()).toEqual(
       [
         join("components", "order-payment.tsx"),
+        join("components", "payment-method-choice.tsx"),
         join("components", "payment-handoff-page.tsx"),
         join("components", "payment-return-page.tsx"),
         join("components", "payment-section.tsx"),
         join("lib", "payment-attempt.ts"),
         join("lib", "payment-handoff.ts"),
+        join("lib", "payment-method-change.ts"),
+        join("lib", "payment-method-name.ts"),
+        join("lib", "payment-methods-store.ts"),
         join("lib", "payment-model.ts"),
         join("lib", "payment-poll.ts"),
         join("lib", "payment-redirect.ts"),
@@ -761,6 +765,13 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
           /monobank|wayforpay|fondy|stripe|paypal|portmone|pay\.fake/i,
         );
         expect(code(file.text)).not.toMatch(/https?:\/\/www\.liqpay\.ua/i);
+        continue;
+      }
+      // PR1: this one bounded historical name mapping has no transport, URL or provider behavior.
+      if (file.path === join("lib", "payment-method-name.ts")) {
+        expect(code(file.text)).toContain('["monobank", "liqpay", "wayforpay", "cod", "fake"]');
+        expect(code(file.text)).toContain('"payment.method.unknown"');
+        expect(code(file.text)).not.toMatch(/https?:|fetch|client\.|import|new /);
         continue;
       }
       expect(code(file.text), `${file.path} names a payment provider`).not.toMatch(provider);

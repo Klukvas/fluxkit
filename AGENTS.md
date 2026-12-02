@@ -32,7 +32,7 @@ Every decision must keep these facts in mind:
   `infra/docker-compose.prod.yml`, edge proxies in `infra/proxy/`); smoke-tested by `deploy-smoke`, not yet run on a real host.
 - First market: Ukraine (UAH, `uk`/`en`, Ukrainian payment and shipping providers as plugins), then EU/US.
   Currencies, locales, payment and shipping providers are core abstractions, not hardcoded.
-- Provider plugins (`packages/providers`): Nova Post shipping (ADR 0030), Resend email (ADR 0031), Monobank payments (ADR 0032), LiqPay payments (ADR 0059).
+- Provider plugins (`packages/providers`): Nova Post shipping (ADR 0030), Resend email (ADR 0031), Monobank payments (ADR 0032), LiqPay payments (ADR 0059), WayForPay payments (ADR 0062; stub-tested only, live activation blocked pending S1 by the code-owned `STUB_ONLY_PAYMENT_PROVIDERS` gate).
 
 ## Tooling (decided, see `docs/adr/0003-tooling.md`)
 
@@ -45,21 +45,21 @@ Root scripts (always check `package.json` before using; do not invent commands):
 - Available now: `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` (`pnpm format` to fix), `pnpm check:boundaries`,
   `pnpm test` (builds first, then runs Vitest in every package), `pnpm openapi:export` (regenerates `docs/api/openapi.json`),
   `pnpm db:migrate` (applies the pending migrations to `DATABASE_URL`, forward only; see `README.md`), `pnpm seed` (demo catalog into the migrated `DATABASE_URL` database, idempotent, refuses `NODE_ENV=production`; see `seeds/README.md`), `pnpm seed:test` (the same runner with the test fixture dataset the specs, e2e and feature matrix use), `pnpm admin:create` (creates one admin user, first owner; see `README.md`), `pnpm admin:unlock` (clears the lockout of one admin user; see `README.md`), `pnpm check:licenses`, `pnpm check:docs` (vs `origin/main`), `pnpm audit:prod`, `pnpm notices`,
-  `pnpm check:env` (code reads no variable missing from `.env.example`), `pnpm test:e2e` (builds, then storefront and admin Playwright suites; see `apps/storefront/e2e/README.md`),
+  `pnpm client:apply` (build-time client overlay; `--check --all` validates drift and scans clients for secrets/PII), `pnpm check:env` (code reads no variable missing from `.env.example`), `pnpm test:e2e` (builds, then storefront and admin Playwright suites; see `apps/storefront/e2e/README.md`),
   `pnpm integrations:rewrap [--dry-run]` (builds, rewraps stored integration envelopes for master-key rotation), `pnpm jobs:run-once` (builds, runs the scheduled jobs once), `pnpm search:reindex` (builds, rebuilds the search index),
   `pnpm feature-matrix <mode>`: `on`, `off`, `deleted`, `providers-on`, `providers-off`, `providers-deleted`, `providers-nova-post`, `providers-email-none`, `providers-email-fake`, `providers-email-resend`, `providers-email-brevo`,
   `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`,
-  `providers-payment-none`, `providers-payment-fake`, `providers-payment-monobank`, `providers-payment-liqpay`, `search-off`, `search-on` (`deleted` and `providers-deleted` only with `CI=true`, they remove files;
-  `on`, `off` and `deleted` cover the `example` and `blog` features, see the script's header).
+  `providers-payment-none`, `providers-payment-fake`, `providers-payment-monobank`, `providers-payment-liqpay`, `providers-payment-wayforpay`, `payment-cod-on`, `payment-cod-off`, `payment-cod-ineligible`, `search-off`, `search-on` (`deleted` and `providers-deleted` only with `CI=true`, they remove files;
+  `on`, `off` and `deleted` cover the `example`, `blog` and `coupons` features, see the script's header).
 - App dev servers (no root `dev` yet): `pnpm --filter @fluxkit/storefront dev`, `pnpm --filter @fluxkit/admin dev` (run `pnpm build` once first so workspace packages exist).
 - Run the built API: `pnpm build && pnpm --filter @fluxkit/api start` (reads the root `.env`; variables already set in your shell take precedence).
 - Planned, added later: root `pnpm dev`. Until a script exists it is intentionally absent, not stubbed: a script that always passes would mask missing checks.
 - Integration tests need real services and fail (not skip) without `DATABASE_URL` (database name must end in `_test`), `REDIS_URL`, `MEILI_URL` and `MEILI_MASTER_KEY`; see the README quick start.
-- Configuration (all in `.env.example` and `docs/contracts/config.md`), besides the services: `FEATURES_ENABLED`, `ORDER_TOKEN_SECRET`, `MAX_OPEN_ORDERS`, `TRUST_PROXY`,
+- Configuration (all in `.env.example` and `docs/contracts/config.md`), besides the services: `FLUXKIT_CLIENT` (build time only, folder name under `clients/`; empty = template), `FEATURES_ENABLED`, `ORDER_TOKEN_SECRET`, `MAX_OPEN_ORDERS`, `TRUST_PROXY`,
   `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_SECONDS`; shipping `SHIPPING_PROVIDERS_ENABLED`, `NOVA_POST_API_KEY`, `NOVA_POST_ENVIRONMENT`; email `EMAIL_PROVIDER`, `EMAIL_FALLBACK_PROVIDERS`, `EMAIL_USAGE_LIMITS`, `EMAIL_FROM`, `EMAIL_REPLY_TO`,
-  `STOREFRONT_PUBLIC_URL`, `RESEND_API_KEY`, `BREVO_API_KEY`, `BREVO_WEBHOOK_SECRET`; payments `PAYMENT_PROVIDERS_ENABLED`, `MONOBANK_TOKEN`, `LIQPAY_PUBLIC_KEY`, `LIQPAY_PRIVATE_KEY`; privacy `ORDER_CONTACT_RETENTION_DAYS`; integration credentials `SECRETS_ENCRYPTION_KEY`, `SECRETS_ENCRYPTION_KEY_PREVIOUS` (ADR 0058); search `SEARCH_ENABLED`, `MEILI_URL` (also read by the API),
+  `STOREFRONT_PUBLIC_URL`, `RESEND_API_KEY`, `BREVO_API_KEY`, `BREVO_WEBHOOK_SECRET`; payments `PAYMENT_PROVIDERS_ENABLED`, `MONOBANK_TOKEN`, `LIQPAY_PUBLIC_KEY`, `LIQPAY_PRIVATE_KEY`, `WAYFORPAY_MERCHANT_ACCOUNT`, `WAYFORPAY_SECRET_KEY`; cash on delivery `PAYMENT_COD_ENABLED`, `PAYMENT_COD_MAX_AMOUNT`, `ORDER_COD_DISPATCH_TTL_HOURS` (ADR 0063); privacy `ORDER_CONTACT_RETENTION_DAYS`; integration credentials `SECRETS_ENCRYPTION_KEY`, `SECRETS_ENCRYPTION_KEY_PREVIOUS` (ADR 0058); search `SEARCH_ENABLED`, `MEILI_URL` (also read by the API),
   `MEILI_API_KEY`, `MEILI_INDEX_PREFIX`; storefront `STOREFRONT_FORWARD_CLIENT_ADDRESS`, `STOREFRONT_REQUIRE_LEGAL_TEXT` (build time only); admin dev server `ADMIN_DEV_API_URL`.
-  Test only (fake providers): `FAKE_EMAIL_CAPTURE_FILE`, `FAKE_PAYMENT_ADOPT_WEBHOOKS`. E2E only: `E2E_DATABASE_URL`, `E2E_PORT`, `E2E_API_PORT`, `E2E_STOREFRONT_PORT`,
+  Test only (fake providers): `FAKE_EMAIL_CAPTURE_FILE`, `FAKE_PAYMENT_ADOPT_WEBHOOKS`; feature matrix `deleted` only: `DISCOUNT_HISTORY_MANIFEST`. E2E only: `E2E_DATABASE_URL`, `E2E_PORT`, `E2E_API_PORT`, `E2E_STOREFRONT_PORT`,
   `E2E_STOREFRONT_UNFORWARDED_PORT`, `E2E_SEARCH`, `E2E_FEATURES`, `ADMIN_E2E_PORT`, `ADMIN_E2E_API_PORT`, `ADMIN_E2E_FEATURES`; visual comparison only (`scripts/visual-compare.sh` sets the two directories itself):
   `VISUAL_SNAPSHOT_DIR`, `VISUAL_COMPUTED_DIR`, `VISUAL_TOLERANCE` (`exact` or `ratio`).
 - Prettier covers code and config files, not Markdown. `check:boundaries` also fails if dependency-cruiser cruises zero modules.
@@ -169,11 +169,12 @@ until both support it and `pnpm lint` and `pnpm check:boundaries` are verified; 
 /packages
   /core              # pure domain rules (docs/files/core.md): catalog, pricing, inventory, cart, orders, auth, media, shipping, email, payments, privacy, search
   /features          # optional modules, one package each (only the sample `_example` so far); their UI slices live in the apps (2.1)
-  /providers         # provider plugins: nova-post, resend (email), monobank (payments), test-only fakes `_fake`, `_fake-email`, `_fake-payment`
+  /providers         # provider plugins: nova-post, resend (email), monobank, liqpay, wayforpay (payments; wayforpay stub-only), test-only fakes `_fake`, `_fake-email`, `_fake-payment`
   /ui                # token-based component library (shared by storefront and admin)
   /theme             # design tokens + tests/guards
   /config            # env parsing and feature flag parsing
   /api-client        # typed client for the store and admin APIs
+/clients             # client design overlays (client.json, files/, reference-only design/); no secrets or personal data
 /docs                # api, files, adr, plans, contracts, migrations, privacy, dependencies, deployment.md
 /seeds               # @fluxkit/seeds: demo data and product type presets (pure data; runner in apps/api/src/seed)
 /infra               # docker compose for Postgres, Redis, Meilisearch; production example (docker-compose.prod.yml, proxy/ nginx and Caddy)
@@ -295,15 +296,16 @@ An agent MUST stop and get approval from the orchestrator/user before doing any 
 
 Everything else the agent decides itself and mentions in the report. Do not ask about trivia.
 
-## 15. Template cleanliness (master + forks)
+## 15. Template cleanliness and client designs
 
-- The master repository is the product. It must contain NO client data: no client names, domains, emails,
-  logos, copy, keys, real products, or orders. Only placeholders and demo seeds.
-- Client work happens in a **separate fork or private repo per client**, never in master.
-- Generic improvements made for a client are ported back to master as a separate, cleaned PR.
-- Master receives updates from forks only through reviewed PRs; client forks pull upstream releases (SemVer, section 17).
-- Before any release of master, a human confirms there are no client traces (names, secrets, assets).
-- Legal pages ship as placeholders. A client fork's release build sets `STOREFRONT_REQUIRE_LEGAL_TEXT=true` so `next build` refuses while one remains (opt-in).
+- By the owner's decision of 2026-12-02, client designs live in `clients/<name>/` in this public repository (ADR 0065), selected at build time with `FLUXKIT_CLIENT`.
+- Client folders contain design code, assets and demo placeholders only: no secrets, credentials, personal data, real customers or orders.
+- Client work goes through the overlay (`client.json` and `files/`), never by editing core files for a client. One applied client per checkout/worktree; use a fresh tree for another client or the template.
+- Apply accepts exact replaceable/removable design files and new-only design paths (exported lists in `scripts/client-apply.mjs`); safe ASCII/Docker-context paths, case-folded collisions, card module-stem protection and both SHA-256/git-blob base checks precede writing. Env/credential filenames share one pre-read deny policy in apply and scan. Failures roll back original bytes, permission bits and newly created paths. Functional specs and the fork-marker check stay.
+- Generic fixes found in client work go to core as their own reviewed PRs. Client-specific changes stay in their client folder.
+- Publishing a client's design needs that client's consent. Public-repository exposure is an explicit part of the owner's decision.
+- Without `FLUXKIT_CLIENT`, template output stays unchanged. Required `verify` checks every client's SHA-256/git-blob bases before merge and scans all client folders for secrets/PII (contextual phones with labeled barcode exclusions; strict UTF-8 text; extension-matched binary signatures; narrow manifest/provenance-hash, CSS-identifier, verified image-data-URI and reference-SVG exclusions).
+- Legal pages ship as placeholders; `STOREFRONT_REQUIRE_LEGAL_TEXT=true` makes `next build` refuse while one remains (opt-in). A client release with `STOREFRONT_REQUIRE_LEGAL_TEXT=true` needs the shop's real `legal-identity.json` and reviewed `demo-content.json` legal texts. These are not client-folder files: contact and legal data stay out of the public repository and are provisioned privately at release. TODO for the first real launch: the private provisioning mechanism is not built yet.
 
 ## 16. Dependencies
 
@@ -317,12 +319,13 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
   (Next.js image optimization and, since 2026-10-23, `sharp` in `apps/api`, ADR 0028; never copy or modify their code; keep the notices), and **CC-BY-4.0** for the `caniuse-lite` browser-data package (keep attribution).
   Any other LGPL/GPL-family or CC-BY package still needs its own approval. Third-party notices must be shipped with a client delivery.
 - Approved by the owner on 2026-11-14: **SIL OFL 1.1** for font files shipped with the template, unmodified or losslessly converted to WOFF2, font name unchanged (Rubik in `apps/storefront/src/lib/fonts/`; OFL text kept next to it and in the third-party notices); not for code packages.
+- Approved by the owner on 2026-12-01 for Montserrat and Golos Text, extended under the delegation of 2026-12-02: **SIL OFL 1.1** font files under `clients/*/files/` on Rubik's terms: unmodified or losslessly converted to WOFF2, font name unchanged, OFL text next to the files and listed in the third-party notices. Not code packages.
 - External services run as separate unmodified processes (Docker Compose) are tracked in `docs/dependencies.md` with an explicit decision.
   Approved exception: **Redis 8+ under AGPLv3** (legal sign-off given by the owner's lawyer, 2026-10-14). We run it unmodified and never
   fork or patch it. If the license choice or how we ship it changes, re-confirm with legal.
 - Vendored code: Snowball stemmers (BSD-3-Clause, `packages/core/src/search/stemmers/snowball/`, `docs/dependencies.md`); keep their `COPYING`.
-- External HTTP services that receive personal data (Resend, Monobank, Nova Post; no npm package) are recorded in `docs/dependencies.md` and `docs/privacy/processors.md`.
-- Pinned of note: `@playwright/test` 1.64.1 (dev, Apache-2.0), `react-router` 8.4.0 (admin runtime, MIT).
+- External HTTP services that receive personal data (Resend, Monobank, Nova Post; WayForPay once live; no npm package) are recorded in `docs/dependencies.md` and `docs/privacy/processors.md`.
+- Pinned of note: `@playwright/test` 1.64.1 (dev, Apache-2.0), `react-router` 8.5.1 (admin runtime, MIT).
 - Commit the lockfile. Pin exact versions for production dependencies.
 - Dependency audit (vulnerabilities + license check) runs in CI and must pass.
 - Prefer fewer, well-maintained dependencies. Do not add a library for something small.
@@ -342,11 +345,16 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 
 CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge:
 
-- `verify`: lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
-- `feature-matrix` (`scripts/feature-matrix.sh`): `on` (`FEATURES_ENABLED=example,blog`: the blog's migration runs, routes exist, `features` lists them), `off` (404, no blog tables), `deleted`
-  (every feature's folders removed: the package and its app slices; lint/types/boundaries/tests still pass). Core must never depend on a feature. The other modes (section 1) check
+- `verify`: `pnpm client:apply --check --all` (all client manifests and base hashes, plus the secrets/PII scan), lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
+- `clients-list`: discovers `clients/*/client.json` as a JSON array (`[]` without clients). `client` runs one parallel **Client build (<name>)** job per client with `FLUXKIT_CLIENT`: apply, remove clients/ before build (same tree as Docker), build, lint, typecheck, boundaries, theme/storefront/admin/seeds tests, notices and both Playwright suites (same services, separate unit and `_e2e_test` databases). Skipped with zero clients. Make each client job required once green on `main`; the whole successful CI run gates deploy.
+- `feature-matrix` (`scripts/feature-matrix.sh`): `on` (`FEATURES_ENABLED=example,blog,coupons`: the blog's and the coupons' migrations run, routes exist and are guarded, `features` lists them), `off` (404, no blog or coupon tables), `deleted`
+  (first the coupons' discounted-history fixture on a kept disposable database; then every feature's folders removed: the package, its app slices and the coupons' host specs; lint/types/boundaries/tests still pass and the core history check reads the kept history). Core must never depend on a feature. The other modes (section 1) check
   provider plugins (`providers-*`) and search (`search-off`: routes 404, no search table writes; `search-on`: seeds, reindexes against a real engine and finds the seeded product).
   Email routing modes: `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`.
+  Cash on delivery (ADR 0063; `scripts/feature-matrix-cod.sh`, a COD-only shop with the `fake` carrier and no online provider): `payment-cod-on` (place, label with the carrier's echo, dispatch, settle; outbox events and mails),
+  `payment-cod-off` (COD off refuses a new COD order; orders placed while on still get their label, dispatch, settlement or closure), `payment-cod-ineligible` (fail-closed refusals: `carrier_no_cod`, `store_pickup`, `shipping_not_cod`, `cod_amount_limit`, no manual fallback, nothing written).
+  CI runs the modes as five jobs `Feature matrix (<group>)` (`scripts/feature-matrix-group.sh`, `pnpm feature-matrix group <name>`, CI only): `core` (`on`, `off`, `search-*`, `payment-cod-*`), `providers-email`, `providers-payment-shipping`
+  (shipping and payment provider modes), `deleted`, `providers-deleted` (each destructive mode alone). Before every mode the `_test` database is recreated, Redis flushed and Meilisearch cleared; every mode runs even after a failure, the job fails at the end with a per-mode summary, and a guard fails if a mode is in no group.
 - `policy`: `pnpm check:licenses` (policy in `scripts/license-policy.json`), `pnpm audit:prod` (fails on high severity in production dependencies),
   and `pnpm notices` (uploads `THIRD_PARTY_NOTICES.md` as an artifact; ship it with client deliveries).
 - `docs` (PRs only, `scripts/check-docs.mjs`): changed controllers need `docs/api/` updates, schema/migration changes need `CHANGELOG.md`, new packages need `docs/files/`,
@@ -356,7 +364,7 @@ CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jo
 - `visual` (behind `visual-gate`; runs for a PR labelled `visual-check`, a PR touching the theme, the UI library, the storefront source or the harness, and on manual runs): `bash scripts/visual-compare.sh <base-ref>`
   compares computed styles (zero tolerance, per-PR `.visual/exceptions.json`) and screenshots of the storefront against the merge-base (`apps/storefront/e2e/README.md`, "Visual comparison").
 - `compose`: `infra/docker-compose.yml` starts and every service becomes healthy.
-- `deploy-smoke` (`scripts/deploy-smoke.sh`): builds the production images and checks `infra/docker-compose.prod.yml` behind the edge proxy.
+- `deploy-smoke` (`scripts/deploy-smoke.sh`): builds the production images (layers cached in the GitHub Actions cache, scopes `smoke-*`) and checks `infra/docker-compose.prod.yml` behind the edge proxy.
 - Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and Docker images weekly; TypeScript major bumps are ignored until the linters support them.
 - Local equivalents: `pnpm lint`, `format:check`, `typecheck`, `check:boundaries`, `check:env`, `test`, `test:e2e`, `feature-matrix`, `check:licenses`, `audit:prod`, `notices`, `check:docs`.
   There is no script for the `compose` job; run `docker compose --env-file .env -f infra/docker-compose.yml up -d --wait` yourself.

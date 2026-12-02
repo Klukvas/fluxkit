@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 import { DiscoveryService } from "@nestjs/core";
 import {
+  isCashOnDeliveryCapability,
   SHIPPING_CAPABILITIES,
   SHIPPING_PROVIDER_METADATA,
   shippingProviderMetadata,
@@ -43,7 +44,9 @@ export function implementsPort(value: unknown): value is ShippingProviderPort {
   return (
     typeof capabilities === "object" &&
     capabilities !== null &&
-    SHIPPING_CAPABILITIES.every((capability) => typeof capabilities[capability] === "boolean")
+    SHIPPING_CAPABILITIES.every((capability) => typeof capabilities[capability] === "boolean") &&
+    // The non-boolean COD capability (ADR 0063 §8): absent, or currencies core supports.
+    isCashOnDeliveryCapability(candidate.cashOnDelivery)
   );
 }
 

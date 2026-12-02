@@ -306,7 +306,8 @@ describe("shared suppression (real Postgres, two API instances)", () => {
   async function waitForAdvisoryWaiters(expected: number): Promise<void> {
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const result = await world.pool.query<{ total: string }>(
-        "select count(*) total from pg_locks where locktype='advisory' and not granted",
+        `select count(*) total from pg_locks where locktype = 'advisory' and not granted
+          and database = (select oid from pg_database where datname = current_database())`,
       );
       if (Number(result.rows[0]?.total) >= expected) return;
       await new Promise<void>((resolve) => setTimeout(resolve, 10));

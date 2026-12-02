@@ -1,7 +1,10 @@
 import { pathToFileURL } from "node:url";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER } from "@fluxkit/config";
+import {
+  MIN_ORDER_PAYMENT_TTL_MINUTES_WITH_PAYMENT_PROVIDER,
+  STUB_ONLY_PAYMENT_PROVIDERS,
+} from "@fluxkit/config";
 import {
   PROVIDER_PAYMENT_ID_PATTERN,
   type ManagedProviderContext,
@@ -62,7 +65,10 @@ export class PaymentProviders {
   ) {}
   async active(executor: DbExecutor = this.db): Promise<readonly ActivePaymentProvider[]> {
     if (!this.config.paymentDelegated)
-      return this.env.list().map((port) => ({ code: port.code, versionId: null, port }));
+      return this.env
+        .list()
+        .filter((port) => !isStubOnlyPaymentProvider(port.code))
+        .map((port) => ({ code: port.code, versionId: null, port }));
     try {
       const revision = await this.repository.currentRevision(executor);
       const now = Date.now();
@@ -73,6 +79,11 @@ export class PaymentProviders {
       );
       const result: ActivePaymentProvider[] = [];
       for (const row of rows) {
+        // Configured but never offered: skipping (not throwing) keeps every other provider available.
+        if (isStubOnlyPaymentProvider(row.providerCode)) {
+          new Logger(PaymentProviders.name).warn(`${row.providerCode}_stub_only`);
+          continue;
+        }
         const versionId = row.activeOutboundVersionId;
         if (versionId === null) throw new IntegrationUnavailableError();
         const version = await this.repository.findVersion(versionId, executor);
@@ -93,6 +104,14 @@ export class PaymentProviders {
       throw serviceUnavailable(5);
     }
   }
+  /** Configured new-work methods, even when their runtime/currency is unavailable. No credentials are opened. */
+  async configuredCodes(executor: DbExecutor = this.db): Promise<readonly string[]> {
+    if (!this.config.paymentDelegated) return this.env.list().map((port) => port.code);
+    return (await this.repository.list(executor))
+      .filter((row) => row.kind === "payment" && row.enabled)
+      .map((row) => row.providerCode)
+      .sort();
+  }
   async onlineEnabled(executor: DbExecutor = this.db): Promise<boolean> {
     return (await this.active(executor)).length > 0;
   }
@@ -106,6 +125,7 @@ export class PaymentProviders {
   }
   /** Locks after the existing order/payment locks, in lifecycle order integration then version. */
   async admit(tx: DbExecutor, code: string): Promise<string | null> {
+    if (isStubOnlyPaymentProvider(code)) throw new IntegrationUnavailableError();
     if (!this.config.paymentDelegated) return null;
     const [row] = await tx
       .select()
@@ -402,6 +422,13 @@ export class PaymentProviders {
       );
     return client;
   }
+}
+/**
+ * Readiness `stub_only` (ADR 0062 section 7): the provider stays configured and keeps serving work already bound to it,
+ * but no new work is admitted for it. Code-owned (`STUB_ONLY_PAYMENT_PROVIDERS`), no variable can lift it.
+ */
+export function isStubOnlyPaymentProvider(code: string): boolean {
+  return STUB_ONLY_PAYMENT_PROVIDERS.includes(code);
 }
 const CLIENT_IDLE_MS = 5 * 60_000;
 const MAX_CLIENTS = 128;

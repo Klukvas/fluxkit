@@ -189,6 +189,9 @@ export const reservation = pgTable(
     status: text("status").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     reference: text("reference"),
+    // A COD order's open carrier operation holds the reservation past its expiry (ADR 0063 §5); set and cleared only by
+    // ReservationsService. The expiry sweep skips a held reservation.
+    expiryHeld: boolean("expiry_held").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -211,6 +214,7 @@ export const reservation = pgTable(
       "reservation_status_check",
       sql`${t.status} IN ('active', 'committed', 'released', 'expired')`,
     ),
+    check("reservation_expiry_held_check", sql`NOT ${t.expiryHeld} OR ${t.status} = 'active'`),
     index("reservation_status_expires_at_idx").on(t.status, t.expiresAt),
     index("reservation_variant_id_idx").on(t.variantId),
     index("reservation_location_id_idx").on(t.locationId),

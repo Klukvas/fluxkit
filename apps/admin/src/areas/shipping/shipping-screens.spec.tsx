@@ -1,4 +1,5 @@
 import type { AdminConfig, AdminShippingMethod } from "@fluxkit/api-client";
+import { createTranslator } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
 import {
   leftoverText,
@@ -12,10 +13,36 @@ import { MethodFormView } from "./method-form-view";
 import { MethodsView, type MethodListState } from "./methods-page";
 import { PricingFields } from "./pricing-fields";
 import { MAX_TIERS, emptyPricingValues } from "./pricing-form";
-import { CheckResult, ProviderNotEnabled, ProvidersView, SaveResult } from "./provider-pages";
+import {
+  CheckResult,
+  CodBankProfileReadiness,
+  ProviderNotEnabled,
+  ProvidersView,
+  SaveResult,
+} from "./provider-pages";
 
 const sentinel = sentinelTranslator();
 const noop = () => undefined;
+
+describe("COD profile readiness", () => {
+  it("renders readonly readiness, including the UUID only when saved", async () => {
+    const versionId = "00000000-0000-4000-8000-000000000001";
+    const t = createTranslator(await messagesForArea("en", MESSAGE_FILES), "en");
+    const ready = renderInRouter(
+      <CodBankProfileReadiness t={t} profile={{ status: "ready", versionId }} />,
+    );
+    expect(ready).toContain(t("ship.codProfile.ready"));
+    expect(ready).toContain(versionId);
+    expect(ready).toContain(t("ship.codProfile.stubOnly"));
+    expect(ready).not.toMatch(/<input|<button|<form/);
+    const missing = renderInRouter(
+      <CodBankProfileReadiness t={sentinel} profile={{ status: "missing", versionId: null }} />,
+    );
+    expect(missing).toContain("§ship.codProfile.missing");
+    expect(missing).not.toContain("§ship.codProfile.versionId");
+    expect(renderInRouter(<CodBankProfileReadiness t={sentinel} profile={undefined} />)).toBe("");
+  });
+});
 
 const config: AdminConfig = {
   defaultLocale: "uk",
@@ -46,6 +73,7 @@ function method(overrides: Partial<AdminShippingMethod> = {}): AdminShippingMeth
     currency: "UAH",
     countryCodes: ["UA"],
     isActive: true,
+    codEnabled: false,
     position: 0,
     createdAt: "2026-10-24T10:00:00.000Z",
     updatedAt: "2026-10-24T10:00:00.000Z",
@@ -134,6 +162,14 @@ describe("the delivery methods list", () => {
     expect(html).toContain("&lt;b&gt;Courier&lt;/b&gt;");
   });
 
+  it("keeps method identifiers unbroken inside the keyboard-scrollable table region", () => {
+    const html = list(page([method({ code: "demo_store_pickup" })]));
+    const codeLink = /<a\b[^>]*>demo_store_pickup<\/a>/.exec(html)?.[0];
+    expect(codeLink).toContain("whitespace-nowrap");
+    expect(codeLink).not.toContain("break-all");
+    expect(html).toMatch(/<div role="region" tabindex="0"[^>]*class="[^"]*overflow-x-auto/);
+  });
+
   it("summarises every price type in words", () => {
     const html = list(
       page([
@@ -199,6 +235,21 @@ function form(
 }
 
 describe("the delivery method form", () => {
+  it("shows the cash-on-delivery switch only with a carrier, off and explained without one, absent for store pickup", () => {
+    const stored = methodFormFrom(method(), ["uk", "en"], 2, "UAH");
+    const checkbox = (html: string) => /<input[^>]*name="codEnabled"[^>]*>/.exec(html)?.[0] ?? null;
+    const withCarrier = form({ ...stored, codEnabled: true }, { mode: "edit" });
+    expect(checkbox(withCarrier)).toContain('checked=""');
+    expect(checkbox(withCarrier)).not.toContain("disabled");
+    expect(withCarrier).toContain("§ship.form.codEnabledHint");
+    const noCarrier = form({ ...stored, providerCode: "", codEnabled: true }, { mode: "edit" });
+    expect(checkbox(noCarrier)).toContain('disabled=""');
+    expect(checkbox(noCarrier)).not.toContain("checked");
+    expect(noCarrier).toContain("§ship.form.codEnabledNoCarrier");
+    expect(checkbox(form({ ...stored, kind: "store_pickup" }, { mode: "edit" }))).toBeNull();
+    expect(checkbox(form(stored, { mode: "edit", canManage: false }))).toContain('disabled=""');
+  });
+
   it("renders without hardcoded text, in create and in edit", () => {
     const stored = methodFormFrom(method(), ["uk", "en"], 2, "UAH");
     for (const html of [

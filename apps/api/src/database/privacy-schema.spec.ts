@@ -183,6 +183,7 @@ describe("privacy schema (migration 0009, real Postgres)", () => {
     idempotency_key: randomUUID(),
     request_fingerprint: "a".repeat(64),
     expires_at: FUTURE,
+    paid_at: "2026-09-30T00:00:00Z",
     fulfilled_at: "2026-10-01T00:00:00Z",
     ...extra,
   });
@@ -706,6 +707,10 @@ describe("privacy schema (migration 0009, real Postgres)", () => {
         ["admin_audit_event", "admin_audit_event_append_only"],
         // Migration 0011 (statement level, BEFORE TRUNCATE; migration-0011-schema.spec.ts).
         ["admin_audit_event", "admin_audit_event_no_truncate"],
+        // Migration 0029 (cash-on-delivery-migration.spec.ts): an order with a payout line keeps its method and shipment.
+        // Migration 0031 (cod-bank-profile-pins-migration.spec.ts): the bank profile pin never changes.
+        ["sales_order", "sales_order_cod_bank_pin_guard"],
+        ["sales_order", "sales_order_cod_payout_pinned"],
       ]);
       expect(result.rows[0]?.definition).toContain("BEFORE DELETE OR UPDATE");
       expect(result.rows[0]?.definition).toContain("FOR EACH ROW");

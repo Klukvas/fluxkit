@@ -6,7 +6,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ProblemBody } from "../../common/problem.filter.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { orderShipping, salesOrder, shippingMethod } from "../../database/schema/index.js";
-import { testShippingProviders } from "../../test/test-shipping-provider.js";
+import { ShippingProviderRegistry } from "../registry/index.js";
+import {
+  NOVA_POST_TEST_PROVIDER_CODE,
+  TEST_PROVIDER_CODE,
+  testShippingProviders,
+  type TestShippingProvider,
+} from "../../test/test-shipping-provider.js";
 import { startApp, type RunningApp } from "../../test/app.js";
 import { requireTestDatabaseUrl } from "../../test/env.js";
 import { http } from "../../test/http.js";
@@ -92,7 +98,7 @@ describe("admin shipping methods", () => {
 
   beforeAll(async () => {
     await ensureMigrated();
-    owner = await startApp({ extraShippingProviders: testShippingProviders() });
+    owner = await startApp({ extraShippingProviders: testShippingProviders({ novaPost: true }) });
     db = owner.app.get<Database>(DRIZZLE);
   });
 
@@ -128,6 +134,7 @@ describe("admin shipping methods", () => {
         countryCodes: ["UA"],
         isActive: false,
         position: 0,
+        codEnabled: false,
       });
       expect(result.headers.get("location")).toBe(
         `/admin/shipping/methods/${String(result.body.id)}`,
@@ -508,6 +515,109 @@ describe("admin shipping methods", () => {
       });
       expect(on.status).toBe(400);
       expect(errorsOf(on.body)).toEqual(["providerCode:provider_not_enabled"]);
+    });
+  });
+
+  describe("cash on delivery (codEnabled, ADR 0063 §7)", () => {
+    const carrier = () =>
+      owner.app.get(ShippingProviderRegistry).get(TEST_PROVIDER_CODE) as TestShippingProvider;
+    const ruleOf = (result: { status: number; body: ProblemBody }) =>
+      `${String(result.status)}:${String(result.body.rule)}`;
+
+    afterEach(() => {
+      carrier().reset();
+    });
+
+    it("lets a method of a carrier that collects cash on delivery offer it", async () => {
+      const created = await made("cod", { providerCode: TEST_PROVIDER_CODE, codEnabled: true });
+      expect(created).toMatchObject({ codEnabled: true, providerCode: TEST_PROVIDER_CODE });
+      const read = await http<Json>(
+        owner.baseUrl,
+        "GET",
+        `/admin/shipping/methods/${String(created.id)}`,
+      );
+      expect(read.body.codEnabled).toBe(true);
+    });
+
+    it("refuses store pickup, no carrier, a carrier without COD or in another currency (409), writing nothing", async () => {
+      const pickup = await create(
+        validBody("cod_pickup", { kind: "store_pickup", providerCode: null, codEnabled: true }),
+      );
+      expect(ruleOf(pickup)).toBe("409:store_pickup");
+      const courier = await create(validBody("cod_none", { providerCode: null, codEnabled: true }));
+      expect(ruleOf(courier)).toBe("409:carrier_no_cod");
+      carrier().cashOnDelivery = undefined;
+      const noCod = await create(
+        validBody("cod_nocap", { providerCode: TEST_PROVIDER_CODE, codEnabled: true }),
+      );
+      expect(ruleOf(noCod)).toBe("409:carrier_no_cod");
+      carrier().cashOnDelivery = { currencies: ["USD"] };
+      const usd = await create(
+        validBody("cod_usd", { providerCode: TEST_PROVIDER_CODE, codEnabled: true }),
+      );
+      expect(ruleOf(usd)).toBe("409:currency_not_supported");
+      const rows = await pool.query("select id from shipping_method where code like $1", [
+        `${PREFIX}cod_%`,
+      ]);
+      expect(rows.rows).toHaveLength(0);
+    });
+
+    it("allows Nova Post freight but refuses COD on create, update and stale-method activation", async () => {
+      const providerCode = NOVA_POST_TEST_PROVIDER_CODE;
+      expect(
+        await create(validBody("nova_post_cod", { providerCode, codEnabled: true })),
+      ).toMatchObject({
+        status: 409,
+        body: { code: "rule_violation", rule: "carrier_no_cod" },
+      });
+      const freight = await made("nova_post_freight", { providerCode });
+      expect(freight).toMatchObject({ providerCode, codEnabled: false });
+      const id = String(freight.id);
+      const patch = (body: Json) =>
+        http<Json & ProblemBody>(owner.baseUrl, "PATCH", `/admin/shipping/methods/${id}`, { body });
+      expect(ruleOf(await patch({ codEnabled: true }))).toBe("409:carrier_no_cod");
+
+      await pool.query("update shipping_method set cod_enabled = true where id = $1", [id]);
+      expect(ruleOf(await patch({ isActive: true }))).toBe("409:carrier_no_cod");
+      const stale = await pool.query(
+        "select is_active, cod_enabled from shipping_method where id = $1",
+        [id],
+      );
+      expect(stale.rows).toEqual([{ is_active: false, cod_enabled: true }]);
+      const enabledFreight = await patch({ codEnabled: false, isActive: true });
+      expect(enabledFreight.status).toBe(200);
+      expect(enabledFreight.body).toMatchObject({ isActive: true, codEnabled: false });
+    });
+
+    it("checks a patch's merged state: switching on, or moving a COD method to store pickup or another carrier", async () => {
+      const created = await made("cod_patch", { providerCode: TEST_PROVIDER_CODE });
+      const path = `/admin/shipping/methods/${String(created.id)}`;
+      const patch = (body: Json) =>
+        http<Json & ProblemBody>(owner.baseUrl, "PATCH", path, { body });
+      expect((await patch({ codEnabled: true })).body.codEnabled).toBe(true);
+      expect(ruleOf(await patch({ kind: "store_pickup", providerCode: null }))).toBe(
+        "409:store_pickup",
+      );
+      expect(ruleOf(await patch({ providerCode: null }))).toBe("409:carrier_no_cod");
+      const moved = await patch({ kind: "store_pickup", providerCode: null, codEnabled: false });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      expect(moved.body).toMatchObject({ kind: "store_pickup", codEnabled: false });
+    });
+
+    it("a COD method whose carrier lost the capability still takes other edits and switching COD off", async () => {
+      const created = await made("cod_lost", {
+        providerCode: TEST_PROVIDER_CODE,
+        codEnabled: true,
+      });
+      const path = `/admin/shipping/methods/${String(created.id)}`;
+      carrier().cashOnDelivery = undefined;
+      const patch = (body: Json) =>
+        http<Json & ProblemBody>(owner.baseUrl, "PATCH", path, { body });
+      expect((await patch({ position: 3 })).status).toBe(200);
+      expect(ruleOf(await patch({ codEnabled: true }))).toBe("409:carrier_no_cod");
+      const off = await patch({ codEnabled: false });
+      expect(off.status).toBe(200);
+      expect(off.body.codEnabled).toBe(false);
     });
   });
 

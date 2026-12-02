@@ -60,7 +60,11 @@ const ROW_FACTS: Readonly<Record<string, { purpose: string; retention: string }>
     retention: "Forever; set to NULL when the admin user is deleted",
   },
   D21: { purpose: "Inventory journal", retention: "Forever, append-only" },
-  D22: { purpose: "Sending parcels (C, LI)", retention: "Until the owner changes it" },
+  D22: {
+    purpose: "Sending parcels and configuring COD payouts (C, LI)",
+    retention:
+      "Sender profile and active COD details: until the owner changes them. Replaced COD versions remain until authorized maintenance removes superseded rows. No timed purge. Versions referenced by orders or shipments are retained while either reference exists, including after settlement or anonymisation. Restricted database backups also contain these columns.",
+  },
   D23: { purpose: "Catalog images", retention: "Job 7 removes abandoned uploads" },
   D24: {
     purpose: "No personal data (catalog, pricing, inventory, shipping methods, search, health)",

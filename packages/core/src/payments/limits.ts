@@ -6,7 +6,21 @@ import { CODE_PATTERN } from "../catalog/limits.js";
  */
 
 /** The shape of a payment provider code (`"monobank"`, `"fake"`), the same as every other code. */
+export const PAYMENT_METHOD_CODE_PATTERN = CODE_PATTERN;
+/** Reserved core method; never an online provider. PR1 does not enable it. */
+export const COD_PAYMENT_METHOD = "cod";
+/** True for the stored method code of cash on delivery, compared exactly (codes are lower case, never trimmed). */
+export function isCodPaymentMethod(value: unknown): boolean {
+  return value === COD_PAYMENT_METHOD;
+}
+export type PaymentMethodCode = string;
+export type PaymentMethodKind = "online" | "cod";
 export const PAYMENT_PROVIDER_CODE_PATTERN = CODE_PATTERN;
+/** Plugin vocabulary excludes the reserved core method without changing persisted code syntax. */
+export const PAYMENT_PLUGIN_CODE_PATTERN = /^(?!cod$)[a-z][a-z0-9_]{0,63}$/;
+export function isPaymentMethodCode(value: unknown): value is PaymentMethodCode {
+  return typeof value === "string" && PAYMENT_METHOD_CODE_PATTERN.test(value);
+}
 
 /**
  * A provider or outcome code (`PaymentProviderResult.providerCodes`, `payment.failure_code`, `payment_refund.failure_code`):

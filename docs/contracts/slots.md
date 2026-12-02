@@ -56,7 +56,8 @@ card, 320, 375, 1280 px) and no overflowing link or overlapping column in the fo
   one-line bar it measured 97 px tall in review) and takes more of a phone's screen. `scroll-padding-top` (`app/globals.css`, 5 rem =
   80 px below `lg`) does NOT grow with it: an anchor or a focused field can land under the header. There is no fork-owned stylesheet for
   the storefront yet, so a fork with a bar either keeps it short, shows it only from `lg` (`max-lg:hidden` on the bar), or raises
-  `scroll-padding-top` in `app/globals.css` (a core edit).
+  `scroll-padding-top` in `app/globals.css` (a core edit). Without JavaScript or before hydration, a bar shown below `lg` can push
+  the phone menu past a short viewport because its CSS height cap assumes only the header row's height.
 - `product-card.actions` focus order: on `grid` the actions come before the brand link and the title in the DOM, as they come first on
   screen (the image is above the text); on `list` they come after the price, at the row's end. While an action has the focus, the whole
   card shows its `focus-within` outline, as for the title and brand links.
@@ -104,3 +105,19 @@ components in its own specs.
 Listing cards (ADR 0052): card slots run once per `listingKey`, with the ready-to-render suffixed `card.title` and preselected
 `card.href`. Multiple models can share `card.id` (the product). Use `listingKey` for card state/DOM identity and `id` for
 product-wide actions; do not collapse sibling cards. The fork-owned slot registry and custom card registry are unchanged.
+
+## Feature control mounts (discounts plan 4.1, PR 4; draft, additive)
+
+Not slots: a slot takes a fork's SERVER components, a control mount takes the CLIENT control of an enabled optional feature's storefront
+slice (`docs/contracts/README.md`, "Feature extension points", storefront slice). A new mount name is minor; a renamed or removed mount, a
+mount moved to another page, or a removed member of `FeatureControlProps` is major with a note in `docs/migrations/`.
+
+| Name | Shape and rule |
+|---|---|
+| Mounts (`apps/storefront/src/features/control-mounts.ts`, `FEATURE_CONTROL_MOUNTS`) | `cart.code`: the cart page's summary, under the totals and the discount note. `checkout.code`: the checkout summary, under the totals and the discount notes, OUTSIDE the checkout form (a control never renders a `<form>`; Enter in its field is its own). Both are for one code per cart (the cart's discount selection, `docs/api/cart.md`). The cart drawer has no mount. |
+| Manifest `controls` | `StorefrontFeature.controls?: readonly FeatureControlMount[]`: the mounts the slice's `_feature/controls.tsx` supplies, each once; required exactly when that file exists (`features/registry.ts` refuses an unknown or repeated mount, a mount without the file and the file without a mount). The manifest stays server-safe (types, constants, messages only). |
+| Control-only slice | `(feature-<name>)/` with `_feature/feature.ts`, `_feature/messages/<locale>.json` and `_feature/controls.tsx`, and no `layout.tsx` and no `page.tsx` (nothing of it routes); `navigation` and `sitemap` are left out. A slice with pages may also have controls. A slice with neither is refused (`features/slice-rules.ts`). |
+| `_feature/controls.tsx` | A `"use client"` module exporting `controls: FeatureControls` (`features/control-types.ts`): per mount a client component taking `FeatureControlProps`. Imported ONLY by the generated `features/controls.generated.tsx`, as a dynamic `import()` (dependency-cruiser; `features/slice-imports.spec.ts`), so it is a chunk of its own that a page loads only when it renders an enabled mount. |
+| `FeatureControlProps` | `mount`; `locale`; `t` (the page's client translator with the feature's own `features.<name>.` texts added); `send` (`createTransport` of `@fluxkit/api-client` with the browser's same-origin fetch and time limits: the feature's own routes, CSRF header on writes); `disabled` (the page is busy, for example the checkout is being sent: start no write); `confirmEnabled()` (after a `404` of the feature's own route: reads `GET /store/config` and the cart again; `false` when the feature is off now, and the host then removes the control). |
+| Host (`features/controls.tsx`, `FeatureControls`) | Renders at one mount the control of every enabled feature that supplies one, in registry order, lazily (`React.lazy` + `Suspense` without a fallback); adds no element of its own and renders nothing without an enabled control (a page without such a feature keeps exactly its markup). Enabled: `GET /store/config` `features` as the header reads it (`features/controls.server.ts`); the route passes the enabled controls and their texts (`features/enabled-controls.ts`); a disabled feature's texts are never in a page. |
+| Shared state | A control changes the cart only through the shared cart store (`writeExtension` of `lib/cart-store.ts`: numbered with the store's other requests, so a slow answer never overwrites a newer cart; its failure is returned to the control). While it runs, the checkout's submit is blocked (`cartUpdating`); a new cart code makes the shipping store read the options again; the checkout forgets a pending shipping consent only when the code changed with the success answer of the page's own `writeExtension`, and a code changed elsewhere (another tab, a background read) keeps the consent and asks the shopper to confirm the total. Money comes from the server's answers only. |

@@ -1,5 +1,6 @@
 import {
   createMoney,
+  normalizeDiscountCode,
   parseShippingSelection,
   normalizePhone,
   validateAddress,
@@ -17,6 +18,7 @@ export type { CheckoutBody } from "./orders.schemas.js";
 /** The checkout request after validation and normalization; everything the rules of core accepted, nothing else. */
 export interface CheckoutInput {
   readonly email: string;
+  readonly paymentMethod?: string;
   readonly phone: string;
   readonly firstName: string;
   readonly lastName: string;
@@ -27,6 +29,69 @@ export interface CheckoutInput {
   readonly expectedTotal: Money;
   /** The shipping member as core parsed it; `undefined` when it was not sent (or `null`). */
   readonly shipping: ShippingSelection | undefined;
+  /** The normalized code the shopper agreed to; absent for a code-free request. */
+  readonly discountCode?: string;
+  /** The signed (zero or negative) discount total agreed to; present exactly when `discountCode` is. */
+  readonly expectedDiscountTotal?: Money;
+}
+
+type DiscountConsent = Pick<CheckoutInput, "discountCode" | "expectedDiscountTotal">;
+
+function moneyErrors(
+  path: string,
+  value: { amount: number; currency: string },
+  sign: "nonnegative" | "nonpositive",
+): FieldError[] | Money {
+  const money = createMoney(value.amount, value.currency);
+  if (!money.ok) {
+    return [
+      {
+        path: money.reason === "unsupported_currency" ? `${path}.currency` : `${path}.amount`,
+        code: money.reason,
+      },
+    ];
+  }
+  if (sign === "nonnegative" && money.money.amount < 0) {
+    return [{ path: `${path}.amount`, code: "negative_amount" }];
+  }
+  if (sign === "nonpositive" && money.money.amount > 0) {
+    return [{ path: `${path}.amount`, code: "positive_amount" }];
+  }
+  return money.money;
+}
+
+/**
+ * The discount consent (discounts plan 6.3): the normalized code and the signed discount total, both or neither. Nothing
+ * is added to a code-free request, so its fingerprint stays version 2.
+ */
+function parseDiscountConsent(body: Pick<CheckoutBody, "discountCode" | "expectedDiscountTotal">): {
+  consent: DiscountConsent;
+  errors: FieldError[];
+} {
+  if (body.discountCode === undefined) {
+    return body.expectedDiscountTotal === undefined
+      ? { consent: {}, errors: [] }
+      : {
+          consent: {},
+          errors: [{ path: "expectedDiscountTotal", code: "not_allowed_without_discount_code" }],
+        };
+  }
+  const errors: FieldError[] = [];
+  const code = normalizeDiscountCode(body.discountCode);
+  if (code === null) {
+    errors.push({ path: "discountCode", code: "invalid_format" });
+  }
+  if (body.expectedDiscountTotal === undefined) {
+    errors.push({ path: "expectedDiscountTotal", code: "required" });
+    return { consent: {}, errors };
+  }
+  const total = moneyErrors("expectedDiscountTotal", body.expectedDiscountTotal, "nonpositive");
+  if (Array.isArray(total)) {
+    return { consent: {}, errors: [...errors, ...total] };
+  }
+  return code === null
+    ? { consent: {}, errors }
+    : { consent: { discountCode: code, expectedDiscountTotal: total }, errors };
 }
 
 function addressErrors(prefix: string, input: unknown): FieldError[] | Address {
@@ -97,15 +162,9 @@ export function parseCheckoutInput(
     errors.push({ path: "lastName", code: lastNameResult.reason });
   }
 
-  let shippingAddress: Address | null = null;
-  if (body.shippingAddress !== undefined && body.shippingAddress !== null) {
-    const checked = addressErrors("shippingAddress", body.shippingAddress);
-    if (isErrors(checked)) {
-      errors.push(...checked);
-    } else {
-      shippingAddress = checked;
-    }
-  }
+  const shippingContext = parseCheckoutShipping(body);
+  errors.push(...shippingContext.errors);
+  const { shippingAddress, shipping } = shippingContext;
   let billingAddress: Address | null = null;
   if (body.billingAddress !== undefined && body.billingAddress !== null) {
     const checked = addressErrors("billingAddress", body.billingAddress);
@@ -117,19 +176,49 @@ export function parseCheckoutInput(
   }
 
   let expectedTotal: Money = { amount: 0, currency: "UAH" };
-  const money = createMoney(body.expectedTotal.amount, body.expectedTotal.currency);
-  if (!money.ok) {
-    errors.push({
-      path:
-        money.reason === "unsupported_currency" ? "expectedTotal.currency" : "expectedTotal.amount",
-      code: money.reason,
-    });
-  } else if (money.money.amount < 0) {
-    errors.push({ path: "expectedTotal.amount", code: "negative_amount" });
+  const total = moneyErrors("expectedTotal", body.expectedTotal, "nonnegative");
+  if (Array.isArray(total)) {
+    errors.push(...total);
   } else {
-    expectedTotal = money.money;
+    expectedTotal = total;
   }
+  const discount = parseDiscountConsent(body);
+  errors.push(...discount.errors);
 
+  if (errors.length > 0) {
+    throw validationFailed(errors);
+  }
+  return {
+    email,
+    ...(body.paymentMethod === undefined ? {} : { paymentMethod: body.paymentMethod }),
+    phone,
+    firstName,
+    lastName,
+    shippingAddress,
+    billingAddress,
+    requestedLocale: body.locale,
+    expectedTotal,
+    shipping,
+    ...discount.consent,
+  };
+}
+
+/** The shared shipping boundary for discovery and placement, with no synthetic contact or money input. */
+export function parseCheckoutShipping(body: Pick<CheckoutBody, "shipping" | "shippingAddress">): {
+  shippingAddress: Address | null;
+  shipping: ShippingSelection | undefined;
+  errors: FieldError[];
+} {
+  const errors: FieldError[] = [];
+  let shippingAddress: Address | null = null;
+  if (body.shippingAddress !== undefined && body.shippingAddress !== null) {
+    const checked = addressErrors("shippingAddress", body.shippingAddress);
+    if (isErrors(checked)) {
+      errors.push(...checked);
+    } else {
+      shippingAddress = checked;
+    }
+  }
   let shipping: ShippingSelection | undefined;
   if (body.shipping !== undefined && body.shipping !== null) {
     const parsed = parseShippingSelection(body.shipping);
@@ -145,18 +234,5 @@ export function parseCheckoutInput(
     }
   }
 
-  if (errors.length > 0) {
-    throw validationFailed(errors);
-  }
-  return {
-    email,
-    phone,
-    firstName,
-    lastName,
-    shippingAddress,
-    billingAddress,
-    requestedLocale: body.locale,
-    expectedTotal,
-    shipping,
-  };
+  return { shippingAddress, shipping, errors };
 }

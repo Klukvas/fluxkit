@@ -1,4 +1,4 @@
-import { Body, Headers, Inject, Post, Req, Res } from "@nestjs/common";
+import { Body, HttpCode, Headers, Inject, Post, Req, Res } from "@nestjs/common";
 import { ApiHeader, ApiOperation } from "@nestjs/swagger";
 import type { Request, Response } from "express";
 import { setCartCookie } from "../cart/cart-cookie.js";
@@ -18,6 +18,10 @@ import {
 import { RateLimit } from "../rate-limit/rate-limit.decorator.js";
 import { CheckoutService } from "./checkout.service.js";
 import {
+  paymentMethodsBodySchema,
+  paymentMethodsResponseSchema,
+  type PaymentMethodsBody,
+  type PaymentMethodsResponse,
   checkoutBodySchema,
   checkoutResponseSchema,
   type CheckoutBody,
@@ -41,12 +45,35 @@ export class CheckoutController {
     @Inject(CART_CONFIG) private readonly cartConfig: CartConfig,
   ) {}
 
+  @Post("payment-methods")
+  @HttpCode(200)
+  @RateLimit("checkout")
+  @ApiOperation({
+    summary: "Discover eligible payment methods for the current cart",
+    description:
+      "Read-only authoritative cart/shipping pricing. No reservation, payment or network call; pickup points use prepared directory cache facts.",
+  })
+  @ApiZodBody(paymentMethodsBodySchema)
+  @ApiZodResponse(
+    200,
+    paymentMethodsResponseSchema,
+    "Methods in registry order, manual fallback and bounded eligibility reasons.",
+  )
+  @ApiProblemResponses(400, 409, 429, 503)
+  async paymentMethods(
+    @Req() request: Request,
+    @Body(new ZodValidationPipe(paymentMethodsBodySchema)) body: PaymentMethodsBody,
+  ): Promise<PaymentMethodsResponse> {
+    const shopper = await resolveShopper(this.authenticator, request);
+    return this.checkout.discoverPaymentMethods(shopper.owner, body);
+  }
+
   @Post()
   @RateLimit("checkout")
   @ApiOperation({
     summary: "Place the order of the cart",
     description:
-      "One transaction, all or nothing: the stock of every line is reserved (30 minutes by default), the prices are read again, the totals are computed on the server, the order is stored with an immutable snapshot and the cart is emptied. `expectedTotal` is the total the shopper saw; if it differs, or a line became unavailable, the answer is 409 `cart_changed` with the fresh cart and nothing is reserved. A guest gets an `accessToken` once. The same `Idempotency-Key` with the same request returns the same order with 200 (a guest gets the SAME token as in the first answer); with another request it is 409 `idempotency_key_reused`. A customer or a guest email that already holds the most unpaid orders allowed (`MAX_OPEN_ORDERS`, 3 by default) gets 409 `too_many_open_orders` for a new order; a replay is answered even then.",
+      "One transaction, all or nothing: the stock of every line is reserved (30 minutes by default), the prices are read again, the totals are computed on the server, the order is stored with an immutable snapshot and the cart is emptied. `expectedTotal` is the total the shopper saw; if it differs, or a line became unavailable, the answer is 409 `cart_changed` with the fresh cart and nothing is reserved. A guest gets an `accessToken` once. The same `Idempotency-Key` with the same request returns the same order with 200 (a guest gets the SAME token as in the first answer); with another request it is 409 `idempotency_key_reused`. A customer or a guest email that already holds the most unpaid orders allowed (`MAX_OPEN_ORDERS`, 3 by default) gets 409 `too_many_open_orders` for a new order; a replay is answered even then. An otherwise eligible cash-on-delivery choice without a required payout profile returns 409 `rule_violation` with `cod_profile_missing`.",
   })
   @ApiHeader({
     name: "Idempotency-Key",

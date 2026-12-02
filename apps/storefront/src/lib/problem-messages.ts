@@ -36,6 +36,7 @@ export const KNOWN_PROBLEM_CODES = [
   "shipping_provider_unavailable",
   "payment_provider_unavailable",
   "search_unavailable",
+  "discount_unavailable",
 ] as const;
 
 /** Rules of `rule_violation` the store routes answer (docs/api/cart.md, docs/api/orders.md). */
@@ -50,6 +51,11 @@ export const KNOWN_RULES = [
   "payment_in_progress",
   "payment_window_too_short",
   "payment_not_available",
+  "payment_method_required",
+  "payment_method_unavailable",
+  "payment_method_stale",
+  // a cash-on-delivery order whose waybill is live or being created or cancelled (owner cancel, ADR 0063 §5)
+  "cod_waybill_pending",
   // the privacy routes (docs/api/privacy.md)
   "erasure_blocked",
   "export_too_large",

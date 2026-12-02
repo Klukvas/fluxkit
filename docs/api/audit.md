@@ -22,10 +22,13 @@ There is no write route: events are written by the services they audit, in the s
 | `admin_user.activated` | `PATCH /admin/users/{id}` when an inactive user is activated (an already active user records nothing) | `admin_user` | `{}` |
 | `admin_user.password_reset` | `POST /admin/users/{id}/reset-password` | `admin_user` | `{}` |
 | `admin_user.step_up_failed` | a refused password re-entry of a sensitive action (`docs/api/integrations.md`); written in its own transaction, so it stays when the action is refused | `admin_user` (the actor) | `{operation}` |
+| `integration.cod_bank_profile_saved` | `PUT /admin/integrations/{id}/cod-bank-profile` | `integration` | `{versionId}` only |
 | `integration.secret_changed`, `integration.secret_retired` | `PUT /admin/integrations/{id}/secrets/{field}`, `POST /admin/integrations/{id}/retire-secret` | `integration` | codes, ids and numbers (`docs/api/integrations.md`); never a value |
 | `integration.check_requested` | `POST /admin/integrations/{id}/check`, committed before decryption or hook | `integration` | `{kind, provider, version}`; failure refuses the call |
 | `integration.check_completed` | After the check, in its own transaction | `integration` | `{kind, provider, version, code}`; code-only outcome |
 | `integration.route_changed` | `PUT /admin/integrations/email-route` | `integration` | `{mode}` (`equal` or `resend`) |
+| `cod_attention.resolved` | `POST /admin/orders/{id}/cod-attention/{attentionId}/resolve` (ADR 0063 §10), in the transaction of the resolution | `order` | `{code}` (the attention code); never the note, the reference or the amount |
+| `shipment.confirmed_absent` | `POST /admin/orders/{id}/shipments/{shipmentId}/confirm-absent` (ADR 0063 §6, owner decision 1), in the transaction that settles the shipment | `order` | `{shipmentId, operation, toStatus}` (`create` -> `failed`, `cancel` -> `cancelled`); never the reason (it stays in the shipment journal) |
 | `privacy.lookup`, `privacy.exported`, `privacy.erased`, `privacy.request_changed` | the privacy routes (`docs/api/privacy.md`, later steps) | `privacy_request` or `customer` | codes and counts |
 
 - `detail` holds codes, counts, flags and lists of codes only (core `buildAdminAuditEvent`, at most 2 KiB); never an email, name, phone, address or free text. An audit row therefore survives the erasure of the person it is about.

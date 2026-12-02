@@ -8,8 +8,10 @@ import { ApiProblemResponses, ApiZodBody, ApiZodResponse } from "../../common/op
 import { uuidParam, ZodValidationPipe } from "../../common/zod-validation.pipe.js";
 import { adminShipmentSchema } from "../../orders/orders.schemas.js";
 import {
+  confirmAbsentSchema,
   createShipmentResultSchema,
   createShipmentSchema,
+  type ConfirmAbsentBody,
   shipmentListSchema,
   type CreateShipmentBody,
   type CreateShipmentResult,
@@ -58,9 +60,9 @@ export class ShipmentsController {
   @Post(":id/shipments")
   @HttpCode(201)
   @ApiOperation({
-    summary: "Create the carrier waybill of a paid order",
+    summary: "Create the carrier waybill of an eligible order",
     description:
-      "Only for a `paid` order with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only.",
+      "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Cash-on-delivery orders may create a waybill while they await dispatch. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
   })
   @ApiParam(ID_PARAM)
   @ApiZodBody(createShipmentSchema)
@@ -110,6 +112,27 @@ export class ShipmentsController {
     @CurrentAdmin() admin: AdminPrincipal,
   ): Promise<AdminShipmentView> {
     return this.shipments.cancel(id, shipmentId, admin.userId);
+  }
+
+  @Post(":id/shipments/:shipmentId/confirm-absent")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Confirm that the waybill of an open COD carrier operation does not exist",
+    description:
+      "Cash on delivery only (ADR 0063 §6): for a COD shipment of an order awaiting dispatch whose create or cancel claim is open (a lost or uncertain carrier answer). No carrier call: the operator confirms the absence with a mandatory reason, kept in the shipment journal with the acting admin, and audited (`shipment.confirmed_absent`, ids and codes only). An open create claim settles the shipment `failed` (a new label may be prepared), an open cancel claim `cancelled`; the claim and the order's stock holds clear, and the order expires in the same transaction when its dispatch deadline has passed. A later carrier answer for that claim is stale and raises the COD attention item `stale_carrier_answer`. A claim younger than the carrier call timeout and the 15-minute overdue threshold, whichever is longer, is refused (409 `claim_too_recent` with `Retry-After`): its own answer may still arrive.",
+  })
+  @ApiParam(ID_PARAM)
+  @ApiParam(SHIPMENT_PARAM)
+  @ApiZodBody(confirmAbsentSchema)
+  @ApiZodResponse(200, adminShipmentSchema, "The settled shipment.")
+  @ApiProblemResponses(400, 404, 409)
+  confirmAbsent(
+    @Param("id", uuidParam("id")) id: string,
+    @Param("shipmentId", uuidParam("shipmentId")) shipmentId: string,
+    @Body(new ZodValidationPipe(confirmAbsentSchema)) body: ConfirmAbsentBody,
+    @CurrentAdmin() admin: AdminPrincipal,
+  ): Promise<AdminShipmentView> {
+    return this.shipments.confirmAbsent(id, shipmentId, admin.userId, body.reason);
   }
 
   @Post(":id/shipments/:shipmentId/refresh")

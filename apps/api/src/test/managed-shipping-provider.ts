@@ -85,6 +85,9 @@ export class ManagedTestShippingProvider {
     return {
       code: this.code,
       capabilities: this.backend.capabilities,
+      ...(this.backend.cashOnDelivery === undefined
+        ? {}
+        : { cashOnDelivery: this.backend.cashOnDelivery }),
       validateSettings: (settings) => this.backend.validateSettings(settings),
       searchCities: (input, signal) =>
         request("searchCities", signal, () => this.backend.searchCities(input, signal), input),

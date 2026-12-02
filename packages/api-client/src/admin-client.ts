@@ -17,11 +17,14 @@ import type {
   AdminPayment,
   AdminPaymentList,
   AdminPaymentPage,
+  AdminRefundResolutionResult,
   AdminRefundResult,
   RefundAdminPaymentBody,
+  ResolveAdminRefundBody,
   AdminShipment,
   AdminShipmentCreateResult,
   AdminShipmentList,
+  ConfirmAdminShipmentAbsentBody,
   CreateAdminShipmentBody,
   AdminEmailMessage,
   AdminEmailMessageDetail,
@@ -56,6 +59,9 @@ import type {
   AdminShippingProviderSettings,
   CreateAdminShippingMethodBody,
   PutAdminIntegrationSecretBody,
+  GetAdminCodBankProfileResult,
+  PutAdminCodBankProfileBody,
+  PutAdminCodBankProfileResult,
   SetAdminEmailRouteBody,
   PutAdminShippingProviderSettingsBody,
   AdminIntegrationChangeBody,
@@ -99,7 +105,9 @@ import type {
   AdminVariant,
   AdminVariantInventory,
   AdminVariantList,
+  AdminCodAttentionList,
   CancelAdminOrderBody,
+  CloseAdminCodOrderBody,
   CreateAdminAttributeBody,
   CreateAdminAttributeOptionBody,
   CreateAdminBrandBody,
@@ -113,6 +121,8 @@ import type {
   CreateAdminVariantBody,
   GenerateVariantsResult,
   MarkAdminOrderPaidBody,
+  ResolveAdminCodAttentionBody,
+  SettleAdminCodOrderBody,
   MoveAdminCategoryBody,
   ProductStatus,
   PutProductCategoriesBody,
@@ -329,6 +339,26 @@ export interface AdminClient {
   ): Result<AdminOrder>;
   markOrderFulfilled(id: string, options?: CallOptions): Result<AdminOrder>;
 
+  // cash on delivery (ADR 0063; every refusal is `409 rule_violation`, rules in docs/api/orders.md)
+  /** Confirms the carrier's payout of a dispatched COD order; the same payout again answers the settled order. */
+  settleCodOrder(
+    id: string,
+    body: SettleAdminCodOrderBody,
+    options?: CallOptions,
+  ): Result<AdminOrder>;
+  closeCodOrder(
+    id: string,
+    body: CloseAdminCodOrderBody,
+    options?: CallOptions,
+  ): Result<AdminOrder>;
+  resolveCodAttention(
+    id: string,
+    attentionId: string,
+    body: ResolveAdminCodAttentionBody,
+    options?: CallOptions,
+  ): Result<AdminOrder>;
+  listCodAttention(options?: AdminPageOptions): Result<AdminCodAttentionList>;
+
   // shipments (ADR 0029 decision 10; `orders.read` to see, `orders.write` to act). Carrier writes are never retried.
   listShipments(id: string, options?: CallOptions): Result<AdminShipmentList>;
   /**
@@ -345,6 +375,17 @@ export interface AdminClient {
   reconcileShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   cancelShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
   refreshShipment(id: string, shipmentId: string, options?: CallOptions): Result<AdminShipment>;
+  /**
+   * COD only (ADR 0063 §6): the operator confirms, with a reason, that the waybill of an open create or cancel claim does
+   * not exist at the carrier. A create claim settles `failed`, a cancel claim `cancelled`; the order's stock holds clear.
+   * `409 rule_violation` `no_open_operation`, `not_cod_shipment`, `cod_dispatched`, `cod_order_not_open`.
+   */
+  confirmShipmentAbsent(
+    id: string,
+    shipmentId: string,
+    body: ConfirmAdminShipmentAbsentBody,
+    options?: CallOptions,
+  ): Result<AdminShipment>;
   /**
    * The label as a PDF `Blob` (the API checked it is a PDF). A browser can also open the route itself as a download:
    * it is a `GET` with the session cookie and no CSRF header.
@@ -371,6 +412,17 @@ export interface AdminClient {
   listPayments(options?: AdminListPaymentsOptions): Result<AdminPaymentPage>;
   /** Closes an attention item (journaled with the admin); the code stays as a record. */
   clearPaymentAttention(paymentId: string, options?: CallOptions): Result<AdminPayment>;
+  /**
+   * Resolves an `unknown` or `processing` full refund from operator evidence (ADR 0062 §5). `409 rule_violation`
+   * `refund_resolution_conflict`, `refund_resolution_stale` or `refund_resolution_not_allowed` (also while a send may
+   * still be running); a missing or foreign refund is 404. The provider is never called.
+   */
+  resolveRefund(
+    paymentId: string,
+    refundId: string,
+    body: ResolveAdminRefundBody,
+    options?: CallOptions,
+  ): Result<AdminRefundResolutionResult>;
 
   // attributes
   createAttribute(body: CreateAdminAttributeBody, options?: CallOptions): Result<AdminAttribute>;
@@ -484,6 +536,13 @@ export interface AdminClient {
    */
   setEmailRouteMode(body: SetAdminEmailRouteBody, options?: CallOptions): Result<AdminEmailRoute>;
   getIntegration(id: string, options?: CallOptions): Result<AdminIntegrationDetail>;
+  /** Owner-only read of the current COD payout details for an installed shipping integration. */
+  getCodBankProfile(id: string, options?: CallOptions): Result<GetAdminCodBankProfileResult>;
+  putCodBankProfile(
+    id: string,
+    body: PutAdminCodBankProfileBody,
+    options?: CallOptions,
+  ): Result<PutAdminCodBankProfileResult>;
   /** Explicit read-only probe of a complete saved version; no key/password accepted. */
   checkIntegration(
     id: string,
@@ -783,6 +842,13 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
       call("markOrderPaid", { pathParams: { id }, body, options: opts }),
     markOrderFulfilled: (id, opts) =>
       call("markOrderFulfilled", { pathParams: { id }, options: opts }),
+    settleCodOrder: (id, body, opts) =>
+      call("settleCodOrder", { pathParams: { id }, body, options: opts }),
+    closeCodOrder: (id, body, opts) =>
+      call("closeCodOrder", { pathParams: { id }, body, options: opts }),
+    resolveCodAttention: (id, attentionId, body, opts) =>
+      call("resolveCodAttention", { pathParams: { id, attentionId }, body, options: opts }),
+    listCodAttention: (opts) => call("listCodAttention", { options: opts }),
 
     listShipments: (id, opts) => call("listShipments", { pathParams: { id }, options: opts }),
     createShipment: (id, body, opts) =>
@@ -793,6 +859,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
       call("cancelShipment", { pathParams: { id, shipmentId }, options: opts }),
     refreshShipment: (id, shipmentId, opts) =>
       call("refreshShipment", { pathParams: { id, shipmentId }, options: opts }),
+    confirmShipmentAbsent: (id, shipmentId, body, opts) =>
+      call("confirmShipmentAbsent", { pathParams: { id, shipmentId }, body, options: opts }),
     getShipmentLabel: (id, shipmentId, opts) =>
       call("getShipmentLabel", { pathParams: { id, shipmentId }, options: opts }),
 
@@ -825,6 +893,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     },
     clearPaymentAttention: (paymentId, opts) =>
       call("clearPaymentAttention", { pathParams: { paymentId }, options: opts }),
+    resolveRefund: (paymentId, refundId, body, opts) =>
+      call("resolveRefund", { pathParams: { paymentId, refundId }, body, options: opts }),
 
     createAttribute: (body, opts) => call("createAttribute", { body, options: opts }),
     listAttributes: (opts) => call("listAttributes", { options: opts }),
@@ -887,6 +957,10 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     listIntegrations: (opts) => call("listIntegrations", { options: opts }),
     setEmailRouteMode: (body, opts) => call("setEmailRouteMode", { body, options: opts }),
     getIntegration: (id, opts) => call("getIntegration", { pathParams: { id }, options: opts }),
+    getCodBankProfile: (id, opts) =>
+      call("getCodBankProfile", { pathParams: { id }, options: opts }),
+    putCodBankProfile: (id, body, opts) =>
+      call("putCodBankProfile", { pathParams: { id }, body, options: opts }),
     checkIntegration: (id, body, opts) =>
       call("checkIntegration", { pathParams: { id }, body, options: opts }),
     putIntegrationSecret: (id, field, body, opts) =>

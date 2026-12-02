@@ -1,3 +1,5 @@
+import { Test } from "@nestjs/testing";
+import { STUB_ONLY_COD_CARRIER_CODES } from "../shipping/registry/cod-carrier-policy.js";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { SearchEnv, SecretsKeyRing } from "@fluxkit/config";
 import type { AdminRole } from "@fluxkit/core";
@@ -39,6 +41,10 @@ export const TEST_EMAIL_FROM = Object.freeze({
 export const TEST_STOREFRONT_PUBLIC_URL = "https://shop.example.com";
 
 export interface StartAppOptions {
+  /** Only Nest test composition can replace the fixed carrier gate. */
+  stubOnlyCodCarrierCodes?: readonly string[];
+  /** The database the app runs on; defaults to `DATABASE_URL` (a scratch `_test` database of one spec, for example). */
+  databaseUrl?: string;
   enabledFeatures?: string[];
   featuresDir?: string;
   /**
@@ -87,6 +93,10 @@ export interface StartAppOptions {
   orderPaymentTtlMinutes?: number;
   /** `ORDER_GUEST_ACCESS_DAYS`; defaults to 90. */
   orderGuestAccessDays?: number;
+  /** `ORDER_COD_DISPATCH_TTL_HOURS`; defaults to 72. */
+  orderCodDispatchTtlHours?: number;
+  /** `PAYMENT_COD_ENABLED` and `PAYMENT_COD_MAX_AMOUNT`; defaults to COD off. */
+  cashOnDelivery?: { enabled: boolean; maxAmount: number | null };
   /**
    * `MAX_OPEN_ORDERS`; defaults to a huge number here, NOT to 3: many specs place more than 3 orders for one email in one
    * app. The specs of the limit itself (`checkout-open-orders.spec.ts`) pass the number they test.
@@ -137,9 +147,10 @@ export interface StartAppOptions {
 export async function startApp(options: StartAppOptions = {}): Promise<RunningApp> {
   const authenticator =
     options.adminAuthenticator ?? new AllowAllAdminAuthenticator(options.adminPrincipal?.role);
+  const stubOnlyCodes = options.stubOnlyCodCarrierCodes;
   const app = await createApp(
     {
-      databaseUrl: requireEnv("DATABASE_URL"),
+      databaseUrl: options.databaseUrl ?? requireEnv("DATABASE_URL"),
       rateLimitStore: options.rateLimitStore,
       redisUrl: options.redisUrl,
       enabledFeatures: options.enabledFeatures ?? [],
@@ -153,6 +164,8 @@ export async function startApp(options: StartAppOptions = {}): Promise<RunningAp
       cartTtlDays: options.cartTtlDays,
       orderPaymentTtlMinutes: options.orderPaymentTtlMinutes,
       orderGuestAccessDays: options.orderGuestAccessDays,
+      orderCodDispatchTtlHours: options.orderCodDispatchTtlHours,
+      cashOnDelivery: options.cashOnDelivery,
       orderTokenSecret: options.orderTokenSecret ?? TEST_ORDER_TOKEN_SECRET,
       secretsKeyRing: options.secretsKeyRing ?? null,
       emailProviderDelegated: options.emailRouteDelegated ?? false,
@@ -181,6 +194,17 @@ export async function startApp(options: StartAppOptions = {}): Promise<RunningAp
       search: options.search,
     },
     {
+      ...(stubOnlyCodes === undefined
+        ? {}
+        : {
+            composeTestApp: async (root, adapter, logger) => {
+              const testing = await Test.createTestingModule({ imports: [root] })
+                .overrideProvider(STUB_ONLY_COD_CARRIER_CODES)
+                .useValue(Object.freeze([...stubOnlyCodes]))
+                .compile();
+              return testing.createNestApplication<NestExpressApplication>(adapter, { logger });
+            },
+          }),
       adminAuthenticator: authenticator === "production-default" ? undefined : authenticator,
       rateLimits: options.rateLimits,
       rateLimitKeyPrefix: options.rateLimitKeyPrefix,

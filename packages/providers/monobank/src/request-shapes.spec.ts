@@ -66,6 +66,19 @@ describe("request shapes", () => {
     expect(request?.rawBody).not.toContain(STUB_TOKEN);
   });
 
+  it("sends a discounted order's amount as the invoice amount and no basket (discounts plan 8)", async () => {
+    // What the API hands over for an order with a discount: the immutable discounted total and no lines, because the
+    // gross lines do not add up to it (core `buildPaymentLines` answers sum_mismatch).
+    const { provider } = providerOn(stub);
+    await createdInvoice(provider, { amount: { amount: 112_500, currency: "UAH" }, lines: [] });
+    const body = stub.requests.at(-1)?.body as Record<string, unknown>;
+    expect(body.amount).toBe(112_500);
+    expect(body.merchantPaymInfo).toEqual({
+      reference: PAYMENT_ID,
+      destination: "Замовлення 7K3M-9QX2",
+    });
+  });
+
   it("rounds the validity down to whole seconds", async () => {
     const { provider } = providerOn(stub);
     await createdInvoice(provider, { expiresAt: new Date(NOW.getTime() + 300_999) });

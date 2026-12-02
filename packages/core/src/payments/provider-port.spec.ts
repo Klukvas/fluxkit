@@ -53,7 +53,7 @@ describe("payment provider port constants", () => {
   it("paymentProviderMetadata checks the code", () => {
     expect(paymentProviderMetadata("monobank")).toEqual({ code: "monobank" });
     expect(Object.isFrozen(paymentProviderMetadata("fake"))).toBe(true);
-    for (const code of ["", "Monobank", "mono-bank", "1mono", "a".repeat(65)]) {
+    for (const code of ["", "cod", "Monobank", "mono-bank", "1mono", "a".repeat(65)]) {
       expect(() => paymentProviderMetadata(code), code).toThrow(RangeError);
     }
   });

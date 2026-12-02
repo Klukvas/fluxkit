@@ -22,8 +22,15 @@ export const ERASURE_BLOCKER_REASONS = Object.freeze([
 
 export type ErasureBlockerReason = (typeof ERASURE_BLOCKER_REASONS)[number];
 
-/** Orders that still await payment or fulfilment. `paid` is open until it is fulfilled or cancelled. */
-const OPEN_ORDER_STATUSES: readonly OrderStatus[] = ["awaiting_payment", "paid"];
+/**
+ * Orders that still await payment or fulfilment. `paid` is open until it is fulfilled or cancelled; a dispatched COD
+ * order (`fulfilled_unpaid`) is open until its payout or closure, so an erasure never orphans a live receivable (ADR 0063).
+ */
+const OPEN_ORDER_STATUSES: readonly OrderStatus[] = [
+  "awaiting_payment",
+  "paid",
+  "fulfilled_unpaid",
+];
 
 /** A payment attempt that may still move money or answer (`LIVE_PAYMENT_STATUSES` of the payment machine). */
 const LIVE_PAYMENT_ATTEMPT_STATUSES: readonly PaymentStatus[] = [

@@ -3,6 +3,7 @@ import { deepFreeze } from "../catalog/test-support.js";
 import {
   BACKORDER_HOLD_DAYS,
   GUEST_ACCESS_DAYS,
+  ORDER_COD_DISPATCH_TTL_HOURS,
   ORDER_PAYMENT_TTL_MINUTES,
   RESERVATION_GRACE_MINUTES,
   guestAccessExpiresAt,
@@ -10,12 +11,14 @@ import {
   isGuestAccessValid,
   orderExpiresAt,
   backorderHoldUntil,
+  codDispatchDeadline,
   reservationExpiresAt,
 } from "./expiry.js";
 
 const at = (iso: string): Date => new Date(iso);
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 describe("limits", () => {
   it("are the numbers of the plan", () => {
@@ -199,5 +202,43 @@ describe("backorderHoldUntil", () => {
     const now = deepFreeze(at("2026-10-17T12:00:00.000Z"));
     backorderHoldUntil(now);
     expect(now.getTime()).toBe(at("2026-10-17T12:00:00.000Z").getTime());
+  });
+});
+
+describe("codDispatchDeadline (ADR 0063 §5)", () => {
+  const placed = at("2026-11-30T12:00:00.000Z");
+
+  it("has the range and default of the ADR (quiz answer 7)", () => {
+    expect(ORDER_COD_DISPATCH_TTL_HOURS).toEqual({ min: 1, max: 720, default: 72 });
+    expect(Object.isFrozen(ORDER_COD_DISPATCH_TTL_HOURS)).toBe(true);
+  });
+
+  it("adds the dispatch time in whole hours to the placement time", () => {
+    expect(codDispatchDeadline(placed, 72)).toEqual(at("2026-12-03T12:00:00.000Z"));
+  });
+
+  it("accepts 1 and 720 hours, refuses 0, 721 and everything else (RangeError: it is configuration)", () => {
+    expect(codDispatchDeadline(placed, 1).getTime() - placed.getTime()).toBe(HOUR);
+    expect(codDispatchDeadline(placed, 720).getTime() - placed.getTime()).toBe(720 * HOUR);
+    for (const hours of [0, 721, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "72", null]) {
+      expect(() => codDispatchDeadline(placed, hours as number), String(hours)).toThrow(RangeError);
+    }
+  });
+
+  it("refuses an invalid date and an overflow, and does not change its input", () => {
+    expect(() => codDispatchDeadline(new Date(Number.NaN), 72)).toThrow(RangeError);
+    expect(() => codDispatchDeadline("2026-11-30" as unknown as Date, 72)).toThrow(RangeError);
+    expect(() => codDispatchDeadline(new Date(8_640_000_000_000_000), 1)).toThrow(RangeError);
+    const before = placed.getTime();
+    const result = codDispatchDeadline(placed, 72);
+    expect(placed.getTime()).toBe(before);
+    expect(result).not.toBe(placed);
+  });
+
+  it("is a deadline the reservations outlive by the usual grace", () => {
+    const deadline = codDispatchDeadline(placed, 72);
+    expect(reservationExpiresAt(deadline).getTime() - deadline.getTime()).toBe(
+      RESERVATION_GRACE_MINUTES * MINUTE,
+    );
   });
 });

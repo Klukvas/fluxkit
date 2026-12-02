@@ -30,10 +30,23 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `cart` | `id`, `created_at`, `updated_at`, `expires_at` | none | D5 | not_applicable | not_applicable |  |
 | `cart` | `token_hash` | secret hash (H) | D5 | excluded | cascade | A hash is never exported. |
 | `cart` | `customer_id` | pseudonymous (Q) | D5 | excluded | cascade | Internal id; the export is already scoped to the subject. |
+| `cart` | `discount_selection` | pseudonymous (Q) | D5 | included | cascade | The code selected in the cart ({v, source, code}); cleared with the cart, its expiry or the account. |
 | `cart_item` | `id`, `cart_id`, `created_at`, `updated_at` | none | D5 | not_applicable | not_applicable |  |
 | `cart_item` | `variant_id` | pseudonymous (Q) | D5 | excluded | cascade | Internal id; the export shows the SKU and title of the line. |
 | `cart_item` | `quantity`, `seen_unit_amount`, `seen_currency` | pseudonymous (Q) | D5 | included | cascade |  |
 | `category` | all 9 columns | none | D24 | not_applicable | not_applicable | |
+| `cod_attention` | `id`, `order_id`, `shipment_id` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
+| `cod_attention` | `code`, `amount`, `currency`, `created_at`, `resolved_at` | pseudonymous (Q) | D14 | excluded | keep | Internal cash-on-delivery work item for staff (ADR 0063 §10); shown in the admin only, never exported. |
+| `cod_attention` | `payout_reference` | free text (F) | D14 | excluded | keep | The payout reference of a payout that could not settle the order; staff work item, cleared from view by resolution and never shown to the customer, so not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
+| `cod_attention` | `resolution_note` | free text (F) | D15 | excluded | keep | Admin free text that may name staff; admins are told not to type personal data. Staff work item, not exported. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
+| `cod_attention` | `resolved_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
+| `cod_bank_profile_version` | `id`, `provider_code`, `version`, `currency`, `created_at` | none | D22 | not_applicable | not_applicable |  |
+| `cod_bank_profile_version` | `contract_number`, `merchant_tax_id`, `iban` | personal (P) | D22 | excluded | out_of_scope | The merchant agreement and account identify the shop and can identify a sole proprietor. Customer subject actions concern the shopper. |
+| `cod_bank_profile_version` | `created_by` | staff (S) | D22 | excluded | set_null | The creator is a staff account and its foreign key clears on staff deletion. |
+| `cod_payout` | `id`, `order_id`, `shipment_id` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
+| `cod_payout` | `carrier`, `waybill`, `gross_amount`, `net_amount`, `currency`, `created_at` | pseudonymous (Q) | D14 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
+| `cod_payout` | `payout_reference` | free text (F) | D14 | included | keep | The carrier's payout reference, part of the settlement line (D14, not D10): exported in orders[].codPayout and kept for accounting; its copy in sales_order.payment_reference is classed with that column. |
+| `cod_payout` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `customer` | `id` | pseudonymous (Q) | D1 | included | delete_row |  |
 | `customer` | `email`, `first_name`, `last_name`, `phone` | personal (P) | D1 | included | delete_row |  |
 | `customer` | `password_hash` | secret hash (H) | D2 | excluded | delete_row | A hash is never exported. |
@@ -83,11 +96,14 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `option_value` | all 7 columns | none | D24 | not_applicable | not_applicable | |
 | `order_adjustment` | `id`, `order_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `order_adjustment` | `kind`, `code`, `label`, `amount`, `included_in_price`, `source`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `order_discount` | `id`, `order_id`, `adjustment_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
+| `order_discount` | `source_id` | pseudonymous (Q) | D11 | excluded | keep | Id of the discount definition in the feature that owned it; meaningless without the feature, the code is exported. |
+| `order_discount` | `source`, `revision`, `code`, `type`, `currency`, `basis_points`, `configured_amount`, `merchandise_amount`, `shipping_amount`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `order_item` | `id`, `order_id`, `product_id`, `variant_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
-| `order_item` | `position`, `sku`, `product_title`, `variant_title`, `option_values`, `image_url`, `unit_amount`, `compare_at_amount`, `quantity`, `line_total`, `currency`, `requires_shipping`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `order_item` | `position`, `sku`, `product_title`, `variant_title`, `option_values`, `image_url`, `unit_amount`, `compare_at_amount`, `quantity`, `line_total`, `discount_amount`, `currency`, `requires_shipping`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `order_item_reservation` | all 2 columns | none | D24 | not_applicable | not_applicable | |
 | `order_shipping` | `order_id`, `method_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
-| `order_shipping` | `method_code`, `kind`, `provider_code`, `provider_service`, `title`, `amount`, `currency`, `payer`, `estimated_carrier_amount`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `order_shipping` | `method_code`, `kind`, `provider_code`, `provider_service`, `title`, `amount`, `discount_amount`, `currency`, `payer`, `estimated_carrier_amount`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `order_shipping` | `destination` | pseudonymous (Q) | D11 | included | keep | Public pickup point data of the carrier, no contact data; a point near home is quasi-identifying but public. |
 | `order_status_change` | `id`, `order_id` | pseudonymous (Q) | D11 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `order_status_change` | `from_status`, `to_status`, `actor_type`, `created_at` | pseudonymous (Q) | D11 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
@@ -102,9 +118,10 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `payment_event` | `source`, `provider_status`, `provider_modified_at`, `amount`, `final_amount`, `currency`, `failure_code`, `applied`, `from_status`, `to_status`, `created_at` | pseudonymous (Q) | D14 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `payment_event` | `actor_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `payment_refund` | `id`, `payment_id`, `idempotency_key` | pseudonymous (Q) | D14 | excluded | keep | Internal id or provider reference only the shop can use. |
-| `payment_refund` | `amount`, `currency`, `payment_amount`, `status`, `reason`, `provider_modified_at`, `failure_code`, `created_at`, `updated_at` | pseudonymous (Q) | D14 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
+| `payment_refund` | `amount`, `currency`, `payment_amount`, `status`, `reason`, `provider_modified_at`, `failure_code`, `created_at`, `updated_at`, `resolution_outcome`, `resolved_at` | pseudonymous (Q) | D14 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `payment_refund` | `note` | free text (F) | D15 | excluded | keep | Admin free text that may name staff (the amounts and statuses are exported); admins are told not to type personal data. |
-| `payment_refund` | `actor_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
+| `payment_refund` | `actor_admin_id`, `resolution_actor_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
+| `payment_refund` | `resolution_evidence_reference` | pseudonymous (Q) | D14 | excluded | keep | Restricted operational evidence: an opaque case or document id in the operator system (pattern-checked, never a URL, account or card number); shown only to payments.refund readers, never exported, logged or sent in events. |
 | `price` | all 7 columns | none | D24 | not_applicable | not_applicable | |
 | `privacy_request` | `id`, `kind`, `subject_kind`, `channel`, `status`, `received_at`, `due_at`, `completed_at`, `result` | pseudonymous (Q) | D25 | included | keep | Proof that a request was answered and the data to re-apply an erasure after a backup restore; never contact data. Deleted by job 12 after the retention period (ADR 0033 decision 8). |
 | `privacy_request` | `subject_customer_id` | pseudonymous (Q) | D25 | excluded | keep | Internal id of a possibly deleted customer, kept to re-apply the erasure after a backup restore. Proof that a request was answered and the data to re-apply an erasure after a backup restore; never contact data. Deleted by job 12 after the retention period (ADR 0033 decision 8). |
@@ -118,31 +135,33 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `product_type` | all 7 columns | none | D24 | not_applicable | not_applicable | |
 | `product_type_attribute` | all 6 columns | none | D24 | not_applicable | not_applicable | |
 | `product_type_option` | all 5 columns | none | D24 | not_applicable | not_applicable | |
-| `reservation` | `id`, `variant_id`, `location_id`, `quantity`, `status`, `expires_at`, `created_at`, `updated_at` | none | D21 | not_applicable | not_applicable |  |
+| `reservation` | `id`, `variant_id`, `location_id`, `quantity`, `status`, `expires_at`, `expiry_held`, `created_at`, `updated_at` | none | D21 | not_applicable | not_applicable |  |
 | `reservation` | `reference` | pseudonymous (Q) | D21 | excluded | keep | May hold an order number; expires with the reservation. |
 | `sales_order` | `email`, `phone`, `first_name`, `last_name` | personal (P) | D6 | included | anonymise |  |
 | `sales_order` | `shipping_address`, `billing_address` | personal (P) | D7 | included | anonymise |  |
-| `sales_order` | `number`, `status`, `locale`, `currency`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
-| `sales_order` | `id` | pseudonymous (Q) | D8 | excluded | keep | Internal id; the export identifies an order by its number. |
+| `sales_order` | `number`, `status`, `locale`, `currency`, `payment_method`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `sales_order` | `id`, `cod_shipment_id`, `cod_bank_profile_version_id` | pseudonymous (Q) | D8 | excluded | keep | Internal id; the export identifies an order by its number. |
+| `sales_order` | `cod_closure_disposition` | pseudonymous (Q) | D8 | excluded | keep | Internal operational data of a COD closure (`returned` or `lost`, ADR 0063 §3); admin only, the export shows the status. |
+| `sales_order` | `cod_closure_evidence`, `cancellation_reason` | free text (F) | D10 | included | anonymise |  |
 | `sales_order` | `customer_id` | pseudonymous (Q) | D8 | excluded | set_null | Detached by the customer delete (ADR 0019 foreign key). |
 | `sales_order` | `access_token_hash`, `access_expires_at` | secret hash (H) | D9 | excluded | clear | A hash is never exported; the guest link stops working after anonymisation. |
 | `sales_order` | `idempotency_key` | secret hash (H) | D9 | excluded | keep | A random client key with no personal content; a hash is never exported. |
 | `sales_order` | `request_fingerprint` | secret hash (H) | D9 | excluded | anonymise | Unsalted hash of the checkout request: replaced by a hash of random bytes, because it could confirm a guess of the erased contact data. |
-| `sales_order` | `cancellation_reason` | free text (F) | D10 | included | anonymise |  |
 | `sales_order` | `contact_erased_at` | pseudonymous (Q) | D6 | included | anonymise | Set by the anonymisation itself (core ORDER_ANONYMISATION_PLAN, set_erased_at): it marks the contact as erased. |
 | `sales_order` | `payment_reference` | free text (F) | D10 | included | keep | Bank or provider reference needed for accounting; the admin UI says not to type names here. |
 | `search_index_state` | all 18 columns | none | D24 | not_applicable | not_applicable | |
 | `search_sync_queue` | all 8 columns | none | D24 | not_applicable | not_applicable | |
 | `search_synonym_group` | `id`, `locale`, `terms`, `created_at`, `updated_at` | none | D24 | not_applicable | not_applicable |  |
 | `search_synonym_group` | `created_by_admin_id` | staff (S) | D24 | excluded | set_null | Admin actor id; admin ids are not exported. |
-| `shipment` | `next_track_at`, `tracking_attempts` | none | D13 | not_applicable | not_applicable |  |
-| `shipment` | `id`, `order_id`, `provider_ref`, `integration_credential_version_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
-| `shipment` | `provider_code`, `provider_service`, `status`, `carrier_status_code`, `carrier_status_at`, `tracking_number`, `client_reference`, `declared_value_amount`, `currency`, `carrier_cost_amount`, `payer`, `weight_grams`, `length_mm`, `width_mm`, `height_mm`, `seats`, `created_at`, `updated_at`, `cancelled_at`, `delivered_at` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
+| `shipment` | `next_track_at`, `tracking_attempts`, `operation`, `operation_claimed_at` | none | D13 | not_applicable | not_applicable |  |
+| `shipment` | `id`, `order_id`, `provider_ref`, `integration_credential_version_id`, `operation_token`, `cod_bank_profile_version_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
+| `shipment` | `provider_code`, `provider_service`, `status`, `carrier_status_code`, `carrier_status_at`, `tracking_number`, `client_reference`, `declared_value_amount`, `currency`, `carrier_cost_amount`, `payer`, `weight_grams`, `length_mm`, `width_mm`, `height_mm`, `seats`, `created_at`, `updated_at`, `cancelled_at`, `delivered_at`, `cod_amount`, `cod_currency`, `cod_confirmed_amount`, `cod_confirmed_currency` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `shipment` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `shipment_status_change` | `id`, `shipment_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `shipment_status_change` | `from_status`, `to_status`, `carrier_status_code`, `actor_type`, `created_at` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `shipment_status_change` | `actor_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
-| `shipping_method` | all 14 columns | none | D24 | not_applicable | not_applicable | |
+| `shipment_status_change` | `reason` | free text (F) | D13 | excluded | keep | Operator's reason in the append-only shipment journal (ADR 0063 §6, confirmed absence): journal text, unlike cancellation_reason not exported and not anonymised, because the journal is trigger-protected and is not part of the export; operators are told not to type personal data. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
+| `shipping_method` | all 15 columns | none | D24 | not_applicable | not_applicable | |
 | `shipping_provider_setting` | `provider_code`, `updated_at` | none | D22 | not_applicable | not_applicable |  |
 | `shipping_provider_setting` | `settings` | personal (P) | D22 | excluded | out_of_scope | Sender profile of the shop (name, phone, email, company); a sole proprietor is a natural person. The owner edits it; it is not data of a shopper. |
 | `shipping_provider_setting` | `updated_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
@@ -178,7 +197,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | D19 | Staff sign-in | Removed after expiry by the expired-session cleanup |
 | D20 | Accountability (LI) | Forever; set to NULL when the admin user is deleted |
 | D21 | Inventory journal | Forever, append-only |
-| D22 | Sending parcels (C, LI) | Until the owner changes it |
+| D22 | Sending parcels and configuring COD payouts (C, LI) | Sender profile and active COD details: until the owner changes them. Replaced COD versions remain until authorized maintenance removes superseded rows. No timed purge. Versions referenced by orders or shipments are retained while either reference exists, including after settlement or anonymisation. Restricted database backups also contain these columns. |
 | D23 | Catalog images | Job 7 removes abandoned uploads |
 | D24 | No personal data (catalog, pricing, inventory, shipping methods, search, health) | Not applicable |
 | D25 | Accountability (L, LI) | Requests 1095 days after completion, audit events 365 days; only when `ORDER_CONTACT_RETENTION_DAYS` is set (job 12) |

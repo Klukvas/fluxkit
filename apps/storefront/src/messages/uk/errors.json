@@ -27,6 +27,7 @@
   "errors.shipping_provider_unavailable": "Служба доставки зараз недоступна. Спробуйте пізніше або оберіть інший спосіб.",
   "errors.payment_provider_unavailable": "Платіжний сервіс зараз недоступний. Спробуйте пізніше.",
   "errors.search_unavailable": "Пошук зараз недоступний. Перегляньте каталог.",
+  "errors.discount_unavailable": "Цей код не можна застосувати до цього кошика.",
   "errors.rule.variant_not_sellable": "Цей варіант товару зараз недоступний для замовлення.",
   "errors.rule.quantity_limit": "Така кількість перевищує дозволену для одного товару.",
   "errors.rule.too_many_lines": "У кошику забагато різних товарів.",
@@ -71,5 +72,9 @@
   "errors.rule.payment_window_too_short": "Лишилося замало часу, щоб оплатити це замовлення онлайн.",
   "errors.rule.payment_not_available": "Онлайн-оплата для цього замовлення недоступна.",
   "errors.rule.erasure_blocked": "Акаунт не можна видалити, доки триває замовлення, платіж чи відправлення.",
-  "errors.rule.export_too_large": "Ваших даних забагато для одного завантаження. Зверніться до магазину."
+  "errors.rule.export_too_large": "Ваших даних забагато для одного завантаження. Зверніться до магазину.",
+  "errors.rule.payment_method_required": "Виберіть спосіб оплати.",
+  "errors.rule.payment_method_unavailable": "Цей спосіб оплати більше недоступний. Виберіть знову.",
+  "errors.rule.payment_method_stale": "Спосіб оплати змінено. Перевірте замовлення та виберіть знову.",
+  "errors.rule.cod_waybill_pending": "Це замовлення вже передається перевізнику, тому скасувати його тут не можна. Зверніться до магазину, щоб скасувати його."
 }

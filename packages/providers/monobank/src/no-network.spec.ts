@@ -58,8 +58,9 @@ describe("no network in tests, and only api.monobank.ua in the plugin", () => {
       }
     }
     expect([...https]).toEqual(["api.monobank.ua"]);
-    // The page host allow-list (M23) is the documented example host only; it is never called, only compared.
-    expect(MONOBANK_PAGE_HOSTS).toEqual(["pay.mbnk.biz"]);
+    // The page host allow-list (M23): the documented example host and the host a live test invoice answered (S1,
+    // 2026-12-02). It is never called, only compared.
+    expect(MONOBANK_PAGE_HOSTS).toEqual(["pay.mbnk.biz", "pay.monobank.ua"]);
     expect([...http]).toEqual(["127.0.0.1"]);
   });
 

@@ -1,4 +1,4 @@
-import { Inject, Injectable, SetMetadata } from "@nestjs/common";
+import { Inject, Injectable, Optional, SetMetadata } from "@nestjs/common";
 import {
   CARRIER_REFERENCE_PATTERN,
   MAX_PROVIDER_CODES,
@@ -10,6 +10,8 @@ import {
   SHIPPING_PROVIDER_METADATA,
   SHIPPING_PROVIDER_TIMEOUTS_MS,
   shippingProviderMetadata,
+  type CashOnDeliveryCapability,
+  type CodShippingRoute,
   type CityResult,
   type EstimateRequest,
   type Money,
@@ -24,6 +26,12 @@ import {
   type WaybillLookup,
   type WaybillRequest,
 } from "@fluxkit/core";
+import {
+  buildCodService,
+  isConfiguredStubCodProtocol,
+  parseCodEcho,
+  type StubCodProtocol,
+} from "./cod-request.js";
 import {
   carrierCodesOf,
   hasCarrierCode,
@@ -68,6 +76,8 @@ export const NOVA_POST_PROVIDER_CODE = "nova_post";
 export const NOVA_POST_HTTP = Symbol("fluxkit:nova-post-http");
 export const NOVA_POST_LOGGER = Symbol("fluxkit:nova-post-logger");
 
+const STUB_COD_PROTOCOL = Symbol("nova-post-stub-cod-protocol");
+
 const CAPABILITIES: ShippingCapabilities = Object.freeze({
   pickupPoints: true,
   estimate: true,
@@ -86,6 +96,13 @@ export const NOVA_POST_CATEGORIES: Readonly<Record<PickupPointKind, readonly str
 
 /** Largest page the plugin asks for (H15: settlements accept 100, divisions 101, shipments more). */
 export const NOVA_POST_PAGE_LIMIT = 100;
+
+/**
+ * Shortest city search the carrier accepts. Production answered `422` with the key `textSearch` for two-letter queries
+ * ("Ки", "Од") on 2026-12-02, while core lets a shopper search from two characters; a shorter query finds nothing
+ * without a call, so the storefront shows "no results" instead of "carrier unavailable, retry in 30 seconds".
+ */
+export const NOVA_POST_CITY_SEARCH_MIN_LENGTH = 3;
 
 /** Most pages one city list reads (branches first, then lockers), and how many are in flight at once. */
 export const NOVA_POST_LIST_MAX_PAGES = 15;
@@ -173,6 +190,22 @@ function caught(error: unknown): ProviderResult<never> {
   throw error;
 }
 
+const PRIVATE_WIRE_CODES: ReadonlySet<string> = new Set([
+  "too_large",
+  "aborted",
+  "malformed_answer",
+  "credential_revoked",
+  "credential_unavailable",
+  "timeout",
+  "network",
+  PROVIDER_CODE_NOT_SENT,
+]);
+
+/** Even when authorization is shared with a freight request, don't forward its carrier-provided codes. */
+function privateWireCodes(error: NovaPostCallError): readonly string[] {
+  return error.codes.filter((code) => /^[1-5][0-9]{2}$/.test(code) || PRIVATE_WIRE_CODES.has(code));
+}
+
 function malformed(operation: string): NovaPostCallError {
   return new NovaPostCallError(operation, "unavailable", ["malformed_answer"]);
 }
@@ -183,10 +216,30 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
   readonly code = NOVA_POST_PROVIDER_CODE;
   readonly capabilities = CAPABILITIES;
 
+  declare readonly cashOnDelivery?: CashOnDeliveryCapability;
+  private readonly codProtocol: StubCodProtocol | undefined;
+
   constructor(
     @Inject(NOVA_POST_HTTP) private readonly http: NovaPostHttp,
     @Inject(NOVA_POST_LOGGER) private readonly logger: NovaPostLogger,
-  ) {}
+    @Optional() @Inject(STUB_COD_PROTOCOL) protocol?: StubCodProtocol,
+  ) {
+    if (protocol !== undefined && http.isStubLoopback()) {
+      const fixture = Object.freeze({ ...protocol });
+      this.codProtocol = fixture;
+      if (!isConfiguredStubCodProtocol(fixture)) return;
+      this.cashOnDelivery = Object.freeze({
+        currencies: Object.freeze(["UAH"]),
+        requiresBankProfile: true,
+        maxAmountMinor: fixture.maxAmountMinor,
+        acceptsRoute: (route: CodShippingRoute) =>
+          route.countryCode === "UA" &&
+          route.pointKind === "branch" &&
+          route.pickupPointRef === fixture.branchRef &&
+          route.service === fixture.service,
+      });
+    }
+  }
 
   validateSettings(settings: Readonly<Record<string, unknown>>): readonly ProviderSettingsIssue[] {
     return novaPostSettingsIssues(settings);
@@ -197,10 +250,14 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
     signal: AbortSignal,
   ): Promise<CityResult[]> {
     const operation = "searchCities";
+    const textSearch = input.query.trim();
+    if ([...textSearch].length < NOVA_POST_CITY_SEARCH_MIN_LENGTH) {
+      return [];
+    }
     const limit = Math.min(Math.max(Math.trunc(input.limit), 1), NOVA_POST_PAGE_LIMIT);
     const answer = await this.http.request(
       this.lookup(operation, "/settlements", NOVA_POST_SIZE_CAPS.settlements, {
-        query: { countryCodes: ["UA"], textSearch: input.query.trim(), limit },
+        query: { countryCodes: ["UA"], textSearch, limit },
         // H11: without the header the names are Latin.
         language: languageOf(input.locale),
       }),
@@ -435,6 +492,9 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
     input: WaybillRequest,
     signal: AbortSignal,
   ): Promise<ProviderResult<WaybillCreated>> {
+    // Normal clients have no verified COD protocol. Never turn a collection request into a freight-only label.
+    const cod = input.cod === undefined ? undefined : buildCodService(input, this.codProtocol);
+    if (cod?.ok === false) return cod;
     const operation = "createWaybill";
     const settings = parseNovaPostSettings(input.settings);
     if (settings === undefined) {
@@ -502,14 +562,18 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
     if (input.payer === "sender" && settings.payerContractNumber !== undefined) {
       body.payerContractNumber = settings.payerContractNumber;
     }
+    if (cod !== undefined) body.services = [cod.value];
     try {
       // The JWT first, on its own: when the authorization fails, provably no create left, so the API may settle the
       // shipment `failed` instead of `unknown` (nothing to reconcile; review finding 8).
-      await this.http.jwt(signal, operation);
+      await this.http.jwt(signal, operation, false, cod !== undefined);
     } catch (error) {
       if (error instanceof NovaPostCallError) {
         return providerFailure(error.reason, [
-          ...error.codes.slice(0, MAX_PROVIDER_CODES - 1),
+          ...(cod === undefined ? error.codes : privateWireCodes(error)).slice(
+            0,
+            MAX_PROVIDER_CODES - 1,
+          ),
           PROVIDER_CODE_NOT_SENT,
         ]);
       }
@@ -526,9 +590,14 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
           timeoutMs: SHIPPING_PROVIDER_TIMEOUTS_MS.waybill,
           // Never repeated: a second POST makes a second shipment (H22).
           retryOn401: false,
+          ...(cod === undefined ? {} : { sensitiveDiagnostics: true }),
         },
         signal,
       );
+      if (cod !== undefined && answer.status !== 200 && answer.status !== 201) {
+        // With S1 unverified, no vendor error body proves a COD create was not accepted.
+        return providerFailure("unavailable", [String(answer.status)]);
+      }
       if (answer.status === 422 && !namesRequestField(answer.json)) {
         // A 422 that names no field of ours: production dresses server errors so (H27). The shipment may exist.
         return providerFailure("unavailable", carrierCodesOf(answer.status, answer.json));
@@ -551,9 +620,13 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
           parsed.data.number,
           parsed.data.cost,
           parsed.data.scheduledDeliveryDate,
+          cod === undefined ? undefined : parseCodEcho(parsed.data.services),
         ),
       );
     } catch (error) {
+      if (cod !== undefined && error instanceof NovaPostCallError) {
+        return providerFailure("unavailable", privateWireCodes(error));
+      }
       return caught(error);
     }
   }
@@ -583,11 +656,12 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
             maxBytes: NOVA_POST_SIZE_CAPS.shipments,
             timeoutMs: SHIPPING_PROVIDER_TIMEOUTS_MS.waybill,
             retryOn401: true,
+            sensitiveDiagnostics: true,
           },
           signal,
         );
         if (answer.status !== 200) {
-          return failureOf(answer);
+          return failureOf({ ...answer, json: undefined });
         }
         const envelope = pageSchema.safeParse(answer.json);
         if (!envelope.success) {
@@ -626,6 +700,7 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
                 row.data.number,
                 row.data.totalCost,
                 row.data.scheduledDeliveryDate,
+                this.codProtocol === undefined ? undefined : parseCodEcho(row.data.services),
               ),
             );
           }
@@ -645,7 +720,9 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
         }
       }
     } catch (error) {
-      return caught(error);
+      if (error instanceof NovaPostCallError)
+        return providerFailure(error.reason, privateWireCodes(error));
+      throw error;
     }
     if (!certain) {
       return providerFailure("unavailable", ["scan_limit"]);
@@ -927,6 +1004,7 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
     number: string,
     cost: number | null | undefined,
     scheduled: string | null | undefined,
+    cod?: Money | null,
   ): WaybillCreated {
     const minor = typeof cost === "number" ? hryvniasToMinor(cost) : undefined;
     return {
@@ -934,6 +1012,7 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
       trackingNumber: number,
       carrierCost: minor === undefined ? null : { amount: minor, currency: "UAH" },
       estimatedDeliveryDate: kyivDate(scheduled),
+      ...(cod === undefined ? {} : { cod }),
     };
   }
 }

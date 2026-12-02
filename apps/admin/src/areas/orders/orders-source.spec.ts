@@ -22,8 +22,8 @@ describe("order detail page source guards", () => {
       /^function closeDialog\(\) \{\s*if \(!canCloseOrderDialog\(\{ busy, writing: flight\.pending\(\) \}\)\) return;/,
     );
     // Every dialog closes through it and knows the busy state (it is not dismissible with Escape while busy).
-    expect(code.match(/onClose=\{closeDialog\}/g)).toHaveLength(3);
-    expect(code.match(/busy=\{busy\}/g)).toHaveLength(3);
+    expect(code.match(/onClose=\{closeDialog\}/g)).toHaveLength(7);
+    expect(code.match(/busy=\{busy\}/g)).toHaveLength(7);
   });
 
   it("sends every write through the single flight", () => {

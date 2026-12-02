@@ -46,13 +46,15 @@ function LocaleMenuFrame({
   locale,
   t,
   children,
+  className,
 }: {
   locale: Locale;
   t: Translator;
   children: ReactNode;
+  className?: string;
 }) {
   return (
-    <nav aria-label={t("locale.switcher.label")}>
+    <nav aria-label={t("locale.switcher.label")} className={className}>
       <HeaderDisclosure
         label={t("locale.switcher.current", { name: t(`locale.name.${locale}`) })}
         summary={
@@ -146,16 +148,34 @@ function WithSearch({ pathname }: { pathname: string }) {
  * Keeps the page, the query string and the fragment (the guest order page keeps its token in the fragment, owner answer
  * 8): the links are plain `<a>`, so the browser loads the other locale's page and still sends no fragment to the server.
  */
-export function LocaleSwitcher() {
+function LocaleList() {
   const { locale, t } = useI18n();
   const pathname = usePathname() ?? `/${locale}`;
   return (
-    <LocaleMenuFrame locale={locale} t={t}>
-      <Suspense
-        fallback={<LocaleListView locale={locale} t={t} pathname={pathname} search="" hash="" />}
-      >
-        <WithSearch pathname={pathname} />
-      </Suspense>
+    <Suspense
+      fallback={<LocaleListView locale={locale} t={t} pathname={pathname} search="" hash="" />}
+    >
+      <WithSearch pathname={pathname} />
+    </Suspense>
+  );
+}
+
+/** The same language links in the phone menu, named without another disclosure; plain links also work without JavaScript. */
+export function MenuLanguage() {
+  const { t } = useI18n();
+  return (
+    <nav aria-label={t("locale.switcher.label")} className="fk-menu-language">
+      <LocaleList />
+    </nav>
+  );
+}
+
+/** The row's disclosure; hidden below `sm` only when the header menu carries `MenuLanguage`. */
+export function LocaleSwitcher({ languageInMenu = false }: { languageInMenu?: boolean }) {
+  const { locale, t } = useI18n();
+  return (
+    <LocaleMenuFrame locale={locale} t={t} className={languageInMenu ? "max-sm:hidden" : undefined}>
+      <LocaleList />
     </LocaleMenuFrame>
   );
 }

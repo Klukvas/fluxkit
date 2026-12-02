@@ -10,7 +10,6 @@ import {
   decideRefundFromFact,
   isLivePaymentStatus,
   isProviderPaymentFact,
-  normalizeProviderFact,
   type Money,
   type PaymentOrderOutcome,
   type PaymentStatus,
@@ -22,6 +21,11 @@ import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { OrdersRepository } from "../orders/orders.repository.js";
 import { OrdersService } from "../orders/orders.service.js";
+import {
+  confirmedHistory,
+  isReferenceAttempt,
+  nonCollectionEvidenceKey,
+} from "./attempts/payment-attempt-safety.js";
 import {
   DuplicatePaymentFact,
   PaymentChanges,
@@ -36,10 +40,19 @@ import {
   type PaymentRow,
   type RefundRow,
 } from "./attempts/payments.repository.js";
+import { loadRefundHold } from "./payment-refund-hold.js";
 import { scheduleAfterChange, scheduleAfterPoll } from "./payment-schedule.js";
 import { PaymentProviders } from "./registry/payment-providers.js";
+import {
+  assertObservationClock,
+  decidePaymentObservation,
+  STATUS_PRECEDENCE_PROVIDER,
+} from "./payment-observation-policy.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `system:refund-obligation:<paymentId>:<reason>`: an automatic refund the refund hold kept from being queued. */
+export const REFUND_OBLIGATION_KEY = "system:refund-obligation:";
 
 export type FactSource = "webhook" | "poll";
 
@@ -65,6 +78,11 @@ export interface ApplyFactInput {
   readonly readPaymentId?: string;
   /** Statement and lock timeouts of the transaction (job 11 passes the job limits). */
   readonly limits?: JobLimits;
+  /**
+   * Trusted deterministic lookup generation (the observation set plus the horizon side): a fresh reference observation
+   * after anything new cannot disappear behind unknown-clock poll dedupe, while an identical repeat is one row.
+   */
+  readonly referenceLookupGeneration?: string;
 }
 
 export type ApplyFactResult =
@@ -84,9 +102,27 @@ export type ApplyFactResult =
       readonly orderOutcome: PaymentOrderOutcome | null;
     };
 
+/**
+ * The journal dedupe key of a status read of this attempt. A reference lookup passes its deterministic generation
+ * (`referenceLookupGeneration`), so identical consecutive reads share one row and any new observation starts a new one.
+ */
+export function pollDedupeKey(
+  paymentId: string,
+  fact: ProviderPaymentFact,
+  generation?: string,
+): string {
+  return buildPollDedupeKey(fact, pollDigest(paymentId, generation));
+}
+
 /** The poll dedupe key's refund-list digest, keyed by the attempt so two attempts never share a key. */
-function pollDigest(paymentId: string): (text: string) => string {
-  return (text) => createHash("sha256").update(`${paymentId}\n${text}`, "utf8").digest("hex");
+function pollDigest(paymentId: string, generation?: string): (text: string) => string {
+  return (text) =>
+    createHash("sha256")
+      .update(
+        generation === undefined ? `${paymentId}\n${text}` : `${paymentId}\n${generation}\n${text}`,
+        "utf8",
+      )
+      .digest("hex");
 }
 
 /**
@@ -191,17 +227,26 @@ export class PaymentFactsService {
     if (input.source === "webhook") {
       await this.registry.assertFactAuthority(tx, row, input.verifiedVersionId ?? null);
     }
+    // This immutable binding was admitted from the registered provider at creation. Availability may disappear
+    // while a poll is in flight; that must never disable the bound provider's observation safeguards.
+    const policyCode =
+      row.providerCode === STATUS_PRECEDENCE_PROVIDER ? STATUS_PRECEDENCE_PROVIDER : undefined;
+    assertObservationClock(policyCode, fact);
     const dedupeKey =
       input.source === "webhook"
         ? requireKey(input.webhookDedupeKey)
-        : buildPollDedupeKey(fact, pollDigest(row.id));
+        : pollDedupeKey(row.id, fact, input.referenceLookupGeneration);
     const entry: JournalEntry = { source: input.source, dedupeKey, fact };
     const polled = input.polledPaymentId !== undefined;
     // Authoritative under the attempt lock (every journal row of an attempt is written under it); the unique key is
     // the second guard.
-    if (await this.payments.hasEvent(tx, dedupeKey)) {
+    const duplicate = await this.payments.hasEvent(tx, dedupeKey);
+    if (duplicate) {
+      await this.confirmNonCollection(tx, row, input, dedupeKey);
       if (polled) {
         await this.afterPoll(tx, row, fact, now);
+      } else {
+        await this.scheduleClosed(tx, row, now);
       }
       return { kind: "duplicate", paymentId };
     }
@@ -220,6 +265,8 @@ export class PaymentFactsService {
       row = await this.changes.raiseAttention(tx, row, bound.attentionCode, now);
       if (polled) {
         await this.afterPoll(tx, row, fact, now);
+      } else {
+        await this.scheduleClosed(tx, row, now);
       }
       return { kind: "not_bound", paymentId };
     }
@@ -227,19 +274,27 @@ export class PaymentFactsService {
     // The provider's view before this fact (review F1): an external refund is new only when it shows more than this did.
     const previousFinalAmount =
       row.finalAmount === null ? null : moneyOf(row.finalAmount, row.currency);
-    const decision = normalizeProviderFact(fact, {
-      status: from,
-      providerModifiedAt: row.providerModifiedAt,
-      amount,
-      refunds: refunds.map(refundRecordOf),
-    });
+    const decision = decidePaymentObservation(
+      policyCode,
+      fact,
+      {
+        status: from,
+        providerModifiedAt: row.providerModifiedAt,
+        amount,
+        refunds: refunds.map(refundRecordOf),
+      },
+      row.finalAmount,
+    );
     if (decision.kind !== "apply") {
       row = await this.changes.record(tx, row, { now, applied: false, entry });
+      if (decision.kind !== "stale") await this.confirmNonCollection(tx, row, input, dedupeKey);
       if (decision.kind === "refused" && decision.attentionCode !== null) {
         row = await this.changes.raiseAttention(tx, row, decision.attentionCode, now);
       }
       if (polled) {
         await this.afterPoll(tx, row, fact, now);
+      } else {
+        await this.scheduleClosed(tx, row, now);
       }
       return { kind: "ignored", paymentId };
     }
@@ -273,6 +328,8 @@ export class PaymentFactsService {
     if (decision.attentionCode !== null) {
       row = await this.changes.raiseAttention(tx, row, decision.attentionCode, now);
     }
+
+    await this.confirmNonCollection(tx, row, input, dedupeKey);
 
     let orderOutcome: PaymentOrderOutcome | null = null;
     if (decision.markPaid) {
@@ -336,6 +393,9 @@ export class PaymentFactsService {
           nextCheckAt: row.nextCheckAt,
           checkAttempts: row.checkAttempts,
           refundStatuses: latestRefunds.map((refund) => refundStatusOf(refund.status)),
+          unresolvedClosed: ["failed", "expired", "invalidated"].includes(row.status)
+            ? !confirmedHistory(row, await this.payments.listEvents(tx, row.id))
+            : undefined,
         },
         now,
       );
@@ -345,6 +405,58 @@ export class PaymentFactsService {
       }
     }
     return { kind: "applied", paymentId, from, to, orderOutcome };
+  }
+
+  /** A verified terminal fact can prove non-collection even when the local transition table refuses it. */
+  private async confirmNonCollection(
+    tx: Transaction,
+    row: PaymentRow,
+    input: ApplyFactInput,
+    dedupeKey: string,
+  ): Promise<void> {
+    const fact = input.fact;
+    // Reference closure is established by the shared fenced current-status lookup, never a callback clock.
+    const history = await this.payments.listEvents(tx, row.id);
+    if (isReferenceAttempt(row, history) || input.referenceLookupGeneration !== undefined) return;
+    if (
+      !["failed", "expired", "invalidated"].includes(row.status) ||
+      (fact.status !== "failed" && fact.status !== "expired") ||
+      input.providerCode !== row.providerCode ||
+      !bindFact(fact, {
+        id: row.id,
+        providerPaymentId: row.providerPaymentId,
+        amount: moneyOf(row.amount, row.currency),
+      }).ok ||
+      (row.providerModifiedAt !== null &&
+        fact.modifiedAt.getTime() < row.providerModifiedAt.getTime())
+    )
+      return;
+    if (
+      history.some(
+        (event) =>
+          (event.source === "poll" || event.source === "webhook") &&
+          event.providerModifiedAt !== null &&
+          (event.providerModifiedAt.getTime() > fact.modifiedAt.getTime() ||
+            (event.providerModifiedAt.getTime() === fact.modifiedAt.getTime() &&
+              event.providerStatus !== fact.providerStatus)),
+      )
+    )
+      return;
+    await this.changes.note(tx, row.id, {
+      source: "system",
+      dedupeKey: nonCollectionEvidenceKey(row.id, dedupeKey),
+      fact,
+    });
+  }
+
+  /** Contradictory observations reopen work even after an earlier conclusive closure cleared it. */
+  private async scheduleClosed(tx: Transaction, row: PaymentRow, now: Date): Promise<void> {
+    if (!["failed", "expired", "invalidated"].includes(row.status)) return;
+    if (confirmedHistory(row, await this.payments.listEvents(tx, row.id))) {
+      await this.changes.update(tx, row, { nextCheckAt: null, checkAttempts: 0 }, now);
+    } else if (row.providerPaymentId !== null && row.nextCheckAt === null) {
+      await this.changes.update(tx, row, { nextCheckAt: now, checkAttempts: 0 }, now);
+    }
   }
 
   /**
@@ -377,6 +489,10 @@ export class PaymentFactsService {
     reason: "late_payment" | "duplicate_payment",
     now: Date,
   ): Promise<void> {
+    if (await loadRefundHold(tx, this.payments, row, refunds)) {
+      await this.holdAutomaticRefund(tx, row, reason, now);
+      return;
+    }
     const provider = await this.registry.forPayment(row, tx);
     const decision = decideRefund({
       payment: {
@@ -401,6 +517,28 @@ export class PaymentFactsService {
       reason,
       actor: "system",
       now,
+    });
+  }
+
+  /**
+   * ADR 0062 §4: an unexplained provider refund indication holds automatic admission too. A `requested` row could never
+   * be sent or resolved and would itself block the hold's release, so none is created: attention, plus a bounded journal
+   * note (ids and codes only) that is the durable refund obligation. Release without a local full refund needs S1
+   * evidence, which does not exist yet; the S1 release path must queue the automatic refund from this note.
+   */
+  private async holdAutomaticRefund(
+    tx: Transaction,
+    row: PaymentRow,
+    reason: "late_payment" | "duplicate_payment",
+    now: Date,
+  ): Promise<void> {
+    this.logger.warn(
+      `Payment ${row.id}: automatic refund (${reason}) held by a provider refund indication`,
+    );
+    await this.changes.raiseAttention(tx, row, "external_reversal", now);
+    await this.changes.note(tx, row.id, {
+      source: "system",
+      dedupeKey: `${REFUND_OBLIGATION_KEY}${row.id}:${reason}`,
     });
   }
 
@@ -474,6 +612,10 @@ export class PaymentFactsService {
     const list = refunds ?? (await this.payments.lockRefundsOfPayment(tx, row.id));
     const status = paymentStatusOf(row.status);
     const statuses = list.map((refund) => refundStatusOf(refund.status));
+    const unresolvedClosed =
+      ["failed", "expired", "invalidated"].includes(status) &&
+      row.providerPaymentId !== null &&
+      !confirmedHistory(row, await this.payments.listEvents(tx, row.id));
     let current = row;
     const polled = scheduleAfterPoll(
       {
@@ -483,11 +625,13 @@ export class PaymentFactsService {
         nextCheckAt: row.nextCheckAt,
         checkAttempts: row.checkAttempts,
         refundStatuses: statuses,
+        unresolvedClosed,
       },
       now,
     );
     const work =
       isLivePaymentStatus(status) ||
+      unresolvedClosed ||
       statuses.some((entry) => entry === "unknown" || entry === "processing");
     if (work) {
       current = await this.changes.update(tx, current, polled.schedule, now);
@@ -507,6 +651,7 @@ export class PaymentFactsService {
             nextCheckAt: row.nextCheckAt,
             checkAttempts: row.checkAttempts,
             refundStatuses: statuses,
+            unresolvedClosed,
           },
           now,
         ),
@@ -530,6 +675,7 @@ export class PaymentFactsService {
   ): Promise<void> {
     const status = paymentStatusOf(row.status);
     if (
+      isReferenceAttempt(row, await this.payments.listEvents(tx, row.id)) ||
       fact.status !== "created" ||
       now.getTime() < row.expiresAt.getTime() ||
       (status !== "awaiting_customer" && status !== "create_unknown")

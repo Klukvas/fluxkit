@@ -1,22 +1,21 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
-  backorderHoldUntil,
   buildOrderEventPayload,
   compareMoney,
   createMoney,
   decideExpiry,
   decideOrderPaymentGuard,
   decideTransition,
+  isCodPaymentMethod,
   isGuestAccessCurrent,
   isLivePaymentStatus,
-  orderEventTypeFor,
+  orderEventTypeForTransition,
   reservationExpiresAt,
   type MarkPaidOutcome,
   type MarkPaidRequest,
   type OrderActor,
   type OrderPaymentsPort,
   type OrderStatus,
-  type StockEffect,
   ORDER_STATUSES,
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../auth/clock.js";
@@ -27,9 +26,22 @@ import { DRIZZLE, type Database } from "../database/database.module.js";
 import { ReservationsService } from "../inventory/reservations/reservations.service.js";
 import { PaymentChanges, paymentStatusOf } from "../payments/attempts/payment-changes.js";
 import { PaymentsRepository } from "../payments/attempts/payments.repository.js";
+import { DiscountEvents } from "../pricing/discount-events.js";
 import { accessTokenMatches } from "./access-token.js";
+import { CodAttentionService } from "./cod/cod-attention.service.js";
+import { decideCodDispatch, type CodDispatchRefusal } from "./cod/cod-dispatch.js";
+import { CodRepository } from "./cod/cod.repository.js";
+import {
+  OrderStockEffects,
+  TransitionRefused,
+  type TransitionRefusal,
+} from "./order-stock-effects.js";
+import { statusColumnsFor, type TransitionOptions } from "./order-status-columns.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
-import { OrdersRepository, type OrderRow, type OrderStatusUpdate } from "./orders.repository.js";
+import { OrdersRepository, type OrderRow } from "./orders.repository.js";
+
+export type { TransitionRefusal } from "./order-stock-effects.js";
+export type { TransitionOptions } from "./order-status-columns.js";
 
 /*
  * The order domain service (ADR 0017, ADR 0018): the ONLY place an order changes status. `transition` asks the core
@@ -47,22 +59,6 @@ export type OrderActorRef =
   | { readonly type: "admin"; readonly adminId: string | null }
   | { readonly type: "system" };
 
-export type TransitionRefusal =
-  | "invalid_transition"
-  | "not_allowed_for_actor"
-  /** A reservation of the order is gone (swept or released): the stock is no longer held, so it can not be paid. */
-  | "order_not_payable"
-  /** Fulfilment needs a backordered line's stock, which has not arrived yet. */
-  | "awaiting_stock";
-
-export interface TransitionOptions {
-  readonly now: Date;
-  /** Written to the journal and, for a cancellation, to the order (1 to 500 characters). */
-  readonly reason?: string | null;
-  /** `markPaid` only: the payment reference stored on the order. */
-  readonly paymentReference?: string;
-}
-
 export type TransitionResult =
   | { readonly ok: true; readonly order: OrderRow }
   | { readonly ok: false; readonly reason: TransitionRefusal };
@@ -71,12 +67,32 @@ export type OrderChangeResult =
   | { readonly ok: true; readonly order: OrderRow }
   | {
       readonly ok: false;
-      /** `payment_in_progress`: an online payment of the order is in flight (ADR 0032 decision 10). */
-      readonly reason: "not_found" | "invalid_transition" | "payment_in_progress";
+      /**
+       * `payment_in_progress`: an online payment of the order is in flight (ADR 0032 decision 10). `cod_waybill_pending`:
+       * a COD order's waybill is live or uncertain (ADR 0063 §5). `cod_dispatched`: a dispatched COD order leaves only
+       * through settlement or closure (ADR 0063 §2).
+       */
+      readonly reason:
+        | "not_found"
+        | "invalid_transition"
+        | "payment_in_progress"
+        | "cod_waybill_pending"
+        | "cod_dispatched";
     };
 
-/** `deferred`: an online payment is in flight, so the deadline moved on (ADR 0032 decision 8). */
-export type ExpireOutcome = "expired" | "deferred" | "not_due" | "not_found";
+/** The refusals of `markFulfilled`; the COD ones come from the dispatch admission (ADR 0063 §3). */
+export type FulfilmentRefusal =
+  | "not_found"
+  | "invalid_transition"
+  | "awaiting_stock"
+  | "reservation_not_active"
+  | CodDispatchRefusal;
+
+/**
+ * `deferred`: an online payment is in flight, so the deadline moved on (ADR 0032 decision 8). `waybill_pending`: a COD
+ * order whose waybill is live or uncertain is never expired by the clock (ADR 0063 §5).
+ */
+export type ExpireOutcome = "expired" | "deferred" | "not_due" | "not_found" | "waybill_pending";
 
 /** What an admin's manual mark paid answers: `markPaid`'s outcome, or the online-payment guard (ADR 0032 decision 10). */
 export type ManualMarkPaidOutcome =
@@ -84,13 +100,6 @@ export type ManualMarkPaidOutcome =
 
 const REASON_MAX = 500;
 const REFERENCE_MAX = 255;
-
-/** Thrown inside the savepoint of a transition to undo its stock effect; never leaves the service. */
-class TransitionRefused extends Error {
-  constructor(readonly reason: TransitionRefusal) {
-    super(reason);
-  }
-}
 
 /** Thrown inside the savepoint of `checkFulfilment` so that whatever the transition wrote is rolled back. */
 class DryRunRolledBack extends Error {
@@ -112,22 +121,21 @@ function assertPaymentReference(reference: unknown): asserts reference is string
   }
 }
 
-function statusColumnsFor(
-  to: OrderStatus,
-  options: TransitionOptions,
-): Omit<OrderStatusUpdate, "status"> {
-  switch (to) {
-    case "paid":
-      return { paidAt: options.now, paymentReference: options.paymentReference ?? null };
-    case "fulfilled":
-      return { fulfilledAt: options.now };
-    case "cancelled":
-      return { cancelledAt: options.now, cancellationReason: options.reason ?? null };
-    case "expired":
-      return { expiredAt: options.now };
-    case "awaiting_payment":
-      throw new RangeError("An order enters awaiting_payment only at placement");
+interface FulfilmentOutcome {
+  readonly result:
+    | { readonly ok: true; readonly order: OrderRow }
+    | { readonly ok: false; readonly reason: FulfilmentRefusal };
+  /** A COD waybill whose amount the carrier did not confirm: recorded as attention after the transaction. */
+  readonly unconfirmedShipmentId?: string;
+}
+
+function fulfilmentResult(result: TransitionResult): FulfilmentOutcome["result"] {
+  if (result.ok) {
+    return { ok: true, order: result.order };
   }
+  return result.reason === "awaiting_stock" || result.reason === "reservation_not_active"
+    ? { ok: false, reason: result.reason }
+    : { ok: false, reason: "invalid_transition" };
 }
 
 @Injectable()
@@ -142,6 +150,10 @@ export class OrdersService implements OrderPaymentsPort {
     @Inject(PaymentsRepository) private readonly payments: PaymentsRepository,
     @Inject(PaymentChanges) private readonly paymentChanges: PaymentChanges,
     @Inject(ORDERS_CONFIG) private readonly config: OrdersConfig,
+    @Inject(DiscountEvents) private readonly discountEvents: DiscountEvents,
+    @Inject(OrderStockEffects) private readonly stockEffects: OrderStockEffects,
+    @Inject(CodRepository) private readonly cod: CodRepository,
+    @Inject(CodAttentionService) private readonly codAttention: CodAttentionService,
   ) {}
 
   /**
@@ -159,9 +171,9 @@ export class OrdersService implements OrderPaymentsPort {
 
   /**
    * Moves a LOCKED order to `to`. The caller holds the row `FOR UPDATE` and passes the row as read under that lock.
-   * Asks `decideTransition`, then does the stock effect of the table (commit, release, release_unsold) on the order's
-   * reservations in a savepoint, updates the order, journals the change and writes the event. A refusal changes
-   * nothing. A reservation in a state that can only come from damaged data throws.
+   * Asks `decideTransition` (with the order's payment method and the caller's operation, ADR 0063 §2), then does the
+   * stock effect of the table (`OrderStockEffects`) on the order's reservations in a savepoint, updates the order, journals the change and writes the event (and, for an unpaid
+   * cancellation or expiry of an order with a discount snapshot, `discount.released`). A refusal changes nothing. A reservation in a state that can only come from damaged data throws.
    */
   async transition(
     tx: Transaction,
@@ -171,26 +183,33 @@ export class OrdersService implements OrderPaymentsPort {
     options: TransitionOptions,
   ): Promise<TransitionResult> {
     const from = toStatus(order.status);
-    const decision = decideTransition(from, to, actor.type satisfies OrderActor);
+    // The method is read from the row locked by the caller, so the COD rules see the order as it is (ADR 0063 §2).
+    const decision = decideTransition(
+      from,
+      to,
+      actor.type satisfies OrderActor,
+      order.paymentMethod,
+      options.operation,
+    );
     if (!decision.ok) {
       return { ok: false, reason: decision.reason };
     }
     try {
       const updated = await tx.transaction(async (savepoint) => {
-        await this.applyStockEffect(
+        await this.stockEffects.apply(
           savepoint,
           order,
-          from,
-          to,
-          decision.stockEffect,
-          actor,
-          options,
+          { from, to, effect: decision.stockEffect },
+          { adminId: actor.type === "admin" ? actor.adminId : null },
+          options.now,
         );
         const row = await this.orders.updateStatus(savepoint, order.id, {
           status: to,
-          ...statusColumnsFor(to, options),
+          ...statusColumnsFor(from, to, options),
         });
         await this.record(savepoint, row, from, to, actor, options.reason ?? null);
+        // Owner answer 1A: an unpaid cancellation or expiry gives its discount use back (`discount.released`).
+        await this.discountEvents.releaseIfUnpaidEnd(savepoint, row);
         return row;
       });
       return { ok: true, order: updated };
@@ -205,7 +224,7 @@ export class OrdersService implements OrderPaymentsPort {
   /**
    * The payment entry point (`OrderPaymentsPort`), idempotent. Locks the order row first, so a payment, a cancellation
    * and the expiry job decide one after the other: exactly one of a paid and an expired order comes out of a race.
-   * An expired or cancelled order is `order_not_payable` and nothing changes; the amount must equal the total in the
+   * An expired or cancelled order, and every cash-on-delivery order (ADR 0063 §2), is `order_not_payable` and nothing changes; the amount must equal the total in the
    * order currency; the same reference on a paid (or fulfilled) order is ok and changes nothing, another reference is
    * `payment_reference_conflict`. Payment commits every reservation that is on hand; backordered lines are held
    * for `BACKORDER_HOLD_DAYS` and committed at fulfilment (ADR 0017). The payment is not checked against the clock: an
@@ -241,7 +260,10 @@ export class OrdersService implements OrderPaymentsPort {
       return { ok: false, reason: "order_not_found" };
     }
     const status = toStatus(order.status);
-    if (status === "cancelled" || status === "expired") {
+    // ADR 0063 §2: cash on delivery is never paid through this entry point, in any status (also a settled one with the
+    // same reference). A verified online success bound to a COD order therefore keeps its fact and is refunded as a late
+    // payment (core `decideOrderOutcome`), never `invalid_transition` and a rollback.
+    if (isCodPaymentMethod(order.paymentMethod) || status === "cancelled" || status === "expired") {
       return { ok: false, reason: "order_not_payable" };
     }
     const sameReference = order.paymentReference === reference;
@@ -273,8 +295,9 @@ export class OrdersService implements OrderPaymentsPort {
   }
 
   /**
-   * An admin's manual mark paid (offline payments such as a bank transfer; ADR 0032 decision 10, owner answer 3): the
-   * online-payment guard first, under the order lock, then `markPaidIn` in the same transaction. Refused
+   * An admin's manual mark paid (offline payments such as a bank transfer; ADR 0032 decision 10, owner answer 3): a COD
+   * order is refused first (`order_not_payable`, ADR 0063 §2), so it never touches its payment attempts' locks or
+   * invalidates one; then the online-payment guard, under the order lock, then `markPaidIn` in the same transaction. Refused
    * `payment_in_progress` while an online attempt is `processing`, `create_unknown` or `creating`; an
    * `awaiting_customer` attempt is closed `invalidated` (job 11 invalidates its invoice; a success that still lands is a
    * `payment_reference_conflict` and is refunded automatically). `markPaid` (the port) keeps its contract unchanged.
@@ -291,6 +314,9 @@ export class OrdersService implements OrderPaymentsPort {
       if (order === undefined) {
         return { ok: false, reason: "order_not_found" };
       }
+      if (isCodPaymentMethod(order.paymentMethod)) {
+        return { ok: false, reason: "order_not_payable" };
+      }
       if (!(await this.guardOnlinePayments(tx, order, actor, now))) {
         return { ok: false, reason: "payment_in_progress" };
       }
@@ -298,28 +324,73 @@ export class OrdersService implements OrderPaymentsPort {
     });
   }
 
-  /** `paid -> fulfilled` (admin by hand now, a shipping plugin later): commits the backordered lines or answers `awaiting_stock`. */
+  /**
+   * `paid -> fulfilled` (admin by hand now, a shipping plugin later): commits the backordered lines or answers
+   * `awaiting_stock`. A cash-on-delivery order is DISPATCHED instead (ADR 0063 §2, §3): `awaiting_payment ->
+   * fulfilled_unpaid` once its one active waybill is admitted (`decideCodDispatch`, under the shipment locks), with every
+   * reservation committed or none (`commit_all`); the order is pinned to that shipment. A COD order already dispatched
+   * answers the unchanged order (idempotent); a settled one is `invalid_transition` like any fulfilled order. A waybill
+   * whose COD amount the carrier did not confirm also records the attention item `cod_amount_unconfirmed`, in its own
+   * transaction after the refusal.
+   */
   async markFulfilled(
     orderId: string,
     actor: OrderActorRef,
   ): Promise<
     | { readonly ok: true; readonly order: OrderRow }
-    | { readonly ok: false; readonly reason: "not_found" | "invalid_transition" | "awaiting_stock" }
+    | { readonly ok: false; readonly reason: FulfilmentRefusal }
   > {
     const now = this.clock.now();
-    return this.inTransaction(async (tx) => {
+    const outcome = await this.inTransaction(async (tx): Promise<FulfilmentOutcome> => {
       const order = await this.orders.lockById(tx, orderId);
       if (order === undefined) {
-        return { ok: false, reason: "not_found" };
+        return { result: { ok: false, reason: "not_found" } };
       }
-      const result = await this.transition(tx, order, "fulfilled", actor, { now });
-      if (result.ok) {
-        return { ok: true, order: result.order };
+      if (isCodPaymentMethod(order.paymentMethod)) {
+        return this.dispatchCod(tx, order, actor, now);
       }
-      return result.reason === "awaiting_stock"
-        ? { ok: false, reason: "awaiting_stock" }
-        : { ok: false, reason: "invalid_transition" };
+      return {
+        result: fulfilmentResult(await this.transition(tx, order, "fulfilled", actor, { now })),
+      };
     });
+    if (outcome.unconfirmedShipmentId !== undefined) {
+      await this.codAttention.record({
+        orderId,
+        code: "cod_amount_unconfirmed",
+        shipmentId: outcome.unconfirmedShipmentId,
+        payoutReference: null,
+        amount: null,
+        currency: null,
+      });
+    }
+    return outcome.result;
+  }
+
+  /** The COD half of `markFulfilled`, on the LOCKED order. */
+  private async dispatchCod(
+    tx: Transaction,
+    order: OrderRow,
+    actor: OrderActorRef,
+    now: Date,
+  ): Promise<FulfilmentOutcome> {
+    if (order.status === "fulfilled_unpaid") {
+      return { result: { ok: true, order } };
+    }
+    if (order.status !== "awaiting_payment") {
+      return { result: { ok: false, reason: "invalid_transition" } };
+    }
+    const admission = decideCodDispatch(order, await this.cod.lockShipmentsOfOrder(tx, order.id));
+    if (!admission.ok) {
+      return {
+        result: { ok: false, reason: admission.reason },
+        unconfirmedShipmentId: admission.unconfirmedShipmentId,
+      };
+    }
+    const result = await this.transition(tx, order, "fulfilled_unpaid", actor, {
+      now,
+      codShipmentId: admission.shipmentId,
+    });
+    return { result: fulfilmentResult(result) };
   }
 
   /**
@@ -379,7 +450,10 @@ export class OrdersService implements OrderPaymentsPort {
     });
   }
 
-  /** An admin cancels an `awaiting_payment` or `paid` order with a reason (1 to 500 characters). */
+  /**
+   * An admin cancels an `awaiting_payment` or `paid` order with a reason (1 to 500 characters). A dispatched COD order
+   * is `cod_dispatched` (use the COD closure).
+   */
   async cancelAsAdmin(
     orderId: string,
     adminId: string | null,
@@ -394,6 +468,10 @@ export class OrdersService implements OrderPaymentsPort {
       const order = await this.orders.lockById(tx, orderId);
       if (order === undefined) {
         return { ok: false, reason: "not_found" };
+      }
+      // ADR 0063 §2: a dispatched COD order leaves `fulfilled_unpaid` only through settlement or the COD closure.
+      if (order.status === "fulfilled_unpaid") {
+        return { ok: false, reason: "cod_dispatched" };
       }
       return this.changeStatus(
         tx,
@@ -431,6 +509,13 @@ export class OrdersService implements OrderPaymentsPort {
       }
       if (order.status !== "awaiting_payment" || order.expiresAt.getTime() > now.getTime()) {
         return "not_due";
+      }
+      // ADR 0063 §5: a live or uncertain carrier operation outranks the clock; job 1's candidates exclude these orders.
+      if (
+        isCodPaymentMethod(order.paymentMethod) &&
+        (await this.cod.hasLiveWaybillWork(tx, order.id))
+      ) {
+        return "waybill_pending";
       }
       const attempts = await this.payments.lockAttemptsOfOrder(tx, order.id);
       const decision = decideExpiry({
@@ -494,7 +579,16 @@ export class OrdersService implements OrderPaymentsPort {
   ): Promise<OrderChangeResult> {
     if (
       to === "cancelled" &&
-      decideTransition(toStatus(order.status), to, actor.type).ok &&
+      order.status === "awaiting_payment" &&
+      isCodPaymentMethod(order.paymentMethod) &&
+      (await this.cod.hasLiveWaybillWork(tx, order.id))
+    ) {
+      // ADR 0063 §5: the carrier may still deliver against this waybill; cancel the waybill first.
+      return { ok: false, reason: "cod_waybill_pending" };
+    }
+    if (
+      to === "cancelled" &&
+      decideTransition(toStatus(order.status), to, actor.type, order.paymentMethod).ok &&
       !(await this.guardOnlinePayments(tx, order, actor, options.now))
     ) {
       return { ok: false, reason: "payment_in_progress" };
@@ -594,100 +688,6 @@ export class OrdersService implements OrderPaymentsPort {
     }
   }
 
-  private async applyStockEffect(
-    tx: Transaction,
-    order: OrderRow,
-    from: OrderStatus,
-    to: OrderStatus,
-    effect: StockEffect,
-    actor: OrderActorRef,
-    options: TransitionOptions,
-  ): Promise<void> {
-    if (effect === "reserve") {
-      throw new RangeError("Reservations are created by the checkout, not by a transition");
-    }
-    const held = await this.orders.listReservationsOfOrder(tx, order.id);
-    const active = held.filter((entry) => entry.status === "active");
-    if (effect === "release" || effect === "release_unsold") {
-      // `release_unsold` (a paid order, ADR 0022) leaves the committed ones alone: sold units stay sold, no restock.
-      if (effect === "release" && held.some((entry) => entry.status === "committed")) {
-        throw new Error(
-          `Order ${order.number} is awaiting payment but holds a committed reservation.`,
-        );
-      }
-      // A reservation the generic sweep already expired (or released) has nothing left to give back.
-      const results = await this.reservations.releaseManyIn(
-        tx,
-        active.map((entry) => entry.reservationId),
-      );
-      for (const entry of results) {
-        if (!entry.result.ok) {
-          throw new Error(
-            `Releasing a reservation of order ${order.number} failed: ${entry.result.reason}`,
-          );
-        }
-      }
-      return;
-    }
-
-    // effect === "commit": payment (awaiting_payment -> paid) or fulfilment (paid -> fulfilled).
-    const commitFor = to === "paid" ? "payment" : "fulfilment";
-    if (to === "paid" && held.some((entry) => entry.status !== "active")) {
-      // The stock is no longer held (swept or released): the order can not be paid. Committed ones are damaged data.
-      if (held.some((entry) => entry.status === "committed")) {
-        throw new Error(
-          `Order ${order.number} is awaiting payment but holds a committed reservation.`,
-        );
-      }
-      throw new TransitionRefused("order_not_payable");
-    }
-    if (
-      to === "fulfilled" &&
-      held.some((entry) => entry.status === "expired" || entry.status === "released")
-    ) {
-      throw new Error(`Paid order ${order.number} lost a reservation before fulfilment.`);
-    }
-    const actorId = actor.type === "admin" ? actor.adminId : null;
-    const results = await this.reservations.commitManyIn(
-      tx,
-      active.map((entry) => entry.reservationId),
-      { actorId, reference: order.number },
-    );
-    const deferred: string[] = [];
-    for (const entry of results) {
-      if (entry.result.ok) {
-        continue;
-      }
-      if (entry.result.reason === "insufficient_stock") {
-        deferred.push(entry.reservationId);
-        continue;
-      }
-      throw new Error(
-        `Committing a reservation of order ${order.number} for ${commitFor} failed: ${entry.result.reason}`,
-      );
-    }
-    if (deferred.length === 0) {
-      return;
-    }
-    if (from === "paid") {
-      // Fulfilment needs every unit on hand; the commits above roll back with the savepoint.
-      throw new TransitionRefused("awaiting_stock");
-    }
-    // Payment: what is on hand is sold, the backordered rest is held until the stock arrives and fulfilment commits it.
-    const extended = await this.reservations.extendManyIn(
-      tx,
-      deferred,
-      backorderHoldUntil(options.now),
-    );
-    for (const entry of extended) {
-      if (!entry.result.ok) {
-        throw new Error(
-          `Extending a backordered reservation of order ${order.number} failed: ${entry.result.reason}`,
-        );
-      }
-    }
-  }
-
   /** The journal row and the outbox row of a status the order has just entered, in the caller's transaction. */
   private async record(
     tx: Transaction,
@@ -706,7 +706,7 @@ export class OrdersService implements OrderPaymentsPort {
       reason,
     });
     await this.orders.insertEvent(tx, {
-      type: orderEventTypeFor(to),
+      type: orderEventTypeForTransition(from, to, order.paymentMethod),
       aggregateId: order.id,
       payload: buildOrderEventPayload({
         orderId: order.id,

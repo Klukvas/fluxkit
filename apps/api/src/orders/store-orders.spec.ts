@@ -305,7 +305,9 @@ describe("store orders: guest lookup and cancel, customer history (real app, rea
           "contact",
           "countryCode",
           "currency",
+          "discountAmount",
           "discountTotal",
+          "discounts",
           "email",
           "expiresAt",
           "firstName",
@@ -316,8 +318,11 @@ describe("store orders: guest lookup and cancel, customer history (real app, rea
           "latest",
           "line1",
           "lineTotal",
+          "merchandiseDiscountTotal",
+          "paymentMethod",
           "number",
           "optionValues",
+          "paidLineTotal",
           "payment",
           "phone",
           "placedAt",
@@ -328,6 +333,7 @@ describe("store orders: guest lookup and cancel, customer history (real app, rea
           "shipments",
           "shipping",
           "shippingAddress",
+          "shippingDiscountTotal",
           "shippingTotal",
           "sku",
           "status",
@@ -569,12 +575,17 @@ describe("store orders: guest lookup and cancel, customer history (real app, rea
       expect(all.body.total).toBe(5);
       expect(all.body.items.map((item) => item.number)).toEqual([...numbers].reverse());
       expect(all.body.items[0]).toEqual({
+        paymentMethod: null,
         number: numbers[4],
         status: "awaiting_payment",
         placedAt: expect.any(String),
         expiresAt: expect.any(String),
         total: { amount: 500, currency: "UAH" },
         itemCount: 5,
+        discountTotal: { amount: 0, currency: "UAH" },
+        discounts: [],
+        merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
+        shippingDiscountTotal: { amount: 0, currency: "UAH" },
       });
       expect(all.body).toMatchObject({ limit: 24, offset: 0 });
 

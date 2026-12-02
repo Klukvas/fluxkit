@@ -82,6 +82,11 @@ const pricingInputSchema = z
     ],
   });
 
+const codEnabledSchema = z.boolean().meta({
+  description:
+    "Offer cash on delivery with this method (ADR 0063 §7). `true` only for a method whose provider is enabled and collects cash on delivery in the shop currency, never store pickup (409 `rule_violation` `carrier_no_cod`, `currency_not_supported` or `store_pickup`). Checkout also needs `PAYMENT_COD_ENABLED`.",
+});
+
 /** `POST /admin/shipping/methods`. The currency is the shop currency; the method is inactive unless `isActive` is true. */
 export const createShippingMethodSchema = z.strictObject({
   code: codeSchema,
@@ -94,6 +99,7 @@ export const createShippingMethodSchema = z.strictObject({
   countryCodes: countryCodesSchema,
   isActive: z.boolean().optional(),
   position: positionSchema.optional(),
+  codEnabled: codEnabledSchema.optional(),
 });
 
 /** `PATCH /admin/shipping/methods/:id`. The code never changes. A text map replaces the whole map; `null` clears an optional field. */
@@ -107,6 +113,7 @@ export const updateShippingMethodSchema = z.strictObject({
   countryCodes: countryCodesSchema.optional(),
   isActive: z.boolean().optional(),
   position: positionSchema.optional(),
+  codEnabled: codEnabledSchema.optional(),
 });
 
 export const listShippingMethodsQuerySchema = paginationQuerySchema;
@@ -124,6 +131,10 @@ export const shippingMethodResponseSchema = z.object({
   countryCodes: z.array(z.string()),
   isActive: z.boolean(),
   position: z.number().int(),
+  codEnabled: z.boolean().meta({
+    description:
+      "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views.",
+  }),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

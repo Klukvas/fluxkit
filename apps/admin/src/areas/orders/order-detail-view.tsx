@@ -21,6 +21,7 @@ import {
   customerOrdersHref,
   moneyText,
   orderLineRows,
+  orderPaymentMethodLabelKey,
   orderStatusLabelKey,
   orderTotalRows,
   snapshotText,
@@ -29,6 +30,8 @@ import {
   type MoneyContext,
 } from "./order-view";
 import { standaloneLinkClass } from "../../views/links";
+import type { DiscountSourceLink } from "../../features/discount-sources";
+import { orderDiscountPanel } from "./order-discount-panel";
 
 /**
  * The order detail (plan step 8): summary, actions, contact, addresses, lines with their reservations, totals and the
@@ -122,6 +125,10 @@ export interface OrderDetailViewProps {
   delivery?: ReactNode;
   /** The payment section (a slot, like `delivery`): attempts, refunds, attention; omitted in the read-only previews. */
   payments?: ReactNode;
+  /** The cash-on-delivery section (a slot): only for a COD order; omitted otherwise. */
+  cashOnDelivery?: ReactNode;
+  /** The discount definition's screen of an enabled feature (`features/discount-sources.ts`); `null` keeps the id as text. */
+  discountLink?: DiscountSourceLink | null;
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -141,6 +148,9 @@ const ACTION_BUTTON: Record<
 > = {
   markPaid: { key: "order.action.markPaid", variant: "primary" },
   markFulfilled: { key: "order.action.markFulfilled", variant: "primary" },
+  dispatchCod: { key: "order.action.dispatchCod", variant: "primary" },
+  settleCod: { key: "order.action.settleCod", variant: "primary" },
+  closeCod: { key: "order.action.closeCod", variant: "danger" },
   cancel: { key: "order.action.cancel", variant: "danger" },
 };
 
@@ -156,6 +166,8 @@ export function OrderDetailView({
   statusLine,
   delivery,
   payments,
+  cashOnDelivery,
+  discountLink = null,
 }: OrderDetailViewProps) {
   const lines: LineRow[] = orderLineRows(order, { ...money, orderLocale: order.locale });
   // An erased contact (privacy plan, ADR 0033) has no names, email or phone: say so instead of showing empty cells.
@@ -177,6 +189,11 @@ export function OrderDetailView({
       ),
     },
     {
+      id: "paymentMethod",
+      term: t("order.detail.paymentMethod"),
+      description: t(orderPaymentMethodLabelKey(order.paymentMethod)),
+    },
+    {
       id: "placed",
       term: t("order.detail.placedAt"),
       description: formatDateTime(order.placedAt, uiLocale),
@@ -185,7 +202,10 @@ export function OrderDetailView({
   if (order.status === "awaiting_payment") {
     summary.push({
       id: "expires",
-      term: t("order.detail.expiresAt"),
+      // A COD order's deadline is the dispatch deadline, not a payment deadline (ADR 0063 §5).
+      term: t(
+        order.paymentMethod === "cod" ? "order.detail.dispatchDeadline" : "order.detail.expiresAt",
+      ),
       description: formatDateTime(order.expiresAt, uiLocale),
     });
   }
@@ -338,7 +358,19 @@ export function OrderDetailView({
       id: "lineTotal",
       header: t("order.lines.lineTotal"),
       align: "end",
-      cell: (row) => row.lineTotal,
+      cell: (row) =>
+        row.discountDetail === null ? (
+          row.lineTotal
+        ) : (
+          <span className="flex flex-col">
+            <span>{row.lineTotal}</span>
+            <small className="text-muted-foreground">
+              {row.discountDetail.kind === "paid"
+                ? t("order.lines.afterDiscount", { amount: row.discountDetail.text })
+                : t("order.discount.allocationUnavailable")}
+            </small>
+          </span>
+        ),
     },
     {
       id: "reservations",
@@ -363,9 +395,11 @@ export function OrderDetailView({
 
   const totals: DescriptionListItem[] = orderTotalRows(order, money).map((row) => ({
     id: row.id,
-    term: t(`order.totals.${row.id}`),
+    term: t(`order.totals.${row.id}`, row.code === undefined ? undefined : { code: row.code }),
     description: row.id === "total" ? <strong>{row.text}</strong> : row.text,
   }));
+  const discount = orderDiscountPanel(order, t, money, discountLink);
+  const promoted = actions.find((action) => ACTION_BUTTON[action].variant === "primary");
 
   const historyColumns: DataTableColumn<HistoryRow>[] = [
     { id: "at", header: t("order.history.at"), cell: (row) => formatDateTime(row.at, uiLocale) },
@@ -426,7 +460,8 @@ export function OrderDetailView({
                   <Button
                     key={action}
                     variant={
-                      action === "markFulfilled" && actions.includes("markPaid")
+                      // One promotion per header: a later primary action steps down to secondary.
+                      ACTION_BUTTON[action].variant === "primary" && action !== promoted
                         ? "secondary"
                         : ACTION_BUTTON[action].variant
                     }
@@ -470,6 +505,7 @@ export function OrderDetailView({
         </Section>
       </div>
       {payments}
+      {cashOnDelivery}
       {delivery}
       <Section id="order-lines" title={t("order.detail.lines")}>
         <DataTable
@@ -500,6 +536,15 @@ export function OrderDetailView({
               </li>
             ))}
           </ul>
+        )}
+        {/* The discount snapshot under the totals it explains; absent for a code-free order, which keeps its markup. */}
+        {discount === null ? null : (
+          <section aria-labelledby="order-discount" className="flex flex-col gap-2">
+            <h3 id="order-discount" className="text-base font-semibold text-foreground">
+              {t("order.detail.discount")}
+            </h3>
+            {discount}
+          </section>
         )}
       </Section>
       <Section id="order-history" title={t("order.detail.history")}>

@@ -41,11 +41,36 @@ const options = (
   shopName,
 });
 
+/** The sample without its discount split: the variables of a mail queued before discounts (a legacy discount line). */
+const { discountLines: sampleSplit, ...SAMPLE_WITHOUT_SPLIT } = ORDER_PLACED_SAMPLE;
+
 function placedWith(overrides: Partial<OrderPlacedVariables>): OrderPlacedVariables {
-  return { ...ORDER_PLACED_SAMPLE, ...overrides };
+  return { ...SAMPLE_WITHOUT_SPLIT, ...overrides };
 }
 
 describe("order.placed rendering (plan 6.3)", () => {
+  it("renders optional intent in uk/en without breaking older queued variables", () => {
+    for (const [locale, label] of [
+      ["uk", "Карткою через LiqPay"],
+      ["en", "Card via LiqPay"],
+    ]) {
+      if (locale === undefined || label === undefined) throw new Error("missing test case");
+      for (const entry of [placed, paid, cancelled, expired]) {
+        const legacy = entry.template.sampleVariables;
+        if (legacy === null || typeof legacy !== "object" || Array.isArray(legacy))
+          throw new Error("expected object variables");
+        expect(() => renderEmail(entry, legacy, options(locale))).not.toThrow();
+        const rendered = renderEmail(
+          entry,
+          { ...legacy, paymentMethod: "liqpay" },
+          options(locale),
+        );
+        expect(rendered.html).toContain(label);
+        expect(rendered.text).toContain(label);
+      }
+    }
+  });
+
   it("prints the number, the lines, the totals from minor units, the delivery, the deadline and the link, in uk and en", () => {
     for (const locale of ["uk", "en"]) {
       const mail = renderEmail(placed, ORDER_PLACED_SAMPLE, options(locale));
@@ -173,6 +198,74 @@ describe("order.placed rendering (plan 6.3)", () => {
     ).toThrow(expect.objectContaining({ code: "variables_invalid" }));
     expect(() =>
       renderEmail(placed, { ...ORDER_PLACED_SAMPLE, payBefore: "tomorrow" }, options("en")),
+    ).toThrow(expect.objectContaining({ code: "variables_invalid" }));
+  });
+});
+
+describe("order.placed discount lines (discounts plan 11)", () => {
+  // Every reduction carries the money formatter's minus sign, U+002D (the one the storefront and admin print), never a
+  // message's own character.
+  const percentage = placedWith({
+    discount: 25_000,
+    discountLines: { code: "SAVE10", merchandise: 25_000, shipping: 0 },
+    total: 233_000,
+  });
+  const freeShipping = placedWith({
+    discount: 8_000,
+    discountLines: { code: "FREESHIP", merchandise: 0, shipping: 8_000 },
+    total: 250_000,
+  });
+
+  it("percentage: gross subtotal and shipping, the saving labelled with the code as a reduction, the stored total", () => {
+    for (const [locale, label] of [
+      ["en", "Discount (SAVE10): \u002d250.00 UAH"],
+      ["uk", "Знижка (SAVE10): \u002d250.00 UAH"],
+    ] as const) {
+      const mail = renderEmail(placed, percentage, options(locale));
+      expect(mail.text).toContain(label);
+      expect(mail.text).toContain("2500.00 UAH");
+      expect(mail.text).toContain("80.00 UAH");
+      expect(mail.text).toContain("2330.00 UAH");
+      expect(mail.text).not.toMatch(/Shipping discount|Знижка на доставку/);
+      expect(mail.html).toContain("SAVE10");
+      expect(mail.html).toContain("\u002d250.00 UAH");
+    }
+  });
+
+  it("free shipping: the gross shipping and a separate shipping reduction, no code line", () => {
+    for (const [locale, label] of [
+      ["en", "Shipping discount: \u002d80.00 UAH"],
+      ["uk", "Знижка на доставку: \u002d80.00 UAH"],
+    ] as const) {
+      const mail = renderEmail(placed, freeShipping, options(locale));
+      expect(mail.text).toContain(label);
+      expect(mail.text).not.toContain("FREESHIP");
+      expect(mail.html).toContain("\u002d80.00 UAH");
+    }
+  });
+
+  it("the sample shows the split (the admin preview)", () => {
+    expect(sampleSplit).toEqual({ code: "SAMPLE10", merchandise: 10_000, shipping: 0 });
+    const mail = renderEmail(placed, ORDER_PLACED_SAMPLE, options("en"));
+    expect(mail.text).toContain("Discount (SAMPLE10): \u002d100.00 UAH");
+  });
+
+  it("legacy (no split): one discount line of the stored total, as a reduction", () => {
+    const mail = renderEmail(placed, placedWith({ discount: 10_000 }), options("en"));
+    expect(mail.text).toContain("Discount: \u002d100.00 UAH");
+    expect(mail.text).not.toContain("Discount (");
+  });
+
+  it("code-free: no discount line at all, and the split is optional for queued v1 variables", () => {
+    const mail = renderEmail(placed, placedWith({ discount: 0 }), options("en"));
+    expect(mail.text).not.toContain("Discount");
+    expect(mail.text).not.toMatch(/: -\d/);
+    expect(() =>
+      renderEmail(
+        placed,
+        { ...percentage, discountLines: { code: "bad code", merchandise: 1, shipping: 0 } },
+        options("en"),
+      ),
     ).toThrow(expect.objectContaining({ code: "variables_invalid" }));
   });
 });

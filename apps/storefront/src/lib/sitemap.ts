@@ -74,10 +74,15 @@ export async function collectFeatureSitemapPages(
   enabled: readonly string[],
   context: { locale: Locale; data: (feature: string) => FeatureData },
 ): Promise<FeatureSitemapPage[]> {
-  const asked = features.filter((entry) => enabled.includes(entry.feature.name));
+  // A slice without `sitemap` (a control-only one) lists no page and is not asked.
+  const asked = features.filter(
+    (entry) => enabled.includes(entry.feature.name) && entry.feature.sitemap !== undefined,
+  );
   const answers = await Promise.all(
-    asked.map(({ feature }) =>
-      feature.sitemap({ locale: context.locale, data: context.data(feature.name) }),
+    asked.map(
+      ({ feature }) =>
+        feature.sitemap?.({ locale: context.locale, data: context.data(feature.name) }) ??
+        Promise.resolve([]),
     ),
   );
   return answers.flatMap((pages, index) => {

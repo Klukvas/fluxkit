@@ -212,6 +212,7 @@ export class PrivacyErasureService {
         shippingAddress: values.shippingAddress,
         billingAddress: values.billingAddress,
         cancellationReason: values.cancellationReason,
+        codClosureEvidence: values.codClosureEvidence,
         accessTokenHash: values.accessTokenHash,
         accessExpiresAt: values.accessExpiresAt,
         requestFingerprint: values.requestFingerprint,

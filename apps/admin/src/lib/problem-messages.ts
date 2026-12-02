@@ -36,6 +36,37 @@ export const KNOWN_PROBLEM_CODES = [
   "shipping_provider_unavailable",
   "payment_provider_unavailable",
   "search_unavailable",
+  "discount_unavailable",
+] as const;
+
+/**
+ * Reasons only the order operations answer (cash on delivery, ADR 0063: order, shipment, COD settlement and payment
+ * operations, which only the orders and payments areas call). Their `errors.reason.<code>` messages live in the lazy
+ * `orders` message file, not in the eager `errors` file, so they stay out of the initial JavaScript (orchestrator decision
+ * 2026-12-01, entry budget of `build-output.spec.ts`). Both areas load `orders` before they render, so the messages are
+ * there before any operation can fail; `messages.spec.ts` checks that only areas loading `orders` call those operations.
+ */
+export const ORDER_AREA_REASON_CODES = [
+  "reservation_not_active",
+  "cod_waybill_required",
+  "cod_waybill_pending",
+  "cod_amount_mismatch",
+  "cod_dispatched",
+  "cod_not_payable",
+  "cod_payout_conflict",
+  "cod_order_closed",
+  "cod_evidence_required",
+  "currency_mismatch",
+  "already_resolved",
+  // the COD shipment routes (`docs/api/shipping.md`, "Cash on delivery"): label, cancel, reconcile and confirm-absent
+  "operation_in_progress",
+  "no_open_operation",
+  "not_cod_shipment",
+  "cod_order_not_open",
+  "cod_dispatch_deadline_passed",
+  "waybill_not_found",
+  "claim_too_recent",
+  "zero_total",
 ] as const;
 
 /**
@@ -152,11 +183,20 @@ export const KNOWN_REASON_CODES = [
   "order_not_payable",
   "payment_reference_conflict",
   "payment_in_progress",
+  "payment_method_required",
+  "payment_method_unavailable",
   "idempotency_key_required",
   "invalid_idempotency_key",
   "shipping_address_required",
   "line_total_out_of_range",
   "subtotal_out_of_range",
+  // cash on delivery (ADR 0063, `docs/api/orders.md`): messages in the lazy `orders` file, see ORDER_AREA_REASON_CODES
+  ...ORDER_AREA_REASON_CODES,
+  // shipping methods (`docs/api/shipping.md`): the COD switch; messages in the lazy `shipping` file only
+  // (`areas/shipping/shipping-reasons.ts`, kept out of the entry chunk)
+  "store_pickup",
+  "carrier_no_cod",
+  "currency_not_supported",
   // home banners (`docs/api/banners.md`): the i18n text codes not listed above, the link, layout, window, picture locales,
   // reorder and the 50 cap
   "locale_not_allowed",
@@ -183,6 +223,13 @@ function includes(list: readonly string[], value: string): boolean {
   return list.includes(value);
 }
 
+/** Checkout-only reasons reuse eager generic copy; order-specific method labels stay in the lazy area. */
+function reasonKey(code: string): string {
+  if (code === "payment_method_required") return "errors.reason.required";
+  if (code === "payment_method_unavailable") return "errors.code.payment_provider_unavailable";
+  return `errors.reason.${code}`;
+}
+
 /** The shape of a problem this module reads; `detail` is deliberately absent. */
 export interface ProblemLike {
   code: string;
@@ -195,16 +242,14 @@ export function describeProblem(status: number, problem: ProblemLike): MessageDe
   const known = includes(KNOWN_PROBLEM_CODES, problem.code);
   if (problem.code === "rule_violation" && problem.rule !== undefined) {
     return includes(KNOWN_REASON_CODES, problem.rule)
-      ? { key: `errors.reason.${problem.rule}` }
+      ? { key: reasonKey(problem.rule) }
       : { key: "errors.code.rule_violation", code: problem.rule };
   }
   return known ? { key: `errors.code.${problem.code}` } : { key: GENERIC, code: problem.code };
 }
 
 export function describeFieldError(code: string): MessageDescriptor {
-  return includes(KNOWN_REASON_CODES, code)
-    ? { key: `errors.reason.${code}` }
-    : { key: GENERIC, code };
+  return includes(KNOWN_REASON_CODES, code) ? { key: reasonKey(code) } : { key: GENERIC, code };
 }
 
 export function describeFailure(failure: Failure): MessageDescriptor {

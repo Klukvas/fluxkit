@@ -8,7 +8,11 @@ import {
 } from "@fluxkit/core";
 import type { z } from "zod";
 import type { ShipmentRow, ShipmentStatusChangeRow } from "../../orders/orders.repository.js";
-import type { adminShipmentSchema, storeShipmentSchema } from "../../orders/orders.schemas.js";
+import {
+  SHIPMENT_OPERATION_KINDS,
+  type adminShipmentSchema,
+  type storeShipmentSchema,
+} from "../../orders/orders.schemas.js";
 
 /*
  * The views of a shipment (ADR 0029 decisions 5 and 10), built field by field from the rows, so a column added to
@@ -42,6 +46,30 @@ function payerOf(value: string): ShipmentPayer {
   return value as ShipmentPayer;
 }
 
+type ShipmentOperationKind = (typeof SHIPMENT_OPERATION_KINDS)[number];
+
+function operationKindOf(value: string): ShipmentOperationKind {
+  if (!SHIPMENT_OPERATION_KINDS.includes(value as ShipmentOperationKind)) {
+    throw new RangeError(`The shipment has an unknown operation: ${value}`);
+  }
+  return value as ShipmentOperationKind;
+}
+
+/** An amount and its currency stored as two nullable columns (both or none, by CHECK). */
+function moneyOf(
+  amount: number | null,
+  currency: string | null,
+): { amount: number; currency: string } | null {
+  return amount === null || currency === null ? null : { amount, currency };
+}
+
+/** The open claim without its token: the token fences carrier results and never leaves the API. */
+function operationOf(row: ShipmentRow): AdminShipmentView["operation"] {
+  return row.operation === null || row.operationClaimedAt === null
+    ? null
+    : { kind: operationKindOf(row.operation), claimedAt: row.operationClaimedAt.toISOString() };
+}
+
 function instant(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
 }
@@ -64,6 +92,9 @@ export function toAdminShipment(
       row.carrierCostAmount === null
         ? null
         : { amount: row.carrierCostAmount, currency: row.currency },
+    cod: moneyOf(row.codAmount, row.codCurrency),
+    codConfirmed: moneyOf(row.codConfirmedAmount, row.codConfirmedCurrency),
+    operation: operationOf(row),
     payer: payerOf(row.payer),
     weightGrams: row.weightGrams,
     lengthMm: row.lengthMm,

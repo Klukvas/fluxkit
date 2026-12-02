@@ -49,6 +49,8 @@ The async API source exposes active `{code, versionId, port}` snapshots, online 
 
 A package with `accountIdentity` enrolls a permanent `(kind, provider, environment)` merchant identity on a successful complete outbound bundle save; incomplete bundles remain unverified candidates. Identity is AES-GCM encrypted with separate length-prefixed `fluxkit.integration-merchant-baseline/v1` AAD. It is excluded from shopper exports, immutable and not deleted by disable/revoke. Saves compare identity before committing a replacement; activation requires the version's audited enrollment comparison and readable baseline, without repeating the remote read. A missing/expired proof requires a fresh save. Monobank uses merchantId only; LiqPay omits identity/check hooks.
 
+WayForPay (ADR 0062) declares `merchant_account` and `secret_key` (purpose `outbound`, one bundle) and omits identity/check hooks too. It is stub-only (**Stub-tested only; live activation blocked pending S1**, `config.md`, "Stub-only payment providers"): a complete candidate can be saved, but `activate` refuses with `409 rule_violation`, `rule: integration_unavailable`; the source skips an enabled row (code-only warning `wayforpay_stub_only`) and admission refuses it, while other payment rows keep working.
+
 ## Shopper payment availability (PR 2)
 
 - Persisted order/payment views remain readable when new managed admissions fail. Store order `payment` and guest/customer payment status responses add optional `unavailableReason: "payment_not_available"`; it accompanies `canPay: false` / `canRetry: false`. It describes new-work availability, not the persisted payment outcome. Admission remains fail-closed.
@@ -62,3 +64,10 @@ Nova Post exports `createOutboundClient` and `checkCredentials`. Its per-version
 ## Retention metadata (slice 3)
 
 The existing list/detail `versions` entries add kind-specific `dependents`: `payments`/`shipments` each `{open, total, oldestOpenAt: ISO timestamp | null}`, or `emails: {pending, total}`. Exact binding counts and terminal sets are defined in [Integrations API](../api/integrations.md#retention-review-and-operations-slice-3). Counts are advisory for review; they do not enable non-candidate retirement. Rewrap preserves all credential identities and bindings; migration 0025 permits only flagged baseline envelope updates, keeping identity/delete guards.
+
+## COD bank profile (ADR 0064)
+
+- The owner reads and appends the current carrier payout profile through `GET` and `PUT /admin/integrations/{id}/cod-bank-profile` using the UUID of an installed shipping integration that declares secrets. A disabled integration can hold a profile and the routes work in both credential modes without a master key.
+- Each shipping provider has its own immutable version stream in `cod_bank_profile_version`. PUT compares `expectedVersion` under the integration row lock after step-up and commits the new profile with an audit that contains its UUID. Stale and exhausted writes give `409`. Profile saves leave the credential revision unchanged. [Routes and error rules](../api/integrations.md#cod-bank-profile)
+- Payout fields are merchant data outside generic shipping settings and customer exports. The table stores plain columns. Migration 0030 can roll back only while the table is empty. Authorized database maintenance can remove only superseded, unreferenced versions. [Retention and access](../privacy/README.md#2-how-long-it-is-kept)
+- Migration 0031 adds immutable pins. Placement pins the exact version UUID for a carrier requiring it and shipment preparation copies it before I/O. Both references restrict deletion. The restricted reader validates the pinned row for the provider and never falls back to the newest version. Shipping staff see current readiness and UUID only. Saving a profile confers no live COD capability.

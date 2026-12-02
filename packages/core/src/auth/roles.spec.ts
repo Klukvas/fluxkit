@@ -26,6 +26,7 @@ describe("role table", () => {
       "payments.refund",
       "privacy.manage",
       "integrations.manage",
+      "discounts.manage",
     ]);
   });
 
@@ -42,6 +43,7 @@ describe("role table", () => {
       "shipping.manage",
       "email.manage",
       "payments.refund",
+      "discounts.manage",
     ]);
     expect([...ROLE_PERMISSIONS.viewer]).toEqual(["catalog.read"]);
   });
@@ -117,6 +119,7 @@ describe("hasPermission", () => {
       "payments.refund",
       "privacy.manage",
       "integrations.manage",
+      "discounts.manage",
     ],
     manager: [
       "catalog.read",
@@ -129,6 +132,7 @@ describe("hasPermission", () => {
       "shipping.manage",
       "email.manage",
       "payments.refund",
+      "discounts.manage",
     ],
     viewer: ["catalog.read"],
   };
@@ -204,6 +208,7 @@ describe("orders and customers permissions (plan 2026-10-17, open question 6)", 
       "payments.refund": true,
       "privacy.manage": true,
       "integrations.manage": true,
+      "discounts.manage": true,
     },
     manager: {
       "catalog.read": true,
@@ -219,6 +224,7 @@ describe("orders and customers permissions (plan 2026-10-17, open question 6)", 
       "payments.refund": true,
       "privacy.manage": false,
       "integrations.manage": false,
+      "discounts.manage": true,
     },
     viewer: {
       "catalog.read": true,
@@ -234,12 +240,13 @@ describe("orders and customers permissions (plan 2026-10-17, open question 6)", 
       "payments.refund": false,
       "privacy.manage": false,
       "integrations.manage": false,
+      "discounts.manage": false,
     },
   } as const;
 
   const personalData = ["orders.read", "orders.write", "customers.read", "customers.write"];
 
-  it("lists exactly the thirteen permissions of the matrix", () => {
+  it("lists exactly the fourteen permissions of the matrix", () => {
     expect([...PERMISSIONS].sort()).toEqual(Object.keys(matrix.owner).sort());
   });
 
@@ -290,6 +297,22 @@ describe("orders and customers permissions (plan 2026-10-17, open question 6)", 
     }
   });
 
+  it("gives discounts.manage to the owner and the manager, never to the viewer (discounts plan 15, owner answer 3A)", () => {
+    expect(hasPermission("owner", "discounts.manage")).toBe(true);
+    expect(hasPermission("manager", "discounts.manage")).toBe(true);
+    expect(hasPermission("viewer", "discounts.manage")).toBe(false);
+    expect(isAdminPermission("discounts.manage")).toBe(true);
+    // Campaign reads stay on orders.read: the permission covers writes only.
+    for (const value of [
+      "discounts.read",
+      "discount.manage",
+      "coupons.manage",
+      "Discounts.manage",
+    ]) {
+      expect(isAdminPermission(value), value).toBe(false);
+    }
+  });
+
   it("keeps personal data away from the viewer: no order and no customer permission", () => {
     expect(permissionsOf("viewer")).toEqual(["catalog.read"]);
     for (const permission of personalData) {
@@ -302,8 +325,8 @@ describe("orders and customers permissions (plan 2026-10-17, open question 6)", 
       expect(hasPermission("manager", permission), permission).toBe(true);
       expect(hasPermission("owner", permission), permission).toBe(true);
     }
-    expect(permissionsOf("owner")).toHaveLength(13);
-    expect(permissionsOf("manager")).toHaveLength(10);
+    expect(permissionsOf("owner")).toHaveLength(14);
+    expect(permissionsOf("manager")).toHaveLength(11);
   });
 
   it("recognizes the new names as permissions and nothing close to them", () => {
