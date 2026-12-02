@@ -149,10 +149,26 @@ expect_status 404 "GET /admin/coupons after coupons off"
 pass "coupons off on the same database: the discounted order reads the same (guest and admin), the coupon row stays"
 
 # --- a recreated API is found again without restarting the edge (resolver + upstream resolve) ---
+# Every replica goes away at once, as in a plain `compose up -d` recreate. Wait until the edge has failed to resolve the
+# name, which empties its API upstream, then recreate the replicas: the first request after Compose reports them healthy
+# must reach them. nginx keeps an emptied upstream until its next lookup, so this fails with a long resolver validity
+# (`valid=10s` answered 502 here; docs/deployment.md, "The edge proxy (nginx)").
+edge_lookup_failures() { compose logs --no-color edge 2>&1 | grep -c 'api could not be resolved' || true; }
+LOOKUP_FAILURES_BEFORE=$(edge_lookup_failures)
+compose stop api >/dev/null
+EDGE_UPSTREAM_EMPTIED=no
+for _ in $(seq 1 60); do
+  if (($(edge_lookup_failures) > LOOKUP_FAILURES_BEFORE)); then
+    EDGE_UPSTREAM_EMPTIED=yes
+    break
+  fi
+  sleep 0.5
+done
+[[ "$EDGE_UPSTREAM_EMPTIED" == yes ]] || fail "the edge did not fail a lookup of the api name within 30 s of stopping every replica"
 compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
 request GET /store/config
-expect_status 200 "GET /store/config after recreating the api"
-pass "the edge reaches a recreated api container"
+expect_status 200 "GET /store/config right after recreating every api replica"
+pass "the edge reaches recreated api replicas as soon as they are healthy, after a failed lookup emptied its upstream"
 
 # An unavailable API must ask email providers to retry; payment and other upstream errors retain their status.
 compose stop api >/dev/null
