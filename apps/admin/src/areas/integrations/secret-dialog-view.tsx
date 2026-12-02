@@ -1,5 +1,5 @@
 import type { AdminIntegrationEnvironments } from "@fluxkit/api-client";
-import { Alert, Button, Dialog, Field, Input, Select, type Translator } from "@fluxkit/ui";
+import { Alert, Button, Dialog, Field, PasswordInput, Select, type Translator } from "@fluxkit/ui";
 import type { FormEvent, Ref } from "react";
 import type { MessageDescriptor } from "../../lib/problem-messages";
 import type { SecretFormField } from "./integrations-errors";
@@ -125,14 +125,16 @@ export function SecretDialogView({
             required
           >
             {(control) => (
-              <Input
+              <PasswordInput
                 {...control}
-                type="password"
+                showLabel={t("intg.dialog.showKey")}
+                hideLabel={t("intg.dialog.hideKey")}
                 autoComplete="off"
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
                 data-autofocus=""
+                disabled={busy}
                 maxLength={VALUE_MAX_LENGTH}
                 value={values.value}
                 onChange={(event) => onChange("value", event.target.value)}
@@ -152,11 +154,13 @@ export function SecretDialogView({
           required
         >
           {(control) => (
-            <Input
+            <PasswordInput
               {...control}
-              type="password"
+              showLabel={t("common.password.show")}
+              hideLabel={t("common.password.hide")}
               autoComplete="off"
               data-autofocus={passwordOnly ? "" : undefined}
+              disabled={busy}
               maxLength={PASSWORD_MAX_LENGTH}
               value={values.currentPassword}
               onChange={(event) => onChange("currentPassword", event.target.value)}

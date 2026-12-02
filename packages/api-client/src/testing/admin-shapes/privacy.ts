@@ -36,8 +36,8 @@ export const privacyLookup: Shape<Admin.AdminPrivacyLookup> = {
         object: {
           id: "string",
           email: "string",
-          firstName: "string",
-          lastName: "string",
+          firstName: { nullable: "string" },
+          lastName: { nullable: "string" },
           isActive: "boolean",
           createdAt: "string",
           orderCount: "integer",

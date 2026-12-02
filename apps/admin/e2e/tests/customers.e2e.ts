@@ -1,6 +1,31 @@
-import { StoreApi } from "../support/api.ts";
+import { CSRF, StoreApi } from "../support/api.ts";
 import { SPA } from "../support/env.ts";
 import { expect, test, unique } from "../support/fixtures.ts";
+
+test("customers: a registration without names is searchable and has a readable name fallback", async ({
+  apiContext,
+  page,
+  signIn,
+}, testInfo) => {
+  const email = `e2e-nameless-${unique(testInfo)}@example.com`;
+  const store = await apiContext("nameless");
+  const registered = await store.post("/store/account/register", {
+    headers: CSRF,
+    data: { email, password: "customer-password-0123" },
+  });
+  expect(registered.status()).toBe(201);
+
+  await signIn("manager");
+  await page.goto(`${SPA}/customers`);
+  const main = page.getByRole("main");
+  await main.getByRole("searchbox", { name: "Email starts with" }).fill(email);
+  await main.getByRole("button", { name: "Search" }).click();
+  const row = main.getByRole("row").filter({ hasText: email });
+  await expect(row.getByText("No name given")).toBeVisible();
+  await row.getByRole("link", { name: email }).click();
+  await expect(main.getByRole("heading", { name: "Customer", level: 1 })).toBeVisible();
+  await expect(main.getByText("No name given")).toBeVisible();
+});
 
 test("customers: a locked customer is unlocked, deactivated (sessions end) and activated again", async ({
   page,

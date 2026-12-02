@@ -1,5 +1,5 @@
 import type { AdminRole, AdminUser } from "@fluxkit/api-client";
-import { Alert, Button, Field, Input, type Translator } from "@fluxkit/ui";
+import { Alert, Button, Field, Input, PasswordInput, type Translator } from "@fluxkit/ui";
 import type { FormEvent, ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import type { MessageDescriptor } from "../../lib/problem-messages";
@@ -150,9 +150,10 @@ export function CreateUserFormView({
           required
         >
           {(control) => (
-            <Input
+            <PasswordInput
               {...control}
-              type="password"
+              showLabel={t("common.password.show")}
+              hideLabel={t("common.password.hide")}
               name="currentPassword"
               autoComplete="current-password"
               autoCapitalize="off"

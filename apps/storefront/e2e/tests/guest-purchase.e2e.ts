@@ -2,6 +2,7 @@ import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import {
   chooseOptions,
   fillCheckoutForm,
+  openCheckoutSection,
   orderNumberOnPage,
   rowValue,
   tokenOf,
@@ -52,9 +53,12 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await page.getByRole("link", { name: "Checkout" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   // The cart ships, so the address is asked for.
-  await expect(page.getByRole("heading", { name: "Shipping address" })).toBeVisible();
+  await expect(page.getByLabel("Street and house number", { exact: true })).toBeAttached();
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "guest") });
-  await expect(page.getByRole("region", { name: "Payment", exact: true })).toContainText(
+  await openCheckoutSection(page, "Delivery");
+  await expect(page.getByRole("heading", { name: "Shipping address" })).toBeVisible();
+  await openCheckoutSection(page, "Payment");
+  await expect(page.getByRole("region", { name: /^(?:\d+\. )?Payment$/ })).toContainText(
     "Test payment provider (test only)",
   );
   const placement = page.waitForRequest(

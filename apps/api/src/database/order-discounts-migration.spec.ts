@@ -22,6 +22,7 @@ const newerTags = [
   "0030_cod_bank_profile_version",
   "0031_cod_bank_profile_pins",
   "0032_manual_cod",
+  "0033_customer_optional_names",
 ];
 
 interface SchemaState {

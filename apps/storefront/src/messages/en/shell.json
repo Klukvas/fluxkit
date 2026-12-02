@@ -69,6 +69,7 @@
   "demo.title": "This is a demo shop",
   "demo.body": "This is a demo of an online shop template. The products, prices and orders are made up: nothing is delivered and no money is taken. Try everything: the cart, checkout, your account. Use made-up details, not real ones.",
   "demo.cta": "Want a shop like this for your business? FluxLab builds it.",
+  "demo.close": "Close",
   "demo.explore": "Explore the demo",
   "demo.order": "Order a shop like this",
   "demo.checkout": "Demo shop: the order will not be fulfilled and no money is taken. Use made-up details."

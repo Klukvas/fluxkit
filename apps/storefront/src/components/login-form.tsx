@@ -3,7 +3,7 @@
 import { Alert, Button, textStyles, type Locale, type Translator } from "@fluxkit/ui";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { FormEvent, Ref } from "react";
+import { useId, useMemo, type FormEvent, type Ref } from "react";
 import type { SessionState } from "../lib/account-store";
 import { authHref, safeNextPath } from "../lib/safe-next";
 import { forgotPasswordHref } from "../lib/email-links";
@@ -16,17 +16,18 @@ import { linkButton } from "./styles";
 import { useForm } from "./use-form";
 
 export const LOGIN_FIELDS = ["email", "password"] as const;
-export const LOGIN_IDS = { email: "login-email", password: "login-password" } as const;
 
 export interface LoginFormViewProps {
   t: Translator;
   values: { email: string; password: string };
+  fieldIds: Readonly<Record<(typeof LOGIN_FIELDS)[number], string>>;
   onValueChange: (name: "email" | "password", value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   pending: boolean;
   failure: Failure | null;
   summaryRef: Ref<HTMLDivElement>;
   registerHref: string;
+  inModal?: boolean;
   /** The "Forgot password?" page; absent when the shop sends no email (`emailDelivery` false), so no link is shown. */
   forgotHref?: string | undefined;
 }
@@ -35,12 +36,14 @@ export interface LoginFormViewProps {
 export function LoginFormView({
   t,
   values,
+  fieldIds,
   onValueChange,
   onSubmit,
   pending,
   failure,
   summaryRef,
   registerHref,
+  inModal = false,
   forgotHref,
 }: LoginFormViewProps) {
   const labels = {
@@ -60,11 +63,11 @@ export function LoginFormView({
         failure={failure}
         t={t}
         labels={labels}
-        ids={LOGIN_IDS}
+        ids={fieldIds}
         summaryRef={summaryRef}
       />
       <TextField
-        id={LOGIN_IDS.email}
+        id={fieldIds.email}
         name="email"
         label={labels.email}
         failure={failure}
@@ -76,7 +79,7 @@ export function LoginFormView({
         onValueChange={(value) => onValueChange("email", value)}
       />
       <TextField
-        id={LOGIN_IDS.password}
+        id={fieldIds.password}
         name="password"
         label={labels.password}
         failure={failure}
@@ -96,7 +99,14 @@ export function LoginFormView({
       </Button>
       <p className="text-foreground">
         {t("account.login.noAccount")}{" "}
-        <Link href={registerHref} className="underline underline-offset-4">
+        {/* Replace only inside the slot, so Back still reaches the page that opened the dialog. No prefetch: Next 16 reuses a
+            prefetched `?next=` entry from a full-page auth form without intercepting, so the dialog would not open. */}
+        <Link
+          href={registerHref}
+          replace={inModal}
+          prefetch={false}
+          className="underline underline-offset-4"
+        >
           {t("account.login.register")}
         </Link>
       </p>
@@ -118,7 +128,9 @@ export function AlreadySignedInView({
     <div className="flex flex-col gap-4">
       <h1 className={textStyles.pageTitle}>{t("account.signedIn.title")}</h1>
       <Alert variant="success">
-        {t("account.signedIn.description", { name: session.customer.firstName })}
+        {t("account.signedIn.description", {
+          name: session.customer.firstName ?? session.customer.email,
+        })}
       </Alert>
       <Link href={localizedHref(locale, "/account")} className={`${linkButton} self-start`}>
         {t("account.signedIn.account")}
@@ -130,17 +142,21 @@ export function AlreadySignedInView({
 export function LoginForm({
   next,
   emailDelivery,
+  inModal = false,
 }: {
   next: string | undefined;
   emailDelivery: boolean;
+  inModal?: boolean;
 }) {
   const { locale, t } = useI18n();
   const { state, store } = useAccount();
   const router = useRouter();
+  const id = useId();
+  const fieldIds = useMemo(() => ({ email: `${id}-email`, password: `${id}-password` }), [id]);
   const form = useForm({
     initial: { email: "", password: "" },
     fieldOrder: LOGIN_FIELDS,
-    fieldIds: LOGIN_IDS,
+    fieldIds,
   });
 
   if (state.session.status === "signedIn") {
@@ -150,11 +166,13 @@ export function LoginForm({
     <LoginFormView
       t={t}
       values={form.values}
+      fieldIds={fieldIds}
       onValueChange={form.setValue}
       pending={form.pending}
       failure={form.failure}
       summaryRef={form.summaryRef}
       registerHref={authHref(locale, "register", next)}
+      inModal={inModal}
       forgotHref={forgotPasswordHref(locale, emailDelivery)}
       onSubmit={(event) =>
         form.submit(event, {

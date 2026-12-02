@@ -145,6 +145,15 @@ describe("requiredCheckoutFields and the field order", () => {
 });
 
 describe("prefillFromCustomer", () => {
+  it("leaves name inputs blank when the customer has no names", () => {
+    const values = prefillFromCustomer(
+      initialCheckoutValues(checkoutConfig),
+      customer({ firstName: null, lastName: null }),
+      checkoutConfig.phoneDefaultCountry,
+    );
+    expect(values).toMatchObject({ email: "shopper@example.test", firstName: "", lastName: "" });
+  });
+
   it("fills empty contact fields from the account and never overwrites what the shopper typed", () => {
     const values = prefillFromCustomer(
       { ...initialCheckoutValues(checkoutConfig), firstName: "Typed" },

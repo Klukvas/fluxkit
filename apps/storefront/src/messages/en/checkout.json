@@ -101,5 +101,18 @@
   "checkout.payment.noteOnline": "After you order, you pay by card on our payment provider's page. This site does not take or store card details. An unpaid order is held for a limited time (the deadline is on the next page).",
   "checkout.payment.noteCod": "After you order, the shop prepares it for dispatch. You pay the order total when you receive the parcel.",
   "checkout.payment.completeDelivery": "Complete delivery details to see payment methods.",
-  "checkout.payment.single": "This payment method is selected for your order."
+  "checkout.payment.single": "This payment method is selected for your order.",
+  "checkout.section.edit": "Edit",
+  "checkout.section.locked": "Fill in the previous section first",
+  "checkout.section.notFilled": "Not filled in yet",
+  "checkout.section.attention": "Needs your attention",
+  "checkout.section.contact.summary": "{firstName} {lastName}, {phone}",
+  "checkout.section.contact.summaryGuest": "{firstName} {lastName}, {phone}, {email}",
+  "checkout.section.delivery.summary.pickup_point": "{method}, {city}, {point}",
+  "checkout.section.delivery.summary.address": "{method}, {line1}, {city}",
+  "checkout.section.delivery.summary.store_pickup": "{method}",
+  "checkout.section.delivery.summary.none": "{line1}, {city}",
+  "checkout.section.continue.delivery": "Continue to delivery",
+  "checkout.section.continue.payment": "Continue to payment",
+  "checkout.section.number": "{number}."
 }

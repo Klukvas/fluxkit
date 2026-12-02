@@ -635,3 +635,9 @@ Core, no flag. Self-contained: no other module imports it; it must NOT import th
 - `drizzle/0032_manual_cod{,.down}.sql` — method mode, order collection snapshot and shipment origin, plus nullable parcel columns for manual rows. Down refuses while manual rows exist.
 - `src/database/manual-cod-migration.spec.ts` — PostgreSQL backfill, constraints, round trip and guarded rollback.
 - `src/shipping/shipments/cod-shipments-manual.spec.ts` — manual waybill admission, stock holds, audit and event, tracking, cancel, dispatch, settlement and closure.
+
+
+## Optional customer names
+
+- `drizzle/0033_customer_optional_names{,.down}.sql` — nullable customer names without relaxing length checks. Down refuses while any name is NULL.
+- `src/database/customer-optional-names-migration.spec.ts` — PostgreSQL migration round trip, preserved names and journal, and rollback refusal.

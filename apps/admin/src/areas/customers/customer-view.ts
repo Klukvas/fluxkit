@@ -2,6 +2,8 @@ import type { StatusTone } from "@fluxkit/ui";
 import { PATHS, buildPath } from "../../router/paths";
 import { writeQuery } from "../../router/query";
 
+export { fullName } from "../../lib/format";
+
 /**
  * How the customers area presents what the API answered. Pure. Names, emails and phones are plain strings that the views
  * render as text only; nothing here builds HTML, and the only data that reaches a URL is the customer's id.
@@ -27,14 +29,6 @@ export function lockLabelKey(isLocked: boolean): string {
 
 export function lockTone(isLocked: boolean): StatusTone {
   return isLocked ? "warning" : "neutral";
-}
-
-/** The first and last name joined, a missing part skipped; `""` when the customer gave neither. */
-export function fullName(firstName: string, lastName: string): string {
-  return [firstName, lastName]
-    .map((part) => part.trim())
-    .filter((part) => part !== "")
-    .join(" ");
 }
 
 /** A customer's detail page. The id is the only thing in the URL. */

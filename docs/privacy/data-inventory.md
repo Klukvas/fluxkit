@@ -48,7 +48,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `cod_payout` | `payout_reference` | free text (F) | D14 | included | keep | The carrier's payout reference, part of the settlement line (D14, not D10): exported in orders[].codPayout and kept for accounting; its copy in sales_order.payment_reference is classed with that column. |
 | `cod_payout` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `customer` | `id` | pseudonymous (Q) | D1 | included | delete_row |  |
-| `customer` | `email`, `first_name`, `last_name`, `phone` | personal (P) | D1 | included | delete_row |  |
+| `customer` | `email`, `first_name`, `last_name`, `phone` | personal (P) | D1 | included | delete_row | Email is required; names and phone are optional and stored as NULL when not given. |
 | `customer` | `password_hash` | secret hash (H) | D2 | excluded | delete_row | A hash is never exported. |
 | `customer` | `is_active`, `email_verified_at`, `last_login_at`, `password_changed_at`, `created_at`, `updated_at` | pseudonymous (Q) | D2 | included | delete_row |  |
 | `customer` | `failed_login_count`, `locked_until` | pseudonymous (Q) | D2 | excluded | delete_row | Operational login-protection state, not data the person supplied. |

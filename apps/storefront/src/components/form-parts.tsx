@@ -1,4 +1,4 @@
-import { Alert, Field, Input, type Translator } from "@fluxkit/ui";
+import { Alert, Field, Input, PasswordInput, type Translator } from "@fluxkit/ui";
 import type { InputHTMLAttributes, Ref } from "react";
 import { failureText, type Failure } from "../lib/failure";
 import { focusRing } from "./styles";
@@ -14,6 +14,7 @@ export function FormErrorSummary({
   labels,
   ids,
   summaryRef,
+  onNavigate,
 }: {
   failure: Failure | null;
   t: Translator;
@@ -21,6 +22,7 @@ export function FormErrorSummary({
   labels: Readonly<Record<string, string>>;
   ids: Readonly<Record<string, string>>;
   summaryRef: Ref<HTMLDivElement>;
+  onNavigate?: (path: string) => void;
 }) {
   if (failure === null) return null;
   const listed = failure.fieldErrors.filter((error) => labels[error.path] !== undefined);
@@ -39,6 +41,7 @@ export function FormErrorSummary({
               <li key={`${error.path}-${error.code}`}>
                 <a
                   href={`#${ids[error.path]}`}
+                  onClick={onNavigate === undefined ? undefined : () => onNavigate(error.path)}
                   className={`underline underline-offset-4 ${focusRing}`}
                 >
                   {t("account.form.errorItem", {
@@ -76,6 +79,7 @@ export function TextField({
   value,
   onValueChange,
   required = true,
+  type,
   ...input
 }: {
   id: string;
@@ -101,15 +105,24 @@ export function TextField({
       {...(hint === undefined ? {} : { hint })}
       {...(error === undefined ? {} : { error })}
     >
-      {(control) => (
-        <Input
-          {...control}
-          name={name}
-          value={value}
-          onChange={(event) => onValueChange(event.currentTarget.value, event.currentTarget)}
-          {...input}
-        />
-      )}
+      {(control) => {
+        const props: InputHTMLAttributes<HTMLInputElement> = {
+          ...control,
+          name,
+          value,
+          onChange: (event) => onValueChange(event.currentTarget.value, event.currentTarget),
+          ...input,
+        };
+        return type === "password" ? (
+          <PasswordInput
+            {...props}
+            showLabel={t("account.password.show")}
+            hideLabel={t("account.password.hide")}
+          />
+        ) : (
+          <Input {...props} type={type} />
+        );
+      }}
     </Field>
   );
 }

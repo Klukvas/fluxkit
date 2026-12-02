@@ -255,6 +255,12 @@ as_root install -m 0755 infra/deploy/fluxkit-deploy "$HOST_ROOT/bin/"
 as_root install -m 0644 infra/deploy/fluxkit-deploy-lib.sh "$HOST_ROOT/bin/"
 as_root chown -hR 0:0 "$HOST_SOURCE" "$SOURCE_ORIGIN"
 
+# The deploy worker resolves its env under a trusted parent. The unprivileged smoke driver
+# keeps its usual Compose path and can still write its own output files in WORK.
+host_env="$HOST_ROOT/production.env"
+as_root mv "$WORK/production.env" "$host_env"
+ln -s "$host_env" "$WORK/production.env"
+
 host_command() {
   local mode=$1 sha=$2 pull_result=${3:-skip} backup_failure=${4:-0} skip_pull=0 deploy_path=$PATH
   if [[ "$pull_result" == skip ]]; then
@@ -263,12 +269,12 @@ host_command() {
     deploy_path="$HOST_ROOT/test-bin:$PATH"
   fi
   as_root /usr/bin/env PATH="$deploy_path" \
-    FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$PWD/$WORK/production.env" \
+    COMPOSE_PROJECT_NAME="$PROJECT" FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$host_env" \
     FLUXKIT_MEILI_ENV_FILE="$PWD/$WORK/meilisearch.env" \
     FLUXKIT_DEPLOY_BACKUP="$HOST_ROOT/backup" FLUXKIT_DEPLOY_PRUNE="$HOST_ROOT/no-prune" \
     FLUXKIT_DEPLOY_LOCK="$HOST_ROOT/deploy.lock" FLUXKIT_DEPLOY_LOG_DIR="$HOST_ROOT/logs" FLUXKIT_DEPLOY_SKIP_PULL="$skip_pull" \
     FLUXKIT_DEPLOY_SOURCE="$HOST_SOURCE" FLUXKIT_DEPLOY_BRANCH=main SMOKE_PULL_RESULT="$pull_result" SMOKE_FAIL_BACKUP="$backup_failure" \
-    "$HOST_ROOT/bin/fluxkit-deploy" "$mode" "$sha" </dev/null
+    "$HOST_ROOT/bin/fluxkit-deploy" "$mode" "$sha"
 }
 host_deploy() { host_command deploy "$@"; }
 
@@ -321,7 +327,7 @@ snapshot_before_refusal() {
   cp "$WORK/production.env" "$WORK/before-refusal.env"
   BEFORE_REFUSAL_CONTAINERS=$(container_state)
   BEFORE_REFUSAL_RELEASES=$(release_state)
-  [[ ! -e "$WORK/production.env.pre-deploy" ]] || fail "unexpected environment snapshot before switch"
+  [[ ! -e "$host_env.pre-deploy" ]] || fail "unexpected environment snapshot before switch"
 }
 
 assert_refused_release() {
@@ -332,7 +338,7 @@ assert_refused_release() {
   grep -qxF "fluxkit deploy: $expected" "$WORK/refused-deploy.out" || fail "unexpected refusal: $(cat "$WORK/refused-deploy.out")"
   [[ "$(tail -n 1 "$WORK/refused-deploy.out")" == 'fluxkit deploy: the running release was not changed' ]] || fail "missing pre-switch status"
   cmp -s "$WORK/production.env" "$WORK/before-refusal.env" || fail "a refused deployment changed the env file"
-  [[ ! -e "$WORK/production.env.pre-deploy" ]] || fail "a refused deployment saved a switch snapshot"
+  [[ ! -e "$host_env.pre-deploy" ]] || fail "a refused deployment saved a switch snapshot"
   [[ "$(release_state)" == "$BEFORE_REFUSAL_RELEASES" ]] || fail "a refused deployment changed current, its files or the releases listing"
   [[ "$(container_state)" == "$BEFORE_REFUSAL_CONTAINERS" ]] || fail "a refused deployment changed the containers"
   [[ ! -e "$HOST_ROOT/backup-ran" ]] || fail "a refused deployment completed a backup"
@@ -377,7 +383,7 @@ if [[ "$FIRST_STATUS" != 1 ]] || ! grep -qF "release $BROKEN_SHA failed; the pre
   fail "first rollout did not finish rollback: $(cat "$WORK/first-rollout.out")"
 fi
 cmp -s "$WORK/before-first-rollout.env" "$WORK/production.env" || fail "first rollback changed the legacy env bytes"
-[[ "$(readlink "$HOST_ROOT/current")" == "$BASE_RELEASE" && ! -e "$WORK/production.env.pre-deploy" ]] ||
+[[ "$(readlink "$HOST_ROOT/current")" == "$BASE_RELEASE" && ! -e "$host_env.pre-deploy" ]] ||
   fail "first rollback did not restore current and clear the snapshot"
 assert_replicas api "$TAG"
 assert_replicas storefront "$TAG"
@@ -453,7 +459,7 @@ pass "rolling deploy leaves exactly two healthy api and storefront containers on
 
 # The real backup and restore drill against the released stack (infra/backup): local set only, no off-host backend.
 # The host tree is root-owned here, so run them as root like the timer does.
-as_root /usr/bin/env FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$PWD/$WORK/production.env" \
+as_root /usr/bin/env FLUXKIT_ROOT="$HOST_ROOT" FLUXKIT_ENV_FILE="$host_env" \
   FLUXKIT_MEILI_ENV_FILE="$PWD/$WORK/meilisearch.env" FLUXKIT_BACKUP_DIR="$HOST_ROOT/backups" \
   FLUXKIT_BACKUP_ENV_FILE="$HOST_ROOT/no-backup.env" \
   bash -c 'bash infra/backup/fluxkit-backup && bash infra/backup/fluxkit-restore-drill' ||
@@ -508,3 +514,126 @@ expect_status 200 "GET /store/config after the disconnected release"
 request GET /uk
 expect_status 200 "GET /uk after the disconnected release"
 pass "the worker completes the release and both applications serve after the client disconnects"
+
+# The project name stays in the live file. Export both host file paths for the driver's final Compose cleanup.
+export FLUXKIT_ENV_FILE="$host_env" FLUXKIT_MEILI_ENV_FILE="$PWD/$WORK/meilisearch.env"
+(
+  as_root chown 0:0 "$host_env"
+  as_root chmod 600 "$host_env"
+  marker=$(openssl rand -hex 32)
+  live=$FLUXKIT_ENV_FILE
+  manifest=infra/deploy/runtime-env.list
+  old_env=$(as_root cat "$live")
+  render_smoke() (
+    local name kind setting
+    export DEPLOY_ENV_BLANK=''
+    while read -r name kind _; do
+      [[ -n "$name" && "$name" != \#* && "$kind" != host ]] || continue
+      unset "$name"
+      while IFS= read -r setting; do
+        [[ "$setting" == "$name="* ]] || continue
+        export "$name=${setting#*=}"
+        if [[ -z "${setting#*=}" ]]; then DEPLOY_ENV_BLANK+=${DEPLOY_ENV_BLANK:+,}$name; fi
+      done < <(printf '%s\n' "$old_env")
+    done < "$manifest"
+    export NOVA_POST_API_KEY="$marker"
+    case ${1:-} in
+      missing) unset POSTGRES_PASSWORD ;;
+      pair) unset POSTGRES_APP_PASSWORD ;;
+      invalid-port) export FLUXKIT_HTTP_PORT="invalid-$marker" ;;
+      rollback) export FLUXKIT_API_REPLICAS=1 FLUXKIT_STOREFRONT_REPLICAS=1 ;;
+    esac
+    bash infra/deploy/render-runtime-env.sh
+  )
+  # The worker installs root:root 0600. The smoke itself can be an unprivileged user with passwordless sudo.
+  service_ids() {
+    docker ps --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=$1" -q | sort
+  }
+  file_hash() { as_root sha256sum "$live" | cut -d ' ' -f 1; }
+  before_api=$(service_ids api); before_storefront=$(service_ids storefront)
+  render_smoke 2>"$WORK/render.stderr" | host_command diff-env "$BASE_SHA" >"$WORK/env.diff" 2>&1
+  grep -q '^added: .*NOVA_POST_API_KEY' "$WORK/env.diff" || fail 'preview did not identify added credential'
+  render_smoke 2>>"$WORK/render.stderr" | host_command deploy-env "$BASE_SHA" >"$WORK/rendered.out" 2>&1 ||
+    fail 'first rendered deploy failed'
+  [[ "$(as_root stat -c '%u:%g:%a' "$live")" == 0:0:600 ]] || fail 'installed env has wrong ownership or mode'
+  as_root grep -Eq '^# rendered sha256=[0-9a-f]{64}$' "$live" || fail 'installed env lacks marker'
+  [[ "$(as_root tail -n 1 "$live")" == "FLUXKIT_IMAGE_TAG=$BASE_SHA" ]] || fail 'missing host tag'
+  after_api=$(service_ids api); after_storefront=$(service_ids storefront)
+  for service in api storefront; do
+    if [[ "$service" == api ]]; then before=$before_api; after=$after_api
+    else before=$before_storefront; after=$after_storefront
+    fi
+    [[ $(printf '%s\n' "$after" | awk 'NF' | wc -l) -eq 2 ]] || fail "wrong rendered $service count"
+    [[ -z "$(comm -12 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))" ]] || fail "first render kept old $service"
+  done
+  baseline=$(file_hash)
+  render_smoke 2>>"$WORK/render.stderr" | host_command deploy-env "$BASE_SHA" >>"$WORK/rendered.out" 2>&1 ||
+    fail 'identical rendered deploy failed'
+  [[ "$baseline" == "$(file_hash)" && "$(service_ids api)" == "$after_api" && "$(service_ids storefront)" == "$after_storefront" ]] ||
+    fail 'identical rendered deploy changed env or replicas'
+  render_smoke 2>>"$WORK/render.stderr" | host_command diff-env "$BASE_SHA" >>"$WORK/env.diff" 2>&1
+  [[ "$(tail -n 4 "$WORK/env.diff")" == $'added:\nremoved:\nchanged:\nunlisted: 3' ]] || fail 'identical render has differences'
+  pass 'first rendered deploy replaces both services, identical render keeps their replicas and exact env'
+
+  check_refusal() {
+    local reason=$1 previous_hash previous_state start_line
+    start_line=$(wc -l < "$WORK/refused-env.out")
+    previous_hash=$(file_hash); previous_state=$(release_state)
+    case "$reason" in
+      truncated) render_smoke 2>>"$WORK/render.stderr" | sed '$d' ;;
+      *) render_smoke "$reason" 2>>"$WORK/render.stderr" ;;
+    esac | host_command deploy-env "$BASE_SHA" >>"$WORK/refused-env.out" 2>&1
+    local statuses=("${PIPESTATUS[@]}")
+    [[ "${statuses[1]}" == 1 ]] || fail "host accepted $reason"
+    if [[ "$reason" == invalid-port ]]; then
+      [[ "${statuses[0]}" == 0 ]] || fail 'renderer rejected the marked port before Compose'
+      tail -n "+$((start_line + 1))" "$WORK/refused-env.out" |
+        grep -qF 'Compose rejected the candidate environment' || fail 'marked port missed Compose preflight'
+    fi
+    [[ "$(file_hash)" == "$previous_hash" && "$(release_state)" == "$previous_state" &&
+      "$(service_ids api)" == "$after_api" && "$(service_ids storefront)" == "$after_storefront" ]] ||
+      fail "refusal changed running state for $reason"
+    [[ ! -e "$live.pre-deploy" ]] || fail 'refusal left a snapshot'
+    if compgen -G "$live.candidate-*" >/dev/null; then fail 'refusal left a candidate'; fi
+  }
+  : > "$WORK/refused-env.out"
+  for reason in missing truncated pair invalid-port; do check_refusal "$reason" || fail "expected refusal for $reason"; done
+  grep -q 'Compose rejected the candidate environment' "$WORK/refused-env.out" || fail 'partial app login missed Compose preflight'
+  printf 'MAX_OPEN_ORDERS=4\n' | as_root tee -a "$live" >/dev/null
+  check_refusal drift || fail 'expected drift refusal'
+  grep -q 'host configuration drift' "$WORK/refused-env.out" || fail 'missing drift diagnostic'
+  as_root sed -i "\$d" "$live"
+  [[ "$(file_hash)" == "$baseline" ]] || fail 'could not undo fixture hand edit'
+  if render_smoke rollback 2>>"$WORK/render.stderr" | host_command deploy-env "$BROKEN_SHA" >>"$WORK/rendered.out" 2>&1; then
+    fail 'broken rendered release succeeded'
+  fi
+  grep -qF 'the previous release runs again' "$WORK/rendered.out" || fail 'missing rollback completion'
+  [[ "$(file_hash)" == "$baseline" && "$(readlink "$HOST_ROOT/current")" == "$BASE_RELEASE" && ! -e "$live.pre-deploy" ]] ||
+    fail 'rendered rollback did not restore exact env and current'
+  for service in api storefront; do
+    count=$(service_ids "$service" | awk 'NF {n++} END {print n+0}')
+    [[ "$count" == 2 ]] || fail "rendered rollback restored $count running $service replicas, expected 2"
+  done
+  [[ "$(service_ids api)" == "$after_api" && "$(service_ids storefront)" == "$after_storefront" ]] ||
+    fail 'rollback replaced previously healthy replicas while restoring their counts'
+  # Only summary sidecars and client-visible streams are public diagnostics. Pass the marker on stdin.
+  printf '%s' "$marker" | as_root python3 -c '
+from pathlib import Path
+import sys
+marker = sys.stdin.buffer.read()
+logs = list(Path(sys.argv[1]).glob("*.log.summary"))
+if not logs:
+    sys.exit(1)
+files = [*logs, *map(Path, sys.argv[2:])]
+sys.exit(any(marker in path.read_bytes() for path in files))
+' "$HOST_ROOT/logs" "$WORK/render.stderr" "$WORK/rendered.out" "$WORK/refused-env.out" "$WORK/env.diff" ||
+    fail 'generated runtime credential appeared in diagnostics'
+  # The same marker must reach the root-only detailed log: the Compose diagnostics are kept, not discarded.
+  printf '%s' "$marker" | as_root python3 -c '
+from pathlib import Path
+import sys
+marker = sys.stdin.buffer.read()
+sys.exit(not any(marker in path.read_bytes() for path in Path(sys.argv[1]).glob("*.log")))
+' "$HOST_ROOT/logs" || fail 'Compose diagnostics did not reach the detailed host log'
+  pass 'rendered pre-switch refusals preserve state, failed rollout restores exact bytes, diagnostics contain no marker'
+)

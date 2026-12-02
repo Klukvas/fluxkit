@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Spinner, textStyles, VisuallyHidden, type Locale } from "@fluxkit/ui";
+import { Alert, CloseButton, Spinner, textStyles, VisuallyHidden, type Locale } from "@fluxkit/ui";
 import { useRouter } from "next/navigation";
 import {
   createContext,
@@ -24,7 +24,6 @@ import {
 } from "../lib/search-ids";
 import { parseSearchForm, searchPath, type SearchQuery } from "../lib/search-query";
 import { useI18n } from "./i18n-provider";
-import { CloseIcon } from "./icons";
 import { focusRing } from "./styles";
 
 /**
@@ -394,15 +393,7 @@ export function FilterSheet({
           <h2 id={SHEET_TITLE_ID} className={textStyles.subsectionTitle}>
             {title}
           </h2>
-          <button
-            ref={closeRef}
-            type="button"
-            aria-label={closeLabel}
-            onClick={() => setSheetOpen(false)}
-            className={`inline-flex size-11 items-center justify-center rounded-control hover:bg-muted ${focusRing}`}
-          >
-            <CloseIcon />
-          </button>
+          <CloseButton ref={closeRef} label={closeLabel} onClick={() => setSheetOpen(false)} />
         </div>
       ) : null}
       <div className={sheetOpen ? "flex-1 overflow-y-auto px-4 pb-0 pt-4" : ""}>{children}</div>

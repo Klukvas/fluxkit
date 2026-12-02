@@ -11,9 +11,14 @@ import { currentAccountLink } from "../layout/navigation";
 import { AccountGateView } from "./account-gate";
 import { AccountNavView } from "./account-nav";
 import { AccountOverviewView } from "./account-overview";
-import { AlreadySignedInView, LoginFormView, type LoginFormViewProps } from "./login-form";
-import { PasswordFormView, ProfileForm, ProfileFormView } from "./profile-forms";
-import { RegisterFormView, type RegisterFormViewProps } from "./register-form";
+import {
+  AlreadySignedInView,
+  LoginForm,
+  LoginFormView,
+  type LoginFormViewProps,
+} from "./login-form";
+import { PasswordFormView, ProfileForm, ProfileFormView, ProfilePage } from "./profile-forms";
+import { RegisterForm, RegisterFormView, type RegisterFormViewProps } from "./register-form";
 import { CartNoticesView } from "./session-notices";
 import {
   findElements,
@@ -73,6 +78,32 @@ vi.mock("react", async (original) => {
   };
 });
 
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/en/account/profile",
+  useRouter: () => ({}),
+}));
+const { accountState } = vi.hoisted(() => ({ accountState: { isGuest: false } }));
+// Partial mock: the profile phone harness renders inside a real AccountStoreContext and needs the real hook;
+// everything else gets the canned session below.
+vi.mock("./session-provider", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./session-provider")>();
+  const { useContext } = await import("react");
+  return {
+    ...actual,
+    useAccount: () => {
+      if (useContext(actual.AccountStoreContext) !== null) return actual.useAccount();
+      return {
+        state: {
+          session: accountState.isGuest
+            ? { status: "guest" }
+            : { status: "signedIn", customer: customer({ firstName: null, lastName: null }) },
+        },
+        store: {},
+      };
+    },
+  };
+});
+
 const { uk, en } = messagesByLocale;
 
 const t = sentinelTranslator();
@@ -96,6 +127,7 @@ function failed(status: number, code: string, extra: Record<string, unknown> = {
 const loginProps = (overrides: Partial<LoginFormViewProps> = {}): LoginFormViewProps => ({
   t,
   values: { email: "", password: "" },
+  fieldIds: { email: "login-email", password: "login-password" },
   onValueChange: vi.fn(),
   onSubmit: vi.fn(),
   pending: false,
@@ -107,7 +139,8 @@ const loginProps = (overrides: Partial<LoginFormViewProps> = {}): LoginFormViewP
 
 const registerProps = (overrides: Partial<RegisterFormViewProps> = {}): RegisterFormViewProps => ({
   t,
-  values: { email: "", password: "", firstName: "", lastName: "", phone: "" },
+  values: { email: "", password: "" },
+  fieldIds: { email: "register-email", password: "register-password" },
   onValueChange: vi.fn(),
   onSubmit: vi.fn(),
   pending: false,
@@ -193,25 +226,20 @@ describe("LoginFormView", () => {
 describe("RegisterFormView", () => {
   const html = renderToStaticMarkup(<RegisterFormView {...registerProps()} />);
 
-  it("gives every input its autocomplete token", () => {
+  it("asks only for email and password, with the password-manager autocomplete tokens", () => {
     expect(inputOf(html, "register-email")).toContain('autoComplete="email"');
     expect(inputOf(html, "register-password")).toContain('autoComplete="new-password"');
-    expect(inputOf(html, "register-first-name")).toContain('autoComplete="given-name"');
-    expect(inputOf(html, "register-last-name")).toContain('autoComplete="family-name"');
-    expect(inputOf(html, "register-phone")).toContain('autoComplete="tel"');
-    expect(inputOf(html, "register-phone")).toContain('type="tel"');
     expect(inputOf(html, "register-password")).toContain('type="password"');
+    expect(html.match(/<input\b/g)).toHaveLength(2);
   });
 
-  it("states the password rules as a hint linked to the field, and marks the phone optional", () => {
+  it("states the password rules as a hint linked to the field, and keeps the password required", () => {
     expect(html).toContain("§account.password.rules");
     expect(inputOf(html, "register-password")).toContain(
       'aria-describedby="register-password-hint"',
     );
     expect(html).toContain('id="register-password-hint"');
-    expect(html).toContain("§account.field.phoneOptional");
-    expect(inputOf(html, "register-phone")).not.toContain("required");
-    expect(inputOf(html, "register-first-name")).toContain("required");
+    expect(inputOf(html, "register-password")).toContain("required");
   });
 
   it("shows the API's password and email errors from errors.field.* and a taken email in plain words", () => {
@@ -239,7 +267,64 @@ describe("RegisterFormView", () => {
   });
 });
 
+it.each([
+  ["register", <RegisterForm next={undefined} />],
+  ["login", <LoginForm next={undefined} emailDelivery={false} />],
+] as const)("gives two mounted %s forms distinct input IDs with their own labels", (_, form) => {
+  accountState.isGuest = true;
+  try {
+    const markup = renderToStaticMarkup(
+      <I18nProvider locale="en" messages={en}>
+        <main>{form}</main>
+        <dialog>{form}</dialog>
+      </I18nProvider>,
+    );
+    const ids = [...markup.matchAll(/<input[^>]*\sid="([^"]+)"/g)].map((match) => match[1]);
+    const labels = [...markup.matchAll(/<label[^>]*\sfor="([^"]+)"/g)].map((match) => match[1]);
+    expect(new Set(ids).size).toBe(4);
+    expect(labels).toEqual(ids);
+  } finally {
+    accountState.isGuest = false;
+  }
+});
+
+it.each([false, true])("replaces history only for an in-dialog switch (inModal=%s)", (inModal) => {
+  for (const [view, href] of [
+    [LoginFormView(loginProps({ inModal })), loginProps().registerHref],
+    [RegisterFormView(registerProps({ inModal })), registerProps().loginHref],
+  ] as const) {
+    const [link] = findElements(view, (element) => element.props["href"] === href);
+    expect(link).toBeDefined();
+    expect(link?.props["replace"]).toBe(inModal);
+  }
+});
+
+it("falls back to the email in the already-signed-in view when there is no first name", () => {
+  const account = customer({ firstName: null, lastName: null });
+  const html = renderToStaticMarkup(
+    <AlreadySignedInView
+      t={createTranslator(en, "en")}
+      locale="en"
+      session={{ status: "signedIn", customer: account }}
+    />,
+  );
+  expect(html).toContain(`Signed in as ${account.email}`);
+});
+
 describe("ProfileFormView and PasswordFormView", () => {
+  it("renders a nameless customer's profile with blank, optional name fields", () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider locale="en" messages={en}>
+        <ProfilePage />
+      </I18nProvider>,
+    );
+    for (const id of ["profile-first-name", "profile-last-name"]) {
+      const input = inputOf(html, id);
+      expect(input).toContain('value=""');
+      expect(input).not.toContain("required");
+    }
+  });
+
   it("edit the profile with the names and phone autocomplete tokens", () => {
     const html = renderToStaticMarkup(
       <ProfileFormView
@@ -365,6 +450,20 @@ describe("AccountOverviewView", () => {
     expect(html).toContain("x@example.test");
     expect(html).toContain("Not set");
     expect(html).toContain("October 1, 2026");
+  });
+
+  it("shows a translated fallback for each missing name", () => {
+    const html = renderToStaticMarkup(
+      <AccountOverviewView
+        customer={customer({ firstName: null, lastName: null })}
+        t={t}
+        locale="en"
+        pending={false}
+        failure={null}
+        onLogout={vi.fn()}
+      />,
+    );
+    expect(html.match(/§account\.overview\.noName/g)).toHaveLength(2);
   });
 
   it("signs out through the logout button and links to the profile page", () => {
@@ -631,7 +730,7 @@ function profileHarness(phone: string | null, firstName = "Ada") {
 
 describe("profile phone submission with real useForm/account store", () => {
   it.each(["Ada", ""])(
-    "dismisses the stale phone summary without moving focus; preserves other errors (firstName=%j)",
+    "dismisses the stale phone summary without moving focus; an empty first name is not an error (firstName=%j)",
     async (firstName) => {
       let focused = "profile-phone";
       vi.stubGlobal("document", {
@@ -647,25 +746,25 @@ describe("profile phone submission with real useForm/account store", () => {
         await profile.submit();
         const invalid = profile.render();
         profile.flushEffects();
-        expect(focused).toBe(firstName === "" ? "profile-first-name" : "profile-phone");
+        // Names are optional (ADR 0068), so the phone is the only invalid field either way.
+        expect(focused).toBe("profile-phone");
         expect(invalid).toContain('href="#profile-phone"');
         expect(invalid).toContain("The number is too short");
-        if (firstName === "") expect(invalid).toContain('href="#profile-first-name"');
+        expect(invalid).not.toContain('href="#profile-first-name"');
         focused = "profile-phone";
         profile.change("phone", "(50) 123-45-67");
         const edited = profile.render();
         profile.flushEffects();
         expect(edited).not.toContain('href="#profile-phone"');
         expect(edited).not.toContain("The number is too short");
-        if (firstName === "") expect(edited).toContain('href="#profile-first-name"');
-        else expect(edited).not.toContain('role="alert"');
+        expect(edited).not.toContain('role="alert"');
         expect(focused).toBe("profile-phone");
         profile.change("phone", "(1");
         profile.render();
         await profile.submit();
         expect(profile.render()).toContain('href="#profile-phone"');
         profile.flushEffects();
-        expect(focused).toBe(firstName === "" ? "profile-first-name" : "profile-phone");
+        expect(focused).toBe("profile-phone");
         expect(profile.calls).toHaveLength(0);
       } finally {
         vi.unstubAllGlobals();
