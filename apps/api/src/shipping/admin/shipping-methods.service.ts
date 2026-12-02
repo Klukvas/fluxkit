@@ -1,6 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
-  offersCashOnDelivery,
   TEXT_LIMITS,
   validateShippingPricing,
   type ShippingMethodKind,
@@ -20,6 +19,7 @@ import {
 } from "../../common/problem.js";
 import { withTransaction, type DbExecutor } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
+import { CodCarrierPolicy } from "../registry/cod-carrier-policy.js";
 import { ShippingProviders } from "../registry/shipping-providers.js";
 import { toShippingMethodResponse } from "./shipping-methods.mapper.js";
 import {
@@ -46,6 +46,7 @@ export class ShippingMethodsService {
   constructor(
     @Inject(ShippingMethodsRepository) private readonly methods: ShippingMethodsRepository,
     @Inject(ShippingProviders) private readonly providers: ShippingProviders,
+    @Inject(CodCarrierPolicy) private readonly codCarrier: CodCarrierPolicy,
     @Inject(LOCALE_CONFIG) private readonly locale: LocaleConfig,
     @Inject(PRICING_CONFIG) private readonly pricing: PricingConfig,
     @Inject(DRIZZLE) private readonly database: Database,
@@ -58,6 +59,7 @@ export class ShippingMethodsService {
       providerService: body.providerService ?? null,
       codEnabled: body.codEnabled ?? false,
     };
+    this.requireLiveCodCarrier(state);
     const errors = [
       ...this.textErrors(body),
       ...stateErrors(state),
@@ -120,9 +122,9 @@ export class ShippingMethodsService {
         if (errors.length > 0) {
           throw validationFailed(errors);
         }
-        // Switching COD on, or moving a COD method to another carrier or kind, needs a carrier that collects (ADR 0063 §7).
+        // Enabling COD, activating its method, or changing the carrier or kind needs a carrier that collects (ADR 0063 §7).
         // A COD method whose provider was disabled later still takes any other edit, and switching COD off always works.
-        if (body.codEnabled === true || touchesProvider(body)) {
+        if (body.codEnabled === true || body.isActive === true || touchesProvider(body)) {
           await this.requireCodCarrier(state, tx);
         }
         const row = await this.methods.update(id, changes, tx);
@@ -167,6 +169,10 @@ export class ShippingMethodsService {
         body.providerService === undefined ? current.providerService : body.providerService,
       codEnabled: body.codEnabled ?? current.codEnabled,
     };
+    // A stale row may be deactivated or have COD turned off, but cannot be reactivated or kept selling COD.
+    if (body.isActive !== false || body.codEnabled === true || touchesProvider(body)) {
+      this.requireLiveCodCarrier(state);
+    }
     const errors = [
       ...this.textErrors(body),
       ...stateErrors(state),
@@ -215,13 +221,11 @@ export class ShippingMethodsService {
       state.providerCode === null
         ? undefined
         : await this.providers.get(state.providerCode, executor);
-    if (provider?.cashOnDelivery === undefined) {
-      throw ruleViolation(
-        "This method's carrier does not collect cash on delivery.",
-        "carrier_no_cod",
-      );
+    const capability = this.codCarrier.capability(provider);
+    if (capability === undefined) {
+      throw carrierNoCod();
     }
-    if (!offersCashOnDelivery(provider, this.pricing.shopCurrency)) {
+    if (!capability.currencies.includes(this.pricing.shopCurrency)) {
       throw ruleViolation(
         "This method's carrier does not collect cash on delivery in the shop currency.",
         "currency_not_supported",
@@ -280,6 +284,19 @@ export class ShippingMethodsService {
     }
     return [];
   }
+  /** Stub-only collection is refused even when the carrier is not loaded for freight. */
+  private requireLiveCodCarrier(state: MethodState): void {
+    if (state.codEnabled && this.codCarrier.isStubOnly(state.providerCode)) {
+      throw carrierNoCod();
+    }
+  }
+}
+
+function carrierNoCod() {
+  return ruleViolation(
+    "This method's carrier does not collect cash on delivery.",
+    "carrier_no_cod",
+  );
 }
 
 /** Whether a patch changes what the method points at (its kind, provider or service). */

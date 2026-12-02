@@ -99,7 +99,7 @@ export class CheckoutDiscovery {
         return this.paymentMethods.discover(
           total,
           tx,
-          await this.codFacts.of(tx, context, shipping),
+          await this.codFacts.of(tx, context, shipping, total),
         );
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },

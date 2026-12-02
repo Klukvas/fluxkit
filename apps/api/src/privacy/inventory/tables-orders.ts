@@ -49,7 +49,7 @@ export const orderTables: Inventory = {
       "created_at",
       "updated_at",
     ),
-    ...many(internalIdKept, "id", "cod_shipment_id"),
+    ...many(internalIdKept, "id", "cod_shipment_id", "cod_bank_profile_version_id"),
     cod_closure_disposition: classified("pseudonymous", "D8", "excluded", "keep", COD_DISPOSITION),
     // Operator free text of a COD closure (ADR 0063 §3), the same class as the cancellation reason.
     cod_closure_evidence: classified("free_text", "D10", "included", "anonymise"),

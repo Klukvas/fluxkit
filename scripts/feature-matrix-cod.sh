@@ -20,7 +20,7 @@
 #                          payment_method_unavailable, and both orders drain: each gets its label (COD claim and echo) and
 #                          is dispatched; one settles (one payout line), the other is closed as lost with evidence
 #   payment-cod-ineligible COD on (cap 20 000) with `fake` and `nova_post` (invented key; a preloaded fetch wrapper refuses any
-#                          Nova Post request): codEnabled is refused for a carrier without the capability, for no carrier
+#                          Nova Post request): codEnabled is refused for Nova Post even with a saved payout profile, for no carrier
 #                          (409 carrier_no_cod), for store pickup (store_pickup), and moving a COD method to Nova Post is
 #                          carrier_no_cod; discovery reasons shipping_not_cod (no method at all, no manual fallback) and
 #                          cod_amount_limit; placements are refused (payment_method_unavailable, payment_method_required
@@ -41,11 +41,22 @@ cod_prepare() {
   [ "$(db_value "select count(*) from shipment where provider_code = 'fake'")" = "0" ] \
     || { echo "run $mode on a database without fake waybills (the fake carrier's numbers restart per process)" >&2; exit 1; }
   SEARCH_ENABLED=false node apps/api/dist/seed/seed.js --dataset test
+  cod_create_owner
+}
+
+# Shared with providers-nova-post, which needs the owner but no catalog seed.
+cod_create_owner() {
   MATRIX_COD_ADMIN_EMAIL="matrix-cod-$(date +%s)-${RANDOM}@fluxkit.test"
   export MATRIX_COD_ADMIN_EMAIL
   MATRIX_COD_ADMIN_PASSWORD="matrix-cod-$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
   export MATRIX_COD_ADMIN_PASSWORD
   ADMIN_PASSWORD="$MATRIX_COD_ADMIN_PASSWORD" node apps/api/dist/auth/create-admin.js --email "$MATRIX_COD_ADMIN_EMAIL" --role owner
+}
+
+cod_require_test_database() {
+  node -e 'if (!URL.canParse(process.env.DATABASE_URL) || !new URL(process.env.DATABASE_URL).pathname.endsWith("_test")) {
+    throw new Error("The synthetic COD payout profile scenario needs a disposable _test database.");
+  }'
 }
 
 # cod_step <phase>: one phase of scripts/feature-matrix-cod.mjs against the running API; the API log on failure.
@@ -115,6 +126,7 @@ cod_mode_off() {
 }
 
 cod_mode_ineligible() {
+  cod_require_test_database
   cod_prepare
   guard_dir="$(mktemp -d)"
   cat > "$guard_dir/no-nova-post.mjs" <<'GUARD'

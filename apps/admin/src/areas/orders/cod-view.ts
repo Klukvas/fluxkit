@@ -47,7 +47,8 @@ export function hasCodAttention(list: AdminCodAttentionList): boolean {
     list.total > 0 ||
     list.items.length > 0 ||
     list.pastDispatchDeadline.length > 0 ||
-    list.overdueClaims.length > 0
+    list.overdueClaims.length > 0 ||
+    (list.blockedProfiles?.length ?? 0) > 0
   );
 }
 

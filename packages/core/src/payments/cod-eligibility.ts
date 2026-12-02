@@ -16,6 +16,9 @@ export interface CodShippingMethodFacts {
   readonly kind: ShippingMethodKind;
   /** The currencies the method's provider declares for COD (`cashOnDelivery.currencies`); `null` when it declares none. */
   readonly providerCodCurrencies: readonly string[] | null;
+  readonly codRouteSupported?: boolean;
+  readonly providerCodMaxAmount?: number;
+  readonly bankProfileMissing?: boolean;
 }
 
 export interface CodEligibilityInput {
@@ -43,6 +46,7 @@ export const COD_INELIGIBLE_REASONS = Object.freeze([
   "backorder_lines",
   "zero_total",
   "cod_amount_limit",
+  "cod_profile_missing",
 ] as const);
 
 export type CodIneligibleReason = (typeof COD_INELIGIBLE_REASONS)[number];
@@ -91,6 +95,7 @@ function methodReason(
   if (!method.providerCodCurrencies.includes(currency)) return "currency_not_supported";
   // Even a COD-marked method of a COD carrier: at store pickup no carrier hands the parcel over or collects the money.
   if (method.kind === "store_pickup") return "store_pickup";
+  if (method.codRouteSupported === false) return "shipping_not_cod";
   return null;
 }
 
@@ -113,6 +118,9 @@ export function decideCodEligibility(input: CodEligibilityInput): CodEligibility
   if (methodProblem !== null) return ineligible(methodProblem);
   if (!input.allLinesOnHand) return ineligible("backorder_lines");
   if (input.total === 0) return ineligible("zero_total");
-  if (input.total > input.maxAmount) return ineligible("cod_amount_limit");
+  const providerMax = input.shippingMethod?.providerCodMaxAmount;
+  if (input.total > input.maxAmount || (providerMax !== undefined && input.maxAmount > providerMax))
+    return ineligible("cod_amount_limit");
+  if (input.shippingMethod?.bankProfileMissing === true) return ineligible("cod_profile_missing");
   return ELIGIBLE;
 }

@@ -70,6 +70,20 @@ describe("integrations area source guards", () => {
     expect(dialog).toMatch(/useSecretValues\(BLANK, secretHolder\(session\.state\), onClose\)/);
   });
 
+  it("keeps the COD bank data in the wipeable dialog and aborts its reads on close", () => {
+    const dialog = sourceOf("cod-bank-profile-dialog.tsx");
+    expect(dialog).toMatch(/useSecretValues\(BLANK_PROFILE, holder, close\)/);
+    expect(dialog).toMatch(/active\.current\?\.abort\(\)/);
+    expect(dialog).toMatch(/return \(\) => controller\.abort\(\)/);
+    expect(dialog).toMatch(/signal\.aborted \|\| result\.kind === "aborted"/);
+    expect(dialog.indexOf("const draft = take()")).toBeLessThan(
+      dialog.indexOf("adminClient.putCodBankProfile("),
+    );
+    expect(dialog.match(/adminClient\.putCodBankProfile\(/g)).toHaveLength(1);
+    expect(sourceOf("integrations-page.tsx")).toMatch(/payout\?\.holder === holder/);
+    expect(sourceOf("cod-bank-profile-view.tsx").match(/values\[field\]/g)).toHaveLength(1);
+  });
+
   it("never puts a typed value into a message, a notice or an element attribute other than the input's value", () => {
     const view = sourceOf("secret-dialog-view.tsx");
     expect(view.match(/values\.(value|currentPassword)/g)).toEqual([

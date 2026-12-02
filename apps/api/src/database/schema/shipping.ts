@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { adminUser } from "./admin-auth.js";
+import { codBankProfileVersion } from "./cod-bank-profile.js";
 import { integrationCredentialVersion } from "./integrations.js";
 import { salesOrder } from "./orders.js";
 
@@ -305,6 +306,7 @@ export const shipment = pgTable(
     // The amount the carrier is asked to collect (the order total); NULL for a shipment that is not cash on delivery.
     codAmount: money("cod_amount"),
     codCurrency: text("cod_currency"),
+    codBankProfileVersionId: uuid("cod_bank_profile_version_id"),
     // The amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); NULL until confirmed.
     codConfirmedAmount: money("cod_confirmed_amount"),
     codConfirmedCurrency: text("cod_confirmed_currency"),
@@ -394,6 +396,16 @@ export const shipment = pgTable(
     }).onDelete("restrict"),
     index("shipment_integration_credential_version_id_idx").on(t.integrationCredentialVersionId),
     index("shipment_order_id_idx").on(t.orderId),
+    foreignKey({
+      name: "shipment_cod_bank_profile_version_id_fkey",
+      columns: [t.codBankProfileVersionId],
+      foreignColumns: [codBankProfileVersion.id],
+    }).onDelete("restrict"),
+    index("shipment_cod_bank_profile_version_id_idx").on(t.codBankProfileVersionId),
+    check(
+      "shipment_cod_bank_profile_pin_check",
+      sql`${t.codBankProfileVersionId} IS NULL OR ${t.codAmount} IS NOT NULL`,
+    ),
     // One active shipment per order (owner answer 9); cancel and create again is allowed. A COD waybill that came back
     // (`returned`) before dispatch no longer holds the order either, so it may get a new label (ADR 0063, step 3
     // review); a non-COD `returned` shipment stays active as before (migration 0029).

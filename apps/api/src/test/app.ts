@@ -1,3 +1,5 @@
+import { Test } from "@nestjs/testing";
+import { STUB_ONLY_COD_CARRIER_CODES } from "../shipping/registry/cod-carrier-policy.js";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { SearchEnv, SecretsKeyRing } from "@fluxkit/config";
 import type { AdminRole } from "@fluxkit/core";
@@ -39,6 +41,8 @@ export const TEST_EMAIL_FROM = Object.freeze({
 export const TEST_STOREFRONT_PUBLIC_URL = "https://shop.example.com";
 
 export interface StartAppOptions {
+  /** Only Nest test composition can replace the fixed carrier gate. */
+  stubOnlyCodCarrierCodes?: readonly string[];
   /** The database the app runs on; defaults to `DATABASE_URL` (a scratch `_test` database of one spec, for example). */
   databaseUrl?: string;
   enabledFeatures?: string[];
@@ -143,6 +147,7 @@ export interface StartAppOptions {
 export async function startApp(options: StartAppOptions = {}): Promise<RunningApp> {
   const authenticator =
     options.adminAuthenticator ?? new AllowAllAdminAuthenticator(options.adminPrincipal?.role);
+  const stubOnlyCodes = options.stubOnlyCodCarrierCodes;
   const app = await createApp(
     {
       databaseUrl: options.databaseUrl ?? requireEnv("DATABASE_URL"),
@@ -189,6 +194,17 @@ export async function startApp(options: StartAppOptions = {}): Promise<RunningAp
       search: options.search,
     },
     {
+      ...(stubOnlyCodes === undefined
+        ? {}
+        : {
+            composeTestApp: async (root, adapter, logger) => {
+              const testing = await Test.createTestingModule({ imports: [root] })
+                .overrideProvider(STUB_ONLY_COD_CARRIER_CODES)
+                .useValue(Object.freeze([...stubOnlyCodes]))
+                .compile();
+              return testing.createNestApplication<NestExpressApplication>(adapter, { logger });
+            },
+          }),
       adminAuthenticator: authenticator === "production-default" ? undefined : authenticator,
       rateLimits: options.rateLimits,
       rateLimitKeyPrefix: options.rateLimitKeyPrefix,

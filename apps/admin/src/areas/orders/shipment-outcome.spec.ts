@@ -105,6 +105,7 @@ describe("describeShipmentProblem", () => {
         "carrier_no_cod",
         "carrier_not_supported",
         "carrier_rejected",
+        "cod_profile_unavailable",
         "contact_erased",
         "invalid_transition",
         "label_not_available",
@@ -122,6 +123,19 @@ describe("describeShipmentProblem", () => {
         key: `shipment.refusal.${rule}`,
       });
     }
+  });
+
+  it("does not display provider diagnostics on a payout profile refusal", () => {
+    expect(
+      describeShipmentProblem(
+        409,
+        problem({
+          rule: "cod_profile_unavailable",
+          providerCodes: ["SYNTHETIC_0123"],
+        }),
+        null,
+      ),
+    ).toEqual({ key: "shipment.refusal.cod_profile_unavailable" });
   });
 
   it("shows a carrier refusal's raw codes in small print, filtered to the documented shape", () => {

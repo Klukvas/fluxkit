@@ -1,3 +1,5 @@
+import { listBlockedCodProfiles } from "../../integrations/cod-bank-profile-metadata.js";
+import { COD_BANK_PROFILE_CARRIER } from "../../shipping/registry/cod-carrier-policy.js";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { CLOCK, type Clock } from "../../auth/clock.js";
 import { retryOnDeadlock } from "../../common/deadlock-retry.js";
@@ -25,6 +27,7 @@ export interface CodAttentionList {
   readonly total: number;
   readonly pastDispatchDeadline: readonly PastDispatchDeadlineRow[];
   readonly overdueClaims: readonly OverdueClaimRow[];
+  readonly blockedProfiles: Awaited<ReturnType<typeof listBlockedCodProfiles>>;
 }
 
 /** How many derived "past dispatch deadline, waybill live" orders the list shows at most (oldest deadline first). */
@@ -92,7 +95,8 @@ export class CodAttentionService {
       new Date(now.getTime() - COD_CLAIM_OVERDUE_AFTER_MS),
       OVERDUE_CLAIMS_LIMIT,
     );
-    return { items, total, pastDispatchDeadline, overdueClaims };
+    const blockedProfiles = await listBlockedCodProfiles(this.database, COD_BANK_PROFILE_CARRIER);
+    return { items, total, pastDispatchDeadline, overdueClaims, blockedProfiles };
   }
 
   /**

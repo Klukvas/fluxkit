@@ -289,6 +289,27 @@ export function SaveResult({ t, view }: { t: Translator; view: SaveView }) {
   }
 }
 
+export function CodBankProfileReadiness({
+  t,
+  profile,
+}: {
+  t: Translator;
+  profile: AdminShippingProviderSettings["codBankProfile"];
+}) {
+  if (profile === undefined) return null;
+  return (
+    <Alert variant="info" title={t("ship.codProfile.title")}>
+      <p>{t(`ship.codProfile.${profile.status}`)}</p>
+      {profile.status === "ready" ? (
+        <p className="break-all tabular-nums">
+          {t("ship.codProfile.versionId", { id: profile.versionId })}
+        </p>
+      ) : null}
+      <p>{t("ship.codProfile.stubOnly")}</p>
+    </Alert>
+  );
+}
+
 function ProviderPanel({ code, loaded }: { code: string; loaded: AdminShippingProviderSettings }) {
   const { t, locale } = useI18n();
   const canManage = useCanManageShipping();
@@ -374,6 +395,7 @@ function ProviderPanel({ code, loaded }: { code: string; loaded: AdminShippingPr
   return (
     <div className="flex max-w-2xl flex-col gap-8">
       <CredentialsNote t={t} />
+      <CodBankProfileReadiness t={t} profile={saved.codBankProfile} />
       <section aria-labelledby="provider-settings-title" className="flex flex-col gap-3">
         <h2 id="provider-settings-title" className="text-lg font-semibold text-foreground">
           {t("ship.settings.title")}

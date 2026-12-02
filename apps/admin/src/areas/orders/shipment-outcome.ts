@@ -35,6 +35,7 @@ export const SHIPMENT_REFUSAL_RULES = [
   // Cash on delivery (ADR 0063 §7): the carrier does not collect cash on delivery in the order currency. Its
   // `errors.reason.*` message is the shipping-method one (lazy `shipping` file), so the orders area has its own text.
   "carrier_no_cod",
+  "cod_profile_unavailable",
 ] as const;
 
 /** Whole seconds of a `Retry-After` header, or `null` when it is missing or not a plausible wait. */
@@ -60,6 +61,8 @@ export function describeShipmentProblem(
       : { key: "shipment.unavailableRetry", values: { seconds } };
   }
   const rule = problem.code === "rule_violation" ? problem.rule : undefined;
+  if (rule === "cod_profile_unavailable")
+    return { key: "shipment.refusal.cod_profile_unavailable" };
   if (rule === "claim_too_recent") {
     // Confirm-absent on a claim whose own carrier answer may still arrive: say when to ask again (`Retry-After`).
     const seconds = retrySeconds(retryAfter);

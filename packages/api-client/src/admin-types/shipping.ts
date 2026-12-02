@@ -74,6 +74,8 @@ export interface AdminShippingProviderSettings {
   settings: JsonObject;
   updatedAt: string | null;
   updatedBy: string | null;
+  /** Current COD payout profile metadata only. A saved profile does not make a carrier eligible for COD. */
+  codBankProfile?: { status: "ready"; versionId: string } | { status: "missing"; versionId: null };
 }
 
 export interface PutAdminShippingProviderSettingsBody {

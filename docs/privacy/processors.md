@@ -49,3 +49,6 @@ The template names no host, CDN or backup provider. Fill these in.
 - TODO(fluxkit): not live-verified — both providers' send/quota and feedback semantics, remote queue timing and retention/deletion. Brevo Free branding removal needs a paid plan. Owner/legal review every selected processor, including fallbacks, and complete the shop's privacy notice before production; EU database hosting alone makes no transfer guarantee.
 
 Managed Monobank saves additionally read merchant details using the submitted token. Only merchantId is retained as a permanent AES-GCM encrypted anti-substitution baseline (D26), with separate AAD; merchantName/edrpou/provider text are not retained. Disable/revoke do not erase it. Credential-version links and merchant material stay excluded from shopper exports. Retained version clients serve historical payments/refunds even while new admissions are disabled.
+
+### Nova Post cash on delivery (stub only)
+The local fixture uses synthetic order references, collection amount and currency, payout agreement, merchant tax ID and IBAN. Shipped clients never send COD payout data to Nova Post/NovaPay. The production agreement, legal role, retention and disclosures remain UNKNOWN pending the owner’s S1 and legal review.

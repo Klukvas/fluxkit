@@ -51,6 +51,7 @@ export interface Placement {
   readonly lines: readonly OrderLineSnapshot[];
   readonly priced: OrderPricing;
   readonly paymentMethod: string | null;
+  readonly codBankProfileVersionId: string | null;
   readonly placedAt: Date;
   /** The clock at the start of the attempt (cart expiry); the placement time is `placedAt`. */
   readonly now: Date;
@@ -121,6 +122,7 @@ export class CheckoutOrderWriter {
         order.id,
         priced.shipping,
         this.discounts.shippingAllocation(priced.discount),
+        order.codBankProfileVersionId !== null,
       );
     }
     await this.orderService.recordPlacement(tx, order, {
@@ -165,6 +167,7 @@ export class CheckoutOrderWriter {
       id: drawn.orderId,
       status: "awaiting_payment",
       paymentMethod: placement.paymentMethod,
+      codBankProfileVersionId: placement.codBankProfileVersionId,
       customerId: owner.kind === "customer" ? owner.customerId : null,
       email: input.email,
       phone: input.phone,

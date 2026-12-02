@@ -211,6 +211,18 @@ export const codAttentionList: Shape<AdminCodAttentionList> = {
     pastDispatchDeadline: {
       array: { object: { orderId: "string", orderNumber: "string", expiresAt: "string" } },
     },
+
+    blockedProfiles: {
+      optional: {
+        array: {
+          object: {
+            orderId: "string",
+            orderNumber: "string",
+            reason: { enum: ["cod_profile_unavailable"] },
+          },
+        },
+      },
+    },
     overdueClaims: {
       array: {
         object: {

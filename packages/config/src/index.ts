@@ -68,6 +68,7 @@ export {
 export {
   parseEnabledShippingProviders,
   SHIPPING_PROVIDER_CODE,
+  STUB_ONLY_COD_SHIPPING_PROVIDERS,
   TEST_ONLY_SHIPPING_PROVIDERS,
 } from "./shipping-providers.js";
 export {

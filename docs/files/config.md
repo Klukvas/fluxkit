@@ -23,3 +23,5 @@
 - `src/env.ts` — preserves `PAYMENT_PROVIDERS_ENABLED` presence as `paymentDelegated`; absent selects admin-managed payments, present blank stays env/off.
 
 - `src/env.ts` — preserves shipping enablement presence as `shippingDelegated`: absent selects managed runtime, any present value selects the existing env registry.
+
+- `src/shipping-providers.ts` — also exports the frozen `STUB_ONLY_COD_SHIPPING_PROVIDERS` list for the API’s effective collection gate. It is not an environment option and does not apply to freight or reject startup.
