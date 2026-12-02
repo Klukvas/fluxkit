@@ -301,10 +301,10 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 - By the owner's decision of 2026-12-02, client designs live in `clients/<name>/` in this public repository (ADR 0065), selected at build time with `FLUXKIT_CLIENT`.
 - Client folders contain design code, assets and demo placeholders only: no secrets, credentials, personal data, real customers or orders.
 - Client work goes through the overlay (`client.json` and `files/`), never by editing core files for a client. One applied client per checkout/worktree; use a fresh tree for another client or the template.
-- Apply accepts exact replaceable/removable design files and new-only design paths (exported lists in `scripts/client-apply.mjs`); safe ASCII paths, case-folded collision checks and both SHA-256/git-blob base checks precede writing. Failures roll back original bytes and newly created paths. Functional specs and the fork-marker check stay.
+- Apply accepts exact replaceable/removable design files and new-only design paths (exported lists in `scripts/client-apply.mjs`); safe ASCII/Docker-context paths, case-folded collisions, card module-stem protection and both SHA-256/git-blob base checks precede writing. Env/credential filenames share one pre-read deny policy in apply and scan. Failures roll back original bytes, permission bits and newly created paths. Functional specs and the fork-marker check stay.
 - Generic fixes found in client work go to core as their own reviewed PRs. Client-specific changes stay in their client folder.
 - Publishing a client's design needs that client's consent. Public-repository exposure is an explicit part of the owner's decision.
-- Without `FLUXKIT_CLIENT`, template output stays unchanged. Required `verify` checks every client's SHA-256/git-blob bases before merge and scans all client folders for secrets/PII (contextual phones; extension-matched binary signatures only; narrow manifest-hash/reference-SVG exclusions).
+- Without `FLUXKIT_CLIENT`, template output stays unchanged. Required `verify` checks every client's SHA-256/git-blob bases before merge and scans all client folders for secrets/PII (contextual phones with labeled barcode exclusions; strict UTF-8 text; extension-matched binary signatures; narrow manifest/provenance-hash, CSS-identifier, verified image-data-URI and reference-SVG exclusions).
 - Legal pages ship as placeholders. A client's release build sets `STOREFRONT_REQUIRE_LEGAL_TEXT=true` so `next build` refuses while one remains (opt-in).
 
 ## 16. Dependencies

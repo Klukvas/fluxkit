@@ -47,6 +47,7 @@ export default defineConfig({
       ...configDefaults.exclude,
       "e2e/**",
       "src/config/brand.spec.ts",
+      "src/config/brand-defaults.upstream.spec.ts",
       // TEMPLATE-DEFAULT CHECKS: the default header and footer markup (the text logo included), the empty slots registry,
       // the empty card registry.
       "src/components/header-footer-defaults.upstream.spec.tsx",

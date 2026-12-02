@@ -1,120 +1,36 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
-
-// Exercise the real root script in disposable checkouts, as check-docs-fork.spec.ts does.
-const script = fileURLToPath(new URL("../../../scripts/client-apply.mjs", import.meta.url));
-const replaced = "packages/theme/src/brand-overrides.css";
-const removed = "packages/theme/src/brand-overrides.upstream.spec.ts";
-const added = "apps/storefront/src/config/fonts/new.txt";
-const baseBytes = "template\r\n";
-const base = {
-  sha256: createHash("sha256").update(baseBytes).digest("hex"),
-  blob: createHash("sha1")
-    .update(`blob ${Buffer.byteLength(baseBytes)}\0${baseBytes}`)
-    .digest("hex"),
-};
-type Manifest = {
-  name: string;
-  replaces: Record<string, typeof base>;
-  removes: Record<string, typeof base>;
-};
-const repos: string[] = [];
-
-afterEach(() => {
-  for (const repo of repos.splice(0)) rmSync(repo, { recursive: true, force: true });
-});
-
-function write(repo: string, path: string, bytes = baseBytes): void {
-  mkdirSync(dirname(join(repo, path)), { recursive: true });
-  writeFileSync(join(repo, path), bytes);
-}
-
-function git(repo: string, ...args: string[]): void {
-  execFileSync(
-    "git",
-    [
-      "-c",
-      "user.name=check",
-      "-c",
-      "user.email=check@example.com",
-      "-c",
-      "commit.gpgsign=false",
-      ...args,
-    ],
-    { cwd: repo, stdio: "ignore" },
-  );
-}
-
-function commit(repo: string): void {
-  git(repo, "add", "-A");
-  git(repo, "commit", "-qm", "fixture", "--allow-empty");
-}
-
-function manifest(repo: string, value: Manifest, folder = "sample"): void {
-  write(repo, `clients/${folder}/client.json`, JSON.stringify(value));
-}
-
-function client(repo: string, name = "sample"): void {
-  manifest(repo, { name, replaces: { [replaced]: base }, removes: { [removed]: base } }, name);
-  write(repo, `clients/${name}/files/${replaced}`, "client\n");
-  write(repo, `clients/${name}/files/${added}`, "new\n");
-}
-
-function repository(withClient = true, withGit = true): string {
-  const repo = mkdtempSync(join(tmpdir(), "client-apply-"));
-  repos.push(repo);
-  write(repo, replaced);
-  write(repo, removed);
-  if (withClient) client(repo);
-  if (withGit) {
-    git(repo, "init", "-q");
-    commit(repo);
-  }
-  return repo;
-}
-
-function run(repo: string, name: string | undefined, ...args: string[]) {
-  return runWithEnv(repo, name, args);
-}
-
-function runWithEnv(
-  repo: string,
-  name: string | undefined,
-  args: string[],
-  extra: Record<string, string> = {},
-) {
-  const env = { ...process.env, ...extra };
-  delete env.FLUXKIT_CLIENT;
-  if (name !== undefined) env.FLUXKIT_CLIENT = name;
-  const result = spawnSync(process.execPath, [script, ...args], {
-    cwd: repo,
-    env,
-    encoding: "utf8",
-  });
-  if (result.error) throw result.error;
-  return { status: result.status, output: `${result.stdout}${result.stderr}` };
-}
-
-function unchanged(repo: string): void {
-  expect(readFileSync(join(repo, replaced), "utf8")).toBe(baseBytes);
-  expect(readFileSync(join(repo, removed), "utf8")).toBe(baseBytes);
-  expect(existsSync(join(repo, added))).toBe(false);
-  expect(existsSync(join(repo, ".fluxkit-client"))).toBe(false);
-}
+import { describe, expect, it } from "vitest";
+import {
+  type Manifest,
+  guardSecretReads,
+  secretNames,
+  added,
+  base,
+  baseBytes,
+  client,
+  commit,
+  git,
+  manifest,
+  removed,
+  replaced,
+  repository,
+  run,
+  runWithEnv,
+  unchanged,
+  write,
+} from "./test-support/client-apply";
 
 describe("client:apply (real script, disposable repositories)", () => {
   it.each([undefined, ""])(
@@ -169,7 +85,7 @@ describe("client:apply (real script, disposable repositories)", () => {
     expect(run(repo, "sample").status).toBe(0);
   });
 
-  it("checks every manifest hash before writing and reports every drift with base blob ids", () => {
+  it("reports drift without echoing unverified manifest blobs", () => {
     const repo = repository();
     write(repo, replaced, "upstream changed\n");
     rmSync(join(repo, removed));
@@ -178,7 +94,9 @@ describe("client:apply (real script, disposable repositories)", () => {
     expect(result.status).toBe(1);
     expect(result.output).toContain(replaced);
     expect(result.output).toContain(removed);
-    expect(result.output).toContain(base.blob);
+    expect(result.output).not.toContain(base.blob);
+    expect(result.output).toContain(`${replaced} (see client.json)`);
+    expect(result.output).toContain(`${removed} (see client.json)`);
     expect(result.output).toContain("git merge-file");
     expect(readFileSync(join(repo, replaced), "utf8")).toBe("upstream changed\n");
     expect(existsSync(join(repo, added))).toBe(false);
@@ -220,6 +138,7 @@ describe("client:apply (real script, disposable repositories)", () => {
       "apps/api/drizzle/0000.sql",
       "packages/core/src/index.ts",
       "scripts/client-apply.mjs",
+      "scripts/client-scan.mjs",
     ].map((path) => ({ path, reason: "denied path" })),
     ...[
       "README.md",
@@ -401,104 +320,6 @@ describe("client:apply (real script, disposable repositories)", () => {
     unchanged(repo);
   });
 
-  it.each([
-    ["key/token", ["sk", "live", "aB9".repeat(12)].join("_")],
-    ["key/token", ["pk", "test", "xY8".repeat(12)].join("_")],
-    ["assigned secret", `API_KEY = "${"abcdef0192".repeat(5)}"`],
-    ["assigned secret", `"accessToken": "${"AbCdE+/9".repeat(6)}"`],
-    ["PEM block", ["-----BEGIN", "PRIVATE KEY-----"].join(" ")],
-    ["JWT", ["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxIn0", "dGVzdFNpZ25hdHVyZQ"].join(".")],
-    ["URL credentials", `https://${"username:password"}@host.invalid/path`],
-    ["URL credentials", `https://${"token-only"}@host.invalid/path`],
-    ["email address", ["person", "private.invalid"].join("@")],
-    ["phone number", ["+380", "67", "123", "45", "67"].join(" ")],
-    ["phone number", ["067", "123", "45", "67"].join("-")],
-    ["phone number", "tel:0671234567"],
-    ["phone number", "Телефон: 067 123 45 67"],
-    ...["AKIA", "ASIA"].map((prefix) => ["AWS access key", prefix + "A1".repeat(8)]),
-    ...["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"].map((prefix) => [
-      "GitHub token",
-      prefix + "aB9".repeat(12),
-    ]),
-    ["Google API key", "AIza" + "aB9x_".repeat(7)],
-    ...["a", "b", "p", "r", "s"].map((type) => [
-      "Slack token",
-      "xox" + type + "-" + "aB9-".repeat(10),
-    ]),
-    ["long hex", "0123456789abcdef".repeat(2)],
-    ["long base64", "AbC+/0xy".repeat(5)],
-    ["long base64", "AbC_/0-x".repeat(5) + "."],
-  ])("scan rejects %s without printing its value", (kind, value) => {
-    const repo = repository();
-    write(repo, "clients/sample/design/reference.txt", `Safe heading\n${value}\n`);
-    commit(repo);
-    const result = run(repo, undefined, "--check", "--all");
-    expect(result.status).toBe(1);
-    expect(result.output).toContain(`clients/sample/design/reference.txt:2: ${kind}`);
-    expect(result.output).not.toContain(value);
-    unchanged(repo);
-  });
-
-  it("scan allows only explicit contact placeholders and verified binary signatures", () => {
-    const repo = repository();
-    write(
-      repo,
-      "clients/sample/README.md",
-      "shop@example.com sales@shop.example.org demo@example.net\n+380000000000\n+380 00 000 00 00\n2026-12-02\n",
-    );
-    const magic: Record<string, Buffer> = {
-      woff2: Buffer.from("wOF2"),
-      woff: Buffer.from("wOFF"),
-      png: Buffer.from("89504e470d0a1a0a", "hex"),
-      webp: Buffer.from("RIFF0000WEBP"),
-      jpg: Buffer.from("ffd8ff", "hex"),
-      jpeg: Buffer.from("ffd8ff", "hex"),
-      gif: Buffer.from("GIF89a"),
-      ico: Buffer.from("00000100", "hex"),
-      avif: Buffer.from("0000ftypavif"),
-    };
-    for (const [extension, signature] of Object.entries(magic)) {
-      const target = `clients/sample/design/image.${extension}`;
-      write(repo, target, "");
-      writeFileSync(
-        join(repo, target),
-        Buffer.concat([signature, Buffer.from("person@private.invalid")]),
-      );
-    }
-    commit(repo);
-    expect(run(repo, undefined, "--check", "--all").status).toBe(0);
-    unchanged(repo);
-  });
-
-  it("accepts UUIDs, SVG coordinates, EANs, minor units and dates in the scan", () => {
-    const repo = repository();
-    write(
-      repo,
-      "clients/sample/design/reference.txt",
-      [
-        'id: "5eedba22-0000-4000-8000-0000000c0f01",',
-        '<path d="M11 21c0-6 4-10 10-10-1 6-4 10-10 10Z" />',
-        'ean: "4820001234567", amount: 12000, compareAtAmount: 9999999999,',
-        "2026-12-02",
-      ].join("\n"),
-    );
-    const result = run(repo, undefined, "--check", "--all");
-    expect(result.output).toContain("secrets/PII scan passed");
-    expect(result.status).toBe(0);
-  });
-
-  it("recognizes complete base64 tokens instead of filename and public URL fragments", () => {
-    const repo = repository();
-    write(
-      repo,
-      "clients/sample/design/reference.txt",
-      '"apps/storefront/src/config/fonts/montserrat/OFL.txt"\nhttps://github.com/googlefonts/golos-text\n`packages/core/src/search/stemmers/snowball/`',
-    );
-    const result = run(repo, undefined, "--check", "--all");
-    expect(result.output).toContain("secrets/PII scan passed");
-    expect(result.status).toBe(0);
-  });
-
   it("rejects a well-formed blob id that does not hash the current base bytes", () => {
     const repo = repository();
     manifest(repo, {
@@ -566,7 +387,7 @@ describe("client:apply (real script, disposable repositories)", () => {
   it("allows new client components, cards, fonts, public assets, seeds, generators and client e2e", () => {
     const repo = repository();
     const paths = [
-      "apps/storefront/src/components/client/hero.tsx",
+      "apps/storefront/src/components/client/fresh-hero.tsx",
       "apps/storefront/src/components/cards/new-card.tsx",
       "apps/storefront/public/new.svg",
       "apps/admin/public/favicon.svg",
@@ -671,70 +492,85 @@ describe("client:apply (real script, disposable repositories)", () => {
     for (const path of paths) expect(existsSync(join(repo, path))).toBe(false);
   });
 
-  it.each(["woff2", "woff", "webp", "png", "jpg", "jpeg", "gif", "ico", "avif", "ttf", "otf"])(
-    "scans text disguised as a binary file (%s)",
-    (extension) => {
+  it.each(["grid-card.js", "grid-card.ts", "grid-card.jsx", "custom.tsx"])(
+    "refuses a new card that shadows an existing module stem (%s)",
+    (filename) => {
       const repo = repository();
-      write(repo, `clients/sample/design/asset.${extension}`, "heading\nperson@private.invalid\n");
-      const result = run(repo, undefined, "--check", "--all");
-      expect(result.output).toContain(`clients/sample/design/asset.${extension}:2: email address`);
-      expect(result.output).not.toContain("person@private.invalid");
+      const path = `apps/storefront/src/components/cards/${filename}`;
+      write(repo, "apps/storefront/src/components/cards/grid-card.tsx");
+      write(repo, "apps/storefront/src/components/cards/custom.ts");
+      write(repo, `clients/sample/files/${path}`, "client");
+      const result = run(repo, "sample", "--check");
       expect(result.status).toBe(1);
+      expect(result.output).toContain(`Refused card module shadowing: ${path}`);
+      unchanged(repo);
     },
   );
 
-  it("does not exempt unrelated client.json hashes or long tokens in mockup scripts/styles", () => {
+  it.each([
+    "node_modules/new.js",
+    "dist/new.js",
+    ".next/new.js",
+    ".turbo/new.json",
+    "coverage/new.txt",
+    "new.tsbuildinfo",
+    "test-results/new.txt",
+    "playwright-report/new.html",
+    "blob-report/new.zip",
+    "new.log",
+    "accessibility-findings.json",
+    "third-party/new.txt",
+    "var/new.txt",
+    "infra/certs/new.txt",
+    "infra/.smoke/new.txt",
+    ".git/new.txt",
+    ".github/new.txt",
+    ".claude/new.txt",
+  ])("refuses an overlay dropped by Docker (%s)", (suffix) => {
     const repo = repository();
-    const token = "0123456789abcdef".repeat(4);
-    write(
-      repo,
-      "clients/sample/design/mockup.html",
-      `<style>/* ${token} */</style>\n<script>const key = "${token}";</script>`,
-    );
-    const value = {
-      name: "sample",
-      replaces: { [replaced]: base },
-      removes: { [removed]: base },
-      extra: { sha256: token },
-    };
-    write(repo, "clients/sample/client.json", JSON.stringify(value));
-    const result = run(repo, undefined, "--check", "--all");
-    expect(result.output).toContain("clients/sample/design/mockup.html:1: long hex");
-    expect(result.output).toContain("clients/sample/design/mockup.html:2: long hex");
-    expect(result.output).toContain("clients/sample/client.json:1: long hex");
-    expect(result.output).not.toContain(token);
+    const path = `apps/storefront/public/${suffix}`;
+    write(repo, `clients/sample/files/${path}`, "client");
+    const result = run(repo, "sample", "--check");
     expect(result.status).toBe(1);
+    expect(result.output).toMatch(/Refused (?:Docker-ignored|denied) path:/);
+    expect(result.output).toContain(path);
+    unchanged(repo);
   });
 
-  it("exempts only numeric SVG geometry in reference mockups", () => {
+  it("allows removal of the brand defaults spec while keeping brand validation", () => {
     const repo = repository();
-    const geometry = "M0 0 L" + "1".repeat(43) + " 0Z";
-    write(repo, "clients/sample/design/mockup.html", `<svg><path d="${geometry}" /></svg>`);
-    expect(run(repo, undefined, "--check", "--all").status).toBe(0);
-    write(
-      repo,
-      "clients/sample/design/mockup.html",
-      `<svg><path data-token="${geometry}" /></svg>`,
-    );
-    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
-    write(
-      repo,
-      "clients/sample/design/mockup.html",
-      `<script>const text = '<svg><path d="${geometry}" /></svg>';</script>`,
-    );
-    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
-    write(
-      repo,
-      "clients/sample/files/apps/storefront/public/new.svg",
-      `<svg><path d="${geometry}" /></svg>`,
-    );
-    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+    const path = "apps/storefront/src/config/brand-defaults.upstream.spec.ts";
+    write(repo, path);
+    manifest(repo, { name: "sample", replaces: { [replaced]: base }, removes: { [path]: base } });
+    commit(repo);
+    expect(run(repo, "sample").status).toBe(0);
+    expect(existsSync(join(repo, path))).toBe(false);
   });
+
+  it.each(secretNames)(
+    "refuses secret filenames in overlay paths before reading (%s)",
+    (filename) => {
+      const repo = repository();
+      const path = `apps/storefront/public/${filename}`;
+      write(repo, `clients/sample/files/${path}`, "unread fixture");
+      const preload = guardSecretReads(repo);
+      const result = runWithEnv(repo, "sample", ["--check", "--all"], {
+        NODE_OPTIONS: `--import=${preload}`,
+      });
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(`Refused denied path: ${path}`);
+      expect(result.output).not.toContain("forbidden fixture was opened");
+      unchanged(repo);
+    },
+  );
 
   it.each(["copy", "remove", "marker"])(
     "rolls back bytes and created directories after a late %s failure",
     (phase) => {
       const repo = repository();
+      chmodSync(join(repo, replaced), 0o755);
+      chmodSync(join(repo, `clients/sample/files/${replaced}`), 0o644);
+      chmodSync(join(repo, removed), 0o751);
       // Test-only Node preload faults the actual filesystem operation AFTER its write, including a partial marker.
       // No failure-injection setting is added to the production script.
       const preload = join(repo, "fail-operation.mjs");
@@ -759,6 +595,8 @@ describe("client:apply (real script, disposable repositories)", () => {
       );
       expect(result.output.trim().split("\n")).toHaveLength(1);
       expect(treeBytes(repo)).toEqual(before);
+      expect(statSync(join(repo, replaced)).mode & 0o777).toBe(0o755);
+      expect(statSync(join(repo, removed)).mode & 0o777).toBe(0o751);
       expect(execFileSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" })).toBe(
         "",
       );
