@@ -57,14 +57,17 @@ describe("payment method migration: reversible only without stored intent (real 
       "select created_at from drizzle.__drizzle_migrations where created_at <> all($1) order by created_at",
       [[when, ...newerWhens]],
     );
-    for (let pass = 0; pass < 2; pass += 1) {
-      // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+    // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+    async function rollBackNewerMigrations() {
       await pool.query(manualDown);
       await pool.query(bankPinsDown);
       await pool.query(bankProfileDown);
       await pool.query(cashOnDeliveryDown);
       await pool.query(orderDiscountsDown);
       await pool.query(refundResolutionDown);
+    }
+    for (let pass = 0; pass < 2; pass += 1) {
+      await rollBackNewerMigrations();
       await pool.query(down);
       expect(
         (
@@ -88,10 +91,7 @@ describe("payment method migration: reversible only without stored intent (real 
       values($1,'7K3M-9QX2','awaiting_payment','uk','UAH',100,0,0,0,100,now(),$2,repeat('a',64),now()+interval '1 hour','cod','carrier')`,
       [orderId, randomUUID()],
     );
-    await pool.query(manualDown);
-    await pool.query(cashOnDeliveryDown);
-    await pool.query(orderDiscountsDown);
-    await pool.query(refundResolutionDown);
+    await rollBackNewerMigrations();
     const client = await pool.connect();
     try {
       await expect(client.query(down)).rejects.toThrow(/stored payment intent/);

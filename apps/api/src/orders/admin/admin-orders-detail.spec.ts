@@ -122,6 +122,7 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
           "cancelledAt",
           "cancellationReason",
           "codAttention",
+          "codCollection",
           "codClosureDisposition",
           "codClosureEvidence",
           "codPayout",

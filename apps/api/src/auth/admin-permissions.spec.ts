@@ -88,6 +88,7 @@ const ORDERS_ROUTES = [
   // Shipments (ADR 0029 decision 10): the same pair on their own controller, never `shipping.manage`.
   "GET /admin/orders/:id/shipments",
   "POST /admin/orders/:id/shipments",
+  "POST /admin/orders/:id/shipments/manual",
   "POST /admin/orders/:id/shipments/:shipmentId/reconcile",
   "POST /admin/orders/:id/shipments/:shipmentId/cancel",
   "POST /admin/orders/:id/shipments/:shipmentId/refresh",
