@@ -69,6 +69,9 @@ services:
     environment:
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
+      # A newer engine refuses the data of an older one unless told to upgrade it (probed: v1.58.0 on a v1.55.0 volume).
+      # The upgrade is one-way; going back to an older image means dropping meili-data and reindexing.
+      MEILI_UPGRADE_DB: "true"
       # Indexing memory stays below the container limit.
       # Keep FLUXKIT_MEILISEARCH_MEM_LIMIT at least 256m above this budget (docs/deployment.md, "Memory").
       MEILI_MAX_INDEXING_MEMORY: ${FLUXKIT_MEILISEARCH_INDEXING_MEMORY:-512Mb}
