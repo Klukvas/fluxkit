@@ -38,6 +38,7 @@ function shipment(overrides: Partial<ShipmentRow> = {}): ShipmentRow {
     operationClaimedAt: null,
     codAmount: 5_000,
     codCurrency: "UAH",
+    codBankProfileVersionId: null,
     codConfirmedAmount: 5_000,
     codConfirmedCurrency: "UAH",
     ...overrides,

@@ -276,6 +276,7 @@ describe("public entry point", () => {
     expect(core.COD_PAYOUT_REFERENCE_MAX_LENGTH).toBe(128);
     expect(core.COD_SETTLEMENT_REFUSALS).toContain("cod_payout_conflict");
     expect(core.COD_INELIGIBLE_REASONS).toContain("cod_amount_limit");
+    expect(core.COD_INELIGIBLE_REASONS).toContain("cod_profile_missing");
   });
 
   it("does not export the internal guards of the payment rules", () => {

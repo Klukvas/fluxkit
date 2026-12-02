@@ -108,6 +108,7 @@ export class AdminCodService {
         operation: row.operation as AdminCodAttentionList["overdueClaims"][number]["operation"],
         claimedAt: row.claimedAt.toISOString(),
       })),
+      blockedProfiles: list.blockedProfiles,
     };
   }
 

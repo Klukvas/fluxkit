@@ -155,6 +155,8 @@ export async function ensureMigrated(
       "cod_payout_requires_cod_order",
       "cod_payout_immutable",
       "cod_bank_profile_version_immutable",
+      "sales_order_cod_bank_pin_guard",
+      "shipment_cod_bank_pin_guard",
       "sales_order_cod_payout_pinned",
     ]) {
       await client.query(`drop function if exists "public".${client.escapeIdentifier(name)}()`);

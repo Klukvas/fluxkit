@@ -34,7 +34,8 @@ const ADMIN_DOCS = [
 
 /**
  * Snake-case words in those pages that are NOT codes a problem answer can carry: column, table and cookie names, statuses,
- * availability values, cart notices, server log reasons and job results. Every other such word must have a message.
+ * availability values, cart notices, server log reasons, job results and store-only rules. Every other such word must
+ * have an admin message.
  */
 const NOT_ERROR_CODES = new Set([
   "access_expires_at",
@@ -112,6 +113,8 @@ const NOT_ERROR_CODES = new Set([
   // problem answers. `store_pickup`, `carrier_no_cod` and `currency_not_supported` are also real shipping-method rules.
   "cod_amount_limit",
   "backorder_lines",
+  // Store checkout only, even when sent as a placement refusal. No admin operation can receive this rule.
+  "cod_profile_missing",
   "no_shipping_method",
   "shipping_not_cod",
 ]);

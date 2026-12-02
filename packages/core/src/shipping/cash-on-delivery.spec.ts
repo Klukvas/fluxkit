@@ -15,7 +15,16 @@ describe("the cash-on-delivery capability (ADR 0063 §8)", () => {
     expect(isCashOnDeliveryCapability({ currencies: ["UAH", "EUR"] })).toBe(true);
   });
 
+  it("accepts a carrier that declares a bank profile requirement", () => {
+    expect(isCashOnDeliveryCapability({ currencies: ["UAH"], requiresBankProfile: true })).toBe(
+      true,
+    );
+  });
+
   it.each([
+    ["a false profile requirement", { currencies: ["UAH"], requiresBankProfile: false }],
+    ["a null profile requirement", { currencies: ["UAH"], requiresBankProfile: null }],
+    ["a text profile requirement", { currencies: ["UAH"], requiresBankProfile: "true" }],
     ["null", null],
     ["a boolean", true],
     ["no currencies", {}],
