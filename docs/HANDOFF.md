@@ -245,3 +245,5 @@ Agents must not do these (AGENTS.md is the owner's file) or cannot (keys, contra
 - Local check set: `lint`, `format:check`, `typecheck`, `check:boundaries`, `check:env`, `test`, `check:licenses`, `audit:prod`, `check:docs`, `pnpm --filter @fluxkit/api db:drift`.
 - Use the test database from one process at a time. In the cloud sandbox there is no Docker daemon (services run natively) and `gh pr create` fails; use `gh api repos/Klukvas/fluxkit/pulls`. Agent worktrees in `.claude/worktrees/` are git-ignored.
 - Conventions: Node 22, pnpm 10.28, TypeScript 6.0.3; NestJS is ESM (`.js` in relative imports); `packages/core` is pure; schema changes need a hand-written `.down.sql`; errors are `application/problem+json`; texts are JSONB locale maps.
+
+<!-- CI probe: docs-only gate test, this PR is closed without merging. -->
