@@ -25,6 +25,9 @@
 #                          carrier_no_cod; discovery reasons shipping_not_cod (no method at all, no manual fallback) and
 #                          cod_amount_limit; placements are refused (payment_method_unavailable, payment_method_required
 #                          without intent, cod_amount_limit) and write no order and no payment
+#   payment-cod-manual     same cap and guarded carriers: Nova Post carrier COD is refused, manual COD is offered and placed;
+#                          API waybill creation and the wrong manual amount write nothing; record, dispatch and settle with
+#                          one payout and the four COD events, without any Nova Post request
 # shellcheck disable=SC2154 # mode and port are assigned by feature-matrix.sh before it sources this file
 
 # Build, migrate, seed the test fixture and create the owner the HTTP steps sign in with (credentials only in this
@@ -125,11 +128,8 @@ cod_mode_off() {
     "select count(*) from cod_payout where order_id = any(string_to_array(\$1, ',')::uuid[])" "$ids"
 }
 
-cod_mode_ineligible() {
-  cod_require_test_database
-  cod_prepare
-  guard_dir="$(mktemp -d)"
-  cat > "$guard_dir/no-nova-post.mjs" <<'GUARD'
+cod_write_nova_post_guard() {
+  cat > "$cod_dir/no-nova-post.mjs" <<'GUARD'
 const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -142,19 +142,61 @@ globalThis.fetch = (input, init) => {
 };
 console.log("matrix-guard: active");
 GUARD
-  orders_before="$(db_value "select count(*) from sales_order")"
-  payments_before="$(db_value "select count(*) from payment")"
-  NOVA_POST_API_KEY="matrix-invented-key-$(date +%s)-0000000000" MATRIX_NODE_IMPORT="$guard_dir/no-nova-post.mjs" \
+}
+
+start_guarded_nova_post_cod_api() {
+  cod_write_nova_post_guard
+  NOVA_POST_API_KEY="matrix-invented-key-$(date +%s)-0000000000" MATRIX_NODE_IMPORT="$cod_dir/no-nova-post.mjs" \
     start_cod_api 20000 "fake,nova_post"
-  cod_step ineligible
+}
+
+expect_no_nova_post_requests() {
   grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
     || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
-  ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
-    || { echo "the API sent a request to Nova Post" >&2; exit 1; }
+  if grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log; then
+    echo "expected no Nova Post requests, including waybill creation" >&2
+    exit 1
+  fi
+  echo "Nova Post requests observed by the fetch wrapper: none"
+}
+
+cod_mode_ineligible() {
+  cod_require_test_database
+  cod_prepare
+  orders_before="$(db_value "select count(*) from sales_order")"
+  payments_before="$(db_value "select count(*) from payment")"
+  start_guarded_nova_post_cod_api
+  cod_step ineligible
   stop_api
+  expect_no_nova_post_requests
   expect_db "$orders_before" "orders after the refusals" "select count(*) from sales_order"
   expect_db "$payments_before" "payments after the refusals" "select count(*) from payment"
-  rm -rf "$guard_dir"
+}
+
+cod_mode_manual() {
+  local order_id
+  cod_prepare
+  # Test the synchronous flow only. The tracking job is allowed to query a manual waybill once it is due.
+  SCHEDULER_ENABLED=false start_guarded_nova_post_cod_api
+  cod_step manual-prepare
+  order_id="$(cod_state orderId | tr -d '"')"
+  expect_db 0 "shipments after the refusals" "select count(*) from shipment where order_id = \$1" "$order_id"
+  expect_db 0 "audit entries for recording after the refusals" \
+    "select count(*) from admin_audit_event where target_id = \$1 and action = 'shipment.manual_recorded'" "$order_id"
+  expect_db "active:false" "reservation after the refusals" \
+    "select r.status || ':' || r.expiry_held::text from order_item i
+     join order_item_reservation l on l.order_item_id = i.id join reservation r on r.id = l.reservation_id
+     where i.order_id = \$1" "$order_id"
+  expect_db awaiting_payment "order status after the refusals" "select status from sales_order where id = \$1" "$order_id"
+  expect_db order.placed "domain events after the refusals" \
+    "select string_agg(type, ',' order by type) from domain_event where payload->>'orderId' = \$1" "$order_id"
+
+  cod_step manual-complete
+  stop_api
+  expect_no_nova_post_requests
+  expect_db 1 "payout lines of the manual COD order" "select count(*) from cod_payout where order_id = \$1" "$order_id"
+  expect_db "order.cod_dispatched,order.cod_settled,order.placed,shipment.created" "domain events of the manual COD order" \
+    "select string_agg(type, ',' order by type) from domain_event where payload->>'orderId' = \$1" "$order_id"
 }
 
 # Runs the payment-cod-* mode named by `mode` (set by feature-matrix.sh).
@@ -163,6 +205,7 @@ run_cod_mode() {
     payment-cod-on) cod_mode_on ;;
     payment-cod-off) cod_mode_off ;;
     payment-cod-ineligible) cod_mode_ineligible ;;
+    payment-cod-manual) cod_mode_manual ;;
     *)
       echo "unknown mode: $mode" >&2
       exit 2

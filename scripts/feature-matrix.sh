@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Feature and provider matrix (AGENTS.md section 18).
-# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off
+# Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|payment-cod-manual|search-on|search-off
 # Groups: scripts/feature-matrix.sh group <name> runs sequential modes with a service reset before each (CI=true only).
 # See scripts/feature-matrix-group.sh for the five groups, coverage guard and failure summary.
 #   on      build, migrate and start the API with FEATURES_ENABLED=example,blog,coupons (the combined run): expect /health,
@@ -30,7 +30,7 @@
 # needs files in at least one of the two roots to be a real scan.
 # The provider modes (providers-*) live in scripts/feature-matrix-providers.sh, sourced for those modes only; its header
 # documents each of them.
-# The cash-on-delivery modes (payment-cod-on, payment-cod-off, payment-cod-ineligible; ADR 0063) live in
+# The cash-on-delivery modes (payment-cod-*; ADRs 0063 and 0066) live in
 # scripts/feature-matrix-cod.sh (HTTP steps in scripts/feature-matrix-cod.mjs), sourced for those modes only; its header
 # documents each of them.
 # Catalog search (ADR 0034) has the observable "Search: <disabled|enabled (<prefix>)>" and the public flag `search` of
