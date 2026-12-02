@@ -405,16 +405,20 @@ test("the COD payout dialog discards stale drafts, rereads uncertain saves and w
     expect(body.currency).toBe("UAH");
     versions.push(body.expectedVersion);
     const stale = versions.length === 1;
+    // A complete problem body: the client rejects one without `detail` as malformed, which reads as an unknown outcome.
     await route.fulfill({
       status: stale ? 409 : 503,
       contentType: "application/problem+json",
-      json: {
+      body: JSON.stringify({
         type: "about:blank",
         title: stale ? "Conflict" : "Unavailable",
         status: stale ? 409 : 503,
         code: stale ? "rule_violation" : "service_unavailable",
+        detail: stale
+          ? "Stale payout account version refused by the test route."
+          : "Payout account save left unanswered by the test route.",
         ...(stale ? { rule: "cod_bank_profile_version_stale" } : {}),
-      },
+      }),
     });
   });
   await signIn("owner");
