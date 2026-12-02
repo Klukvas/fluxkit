@@ -113,8 +113,23 @@ describe("strict composite windows (real Redis)", () => {
   it("stores no admin id or address in a key", async () => {
     await first.attempt(windows("admin-user:visible-id-SENTINEL", "192.0.2.77"));
     const reader = new Redis(requireEnv("REDIS_URL"));
-    const [, keys] = await reader.scan("0", "MATCH", `fluxkit:${prefix}:strict:*`, "COUNT", 1000);
-    await reader.quit();
+    const keys: string[] = [];
+    try {
+      let cursor = "0";
+      do {
+        const [next, page] = await reader.scan(
+          cursor,
+          "MATCH",
+          `fluxkit:${prefix}:strict:*`,
+          "COUNT",
+          1000,
+        );
+        keys.push(...page);
+        cursor = next;
+      } while (cursor !== "0");
+    } finally {
+      await reader.quit();
+    }
     expect(keys.length).toBeGreaterThan(0);
     expect(keys.join(" ")).not.toContain("SENTINEL");
     expect(keys.join(" ")).not.toContain("192.0.2.77");

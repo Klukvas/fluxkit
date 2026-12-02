@@ -14,8 +14,11 @@ export default defineConfig({
   ],
   test: {
     environment: "node",
-    // HTTP specs commit data to one shared database and migrations.spec drops it: one spec file at a time.
-    fileParallelism: false,
+    pool: "forks",
+    // Tuned for 4-vCPU CI runners. Override with --maxWorkers=N; --maxWorkers=1 gives the old serial order.
+    maxWorkers: 4,
+    globalSetup: ["src/test/parallel-databases.ts"],
+    setupFiles: ["src/test/parallel-worker.ts"],
     include: ["src/**/*.spec.ts"],
     testTimeout: 20000,
     hookTimeout: 20000,

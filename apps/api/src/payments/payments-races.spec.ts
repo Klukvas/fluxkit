@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { defined } from "../test/defined.js";
 import { http } from "../test/http.js";
 import { PaymentWorld } from "../test/payment-world.js";
 import { captureLogs } from "../test/shipping-fixtures.js";
@@ -57,12 +58,17 @@ describe("payments: races on one order (real Postgres)", () => {
     try {
       await holder.query("begin");
       await holder.query("select id from sales_order where id = $1 for update", [placed.id]);
+      const session = await holder.query<{ pid: number }>("select pg_backend_pid() as pid");
+      const holderPid = defined(session.rows[0]?.pid, "order lock holder PID");
       const delivery = world.webhook(world.provider().webhookFor(invoiceId));
       // Wait until the webhook's transaction is blocked on a lock the holder has.
       const deadline = Date.now() + 5_000;
       for (;;) {
         const waiting = await world.pool.query<{ count: string }>(
-          "select count(*) from pg_locks where not granted and pid <> pg_backend_pid()",
+          `select count(*) from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'
+              and $1 = any(pg_blocking_pids(pid))`,
+          [holderPid],
         );
         if (Number(waiting.rows[0]?.count) > 0) break;
         if (Date.now() > deadline) throw new Error("the webhook never waited for the order row");
