@@ -268,6 +268,8 @@ describe("core provider removal boundary", () => {
 
 const COD_BANK_PROFILE_CONSUMERS = new Set([
   "apps/api/src/database/schema/cod-bank-profile.ts",
+  "apps/api/src/database/schema/orders.ts",
+  "apps/api/src/database/schema/shipping.ts",
   "apps/api/src/database/schema/index.ts",
   "apps/api/src/integrations/cod-bank-profile.service.ts",
   "apps/api/src/privacy/inventory/tables-fulfilment.ts",

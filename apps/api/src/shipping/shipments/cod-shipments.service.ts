@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   createMoney,
-  offersCashOnDelivery,
   PROVIDER_CODE_NOT_SENT,
   type Money,
   type ShipmentStatus,
@@ -22,6 +21,7 @@ import {
 } from "../../orders/orders.repository.js";
 import { OrdersService } from "../../orders/orders.service.js";
 import { AdminAuditWriter } from "../../privacy/audit/admin-audit.writer.js";
+import { effectiveCodCapability } from "../registry/cod-carrier-policy.js";
 import {
   SHIPMENT_CALL_TIMEOUTS,
   type ShipmentCallTimeouts,
@@ -158,7 +158,7 @@ export class CodShipmentsService {
     if (order.expiresAt.getTime() <= now.getTime()) {
       throw codRefusal("cod_dispatch_deadline_passed");
     }
-    if (!offersCashOnDelivery(provider, order.currency)) {
+    if (effectiveCodCapability(provider)?.currencies.includes(order.currency) !== true) {
       throw codRefusal("carrier_no_cod");
     }
     const total = createMoney(order.totalAmount, order.currency);

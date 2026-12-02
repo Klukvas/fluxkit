@@ -66,6 +66,7 @@ export const ORDER_COLUMNS_KEPT_ON_ANONYMISATION: readonly string[] = Object.fre
   "payment_reference",
   "payment_method",
   "cod_shipment_id",
+  "cod_bank_profile_version_id",
   "cod_closure_disposition",
   "created_at",
   "updated_at",

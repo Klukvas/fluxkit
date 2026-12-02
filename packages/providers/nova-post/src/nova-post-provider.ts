@@ -435,6 +435,10 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
     input: WaybillRequest,
     signal: AbortSignal,
   ): Promise<ProviderResult<WaybillCreated>> {
+    // Normal clients have no verified COD protocol. Never turn a collection request into a freight-only label.
+    if (input.cod !== undefined) {
+      return providerFailure("not_supported", ["cod_stub_only", PROVIDER_CODE_NOT_SENT]);
+    }
     const operation = "createWaybill";
     const settings = parseNovaPostSettings(input.settings);
     if (settings === undefined) {

@@ -12,6 +12,10 @@ import {
 } from "../test/checkout-cod-world.js";
 import { http } from "../test/http.js";
 import { orderRow, reservationsOfOrder } from "../test/order-http.js";
+import {
+  NOVA_POST_TEST_PROVIDER_CODE,
+  testShippingProviders,
+} from "../test/test-shipping-provider.js";
 import { OrdersService } from "./orders.service.js";
 
 const HOUR_MS = 3_600_000;
@@ -101,6 +105,33 @@ describe("COD placement (real Postgres)", () => {
     expect(await refused(await world.cart(), { method: world.method.cod })).toBe(
       "payment_method_unavailable",
     );
+  });
+
+  it("refuses a stale Nova Post COD method in discovery and placement without a manual fallback", async () => {
+    const running = await world.app({
+      extraShippingProviders: testShippingProviders({ novaPost: true }),
+      extraPaymentProviders: [],
+      cashOnDelivery: { enabled: true, maxAmount: COD_CAP },
+    });
+    const method = await world.shipments.methods.create({
+      providerCode: NOVA_POST_TEST_PROVIDER_CODE,
+      pricing: { type: "flat", amount: 0 },
+      codEnabled: true,
+    });
+    const cart = await world.cart(undefined, running);
+    const discovery = await world.discover(cart.who, method);
+    expect(discovery.status).toBe(200);
+    expect(discovery.body).toEqual({
+      methods: [],
+      manualFallback: false,
+      reasons: [{ code: "cod", reason: "carrier_no_cod" }],
+    });
+    // The existing placement contract maps the carrier reason to payment_method_unavailable.
+    expect(await refused(cart, { method })).toBe("payment_method_unavailable");
+    expect(await refused(cart, { method, paymentMethod: undefined })).toBe(
+      "payment_method_required",
+    );
+    expect((await cart.who.get<{ itemCount: number }>("/store/cart")).body.itemCount).toBe(1);
   });
 
   it("accepts a total equal to the cap, shipping included", async () => {

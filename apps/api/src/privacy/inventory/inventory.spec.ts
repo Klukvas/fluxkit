@@ -119,6 +119,18 @@ describe("the core inventory against the Drizzle schema", () => {
     });
   });
 
+  it.each([
+    ["sales_order", "D8"],
+    ["shipment", "D13"],
+  ])("retains the internal payout profile pin on %s without exporting it", (table, ref) => {
+    expect(entryOf(table, "cod_bank_profile_version_id")).toMatchObject({
+      class: "pseudonymous",
+      ref,
+      export: "excluded",
+      erasure: "keep",
+    });
+  });
+
   it("never exports a hash", () => {
     for (const [table, columns] of Object.entries(coreInventory)) {
       for (const [column, entry] of Object.entries(columns)) {

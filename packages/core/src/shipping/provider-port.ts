@@ -74,6 +74,8 @@ export type ShippingCapabilities = Readonly<Record<ShippingCapability, boolean>>
  */
 export interface CashOnDeliveryCapability {
   readonly currencies: readonly string[];
+  /** A host must pin and validate the merchant's payout profile before offering COD for this carrier. */
+  readonly requiresBankProfile?: true;
 }
 
 export const PROVIDER_FAILURE_REASONS = Object.freeze([

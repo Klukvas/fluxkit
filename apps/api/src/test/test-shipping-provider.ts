@@ -31,6 +31,9 @@ export const TEST_PROVIDER_CODE = "fake";
 /** Code of the second test provider (`testShippingProviders({ second: true })`): two carriers in one shop. */
 export const SECOND_TEST_PROVIDER_CODE = "fake_two";
 
+/** Code of the test carrier used to exercise the Nova Post COD gate without importing the plugin. */
+export const NOVA_POST_TEST_PROVIDER_CODE = "nova_post";
+
 export interface TestProviderFailure {
   reason?: ProviderFailureReason;
   providerCodes?: readonly string[];
@@ -627,6 +630,16 @@ export class SecondTestShippingProvider extends TestShippingProvider {
   override readonly code: string = SECOND_TEST_PROVIDER_CODE;
 }
 
+// Advertise the old COD shape deliberately: these tests must fail if the code-owned host gate is removed.
+@Injectable()
+@SetMetadata(SHIPPING_PROVIDER_METADATA, shippingProviderMetadata(NOVA_POST_TEST_PROVIDER_CODE))
+class NovaPostTestShippingProvider extends TestShippingProvider {
+  override readonly code: string = NOVA_POST_TEST_PROVIDER_CODE;
+}
+
+@Module({ providers: [NovaPostTestShippingProvider] })
+class NovaPostTestShippingProviderModule {}
+
 @Module({ providers: [TestShippingProvider], exports: [TestShippingProvider] })
 class TestShippingProviderModule {}
 
@@ -634,7 +647,7 @@ class TestShippingProviderModule {}
 class SecondTestShippingProviderModule {}
 
 export function testShippingProviders(
-  options: { second?: boolean } = {},
+  options: { second?: boolean; novaPost?: boolean } = {},
 ): LoadedShippingProvider[] {
   const loaded: LoadedShippingProvider[] = [
     { code: TEST_PROVIDER_CODE, module: TestShippingProviderModule as Type<unknown> },
@@ -644,6 +657,9 @@ export function testShippingProviders(
       code: SECOND_TEST_PROVIDER_CODE,
       module: SecondTestShippingProviderModule as Type<unknown>,
     });
+  }
+  if (options.novaPost === true) {
+    loaded.push({ code: NOVA_POST_TEST_PROVIDER_CODE, module: NovaPostTestShippingProviderModule });
   }
   return loaded;
 }

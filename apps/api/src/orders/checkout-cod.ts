@@ -3,6 +3,7 @@ import { isLineOnHand } from "@fluxkit/core";
 import type { PricedCart } from "../cart/cart-pricing.service.js";
 import type { Transaction } from "../common/transaction.js";
 import type { CodCheckoutFacts } from "../payments/cod-checkout.js";
+import { effectiveCodCapability } from "../shipping/registry/cod-carrier-policy.js";
 import { ShippingProviders } from "../shipping/registry/shipping-providers.js";
 import { methodKind } from "../shipping/store/shipping-options.service.js";
 import type { PricedShipping } from "./checkout-pricing.js";
@@ -36,7 +37,7 @@ export function allLinesOnHand(context: PricedCart): boolean {
 
 /**
  * The facts of a checkout priced with `shipping` (`undefined`: no shipping method). The carrier's COD currencies are its
- * declared `cashOnDelivery` member, looked up as the shipping decision looks its provider up (the available providers,
+ * effective capability, looked up as the shipping decision looks its provider up (the available providers,
  * from memory and the integration store, never a carrier call); a provider that is not available collects nothing.
  */
 @Injectable()
@@ -71,6 +72,6 @@ export class CheckoutCodFacts {
     const provider = (await this.providers.available(tx)).find(
       (port) => port.code === providerCode,
     );
-    return provider?.cashOnDelivery?.currencies ?? null;
+    return effectiveCodCapability(provider)?.currencies ?? null;
   }
 }

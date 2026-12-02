@@ -10,6 +10,7 @@ import { ensureMigrated } from "../test/migrate.js";
 
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0029_cash_on_delivery";
+const bankPinsTag = "0031_cod_bank_profile_pins";
 const bankProfileTag = "0030_cod_bank_profile_version";
 
 const CHECK_VIOLATION = "23514";
@@ -110,6 +111,11 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     await migrate(drizzle(pool), { migrationsFolder: folder });
     await pool.end();
   });
+
+  async function rollBackBankProfiles(): Promise<void> {
+    await pool.query(await readFile(`${folder}/${bankPinsTag}.down.sql`, "utf8"));
+    await pool.query(await readFile(`${folder}/${bankProfileTag}.down.sql`, "utf8"));
+  }
 
   async function state(): Promise<SchemaState> {
     const tables = await pool.query<{ name: string }>(
@@ -405,7 +411,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
 
   it("runs up, down, up, down and removes only its own objects and bookkeeping row", async () => {
     const when = await journalWhen();
-    const bankProfileDown = await readFile(`${folder}/${bankProfileTag}.down.sql`, "utf8");
+    const bankPinsWhen = await journalWhen(bankPinsTag);
     const bankProfileWhen = await journalWhen(bankProfileTag);
     const script = await down();
     expect(script).toContain(`created_at = ${String(when)}`);
@@ -414,11 +420,14 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     expect(await state(), "up").toEqual(APPLIED);
 
     for (let pass = 1; pass <= 2; pass += 1) {
-      await pool.query(bankProfileDown);
+      await rollBackBankProfiles();
       await pool.query(script);
       expect(await state(), `pass ${String(pass)}: down`).toEqual(REMOVED);
       expect(await journal(), `pass ${String(pass)}: down journal`).toEqual(
-        applied.filter((createdAt) => createdAt !== when && createdAt !== bankProfileWhen),
+        applied.filter(
+          (createdAt) =>
+            createdAt !== when && createdAt !== bankProfileWhen && createdAt !== bankPinsWhen,
+        ),
       );
       await migrate(drizzle(pool), { migrationsFolder: folder });
       expect(await state(), `pass ${String(pass)}: up`).toEqual(APPLIED);
@@ -427,7 +436,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
   });
 
   it("refuses to go up while a legacy order breaks a status invariant, and applies once the rows are repaired", async () => {
-    await pool.query(await readFile(`${folder}/${bankProfileTag}.down.sql`, "utf8"));
+    await rollBackBankProfiles();
     await pool.query(await down());
     const paidWithoutPaidAt = await insertOrder(pool, { status: "paid" });
     const fulfilledWithoutFulfilledAt = await insertOrder(pool, {
@@ -627,7 +636,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
         "insert into order_status_change (order_id, from_status, to_status, actor_type) values ($1, 'awaiting_payment', 'paid', 'admin')",
         [orderId],
       );
-      await pool.query(await readFile(`${folder}/${bankProfileTag}.down.sql`, "utf8"));
+      await rollBackBankProfiles();
       await pool.query(await down());
       expect(await state()).toEqual(REMOVED);
       await migrate(drizzle(pool), { migrationsFolder: folder });

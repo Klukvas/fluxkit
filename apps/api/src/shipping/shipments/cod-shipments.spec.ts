@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ShippingProviderRegistry } from "../registry/index.js";
 import { ReservationsService } from "../../inventory/reservations/reservations.service.js";
 import { CodShipments } from "../../test/cod-shipment-world.js";
 import { PARCEL, ShipmentWorld } from "../../test/shipment-world.js";
+import {
+  NOVA_POST_TEST_PROVIDER_CODE,
+  testShippingProviders,
+  type TestShippingProvider,
+} from "../../test/test-shipping-provider.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -20,7 +26,9 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
   let cod: CodShipments;
 
   beforeAll(async () => {
-    world = await ShipmentWorld.start();
+    world = await ShipmentWorld.start({
+      extraShippingProviders: testShippingProviders({ novaPost: true }),
+    });
     cod = new CodShipments(world);
   });
 
@@ -118,6 +126,31 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       expect(world.provider().waybillRequests[0]).not.toHaveProperty("cod");
       const [row] = await world.shipmentRows(paid.id);
       expect(row).toMatchObject({ cod_amount: null, operation: null });
+    });
+
+    it("blocks label creation for a restored Nova Post COD order with no carrier call or hold", async () => {
+      const method = await world.methods.create({
+        providerCode: NOVA_POST_TEST_PROVIDER_CODE,
+        pricing: { type: "flat", amount: 0 },
+        codEnabled: true,
+      });
+      const order = await world.orders.place([{ quantity: 1 }], {
+        shipping: { methodCode: method.code },
+      });
+      // Simulate imported history, bypassing checkout admission. Order shipping keeps the original carrier.
+      await world.pool.query("update sales_order set payment_method = 'cod' where id = $1", [
+        order.id,
+      ]);
+      const provider = world.orders.owner.app
+        .get(ShippingProviderRegistry)
+        .get(NOVA_POST_TEST_PROVIDER_CODE) as TestShippingProvider;
+      expect(provider.cashOnDelivery).toEqual({ currencies: ["UAH"] });
+      const refused = await world.create(order.id);
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ code: "rule_violation", rule: "carrier_no_cod" });
+      expect(provider.waybillRequests).toEqual([]);
+      expect(await world.shipmentRows(order.id)).toEqual([]);
+      expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);
     });
 
     it("the sweep expired a reservation first: the claim fails with 409 reservation_not_active, nothing is written, no carrier call", async () => {

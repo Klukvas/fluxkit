@@ -197,7 +197,9 @@ export async function checkShippingProviderContract(
     }
   }
   if (!isCashOnDeliveryCapability(provider.cashOnDelivery)) {
-    violations.push("cashOnDelivery is neither absent nor {currencies} of supported currencies");
+    violations.push(
+      "cashOnDelivery must be absent or declare supported currencies and a valid optional bank profile requirement",
+    );
   }
 
   // Settings.
