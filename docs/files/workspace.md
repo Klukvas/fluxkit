@@ -32,7 +32,7 @@
 - `infra/docker-compose.yml` - local/CI services: PostgreSQL 17, Redis 8, Meilisearch v1.55.0 (healthchecks, ports on 127.0.0.1, required vars via `.env`). `infra/README.md` - how to start. `seeds/` - demo data and ProductType presets (`@fluxkit/seeds`, no client data; see `seeds.md`).
 
 ## CI and scripts
-- `.github/workflows/ci.yml` - CI jobs (verify, feature-matrix, policy, docs, compose; `visual-gate` and `visual` for the visual comparison, also on a manual run with a base branch). `.github/dependabot.yml` - weekly dependency updates.
+- `.github/workflows/ci.yml` - CI jobs (verify, feature-matrix, policy, docs, compose; `visual-gate` and `visual` for the visual comparison, also on a manual run with a base branch; `changes` lets docs-only PRs skip the client builds, the light feature-matrix groups, e2e and deploy-smoke; a failed gate runs everything). `.github/dependabot.yml` - weekly dependency updates.
 - `.github/workflows/deploy.yml` - after a green `CI` run on `main` (or by hand): builds and pushes the three production images to Docker Hub, then deploys over SSH (60-minute deploy job budget including rollback); skipped without the variable `DEPLOY_HOST` (`docs/deployment.md`, "Automatic deployment"). Must NOT contain a host, user or domain: those are repository variables and secrets.
 - `infra/deploy/fluxkit-deploy` — root-only SSH relay and worker, deploy lock, staging, pull, backup, release switch and rollback. Provides local `restage-current` and `recover` commands.
 - `infra/deploy/fluxkit-deploy-lib.sh` — host configuration parsing, Git tree staging and verification, atomic legacy directory exchange and health-gated Compose rollout. Install beside the deploy entry point.
