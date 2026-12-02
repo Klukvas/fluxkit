@@ -70,3 +70,4 @@
 | [0064](0064-cod-bank-profile-store.md) | Versioned carrier bank profiles for cash on delivery | accepted (owner choice C, 2026-12-01: separate prerequisite PR; design reviewed by the orchestrator and QA); supplements ADR 0063 before PR3b |
 | [0065](0065-client-design-folders.md) | Client design folders and build-time overlays | accepted (owner decision and delegated approval, 2026-12-02); replaces AGENTS.md section 15's separate-fork-only rule; mechanism PR 2 of the client-folders plan |
 | [0066](0066-manual-cash-on-delivery.md) | Manual cash on delivery | accepted (owner approval, 2026-12-02); supersedes in part ADR 0063 §6 and §7 |
+| [0067](0067-runtime-config-from-github-environment.md) | Runtime configuration from a GitHub Environment | accepted (owner, 2026-12-02), supplements ADR 0061 |
