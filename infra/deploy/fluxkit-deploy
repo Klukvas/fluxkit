@@ -3,8 +3,8 @@
 #
 # Called by .github/workflows/deploy.yml over SSH. The workflow's key is limited to this script in authorized_keys:
 #   command="/usr/local/sbin/fluxkit-deploy",restrict ssh-ed25519 AAAA... fluxkit-deploy
-# The client's command line is "deploy <full commit sha>". The host fetches the release's infra/ from its configured source.
-# By hand, as root: deploy <full commit sha>, restage-current [full commit sha], or recover.
+# SSH accepts deploy, deploy-env or diff-env with a full commit SHA. The host fetches the release's infra/ from its configured source.
+# Root can also call restage-current [full commit sha] or recover.
 #
 # Order: lock, verify candidate and rollback commits, stage infra privately, pull, back up, publish releases, switch
 # FLUXKIT_IMAGE_TAG and current, start infrastructure, migrate, then roll API, storefront and edge. Rollback starts
@@ -196,8 +196,15 @@ switch_release() {
       recovery_required "switch: cannot publish the candidate release"
     fi
   fi
-  sed -i "s/^FLUXKIT_IMAGE_TAG=.*/FLUXKIT_IMAGE_TAG=$sha/" "$ENV_FILE" ||
-    recovery_required "switch: cannot update the running image tag"
+  if [[ -n "${candidate_env:-}" ]]; then
+    if [[ $EUID == 0 ]]; then chown root:root -- "$candidate_env" || recovery_required "switch: cannot set env owner"; fi
+    if ! chmod 600 -- "$candidate_env" || ! mv -T -- "$candidate_env" "$ENV_FILE"; then
+      recovery_required "switch: cannot install env"
+    fi
+  else
+    sed -i "s/^FLUXKIT_IMAGE_TAG=.*/FLUXKIT_IMAGE_TAG=$sha/" "$ENV_FILE" ||
+      recovery_required "switch: cannot update the running image tag"
+  fi
   current_points_to "$release_dir" || point_current "$release_dir" || recovery_required "switch: cannot update current"
 }
 
@@ -222,6 +229,7 @@ cleanup_staging() {
 finish_deploy() {
   local status=$1
   cleanup_staging
+  if [[ -n "${candidate_env:-}" ]]; then rm -f -- "$candidate_env" || log "cannot clean up candidate env"; fi
   if [ "$status" -ne 0 ]; then
     log "deployment failed (phase: $phase, exit $status)"
     if [ "$pre_switch" = true ]; then
@@ -237,6 +245,7 @@ deploy_release() (
   # Keep the lock in this shell through rollout, rollback and EXIT cleanup.
   log "detailed log: $deploy_log"
   prune_deploy_logs "$deploy_log"
+  if [[ -n "${candidate_env:-}" ]]; then require_private_env "$ENV_FILE"; fi
   check_switch_state
   phase=fetch
   fetch_branch
@@ -245,22 +254,37 @@ deploy_release() (
   verify_previous_release
   check_backup_command
 
-  [ -n "$(env_value FLUXKIT_IMAGE_PREFIX)" ] || fail "set FLUXKIT_IMAGE_PREFIX (registry repository prefix) in $ENV_FILE"
-  api_replicas=$(replica_count FLUXKIT_API_REPLICAS)
-  storefront_replicas=$(replica_count FLUXKIT_STOREFRONT_REPLICAS)
-  if [ "$api_replicas" -gt 1 ] && [ "$(env_value RATE_LIMIT_STORE)" != redis ]; then
-    fail "more than one api replica requires RATE_LIMIT_STORE=redis in $ENV_FILE"
+  local settings=${candidate_env:-$ENV_FILE}
+  if [[ -n "${candidate_env:-}" ]]; then
+    phase=staging
+    prepare_candidate
+    local manifest_file="$candidate_stage/infra/deploy/runtime-env.list"
+    validate_runtime_payload "$candidate_env" "$manifest_file"
+    # Local root invocations can inherit Compose interpolation overrides. The file is authoritative here.
+    local runtime_name
+    while read -r runtime_name _; do unset "$runtime_name"; done < <(runtime_manifest "$manifest_file")
+    check_runtime_drift "$ENV_FILE" "$manifest_file"
+    append_host_settings "$ENV_FILE" "$manifest_file" "$candidate_env"
   fi
-
+  [ -n "$(env_value FLUXKIT_IMAGE_PREFIX "$settings")" ] || fail "set FLUXKIT_IMAGE_PREFIX (registry repository prefix) in $settings"
+  api_replicas=$(replica_count FLUXKIT_API_REPLICAS "$settings")
+  storefront_replicas=$(replica_count FLUXKIT_STOREFRONT_REPLICAS "$settings")
+  if [[ "$api_replicas" != 1 && "$(env_value RATE_LIMIT_STORE "$settings")" != redis ]]; then
+    fail "more than one api replica requires RATE_LIMIT_STORE=redis in $settings"
+  fi
   phase=staging
-  prepare_candidate
+  if [[ -n "${candidate_env:-}" ]]; then
+    ENV_FILE=$settings compose "$candidate_stage" config --quiet || fail "Compose rejected the candidate environment"
+  else
+    prepare_candidate
+  fi
   log "release $sha (previous image tag $previous_tag)"
   phase=pull
   if [ "${FLUXKIT_DEPLOY_SKIP_PULL:-0}" = 1 ]; then
     log "test-only: registry pull skipped"
   else
     log "pulling release images"
-    FLUXKIT_IMAGE_TAG=$sha compose "$candidate_stage" pull --quiet || fail "image pull failed"
+    ENV_FILE=$settings FLUXKIT_IMAGE_TAG=$sha compose "$candidate_stage" pull --quiet || fail "image pull failed"
   fi
 
   phase=backup
@@ -269,6 +293,7 @@ deploy_release() (
     FLUXKIT_ENV_FILE="$ENV_FILE" FLUXKIT_MEILI_ENV_FILE="$MEILI_ENV_FILE" "$BACKUP_COMMAND" 9>&- || fail "backup failed"
   fi
 
+  if [[ -n "${candidate_env:-}" ]]; then require_private_env "$ENV_FILE"; fi
   phase=switch pre_switch=false
   switch_release
   phase=rollout
@@ -286,6 +311,10 @@ deploy_release() (
   compose "$release_dir" logs --tail 50 migrate api >&2 || true
   restore_previous
   # A byte-identical env gives unchanged replicas the same digest. Migrations cannot be undone here.
+  if [[ -n "${candidate_env:-}" ]]; then
+    api_replicas=$(replica_count FLUXKIT_API_REPLICAS)
+    storefront_replicas=$(replica_count FLUXKIT_STOREFRONT_REPLICAS)
+  fi
   start_release "$previous_release" "$api_replicas" "$storefront_replicas" ||
     fail "the previous release did not start either; if $sha ran a migration, restore the backup (docs/deployment.md, \"Updates and migrations\")"
   clear_snapshot
@@ -313,6 +342,7 @@ restage_current() (
 )
 
 recover_release() (
+  clean_stale_candidates
   local unverified_hint='the saved release is not verified. Restore it from a verified backup.'
   previous_stage='' candidate_stage=''
   trap cleanup_staging EXIT
@@ -342,6 +372,62 @@ recover_release() (
   log "recovery complete (image tag $previous_tag)"
 )
 
+require_env_directory() {
+  trusted_path "$(dirname -- "$ENV_FILE")" dir || fail "unsafe runtime env directory"
+}
+
+require_private_env() {
+  trusted_path "$1" file && [[ "$(stat -c %a -- "$1")" == 600 ]] ||
+    fail "live runtime env must be a root-owned regular file with mode 600"
+}
+
+clean_stale_candidates() {
+  require_env_directory
+  rm -f -- "$ENV_FILE".candidate-* || fail "cannot remove stale candidate env"
+}
+
+trusted_candidate() {
+  local suffix=${1#"$ENV_FILE.candidate-"}
+  [[ "$1" == "$ENV_FILE.candidate-$suffix" && "$suffix" =~ ^[a-zA-Z0-9]{6}$ &&
+    -f "$1" && ! -L "$1" && "$(stat -c '%u:%a' -- "$1")" == 0:600 ]]
+}
+
+receive_runtime_env() {
+  set +x
+  require_env_directory
+  # Only root can replace a directory entry here, so the receive may reopen the mktemp path.
+  candidate_env=$(umask 077; mktemp "$ENV_FILE.candidate-XXXXXX") || fail "cannot create candidate env"
+  trap 'rm -f -- "$candidate_env"' EXIT
+  if ! timeout 30 head -c 65537 <&8 > "$candidate_env"; then
+    log "cannot read complete runtime payload"
+    fail "the running release was not changed"
+  fi
+  exec 8<&-
+  if [[ $(wc -c < "$candidate_env") -gt 65536 ]]; then
+    log "runtime payload exceeds 64 KiB"
+    fail "the running release was not changed"
+  fi
+  sync "$candidate_env" || fail "cannot sync candidate env"
+}
+
+diff_release_env() (
+  set +x
+  local scratch
+  scratch=$(mktemp -d) || fail "cannot stage release for comparison"
+  trap 'rm -rf -- "$scratch"' EXIT
+  # The preview must not update the host mirror, even when the requested SHA is new.
+  # Use its read-only objects and transport configuration with disposable objects/refs.
+  git init -q --bare "$scratch/source.git"
+  export GIT_DIR="$scratch/source.git" GIT_ALTERNATE_OBJECT_DIRECTORIES="$SOURCE/objects"
+  source_git config --local include.path "$SOURCE/config"
+  (fetch_branch) >/dev/null 2>&1 || fail "cannot fetch release for comparison"
+  verify_release "$sha"
+  mkdir "$scratch/release"
+  stage_release "$sha" "$scratch/release" || fail "cannot stage release for comparison"
+  validate_runtime_payload "$candidate_env" "$scratch/release/infra/deploy/runtime-env.list"
+  diff_runtime_names "$ENV_FILE" "$candidate_env" "$scratch/release/infra/deploy/runtime-env.list"
+)
+
 relay_deploy() {
   if [ -L "$LOG_DIR" ] || ! (umask 077; mkdir -p -- "$LOG_DIR") ||
     [ ! -O "$LOG_DIR" ] || ! chmod -- 700 "$LOG_DIR"; then
@@ -354,9 +440,12 @@ relay_deploy() {
   (
     exec </dev/null >> "$deploy_log" 2>&1
     unset SSH_ORIGINAL_COMMAND
-    _fluxkit_deploy_worker=1 exec setsid --wait /bin/bash -p "$deploy_script" --worker "$sha" "$deploy_log"
+    set -- --worker "$sha" "$deploy_log"
+    if [[ -n "$candidate_env" ]]; then set -- "$@" "$candidate_env"; fi
+    FLUXKIT_ENV_FILE="$ENV_FILE" _fluxkit_deploy_worker=1 exec setsid --wait /bin/bash -p "$deploy_script" "$@"
   ) &
   local worker_pid=$!
+  trap - EXIT # The detached worker now owns candidate cleanup.
   exec 9>&-
   trap - HUP PIPE
 
@@ -366,21 +455,22 @@ relay_deploy() {
 
 main() {
   set -euo pipefail
-  exec </dev/null
   local usage='usage: deploy <full 40-character commit sha>' mode=deploy
-  sha=''
+  sha='' candidate_env=''
   if [ "${SSH_ORIGINAL_COMMAND+x}" ]; then
-    [[ "$SSH_ORIGINAL_COMMAND" == 'deploy '* ]] || fail "$usage"
-    sha=${SSH_ORIGINAL_COMMAND#deploy }
-  elif [ "${_fluxkit_deploy_worker:-}" = 1 ] && [ "$#" -eq 3 ] &&
+    mode=${SSH_ORIGINAL_COMMAND%% *}
+    case "$mode" in deploy|deploy-env|diff-env) ;; *) fail "$usage" ;; esac
+    sha=${SSH_ORIGINAL_COMMAND#* }
+  elif [ "${_fluxkit_deploy_worker:-}" = 1 ] && { [ "$#" -eq 3 ] || [ "$#" -eq 4 ]; } &&
     [ "$1" = --worker ] && ( : >&9 ) 2>/dev/null; then
     mode=worker
     sha=$2
+    candidate_env=${4:-}
     deploy_log=$3
     summary_file="$deploy_log.summary"
   else
     case "${1:-}" in
-      deploy) [ "$#" -eq 2 ] || fail "$usage"; sha=$2 ;;
+      deploy|deploy-env|diff-env) [ "$#" -eq 2 ] || fail "$usage"; mode=$1; sha=$2 ;;
       restage-current)
         mode=$1
         usage='usage: restage-current [full 40-character commit sha]'
@@ -391,8 +481,16 @@ main() {
       *) fail "$usage" ;;
     esac
   fi
-  case "$mode" in deploy|worker) [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "$usage" ;; esac
+  case "$mode" in deploy-env|diff-env) exec 8<&0 ;; esac
+  exec </dev/null
+  case "$mode" in deploy|deploy-env|diff-env|worker) [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "$usage" ;; esac
   [ "$EUID" -eq 0 ] || fail "deploy must run as root"
+  if [[ "$mode" == worker && $# == 4 ]]; then
+    ENV_FILE=${FLUXKIT_ENV_FILE:-/etc/fluxkit/production.env}
+    require_env_directory
+    trusted_candidate "$candidate_env" || fail "unsafe worker candidate"
+    trap 'rm -f -- "$candidate_env"' EXIT
+  fi
   load_deploy_lib "$script_dir"
   configure_deploy
   if [ "$mode" = worker ]; then
@@ -401,12 +499,14 @@ main() {
     return
   fi
 
-  exec 9> "$LOCK_FILE" || fail "cannot open the deploy lock"
+  exec 9>> "$LOCK_FILE" || fail "cannot open the deploy lock"
   flock -n 9 || fail "another deployment is running"
   case "$mode" in
     restage-current) restage_current "$sha" ;;
     recover) recover_release ;;
-    deploy) relay_deploy ;;
+    deploy) clean_stale_candidates; relay_deploy ;;
+    deploy-env) clean_stale_candidates; receive_runtime_env; relay_deploy ;;
+    diff-env) receive_runtime_env; diff_release_env ;;
   esac
 }
 

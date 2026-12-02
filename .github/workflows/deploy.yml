@@ -8,8 +8,9 @@ name: Deploy
 # Variables: DOCKERHUB_USERNAME, DEPLOY_HOST, DEPLOY_KNOWN_HOSTS (the host's public keys, `ssh-keyscan` output, checked),
 # optional DEPLOY_USER (default root), DEPLOY_PORT (default 22), DEPLOY_PUBLIC_URL (checked after the deployment),
 # FLUXKIT_CLIENT (build-time client folder; empty = template), STOREFRONT_IMAGE_HOSTS and STOREFRONT_REQUIRE_LEGAL_TEXT (storefront build arguments, see the Dockerfile).
-# Secrets: DOCKERHUB_TOKEN (Docker Hub access token, read and write), DEPLOY_SSH_KEY (private key whose authorized_keys line on
-# the host forces infra/deploy/fluxkit-deploy).
+# DOCKERHUB_TOKEN is a repository secret. Restrict the production environment to main and keep DEPLOY_SSH_KEY there.
+# DEPLOY_ENV_SOURCE=github renders production environment secrets and variables per infra/deploy/runtime-env.list.
+# DEPLOY_ENV_BLANK names present-but-empty settings. Only public settings belong in variables (visible in run logs).
 
 on:
   workflow_run:
@@ -19,6 +20,10 @@ on:
   # Redeploy, or move to another commit on main (Actions -> Deploy -> Run workflow).
   workflow_dispatch:
     inputs:
+      env_check:
+        description: Compare runtime settings with the host (names only, no image build or deployment)
+        type: boolean
+        default: false
       sha:
         description: Commit on main to deploy (empty = the head of main)
         required: false
@@ -33,13 +38,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  images:
-    name: Build and push images
+  config-mode:
+    name: Read deploy mode
     # Automatic runs use the triggering CI result. Manual runs check CI after resolving the release commit.
     if: >-
       vars.DEPLOY_HOST != '' && (github.event_name == 'workflow_dispatch' || (
       github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    environment: production
+    permissions: {}
+    outputs:
+      rendered: ${{ steps.mode.outputs.rendered }}
+    steps:
+      - id: mode
+        env:
+          RENDERED: ${{ (vars.DEPLOY_ENV_SOURCE == 'github' || inputs.env_check) && 'true' || 'false' }}
+        run: echo "rendered=$RENDERED" >> "$GITHUB_OUTPUT"
+
+  images:
+    name: Build and push images
+    needs: config-mode
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -50,6 +69,7 @@ jobs:
       FLUXKIT_CLIENT: ${{ vars.FLUXKIT_CLIENT }}
     outputs:
       sha: ${{ steps.release.outputs.sha }}
+      storefront_image_hosts: ${{ vars.STOREFRONT_IMAGE_HOSTS }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,10 +78,16 @@ jobs:
           fetch-depth: 0
       - name: Release commit
         id: release
+        env:
+          CHECK_RENDERER: ${{ needs.config-mode.outputs.rendered }}
         run: |
           sha=$(git rev-parse HEAD)
           if ! git merge-base --is-ancestor "$sha" origin/main; then
             echo "::error::$sha is not on main"
+            exit 1
+          fi
+          if [[ "$CHECK_RENDERER" == true && ( ! -f infra/deploy/runtime-env.list || ! -f infra/deploy/render-runtime-env.sh ) ]]; then
+            echo "::error::this release predates GitHub-managed configuration; unset DEPLOY_ENV_SOURCE to deploy it with the host file"
             exit 1
           fi
           if [ "$FLUXKIT_CLIENT" = template ]; then
@@ -94,11 +120,14 @@ jobs:
             exit 1
           fi
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: ${{ !inputs.env_check }}
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: ${{ !inputs.env_check }}
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Check published client identity before any push
+        if: ${{ !inputs.env_check }}
         env:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
         run: |
@@ -123,6 +152,7 @@ jobs:
       # `context: .` builds the checked-out commit (the action's default would be the workflow's own ref). The three targets
       # share the `build` stage; each writes its own cache scope and reads all three.
       - name: api image
+        if: ${{ !inputs.env_check }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -139,6 +169,7 @@ jobs:
             type=gha,scope=deploy-edge
           cache-to: type=gha,scope=deploy-api,mode=max
       - name: storefront image
+        if: ${{ !inputs.env_check }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -157,6 +188,7 @@ jobs:
             type=gha,scope=deploy-edge
           cache-to: type=gha,scope=deploy-storefront,mode=max
       - name: edge image
+        if: ${{ !inputs.env_check }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -175,7 +207,7 @@ jobs:
 
   deploy:
     name: Deploy to the host
-    needs: images
+    needs: [config-mode, images]
     runs-on: ubuntu-latest
     # Infrastructure, migration, API/storefront per-replica health waits and final up, then the same again for rollback.
     timeout-minutes: 60
@@ -197,7 +229,107 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
       # The forced command verifies the full SHA and stages infra/ from the host's configured Git source. Image tags stay the
       # SHA for a client build too (one client per environment); the client is the `dev.fluxkit.client` label (ADR 0065).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.config-mode.outputs.rendered == 'true'
+        with:
+          ref: ${{ needs.images.outputs.sha }}
+          sparse-checkout: infra/deploy
+          persist-credentials: false
+      - name: Render runtime environment
+        if: needs.config-mode.outputs.rendered == 'true'
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          RELEASE_SHA: ${{ needs.images.outputs.sha }}
+          ENV_COMMAND: ${{ inputs.env_check && 'diff-env' || 'deploy-env' }}
+          STOREFRONT_IMAGE_HOSTS: ${{ needs.images.outputs.storefront_image_hosts }}
+          DEPLOY_ENV_BLANK: ${{ vars.DEPLOY_ENV_BLANK }}
+          FLUXKIT_DOMAIN: ${{ vars.FLUXKIT_DOMAIN }}
+          FLUXKIT_HTTP_PORT: ${{ vars.FLUXKIT_HTTP_PORT }}
+          FLUXKIT_HTTPS_PORT: ${{ vars.FLUXKIT_HTTPS_PORT }}
+          FLUXKIT_API_REPLICAS: ${{ vars.FLUXKIT_API_REPLICAS }}
+          FLUXKIT_STOREFRONT_REPLICAS: ${{ vars.FLUXKIT_STOREFRONT_REPLICAS }}
+          FLUXKIT_POSTGRES_MEM_LIMIT: ${{ vars.FLUXKIT_POSTGRES_MEM_LIMIT }}
+          FLUXKIT_MEILISEARCH_MEM_LIMIT: ${{ vars.FLUXKIT_MEILISEARCH_MEM_LIMIT }}
+          FLUXKIT_MEILISEARCH_INDEXING_MEMORY: ${{ vars.FLUXKIT_MEILISEARCH_INDEXING_MEMORY }}
+          FLUXKIT_REDIS_MEM_LIMIT: ${{ vars.FLUXKIT_REDIS_MEM_LIMIT }}
+          FLUXKIT_MIGRATE_MEM_LIMIT: ${{ vars.FLUXKIT_MIGRATE_MEM_LIMIT }}
+          FLUXKIT_API_MEM_LIMIT: ${{ vars.FLUXKIT_API_MEM_LIMIT }}
+          FLUXKIT_STOREFRONT_MEM_LIMIT: ${{ vars.FLUXKIT_STOREFRONT_MEM_LIMIT }}
+          FLUXKIT_EDGE_MEM_LIMIT: ${{ vars.FLUXKIT_EDGE_MEM_LIMIT }}
+          POSTGRES_USER: ${{ vars.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ vars.POSTGRES_DB }}
+          POSTGRES_APP_USER: ${{ vars.POSTGRES_APP_USER }}
+          POSTGRES_APP_PASSWORD: ${{ secrets.POSTGRES_APP_PASSWORD }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          ORDER_TOKEN_SECRET: ${{ secrets.ORDER_TOKEN_SECRET }}
+          TRUST_PROXY: ${{ vars.TRUST_PROXY }}
+          SECRETS_ENCRYPTION_KEY: ${{ secrets.SECRETS_ENCRYPTION_KEY }}
+          SECRETS_ENCRYPTION_KEY_PREVIOUS: ${{ secrets.SECRETS_ENCRYPTION_KEY_PREVIOUS }}
+          SEARCH_ENABLED: ${{ vars.SEARCH_ENABLED }}
+          MEILI_API_KEY: ${{ secrets.MEILI_API_KEY }}
+          MEILI_INDEX_PREFIX: ${{ vars.MEILI_INDEX_PREFIX }}
+          STOREFRONT_FORWARD_CLIENT_ADDRESS: ${{ vars.STOREFRONT_FORWARD_CLIENT_ADDRESS }}
+          STOREFRONT_DEMO_NOTICE: ${{ vars.STOREFRONT_DEMO_NOTICE }}
+          SHOP_CURRENCY: ${{ vars.SHOP_CURRENCY }}
+          PRICES_INCLUDE_TAX: ${{ vars.PRICES_INCLUDE_TAX }}
+          LOW_STOCK_THRESHOLD: ${{ vars.LOW_STOCK_THRESHOLD }}
+          DEFAULT_LOCALE: ${{ vars.DEFAULT_LOCALE }}
+          LOCALES: ${{ vars.LOCALES }}
+          FEATURES_ENABLED: ${{ vars.FEATURES_ENABLED }}
+          FEATURES_DIR: ${{ vars.FEATURES_DIR }}
+          ADMIN_COOKIE_SECURE: ${{ vars.ADMIN_COOKIE_SECURE }}
+          STORE_COOKIE_SECURE: ${{ vars.STORE_COOKIE_SECURE }}
+          ADMIN_SESSION_IDLE_MINUTES: ${{ vars.ADMIN_SESSION_IDLE_MINUTES }}
+          ADMIN_SESSION_MAX_HOURS: ${{ vars.ADMIN_SESSION_MAX_HOURS }}
+          CUSTOMER_SESSION_IDLE_MINUTES: ${{ vars.CUSTOMER_SESSION_IDLE_MINUTES }}
+          CUSTOMER_SESSION_MAX_HOURS: ${{ vars.CUSTOMER_SESSION_MAX_HOURS }}
+          CART_TTL_DAYS: ${{ vars.CART_TTL_DAYS }}
+          ORDER_PAYMENT_TTL_MINUTES: ${{ vars.ORDER_PAYMENT_TTL_MINUTES }}
+          ORDER_GUEST_ACCESS_DAYS: ${{ vars.ORDER_GUEST_ACCESS_DAYS }}
+          ORDER_COD_DISPATCH_TTL_HOURS: ${{ vars.ORDER_COD_DISPATCH_TTL_HOURS }}
+          MAX_OPEN_ORDERS: ${{ vars.MAX_OPEN_ORDERS }}
+          SCHEDULER_ENABLED: ${{ vars.SCHEDULER_ENABLED }}
+          SCHEDULER_INTERVAL_SECONDS: ${{ vars.SCHEDULER_INTERVAL_SECONDS }}
+          MEDIA_MAX_BYTES: ${{ vars.MEDIA_MAX_BYTES }}
+          MEDIA_MAX_PIXELS: ${{ vars.MEDIA_MAX_PIXELS }}
+          SHIPPING_PROVIDERS_ENABLED: ${{ vars.SHIPPING_PROVIDERS_ENABLED }}
+          NOVA_POST_API_KEY: ${{ secrets.NOVA_POST_API_KEY }}
+          NOVA_POST_ENVIRONMENT: ${{ vars.NOVA_POST_ENVIRONMENT }}
+          PAYMENT_PROVIDERS_ENABLED: ${{ vars.PAYMENT_PROVIDERS_ENABLED }}
+          MONOBANK_TOKEN: ${{ secrets.MONOBANK_TOKEN }}
+          PAYMENT_COD_ENABLED: ${{ vars.PAYMENT_COD_ENABLED }}
+          PAYMENT_COD_MAX_AMOUNT: ${{ vars.PAYMENT_COD_MAX_AMOUNT }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_REPLY_TO: ${{ vars.EMAIL_REPLY_TO }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          RATE_LIMIT_STORE: ${{ vars.RATE_LIMIT_STORE }}
+          SEARCH_ENGINE_MAX_CONCURRENCY: ${{ vars.SEARCH_ENGINE_MAX_CONCURRENCY }}
+          SEARCH_ENGINE_MAX_QUEUE: ${{ vars.SEARCH_ENGINE_MAX_QUEUE }}
+          ORDER_CONTACT_RETENTION_DAYS: ${{ vars.ORDER_CONTACT_RETENTION_DAYS }}
+          LIQPAY_PUBLIC_KEY: ${{ secrets.LIQPAY_PUBLIC_KEY }}
+          LIQPAY_PRIVATE_KEY: ${{ secrets.LIQPAY_PRIVATE_KEY }}
+          WAYFORPAY_MERCHANT_ACCOUNT: ${{ secrets.WAYFORPAY_MERCHANT_ACCOUNT }}
+          WAYFORPAY_SECRET_KEY: ${{ secrets.WAYFORPAY_SECRET_KEY }}
+          EMAIL_FALLBACK_PROVIDERS: ${{ vars.EMAIL_FALLBACK_PROVIDERS }}
+          EMAIL_USAGE_LIMITS: ${{ vars.EMAIL_USAGE_LIMITS }}
+          RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+          BREVO_WEBHOOK_SECRET: ${{ secrets.BREVO_WEBHOOK_SECRET }}
+        run: |
+          set +x
+          payload=$(bash infra/deploy/render-runtime-env.sh)
+          printf '%s\n' "$payload" |
+            ssh -T -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
+              -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+              "$DEPLOY_USER@$DEPLOY_HOST" "$ENV_COMMAND $RELEASE_SHA"
       - name: Deploy
+        if: needs.config-mode.outputs.rendered != 'true'
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
@@ -208,7 +340,7 @@ jobs:
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
             "$DEPLOY_USER@$DEPLOY_HOST" deploy "$RELEASE_SHA"
       - name: Check the public site
-        if: vars.DEPLOY_PUBLIC_URL != ''
+        if: vars.DEPLOY_PUBLIC_URL != '' && !inputs.env_check
         env:
           DEPLOY_PUBLIC_URL: ${{ vars.DEPLOY_PUBLIC_URL }}
         run: |

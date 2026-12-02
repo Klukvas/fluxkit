@@ -36,6 +36,238 @@ expect_failure() {
   fi
 }
 
+# This block also runs on macOS, before the Linux host fixtures.
+(
+  fixture=$(mktemp -d)
+  trap 'rm -rf "$fixture"' EXIT
+  umask 077
+  ENV_FILE="$fixture/live"
+  manifest="$SCRIPT_DIR/runtime-env.list"
+  renderer="$SCRIPT_DIR/render-runtime-env.sh"
+  while read -r name _; do unset "$name"; done < <(runtime_manifest "$manifest")
+  export POSTGRES_USER=shop POSTGRES_DB=shop TRUST_PROXY=1
+  export FLUXKIT_DOMAIN=example.invalid
+  POSTGRES_PASSWORD=$(openssl rand -hex 32); export POSTGRES_PASSWORD
+  REDIS_PASSWORD=$(openssl rand -hex 32); export REDIS_PASSWORD
+  ORDER_TOKEN_SECRET=$(openssl rand -hex 32); export ORDER_TOKEN_SECRET
+  export DEPLOY_ENV_BLANK=' SHIPPING_PROVIDERS_ENABLED , EMAIL_FROM '
+  export EMAIL_REPLY_TO='пошта@example.invalid'
+  payload="$fixture/payload" bad="$fixture/bad"
+  summary_file="$fixture/summary"
+  "$renderer" > "$payload" 2>"$fixture/stderr"
+  "$renderer" | cmp -s "$payload" - || fail 'renderer bytes changed'
+  grep -qx 'SHIPPING_PROVIDERS_ENABLED=' "$payload"
+  if grep -q '^PAYMENT_PROVIDERS_ENABLED=' "$payload"; then fail 'absent setting was rendered'; fi
+  if grep -Eq '^(FLUXKIT_IMAGE_PREFIX|FLUXKIT_CERTS_DIR|COMPOSE_PROJECT_NAME|FLUXKIT_IMAGE_TAG)=' "$payload"; then
+    fail 'renderer emitted a host setting'
+  fi
+  validate_runtime_payload "$payload" "$manifest"
+
+  refused() {
+    local expected=$1 status=0
+    shift
+    ("$@") >"$fixture/stdout" 2>"$fixture/error" || status=$?
+    [[ "$status" == 1 && ! -s "$fixture/stdout" ]] || fail 'refusal status or stdout'
+    grep -qF "$expected" "$fixture/error" || fail 'missing expected diagnostic'
+    cat "$fixture/error" >>"$fixture/stderr"
+  }
+  DEPLOY_ENV_BLANK=UNKNOWN_SETTING refused UNKNOWN_SETTING "$renderer"
+  DEPLOY_ENV_BLANK=POSTGRES_PASSWORD refused POSTGRES_PASSWORD "$renderer"
+  DEPLOY_ENV_BLANK=FLUXKIT_IMAGE_TAG refused FLUXKIT_IMAGE_TAG "$renderer"
+  DEPLOY_ENV_BLANK=EMAIL_REPLY_TO refused EMAIL_REPLY_TO "$renderer"
+  POSTGRES_PASSWORD='' refused POSTGRES_PASSWORD "$renderer"
+  for value in ' leading' 'trailing ' 'a #b' a\$b '"q' "'q" $'a\rb' $'a\nb' $'a\tb' $'a\177b' $'a\xc2\x85b' $'\xc2\xa0a' $'a\xe3\x80\x80#b'; do
+    EMAIL_REPLY_TO="$value" refused EMAIL_REPLY_TO "$renderer"
+  done
+
+  sed '1d' "$payload" > "$bad"; refused header validate_runtime_payload "$bad" "$manifest"
+  sed '$d' "$payload" > "$bad"; refused trailer validate_runtime_payload "$bad" "$manifest"
+  sed 's/^# end lines=[0-9]*/# end lines=0/' "$payload" > "$bad"; refused count validate_runtime_payload "$bad" "$manifest"
+  sed 's/^# end .*sha256=./&0/' "$payload" > "$bad"; refused trailer validate_runtime_payload "$bad" "$manifest"
+  sed 's/^TRUST_PROXY=1/TRUST_PROXY=2/' "$payload" > "$bad"; refused hash validate_runtime_payload "$bad" "$manifest"
+  sed 's/^TRUST_PROXY=/UNVERIFIED_NAME=/' "$payload" > "$bad"
+  refused hash validate_runtime_payload "$bad" "$manifest"
+  if grep -qF UNVERIFIED_NAME "$fixture/error"; then fail 'reported a name before verifying the frame'; fi
+  cp "$payload" "$bad"; printf '\0' >> "$bad"; refused bytes validate_runtime_payload "$bad" "$manifest"
+  cp "$payload" "$bad"; printf 'x' >> "$bad"; refused trailer validate_runtime_payload "$bad" "$manifest"
+  dd if=/dev/zero of="$bad" bs=65537 count=1 2>/dev/null
+  refused '64 KiB' validate_runtime_payload "$bad" "$manifest"
+  refused manifest validate_runtime_payload "$payload" "$fixture/missing"
+  # Recompute both framing hashes so each refusal exercises its own semantic guard.
+  frame() {
+    local body
+    body="$(runtime_header)"$'\n'"# rendered sha256=$(runtime_hash < "$fixture/records")"$'\n'
+    { printf '%s' "$body"; cat "$fixture/records"; } > "$bad"
+    local hash count
+    hash=$(runtime_hash < "$bad")
+    count=$(awk 'END {print NR}' "$fixture/records")
+    printf '# end lines=%s sha256=%s\n' "$count" "$hash" >> "$bad"
+  }
+  for assignment in 'UNKNOWN_NAME=x' 'FLUXKIT_IMAGE_TAG=x' 'FLUXKIT_IMAGE_PREFIX=x' 'FLUXKIT_CERTS_DIR=x' 'COMPOSE_PROJECT_NAME=x' 'TRUST_PROXY=2' 'bad=x' 'missing_equals'; do
+    sed '1,2d; $d' "$payload" > "$fixture/records"
+    printf '%s\n' "$assignment" >> "$fixture/records"
+    frame
+    case "$assignment" in
+      UNKNOWN_NAME=*) diagnostic='unknown runtime name' ;;
+      FLUXKIT_IMAGE_TAG=*|FLUXKIT_IMAGE_PREFIX=*|FLUXKIT_CERTS_DIR=*|COMPOSE_PROJECT_NAME=*) diagnostic='host-owned runtime name' ;;
+      TRUST_PROXY=*) diagnostic='duplicate runtime name' ;;
+      *) diagnostic='invalid assignment' ;;
+    esac
+    refused "$diagnostic" validate_runtime_payload "$bad" "$manifest"
+  done
+  for value in ' leading' 'trailing ' 'a #b' a\$b '"q' "'q" $'a\rb' $'a\tb' $'a\177b' $'a\xc2\x85b' $'\xc2\xa0a' $'a\xe3\x80\x80#b'; do
+    sed '1,2d; $d' "$payload" > "$fixture/records"
+    printf 'EMAIL_PROVIDER=%s\n' "$value" >> "$fixture/records"
+    frame; refused EMAIL_PROVIDER validate_runtime_payload "$bad" "$manifest"
+  done
+  sed '1,2d; $d; /^POSTGRES_PASSWORD=/d' "$payload" > "$fixture/records"
+  frame; refused POSTGRES_PASSWORD validate_runtime_payload "$bad" "$manifest"
+  printf 'POSTGRES_PASSWORD=\n' >> "$fixture/records"
+  frame; refused POSTGRES_PASSWORD validate_runtime_payload "$bad" "$manifest"
+  sed 's/^# rendered sha256=./&0/' "$payload" > "$bad"; refused marker validate_runtime_payload "$bad" "$manifest"
+
+  printf 'SHOP_CURRENCY=one\nUNLISTED_NAME=two\nmalformed line\nPOSTGRES_PASSWORD=previous\nFLUXKIT_IMAGE_TAG=previous\n' > "$ENV_FILE"
+  check_runtime_drift "$ENV_FILE" "$manifest"
+  diff_runtime_names "$ENV_FILE" "$payload" "$manifest" > "$fixture/diff"
+  grep -qx 'changed: POSTGRES_PASSWORD' "$fixture/diff"
+  grep -qx 'removed: SHOP_CURRENCY' "$fixture/diff"
+  grep -q '^added: .*SHIPPING_PROVIDERS_ENABLED' "$fixture/diff"
+  grep -qx 'unlisted: 2' "$fixture/diff"
+  [[ $(wc -l < "$fixture/diff") -eq 4 ]]
+  if grep -Eq 'UNLISTED_NAME|malformed' "$fixture/diff"; then fail 'preview exposed unlisted text'; fi
+  cp "$payload" "$ENV_FILE"
+  printf 'FLUXKIT_CERTS_DIR=/certs\nFLUXKIT_IMAGE_PREFIX=fixture/fluxkit\nCOMPOSE_PROJECT_NAME=test\nFLUXKIT_IMAGE_TAG=previous\n' >> "$ENV_FILE"
+  sha=next
+  cp "$payload" "$bad"
+  append_host_settings "$ENV_FILE" "$manifest" "$bad"
+  tail -n 4 "$bad" | cmp -s - <(printf 'FLUXKIT_CERTS_DIR=/certs\nFLUXKIT_IMAGE_PREFIX=fixture/fluxkit\nCOMPOSE_PROJECT_NAME=test\nFLUXKIT_IMAGE_TAG=next\n')
+  for name in FLUXKIT_CERTS_DIR FLUXKIT_IMAGE_PREFIX; do
+    sed "/^$name=/d" "$ENV_FILE" > "$fixture/missing-host"
+    refused "$name" append_host_settings "$fixture/missing-host" "$manifest" "$bad"
+  done
+  check_runtime_drift "$ENV_FILE" "$manifest"
+  printf 'SHOP_CURRENCY=EUR\n' >> "$ENV_FILE"; refused 'host configuration drift' check_runtime_drift "$ENV_FILE" "$manifest"
+  output=$(cat "$fixture/stderr" "$fixture/summary" "$fixture/diff")
+  [[ "$output" != *"$POSTGRES_PASSWORD"* ]] || fail 'marker leaked from runtime validation or diff'
+
+  # Exercise the actual import script with local streams for SSH and gh. Record hashes only.
+  mkdir "$fixture/bin"
+  cat > "$fixture/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+exec /bin/sh -c "${!#}"
+STUB
+  cat > "$fixture/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case "$1 $2" in
+  'api --paginate')
+    case "$3 ${5:-}" in
+      'repos/org/shop/actions/variables .variables[].name') printf '%s\n' DOCKERHUB_USERNAME STOREFRONT_IMAGE_HOSTS "${REPO_VARIABLE:-}" ;;
+      'repos/org/shop/actions/secrets .secrets[].name') printf '%s\n' DEPLOY_SSH_KEY "${REPO_SECRET:-}" ;;
+      'repos/org/shop/actions/variables .variables[] | select('* ) printf 'DOCKERHUB_USERNAME\t%s\n' "${REGISTRY_USER:-fixture}" ;;
+      *) exit 2 ;;
+    esac ;;
+  'secret set'|'variable set')
+    [[ "$4 $5 $6 $7" == '--env production --repo org/shop' ]]
+    printf '%s %s %s\n' "$1" "$3" "$(sha256sum | cut -d ' ' -f 1)" >> "$IMPORT_RECEIPTS"
+    ;;
+  *) exit 2 ;;
+esac
+STUB
+  chmod +x "$fixture/bin/"*
+  import_file="$fixture/operator's env"
+  sed '1,2d; $d' "$payload" > "$import_file"
+  printf 'FLUXKIT_IMAGE_PREFIX=fixture/fluxkit\nFLUXKIT_CERTS_DIR=/certs\nFLUXKIT_IMAGE_TAG=previous\n' >> "$import_file"
+  export IMPORT_RECEIPTS="$fixture/receipts"
+  importer=("$SCRIPT_DIR/import-host-env.sh" --host fixture --identity private --env-file "$import_file" --repo org/shop)
+  PATH="$fixture/bin:$PATH" "${importer[@]}" >"$fixture/preview"
+  [[ ! -e "$IMPORT_RECEIPTS" ]] || fail 'dry run wrote a setting'
+  for name in FLUXKIT_IMAGE_TAG FLUXKIT_IMAGE_PREFIX FLUXKIT_CERTS_DIR COMPOSE_PROJECT_NAME; do
+    grep -qx "$name -> skip (host)" "$fixture/preview"
+  done
+  if PATH="$fixture/bin:$PATH" REGISTRY_USER=other "${importer[@]}" --apply >"$fixture/preview-prefix" 2>"$fixture/prefix-error"; then
+    fail 'import accepted a different host image source'
+  fi
+  grep -qx 'FLUXKIT_IMAGE_PREFIX differs' "$fixture/prefix-error"
+  PATH="$fixture/bin:$PATH" REPO_SECRET=POSTGRES_PASSWORD refused POSTGRES_PASSWORD "${importer[@]}" --apply
+  PATH="$fixture/bin:$PATH" REPO_VARIABLE=FEATURES_ENABLED refused FEATURES_ENABLED "${importer[@]}" --apply
+  [[ ! -e "$IMPORT_RECEIPTS" ]] || fail 'wrote settings before checking inherited names'
+  grep -qx 'SHIPPING_PROVIDERS_ENABLED -> blank' "$fixture/preview"
+  PATH="$fixture/bin:$PATH" "${importer[@]}" --apply >"$fixture/applied"
+  cmp -s "$fixture/preview" "$fixture/applied" || fail 'import reported unexpected output'
+  grep -qx "secret POSTGRES_PASSWORD $(printf '%s' "$POSTGRES_PASSWORD" | runtime_hash)" "$IMPORT_RECEIPTS"
+  grep -qx "variable DEPLOY_ENV_BLANK $(printf '%s' SHIPPING_PROVIDERS_ENABLED,EMAIL_FROM | runtime_hash)" "$IMPORT_RECEIPTS"
+  [[ "$(cat "$fixture/applied")" != *"$POSTGRES_PASSWORD"* ]] || fail 'import exposed marker'
+  printf 'FLUXKIT_DOMAIN=duplicate\n' >> "$import_file"
+  PATH="$fixture/bin:$PATH" refused 'duplicate FLUXKIT_DOMAIN' "${importer[@]}" --apply
+
+  # Compare before the mirror has fetched the requested SHA. Preview leaves its objects/refs and the live env alone.
+  SOURCE="$fixture/mirror.git" BRANCH=main
+  git init -q -b main "$fixture/origin"
+  mkdir "$fixture/origin/infra"
+  printf 'services: {}\n' > "$fixture/origin/infra/docker-compose.prod.yml"
+  git -C "$fixture/origin" add infra
+  git -C "$fixture/origin" -c user.name=spec -c user.email=spec@example.invalid -c commit.gpgSign=false commit -qm initial
+  git clone -q --bare --no-local "$fixture/origin" "$SOURCE"
+  mkdir -p "$fixture/origin/infra/deploy"
+  cp "$manifest" "$fixture/origin/infra/deploy/runtime-env.list"
+  git -C "$fixture/origin" add infra
+  git -C "$fixture/origin" -c user.name=spec -c user.email=spec@example.invalid -c commit.gpgSign=false commit -qm manifest
+  sha=$(git -C "$fixture/origin" rev-parse HEAD)
+  candidate_env=$payload
+  cp "$payload" "$ENV_FILE"
+  diff_release_env > "$fixture/preview"
+  [[ "$(cat "$fixture/preview")" == $'added:\nremoved:\nchanged:\nunlisted: 3' ]] || fail 'unexpected staged diff'
+  cmp -s "$payload" "$ENV_FILE"
+  if source_git cat-file -e "$sha" 2>/dev/null; then fail 'preview changed source mirror'; fi
+  sha=$(git -C "$fixture/origin" rev-parse HEAD~1)
+  refused "runtime manifest" diff_release_env
+
+  if [[ "$(uname -s)" == Linux ]]; then
+    # Capture both the receive cap and EXIT cleanup through the same FD used by main.
+    dd if=/dev/zero of="$bad" bs=65537 count=1 2>/dev/null
+    refused '64 KiB' receive_runtime_env 8<"$bad"
+    if compgen -G "$ENV_FILE.candidate-*" >/dev/null; then fail 'receive left an oversized candidate'; fi
+    candidate="$ENV_FILE.candidate-ABC123"
+    touch "$candidate"
+    if [[ $EUID == 0 ]]; then trusted_candidate "$candidate"; elif trusted_candidate "$candidate"; then fail 'accepted non-root owner'; fi
+    chmod 644 "$candidate"
+    if trusted_candidate "$candidate"; then fail 'accepted non-private candidate'; fi
+    chmod 600 "$candidate"
+    ln -s "$candidate" "$ENV_FILE.candidate-DEF456"
+    for path in "$ENV_FILE.candidate-DEF456" "$fixture/outside" "$ENV_FILE.candidate-/../env" "$ENV_FILE.candidate-ABC1234"; do
+      if trusted_candidate "$path"; then fail 'accepted invalid worker path'; fi
+    done
+    chmod g+w "$fixture"
+    refused 'unsafe runtime env directory' clean_stale_candidates
+    refused 'unsafe runtime env directory' receive_runtime_env 8<"$payload"
+    [[ -f "$candidate" ]]
+    chmod g-w "$fixture"
+    chmod 640 "$ENV_FILE"
+    refused 'mode 600' require_private_env "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    ln -s "$ENV_FILE" "$fixture/live-link"
+    refused 'mode 600' require_private_env "$fixture/live-link"
+    if [[ $EUID == 0 ]]; then
+      # Inherit a real locked fd like the detached worker, then fail loading its missing library.
+      cp "$SCRIPT_DIR/fluxkit-deploy" "$fixture/worker"
+      # shellcheck disable=SC2329 # The refusal helper invokes this worker fixture.
+      worker_start() (
+        exec 9>>"$fixture/deploy.lock"
+        flock -n 9 || exit 2
+        FLUXKIT_ENV_FILE="$ENV_FILE" _fluxkit_deploy_worker=1 exec /bin/bash -p "$fixture/worker" \
+          --worker "$sha" "$fixture/worker.log" "$candidate"
+      )
+      refused 'deploy library' worker_start
+      [[ ! -e "$candidate" ]] || fail 'worker startup failure left the accepted candidate'
+      flock -n "$fixture/deploy.lock" true || fail 'worker startup failure retained the lock'
+    fi
+    clean_stale_candidates
+    [[ ! -e "$candidate" && ! -L "$ENV_FILE.candidate-DEF456" ]]
+  fi
+)
+echo 'ok   runtime rendering, payload framing, manifest validation, drift and names-only comparisons'
+
 (
   unset SSH_ORIGINAL_COMMAND
   fixture=$(mktemp -d)
@@ -135,9 +367,11 @@ echo 'ok   manual and forced commands require exactly deploy and a full lowercas
     ! -e "$ENV_FILE.pre-deploy" && "$(cat "$legacy/infra/docker-compose.prod.yml")" == 'legacy compose' ]]
 
   recover_instruction="run \`fluxkit-deploy recover\` as root on the host"
+  touch "$ENV_FILE.candidate-stale1"
   mkdir "$fixture/releases/.incoming-abc123" "$fixture/.switch-abc123"
   expect_failure "$recover_instruction" deploy_release
   recover_release
+  [[ ! -e "$ENV_FILE.candidate-stale1" ]]
   [[ ! -e "$fixture/releases/.incoming-abc123" && ! -e "$fixture/.switch-abc123" ]]
   check_switch_state
 

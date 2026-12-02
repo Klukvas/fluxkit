@@ -64,9 +64,9 @@ env_value() { sed -n "s/^$1=//p" "${2:-$ENV_FILE}"; }
 
 replica_count() {
   local value
-  value=$(env_value "$1")
+  value=$(env_value "$1" "${2:-$ENV_FILE}")
   value=${value:-1}
-  [[ "$value" =~ ^[1-9][0-9]*$ ]] || fail "$1 must be a positive integer in $ENV_FILE"
+  [[ "$value" =~ ^[1-9][0-9]*$ ]] || fail "$1 must be a positive integer in ${2:-$ENV_FILE}"
   echo "$value"
 }
 
@@ -334,4 +334,150 @@ try:
 except (OSError, ValueError) as error:
     sys.exit(str(error))
 PYVERIFY
+}
+
+# Canonical public records, suitable for reading with "read -r name kind required".
+runtime_manifest() {
+  [ -f "$1" ] || { echo 'missing runtime-env.list' >&2; return 1; }
+  LC_ALL=C awk '
+    BEGIN {
+      host["FLUXKIT_IMAGE_PREFIX"]=host["FLUXKIT_CERTS_DIR"]="required"
+      host["FLUXKIT_IMAGE_TAG"]=host["COMPOSE_PROJECT_NAME"]="-"
+    }
+    { sub(/#.*/, "") }
+    NF == 0 { next }
+    NF != 3 || $1 !~ /^[A-Z][A-Z0-9_]*$/ || seen[$1]++ ||
+      $2 !~ /^(variable|secret|derived|host)$/ || $3 !~ /^(required|-)$/ ||
+      ($2 == "host") != ($1 in host) || (($1 in host) && $3 != host[$1]) {
+      print "invalid runtime manifest line " NR > "/dev/stderr"; exit 1
+    }
+    { print $1, $2, $3 }
+    END { for (name in host) if (!(name in seen)) exit 1 }
+  ' "$1"
+}
+
+runtime_header() {
+  echo '# fluxkit runtime env v1 (rendered by .github/workflows/deploy.yml; edit the GitHub Environment, not this file)'
+}
+
+runtime_value_ok() {
+  # The SSH forced command uses the C locale. Match the UTF-8 bytes for C1 controls and the remaining
+  # Unicode White_Space characters explicitly so the runner and host enforce the same boundaries.
+  local LC_ALL=C c1=$'\xc2[\x80-\x9f]'
+  local space=$'([[:space:]]|\xc2\xa0|\xe1\x9a\x80|\xe2\x80[\x80-\x8a\xa8\xa9\xaf]|\xe2\x81\x9f|\xe3\x80\x80)'
+  local unsafe_space="^${space}|${space}$|${space}#"
+  [[ "$1" != *[[:cntrl:]]* && ! "$1" =~ $c1 && ! "$1" =~ $unsafe_space &&
+    "$1" != *'$'* && "$1" != \"* && "$1" != \'* ]]
+}
+
+runtime_hash() { sha256sum | cut -d ' ' -f 1; }
+
+# Bash read skips NUL. Check the original bytes before any line-oriented parsing.
+runtime_no_nul() {
+  # shellcheck disable=SC2094 # Both commands only read the file.
+  LC_ALL=C tr -d '\000' < "$1" | cmp -s "$1" -
+}
+
+validate_runtime_payload() {
+  set +x
+  local file=$1 manifest name kind required line marker trailer count seen=' ' nonempty=' ' number=2
+  local trailer_re='^# end lines=([0-9]+) sha256=([a-f0-9]{64})$'
+  manifest=$(runtime_manifest "$2") || fail 'unavailable or invalid release runtime manifest'
+  [[ $(wc -c < "$file") -le 65536 ]] || fail 'runtime payload exceeds 64 KiB'
+  runtime_no_nul "$file" || fail 'invalid runtime payload bytes'
+  {
+    IFS= read -r line && [[ "$line" == "$(runtime_header)" ]] || fail 'invalid runtime header at line 1'
+    IFS= read -r marker && [[ "$marker" =~ ^#\ rendered\ sha256=[0-9a-f]{64}$ ]] || fail 'invalid rendered marker at line 2'
+  } < "$file"
+  # A broken transfer can put a value where a name belongs. Verify the complete frame first.
+  IFS= read -r trailer < <(tail -n 1 "$file") && [[ "$trailer" =~ $trailer_re ]] || fail 'invalid runtime trailer'
+  count=${BASH_REMATCH[1]}
+  [[ "$count" == "$(( $(wc -l < "$file") - 3 ))" ]] || fail 'incorrect runtime line count'
+  [[ "$(sed '$d' "$file" | runtime_hash)" == "${trailer##*=}" ]] || fail 'incorrect runtime payload hash'
+  [[ "$(sed '1,2d; $d' "$file" | runtime_hash)" == "${marker##*=}" ]] || fail 'incorrect rendered hash'
+  while IFS= read -r line; do
+    number=$((number + 1))
+    [[ "$line" =~ ^([A-Z][A-Z0-9_]*)= ]] || fail "invalid assignment at line $number"
+    name=${BASH_REMATCH[1]}
+    case $'\n'$manifest$'\n' in
+      *$'\n'"$name host "* ) fail "host-owned runtime name $name" ;;
+      *$'\n'"$name "* ) ;;
+      *) fail "unknown runtime name at line $number" ;;
+    esac
+    [[ "$seen" != *" $name "* ]] || fail "duplicate runtime name $name"
+    runtime_value_ok "${line#*=}" || fail "invalid runtime value for $name"
+    if [[ -n "${line#*=}" ]]; then nonempty+="$name "; fi
+    seen+="$name "
+  done < <(sed '1,2d; $d' "$file")
+  while read -r name kind required; do
+    [[ "$kind" != host ]] || continue
+    [[ "$required" != required || "$nonempty" == *" $name "* ]] || fail "missing required runtime name $name"
+  done <<< "$manifest"
+}
+
+# Append literal host settings in manifest order so an identical release keeps its digest.
+append_host_settings() {
+  local name kind required line found
+  local manifest
+  manifest=$(runtime_manifest "$2") || fail 'invalid release runtime manifest'
+  runtime_no_nul "$1" || fail 'invalid live runtime env bytes'
+  while read -r name kind required; do
+    [[ "$kind" == host && "$name" != FLUXKIT_IMAGE_TAG ]] || continue
+    found=false
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      [[ "$line" == "$name="* ]] || continue
+      [[ "$found" == false ]] || fail "duplicate host name $name"
+      runtime_value_ok "${line#*=}" || fail "invalid host value for $name"
+      [[ "$required" != required || -n "${line#*=}" ]] || fail "missing required host name $name"
+      printf '%s\n' "$line" >> "$3"
+      found=true
+    done < "$1"
+    [[ "$found" == true || "$required" != required ]] || fail "missing required host name $name"
+  done <<< "$manifest"
+  printf 'FLUXKIT_IMAGE_TAG=%s\n' "$sha" >> "$3"
+}
+
+check_runtime_drift() {
+  local marker actual manifest
+  marker=$(sed -n '/^# rendered sha256=/p' "$1") || fail 'cannot read live runtime env'
+  [[ -n "$marker" ]] || return 0
+  manifest=$(runtime_manifest "$2") || fail 'invalid release runtime manifest'
+  # A noncanonical assignment (for example an indented override) can still alter Compose configuration.
+  local instruction='host configuration drift: move the change into the GitHub Environment, or delete the marker line to accept the overwrite'
+  actual=$(LC_ALL=C awk -F= '
+    FILENAME == "-" {split($0, fields, " "); if (fields[2] == "host") host[fields[1]]=1; next}
+    /^[[:space:]]*(#|$)/ {next}
+    /^[A-Z][A-Z0-9_]*=/ {if (!($1 in host)) print; next}
+    {exit 1}
+  ' - "$1" <<< "$manifest" | runtime_hash) || fail "$instruction"
+  [[ "$marker" == "# rendered sha256=$actual" ]] || fail "$instruction"
+}
+
+diff_runtime_names() {
+  local manifest
+  manifest=$(runtime_manifest "$3") || fail 'invalid release runtime manifest'
+  python3 -I - "$manifest" "$1" "$2" <<'PYDIFF'
+import sys
+
+# Compare raw bytes. Only names from the verified manifest can enter the output.
+kinds = {name.encode(): kind for name, kind, _ in (row.split() for row in sys.argv[1].splitlines())}
+def assignments(path):
+    known = {}
+    unlisted = 0
+    with open(path, "rb") as stream:
+        for line in stream:
+            name, equals, value = line.rstrip(b"\n").partition(b"=")
+            if not equals or name not in kinds or b"\0" in value:
+                unlisted += 1
+            elif kinds[name] != "host":
+                known[name] = value
+    return known, unlisted
+
+live, unlisted = assignments(sys.argv[2])
+candidate, _ = assignments(sys.argv[3])
+print("added:", *(n.decode() for n in candidate if n not in live))
+print("removed:", *(n.decode() for n in live if n not in candidate))
+print("changed:", *(n.decode() for n in candidate if n in live and live[n] != candidate[n]))
+print("unlisted:", unlisted)
+PYDIFF
 }

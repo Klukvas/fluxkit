@@ -34,8 +34,11 @@
 ## CI and scripts
 - `.github/workflows/ci.yml` - CI jobs (verify, feature-matrix, policy, docs, compose; `visual-gate` and `visual` for the visual comparison, also on a manual run with a base branch). `.github/dependabot.yml` - weekly dependency updates.
 - `.github/workflows/deploy.yml` - after a green `CI` run on `main` (or by hand): builds and pushes the three production images to Docker Hub, then deploys over SSH (60-minute deploy job budget including rollback); skipped without the variable `DEPLOY_HOST` (`docs/deployment.md`, "Automatic deployment"). Must NOT contain a host, user or domain: those are repository variables and secrets.
-- `infra/deploy/fluxkit-deploy` — root-only SSH relay and worker, deploy lock, staging, pull, backup, release switch and rollback. Provides local `restage-current` and `recover` commands.
+- `infra/deploy/fluxkit-deploy` — root-only SSH relay and worker, deploy lock, staging, pull, backup, release switch and rollback. Accepts `deploy-env` and `diff-env` for rendered settings and provides local `restage-current` and `recover` commands.
 - `infra/deploy/fluxkit-deploy-lib.sh` — host configuration parsing, Git tree staging and verification, atomic legacy directory exchange and health-gated Compose rollout. Install beside the deploy entry point.
+- `infra/deploy/runtime-env.list` — allowed runtime names, GitHub source and presence requirements. `scripts/check-env-example.mjs` verifies documentation and workflow mappings.
+- `infra/deploy/render-runtime-env.sh` — renders deterministic, framed runtime settings to stdout for the deploy SSH pipe.
+- `infra/deploy/import-host-env.sh` — previews the host inventory by name and, with `--apply`, streams settings to the selected GitHub Environment.
 - `infra/deploy/fluxkit-deploy.spec.sh` — offline Bash regression checks with disposable Git and filesystem fixtures and stubbed Docker boundaries.
 - `infra/deploy/fluxkit-deploy-rollout.spec.sh` — in-memory migration and replica replacement cases sourced by the offline spec.
 - `infra/deploy/fluxkit-db-app-role` — host helper that creates and marks the dedicated API database login after owner migration, preserves journal revokes and verifies individual grants and session restrictions with `--check`.

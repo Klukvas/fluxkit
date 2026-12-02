@@ -1,5 +1,7 @@
 # Changelog
 
+- Deployment can render runtime configuration from the production GitHub Environment, preview changed names, and restore the previous configuration on rollout failure.
+
 - Edge proxy (nginx): `resolver ... valid=1s` (was 10 s) and `resolver_timeout 2s` (was the 30 s default). After a full API recreate (a plain `docker compose up -d`), the edge no longer answers 502 for 10 to 30 s after the new replicas are healthy (an NXDOMAIN answer emptied the upstream, a SERVFAIL kept the dead addresses). The deploy smoke test now checks this case. No config or contract change; Caddy was not affected.
 - Admin: shipping method codes stay whole on phones (the table scrolls); category names and "Add subcategory" in the tree are standalone link targets (its English accessible name now starts with the visible text); a direct visit to a not-yet-loaded screen shows a localized loading state; the Ukrainian shipping texts say "оформлення замовлення" instead of "checkout". No API, schema or config change.
 - Add the Heisenberg Ice client design (direction D, fresh green): token palette, self-hosted fonts, home sections, cards, uk/en messages and ice demo catalog under `clients/heisenberg-ice/`; selected by `FLUXKIT_CLIENT`, with design-independent functional header/catalog e2e checks and no template output change.

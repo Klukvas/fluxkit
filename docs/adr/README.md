@@ -69,3 +69,4 @@
 | [0063](0063-cash-on-delivery-core.md) | Cash on delivery: core status, stock, holds and settlement | accepted with fixes (review round 2, 2026-11-30, payment-choice plan PR3a; owner decisions 1-4); supersedes in part ADR 0032 §4, 0017, 0018, 0029 and 0033 decision 8 for COD; fake carrier only until PR3b |
 | [0064](0064-cod-bank-profile-store.md) | Versioned carrier bank profiles for cash on delivery | accepted (owner choice C, 2026-12-01: separate prerequisite PR; design reviewed by the orchestrator and QA); supplements ADR 0063 before PR3b |
 | [0065](0065-client-design-folders.md) | Client design folders and build-time overlays | accepted (owner decision and delegated approval, 2026-12-02); replaces AGENTS.md section 15's separate-fork-only rule; mechanism PR 2 of the client-folders plan |
+| [0066](0066-runtime-config-from-github-environment.md) | Runtime configuration from a GitHub Environment | accepted (owner, 2026-12-02), supplements ADR 0061 |
