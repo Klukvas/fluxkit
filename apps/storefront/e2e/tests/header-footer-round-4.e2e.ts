@@ -229,8 +229,207 @@ test.describe("desktop", () => {
   });
 });
 
+/** Reserve even the original outward 2 px outline + 2 px offset when checking the final choice's viewport bounds. */
+async function expectChoiceWithRingInViewport(choice: Locator): Promise<void> {
+  const bounds = await choice.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      top: rect.top - 4,
+      bottom: rect.bottom + 4,
+      left: rect.left - 4,
+      right: rect.right + 4,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    };
+  });
+  expect(bounds.top).toBeGreaterThanOrEqual(0);
+  expect(bounds.left).toBeGreaterThanOrEqual(0);
+  expect(bounds.bottom).toBeLessThanOrEqual(bounds.height);
+  expect(bounds.right).toBeLessThanOrEqual(bounds.width);
+}
+
 test.describe("phone", () => {
   test.use({ viewport: PHONE });
+
+  for (const fixture of ["default", "announcement", "compact announcement"]) {
+    test(`a six-category menu fits a short phone with ${fixture}; scrolling and Tab reach the last theme choice`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.goto("/en");
+      await waitForHydration(page);
+      // E2E uses the default build (empty slots); the filled-slot registry is a Vitest-only alias.
+      // Insert at header.top's real mount above the row, without changing the app's configuration.
+      await page.evaluate((fixture) => {
+        if (fixture === "compact announcement") {
+          document.documentElement.style.setProperty("--fk-space-unit", "3px");
+        }
+        if (fixture === "default") return;
+        const row = document.querySelector("header .fk-header-row");
+        if (row === null) throw new Error("Missing header row");
+        const announcement = document.createElement("div");
+        announcement.dataset.headerAnnouncement = "";
+        // The compact case needs a taller announcement to keep six smaller rows overflowing too.
+        announcement.className = fixture === "compact announcement" ? "h-32" : "min-h-11";
+        announcement.textContent = "Announcement fixture";
+        row.before(announcement);
+      }, fixture);
+      const banner = page.getByRole("banner");
+      const menu = banner.getByRole("button", { name: "Menu", exact: true });
+      await menu.click();
+      const panel = menu.locator("..").locator(":scope > .fk-menu-panel");
+      await expect.poll(() => panel.evaluate((element) => element.style.maxHeight)).not.toBe("");
+      const nav = panel.getByRole("navigation", { name: "Main navigation", exact: true });
+      // The seed has three top-level categories. Stage six rows in this browser only to exercise the real panel's scrolling.
+      await nav.locator("ul").evaluate((list) => {
+        const categories = [...list.children].filter((item) =>
+          item.querySelector('a[href*="/c/"]'),
+        );
+        const first = categories[0];
+        if (first === undefined) throw new Error("Missing fixture category");
+        for (let count = categories.length; count < 6; count += 1) {
+          const extra = first.cloneNode(true);
+          list.insertBefore(extra, list.lastElementChild);
+        }
+      });
+      await expect(nav.getByRole("link")).toHaveCount(7);
+      await expect(nav.getByRole("link", { name: "Catalog", exact: true })).toHaveCount(1);
+      await expect(
+        panel.getByRole("navigation", { name: "Site language", exact: true }),
+      ).toBeVisible();
+      const lastChoice = panel
+        .getByRole("group", { name: "Theme", exact: true })
+        .getByRole("button")
+        .last();
+      const before = await panel.evaluate((element) => ({
+        bottom: element.getBoundingClientRect().bottom,
+        height: element.clientHeight,
+        contentHeight: element.scrollHeight,
+        maxHeight: Number.parseFloat(getComputedStyle(element).maxHeight),
+      }));
+      expect(before.bottom).toBeLessThanOrEqual(568);
+      expect(before.contentHeight).toBeGreaterThan(before.height);
+      await expect(lastChoice).not.toBeInViewport({ ratio: 1 });
+
+      // A wheel over the panel reaches the last choice without scrolling the page instead.
+      await panel.hover();
+      await page.mouse.wheel(0, before.contentHeight);
+      await expect(lastChoice).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() =>
+          panel.evaluate(
+            (element) => element.scrollHeight - element.clientHeight - element.scrollTop,
+          ),
+        )
+        .toBeLessThanOrEqual(1);
+      await expectChoiceWithRingInViewport(lastChoice);
+      expect(await panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+      await panel.evaluate((element) => {
+        element.scrollTop = 0;
+      });
+      await menu.focus();
+      const firstChoice = nav.getByRole("link").first();
+      await page.keyboard.press("Tab");
+      await expect(firstChoice).toBeFocused();
+      await expect(firstChoice).toHaveCSS("outline-offset", "-2px");
+      await tabTo(page, lastChoice, 20);
+      await expect(lastChoice).toBeFocused();
+      await expect(lastChoice).toBeInViewport({ ratio: 1 });
+      await expect(lastChoice).toHaveCSS("outline-width", "2px");
+      await expect(lastChoice).toHaveCSS("outline-offset", "-2px");
+      await expectChoiceWithRingInViewport(lastChoice);
+      expect(
+        await panel.evaluate((element) => element.getBoundingClientRect().bottom),
+      ).toBeLessThanOrEqual(568);
+
+      // Recalculate while open, including a rotation back into a short phone viewport.
+      await page.setViewportSize({ width: 320, height: 480 });
+      await expect
+        .poll(() => panel.evaluate((element) => element.getBoundingClientRect().bottom))
+        .toBeLessThanOrEqual(480);
+      await page.setViewportSize({ width: 568, height: 320 });
+      await expect
+        .poll(() => panel.evaluate((element) => element.getBoundingClientRect().bottom))
+        .toBeLessThanOrEqual(320);
+      await page.setViewportSize({ width: 320, height: 568 });
+      await expectChoiceWithRingInViewport(lastChoice);
+      await expect
+        .poll(() =>
+          panel.evaluate((element) => Number.parseFloat(getComputedStyle(element).maxHeight)),
+        )
+        .toBeCloseTo(before.maxHeight, 0);
+
+      if (fixture !== "default") {
+        const growth = 48;
+        await banner.locator("[data-header-announcement]").evaluate((element, growth) => {
+          element.style.height = `${element.getBoundingClientRect().height + growth}px`;
+        }, growth);
+        await expect(menu).toHaveAttribute("aria-expanded", "true");
+        await expect
+          .poll(
+            async () =>
+              before.maxHeight -
+              (await panel.evaluate((element) =>
+                Number.parseFloat(getComputedStyle(element).maxHeight),
+              )),
+          )
+          .toBeCloseTo(growth, 0);
+        expect(
+          await panel.evaluate((element) => element.getBoundingClientRect().bottom),
+        ).toBeLessThanOrEqual(568);
+      }
+
+      await page.setViewportSize({ width: 640, height: 568 });
+      await expect(panel).toHaveCSS("max-height", "none");
+      await expect(panel).toHaveCSS("overflow-y", "visible");
+      await expect.poll(() => panel.evaluate((element) => element.style.maxHeight)).toBe("");
+
+      await page.setViewportSize({ width: 320, height: 568 });
+      await expect.poll(() => panel.evaluate((element) => element.style.maxHeight)).not.toBe("");
+      await menu.focus();
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+      await expect.poll(() => panel.evaluate((element) => element.style.maxHeight)).toBe("");
+    });
+  }
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`the pressed theme choice has a contrasting inset focus outline on a short phone in ${mode} mode`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await setTheme(page, mode);
+      await page.goto("/en");
+      await waitForHydration(page);
+      const menu = page.getByRole("banner").getByRole("button", { name: "Menu", exact: true });
+      await menu.focus();
+      await page.keyboard.press("Enter");
+      const panel = menu.locator("..").locator(":scope > .fk-menu-panel");
+      const pressedChoice = panel
+        .getByRole("group", { name: "Theme", exact: true })
+        .locator('button[aria-pressed="true"]');
+      await expect(pressedChoice).toHaveCount(1);
+      await expect(pressedChoice).toHaveText(mode === "light" ? "Light" : "Dark");
+      await tabTo(page, pressedChoice, 20);
+      await expect(pressedChoice).toBeFocused();
+      await expect(pressedChoice).toHaveCSS("outline-style", "solid");
+      await expect(pressedChoice).toHaveCSS("outline-width", "2px");
+      await expect(pressedChoice).toHaveCSS("outline-offset", "-2px");
+      const colors = await pressedChoice.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          outline: style.outlineColor,
+          foreground: style.color,
+          background: style.backgroundColor,
+        };
+      });
+      // The theme suite checks the foreground's contrast on the pressed background (packages/theme/src/contrast.spec.ts).
+      expect(colors.outline).toBe(colors.foreground);
+      expect(colors.outline).not.toBe(colors.background);
+      await expect(pressedChoice).toBeInViewport({ ratio: 1 });
+    });
+  }
 
   test("the header reads Menu, logo, then the icons: the Tab order is the order on screen, no Categories button", async ({
     page,
@@ -245,7 +444,6 @@ test.describe("phone", () => {
       "Menu",
       SHOP_NAME.en,
       "Search",
-      "Site language: English",
       "Cart0 items in the cart",
       "Account menu",
     ]);
@@ -261,7 +459,7 @@ test.describe("phone", () => {
     await expect(nav.getByRole("link", { name: "Clothing", exact: true })).toBeFocused();
   });
 
-  test("the menu keeps the flat list, carries the theme switch, and the footer has two columns", async ({
+  test("the menu keeps the flat list, carries language and theme, and the footer has two columns", async ({
     page,
   }) => {
     await page.goto("/en");
@@ -269,12 +467,19 @@ test.describe("phone", () => {
     const banner = page.getByRole("banner");
     // The theme control leaves the phone's row (room for the logo); the menu's panel carries the switch.
     await expect(banner.getByRole("button", { name: "Theme", exact: true })).toBeHidden();
+    await expect(banner.getByRole("button", { name: "Site language: English" })).toBeHidden();
     const menu = banner.getByRole("button", { name: "Menu", exact: true });
     await tabTo(page, menu, 10);
     await page.keyboard.press("Enter");
     const nav = banner.getByRole("navigation", { name: "Main navigation" });
     await expect(nav.getByRole("link", { name: "Clothing", exact: true })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Tops", exact: true })).toBeHidden();
+    const languages = banner.getByRole("navigation", { name: "Site language", exact: true });
+    await expect(languages.getByRole("link", { name: "Українська" })).toHaveAttribute(
+      "href",
+      "/uk",
+    );
+    await expect(languages.locator('[lang="en"][aria-current="true"]')).toBeVisible();
     const panel = await box(page.locator("header details[open] > div"));
     expect(panel.x).toBeGreaterThanOrEqual(0);
     expect(panel.x + panel.width).toBeLessThanOrEqual(PHONE.width);

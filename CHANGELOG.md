@@ -1,6 +1,7 @@
 # Changelog
 
 - Admin: shipping method codes stay whole on phones (the table scrolls); category names and "Add subcategory" in the tree are standalone link targets (its English accessible name now starts with the visible text); a direct visit to a not-yet-loaded screen shows a localized loading state; the Ukrainian shipping texts say "оформлення замовлення" instead of "checkout". No API, schema or config change.
+- Storefront header on phones (below `sm`): a long text logo wraps to at most two vertically centred lines instead of being cut, and when the header renders a menu the listed `language` control moves into the menu's panel like the theme switch (a navigation landmark named by `locale.switcher.label`); from `sm` nothing changes. Contract text in `docs/contracts/header-footer.md` (controls row). No API, schema, token or config change.
 - Schema: migration `0031_cod_bank_profile_pins` adds nullable, immutable, matching order and shipment profile pins with RESTRICT foreign keys. Rollback refuses while any pin exists.
 - Admin: owners can manage the Nova Post payout account in Integrations. Shipping staff see readiness and the current version ID only, and the order list flags COD orders blocked by an unavailable pinned account.
 - Cash on delivery: the test-only Nova Post collection path keeps the profile version selected at checkout. Saving a profile does not enable live collection, and ordinary Nova Post freight is unchanged.

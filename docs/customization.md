@@ -144,6 +144,7 @@ file, or ask upstream for an extension point (`AGENTS.md` section 17).
   - `header.top`: an announcement bar inside the header, above its row. Below `lg` it is sticky with the header, which grows by the bar's
     height, while `scroll-padding-top` (80 px, `apps/storefront/src/app/globals.css`) does not: keep the bar short, show it only from `lg`
     (`max-lg:hidden`), or raise `scroll-padding-top` there (a core edit: `brand-overrides.css` holds token values only).
+    Without JavaScript or before hydration, a bar shown below `lg` can push the phone menu past a short viewport because its CSS height cap assumes only the header row's height.
   - `product-card.badges`, `product-card.actions`: badges in a row above the brand and title, actions in the image's bottom right corner
     (`grid`; the availability badge keeps the top left) or at the end of the price row (`list`) of the built-in cards. An action is a control
     of its own (a client island's button, not a second link to the product), with an opaque background, an accessible name with the title and

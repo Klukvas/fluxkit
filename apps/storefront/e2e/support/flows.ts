@@ -115,11 +115,18 @@ export async function waitForHydration(page: Page): Promise<void> {
 }
 
 /**
- * Opens the header's language menu (a `<details>` dropdown since 2026-11-02; its links are hidden until it is open). The
- * summary is named "Site language: <name>" in English and "Мова сайту: <name>" in Ukrainian.
+ * Opens the header's language links: inside the main menu below `sm`, otherwise in their own disclosure. A header without
+ * a menu keeps the language disclosure at every width.
  */
 export async function openLanguageMenu(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /^(Site language|Мова сайту):/ }).click();
+  const banner = page.getByRole("banner");
+  const language = banner.getByRole("button", { name: /^(Site language|Мова сайту):/ });
+  if (await language.isVisible()) {
+    await language.click();
+  } else {
+    const menu = banner.getByRole("button", { name: /^(Menu|Меню)$/ });
+    if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
+  }
 }
 
 /** Opens the header's account menu: "Account menu" for a guest, "Account: <first name>" for a customer. */
