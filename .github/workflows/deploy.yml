@@ -46,7 +46,10 @@ jobs:
       github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
-    environment: production
+    # Reads the environment's DEPLOY_ENV_SOURCE only; no deployment record.
+    environment:
+      name: production
+      deployment: false
     permissions: {}
     outputs:
       rendered: ${{ steps.mode.outputs.rendered }}

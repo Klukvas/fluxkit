@@ -77,13 +77,19 @@ done <<< "$inventory"
 # Environment settings inherit repository values. Check both namespaces before any write.
 repo_variables=$(gh api --paginate "repos/$repo/actions/variables" --jq '.variables[].name')
 repo_secrets=$(gh api --paginate "repos/$repo/actions/secrets" --jq '.secrets[].name')
+# The image build reads the repository variable STOREFRONT_IMAGE_HOSTS; a same-named secret is still refused.
 while IFS= read -r name; do
   [[ -n "$name" && "$name" != STOREFRONT_IMAGE_HOSTS ]] || continue
   if [[ $'\n'$manifest$'\n' == *$'\n'"$name "* ]]; then
-    fail "repository-level runtime name $name"
+    fail "repository-level runtime variable $name"
   fi
-done <<< "$repo_variables
-$repo_secrets"
+done <<< "$repo_variables"
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
+  if [[ $'\n'$manifest$'\n' == *$'\n'"$name "* ]]; then
+    fail "repository-level runtime secret $name"
+  fi
+done <<< "$repo_secrets"
 
 # Fetch only the public build settings for the hash comparisons.
 derived=$(gh api --paginate "repos/$repo/actions/variables" --jq \

@@ -425,6 +425,7 @@ diff_release_env() (
   mkdir "$scratch/release"
   stage_release "$sha" "$scratch/release" || fail "cannot stage release for comparison"
   validate_runtime_payload "$candidate_env" "$scratch/release/infra/deploy/runtime-env.list"
+  require_private_env "$ENV_FILE"
   diff_runtime_names "$ENV_FILE" "$candidate_env" "$scratch/release/infra/deploy/runtime-env.list"
 )
 

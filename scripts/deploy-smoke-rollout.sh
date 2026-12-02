@@ -628,5 +628,12 @@ files = [*logs, *map(Path, sys.argv[2:])]
 sys.exit(any(marker in path.read_bytes() for path in files))
 ' "$HOST_ROOT/logs" "$WORK/render.stderr" "$WORK/rendered.out" "$WORK/refused-env.out" "$WORK/env.diff" ||
     fail 'generated runtime credential appeared in diagnostics'
+  # The same marker must reach the root-only detailed log: the Compose diagnostics are kept, not discarded.
+  printf '%s' "$marker" | as_root python3 -c '
+from pathlib import Path
+import sys
+marker = sys.stdin.buffer.read()
+sys.exit(not any(marker in path.read_bytes() for path in Path(sys.argv[1]).glob("*.log")))
+' "$HOST_ROOT/logs" || fail 'Compose diagnostics did not reach the detailed host log'
   pass 'rendered pre-switch refusals preserve state, failed rollout restores exact bytes, diagnostics contain no marker'
 )
