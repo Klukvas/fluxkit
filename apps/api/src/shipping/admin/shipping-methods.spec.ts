@@ -135,6 +135,7 @@ describe("admin shipping methods", () => {
         isActive: false,
         position: 0,
         codEnabled: false,
+        codMode: "carrier",
       });
       expect(result.headers.get("location")).toBe(
         `/admin/shipping/methods/${String(result.body.id)}`,
@@ -587,6 +588,36 @@ describe("admin shipping methods", () => {
       const enabledFreight = await patch({ codEnabled: false, isActive: true });
       expect(enabledFreight.status).toBe(200);
       expect(enabledFreight.body).toMatchObject({ isActive: true, codEnabled: false });
+    });
+
+    it("allows manual Nova Post COD with the stub gate on, but rejects switching it to carrier COD", async () => {
+      const providerCode = NOVA_POST_TEST_PROVIDER_CODE;
+      const body = validBody("nova_post_manual", {
+        providerCode,
+        codEnabled: true,
+        codMode: "manual",
+      });
+      const result = await create(body);
+      expect(result.status, JSON.stringify(result.body)).toBe(201);
+      expect(result.body).toMatchObject({ codEnabled: true, codMode: "manual", providerCode });
+      const path = `/admin/shipping/methods/${String(result.body.id)}`;
+      const patch = (change: Json) =>
+        http<Json & ProblemBody>(owner.baseUrl, "PATCH", path, { body: change });
+      expect(ruleOf(await patch({ codMode: "carrier" }))).toBe("409:carrier_no_cod");
+      expect(ruleOf(await patch({ providerCode: null }))).toBe("409:carrier_no_cod");
+      expect(ruleOf(await patch({ kind: "store_pickup", providerCode: null }))).toBe(
+        "409:store_pickup",
+      );
+      expect((await patch({ codMode: "unknown" })).status).toBe(400);
+      expect((await create({ ...body, codMode: null })).status).toBe(400);
+      expect((await patch({ codEnabled: false, codMode: "carrier" })).body).toMatchObject({
+        codEnabled: false,
+        codMode: "carrier",
+      });
+      expect((await patch({ codEnabled: true, codMode: "manual" })).body).toMatchObject({
+        codEnabled: true,
+        codMode: "manual",
+      });
     });
 
     it("checks a patch's merged state: switching on, or moving a COD method to store pickup or another carrier", async () => {

@@ -6,10 +6,11 @@ import { PG_POOL } from "../../database/database.module.js";
 import { startApp } from "../../test/app.js";
 import { PrivacyRetentionService } from "../retention/privacy-retention.service.js";
 import type { PlacedForAdmin } from "../../test/admin-orders-world.js";
+import { CodShipments } from "../../test/cod-shipment-world.js";
 import { http, type HttpResult } from "../../test/http.js";
 import { checkoutAs, checkoutBody } from "../../test/order-http.js";
 import { Shopper } from "../../test/shopper.js";
-import { ShipmentWorld, TEST_POINT_REF } from "../../test/shipment-world.js";
+import { ShipmentWorld, TEST_POINT_REF, type ShipmentAnswer } from "../../test/shipment-world.js";
 
 const PASSWORD = "privacy-erasure-pass-phrase-1";
 
@@ -599,7 +600,7 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       const shipmentId = shipment.rows[0]?.id;
       if (shipmentId === undefined) throw new Error("Test setup bug: no shipment");
       await world.pool.query(
-        `update sales_order set payment_method = 'cod', fulfilled_at = cancelled_at, cod_shipment_id = $2,
+        `update sales_order set payment_method = 'cod', cod_collection = 'carrier', fulfilled_at = cancelled_at, cod_shipment_id = $2,
            cod_closure_disposition = 'returned', cod_closure_evidence = 'Returned to sender, act 42'
          where id = $1`,
         [order.id, shipmentId],
@@ -620,6 +621,62 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
         status: "cancelled",
       });
     });
+
+    it.each(["settled", "closed"] as const)(
+      "erases a %s manual COD order even when the cabinet waybill stays created",
+      async (outcome) => {
+        const cod = new CodShipments(world);
+        const order = await cod.place("pickup", undefined, "manual");
+        const amount = { amount: order.total, currency: "UAH" };
+        const waybill = await http<ShipmentAnswer>(
+          owner().baseUrl,
+          "POST",
+          `/admin/orders/${order.id}/shipments/manual`,
+          { body: { trackingNumber: randomUUID(), codAmount: amount } },
+        );
+        expect(waybill.status, JSON.stringify(waybill.body)).toBe(201);
+        const shipmentId = waybill.body.id;
+        const notFound = await world.action(order.id, shipmentId, "refresh");
+        expect(notFound.status).toBe(200);
+        expect(notFound.body).toMatchObject({ status: "created", nextTrackAt: expect.any(String) });
+        expect((await world.orders.fulfil(order.id)).status).toBe(200);
+        const created = await request({ email: order.email });
+        const erase = () =>
+          post(`/admin/privacy/requests/${created.id}/erase`, {
+            email: order.email,
+            confirm: true,
+          });
+        expect((await erase()).body).toMatchObject({
+          rule: "erasure_blocked",
+          reasons: ["open_order", "active_shipment"],
+        });
+        const result =
+          outcome === "settled"
+            ? await post(`/admin/orders/${order.id}/cod-settlement`, {
+                payoutReference: randomUUID(),
+                gross: amount,
+              })
+            : await post(`/admin/orders/${order.id}/cod-closure`, {
+                disposition: "lost",
+                reason: "Lost in transit",
+                evidenceReference: "ACT 42",
+              });
+        expect(result.status, JSON.stringify(result.body)).toBe(200);
+        expect((await world.action(order.id, shipmentId, "refresh")).body.rule).toBe(
+          "shipment_not_tracked",
+        );
+        expect(await world.shipmentRows(order.id)).toMatchObject([
+          { id: shipmentId, status: "created", next_track_at: null },
+        ]);
+        const erased = await erase();
+        expect(erased.status, JSON.stringify(erased.body)).toBe(200);
+        expect(erased.body).toMatchObject({ result: { ordersAnonymised: 1 } });
+        expect(await orderRow(order.id)).toMatchObject({
+          email: null,
+          cod_shipment_id: shipmentId,
+        });
+      },
+    );
 
     it("refuses a blocked subject with erasure_blocked and keeps the request open", async () => {
       const email = nextEmail("admin-blocked");

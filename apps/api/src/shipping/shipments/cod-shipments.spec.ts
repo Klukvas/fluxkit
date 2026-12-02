@@ -138,9 +138,10 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
         shipping: { methodCode: method.code },
       });
       // Simulate imported history, bypassing checkout admission. Order shipping keeps the original carrier.
-      await world.pool.query("update sales_order set payment_method = 'cod' where id = $1", [
-        order.id,
-      ]);
+      await world.pool.query(
+        "update sales_order set payment_method = 'cod', cod_collection = 'carrier' where id = $1",
+        [order.id],
+      );
       const provider = world.orders.owner.app
         .get(ShippingProviderRegistry)
         .get(NOVA_POST_TEST_PROVIDER_CODE) as TestShippingProvider;

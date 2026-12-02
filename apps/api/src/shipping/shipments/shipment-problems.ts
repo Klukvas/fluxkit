@@ -36,6 +36,13 @@ export function reconcileTooEarly(remainingMs: number): ProblemException {
   });
 }
 
+export function trackingNumberConflict(): ProblemException {
+  return new ProblemException({
+    code: "conflict",
+    detail: "This carrier already has a shipment with that tracking number.",
+  });
+}
+
 export function invalidShipmentTransition(): ProblemException {
   return ruleViolation("The shipment can not do this in its current status.", "invalid_transition");
 }
@@ -83,6 +90,10 @@ export function providerProblem(
 export const COD_RULES = Object.freeze({
   carrier_no_cod:
     "The carrier of this order does not collect cash on delivery in the order currency.",
+  cod_manual_waybill:
+    "Create this cash-on-delivery waybill in the carrier cabinet with collection enabled, then record its number here.",
+  not_cod_manual: "Only an order with manual cash on delivery can use a manually recorded waybill.",
+  cod_amount_mismatch: "The amount entered at the carrier must equal the order total and currency.",
   cod_profile_unavailable:
     "The payout profile pinned to this order is unavailable. Nothing changed.",
   cod_dispatched: "The cash-on-delivery order was dispatched; only its closure applies now.",

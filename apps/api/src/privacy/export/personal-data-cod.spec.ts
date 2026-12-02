@@ -62,7 +62,10 @@ describe("personal data export of cash-on-delivery data (real Postgres, rolled b
 
   it("exports the payout line of a settled order, the evidence of a closed one and the shipments' COD amounts", async () => {
     await inRolledBackConnection(pool, async (client, db) => {
-      const settledId = await insertOrderRow(client, { payment_method: "cod" });
+      const settledId = await insertOrderRow(client, {
+        payment_method: "cod",
+        cod_collection: "carrier",
+      });
       const settledShipment = await codShipment(client, settledId, "TNSETTLED1");
       await client.query(
         `update sales_order set status = 'fulfilled', fulfilled_at = now(), paid_at = now(),
@@ -75,7 +78,10 @@ describe("personal data export of cash-on-delivery data (real Postgres, rolled b
          values ($1, $2, 'cod_test_carrier', 'TNSETTLED1', 'NP 7', 1000, 970, 'UAH')`,
         [settledId, settledShipment],
       );
-      const closedId = await insertOrderRow(client, { payment_method: "cod" });
+      const closedId = await insertOrderRow(client, {
+        payment_method: "cod",
+        cod_collection: "carrier",
+      });
       const closedShipment = await codShipment(client, closedId, "TNCLOSED1");
       await client.query(
         `update sales_order set status = 'cancelled', fulfilled_at = now(), cancelled_at = now(),
@@ -144,6 +150,7 @@ describe("personal data export of cash-on-delivery data (real Postgres, rolled b
       if (pin === undefined) throw new Error("Test setup bug: no COD profile");
       const closedId = await insertOrderRow(client, {
         payment_method: "cod",
+        cod_collection: "carrier",
         cod_bank_profile_version_id: pin,
         contact_erased_at: null,
         email,

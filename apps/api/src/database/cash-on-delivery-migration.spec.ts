@@ -10,6 +10,7 @@ import { ensureMigrated } from "../test/migrate.js";
 
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0029_cash_on_delivery";
+const manualTag = "0032_manual_cod";
 const bankPinsTag = "0031_cod_bank_profile_pins";
 const bankProfileTag = "0030_cod_bank_profile_version";
 
@@ -112,7 +113,8 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     await pool.end();
   });
 
-  async function rollBackBankProfiles(): Promise<void> {
+  async function rollBackLaterMigrations(): Promise<void> {
+    await pool.query(await readFile(`${folder}/${manualTag}.down.sql`, "utf8"));
     await pool.query(await readFile(`${folder}/${bankPinsTag}.down.sql`, "utf8"));
     await pool.query(await readFile(`${folder}/${bankProfileTag}.down.sql`, "utf8"));
   }
@@ -187,7 +189,11 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
   }
 
   /** An order with an erased contact (no personal data needed); `awaiting_payment` unless overridden. */
-  async function insertOrder(db: Executor, extra: Record<string, unknown> = {}): Promise<string> {
+  async function insertOrder(
+    db: Executor,
+    extra: Record<string, unknown> = {},
+    hasCollection = true,
+  ): Promise<string> {
     const row: Record<string, unknown> = {
       id: randomUUID(),
       number: nextOrderNumber(),
@@ -203,6 +209,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       idempotency_key: randomUUID(),
       request_fingerprint: "a".repeat(64),
       expires_at: new Date(Date.now() + 3_600_000),
+      ...(hasCollection && extra["payment_method"] === "cod" ? { cod_collection: "carrier" } : {}),
       ...extra,
     };
     const columns = Object.keys(row);
@@ -411,6 +418,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
 
   it("runs up, down, up, down and removes only its own objects and bookkeeping row", async () => {
     const when = await journalWhen();
+    const manualWhen = await journalWhen(manualTag);
     const bankPinsWhen = await journalWhen(bankPinsTag);
     const bankProfileWhen = await journalWhen(bankProfileTag);
     const script = await down();
@@ -420,13 +428,16 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
     expect(await state(), "up").toEqual(APPLIED);
 
     for (let pass = 1; pass <= 2; pass += 1) {
-      await rollBackBankProfiles();
+      await rollBackLaterMigrations();
       await pool.query(script);
       expect(await state(), `pass ${String(pass)}: down`).toEqual(REMOVED);
       expect(await journal(), `pass ${String(pass)}: down journal`).toEqual(
         applied.filter(
           (createdAt) =>
-            createdAt !== when && createdAt !== bankProfileWhen && createdAt !== bankPinsWhen,
+            createdAt !== when &&
+            createdAt !== bankProfileWhen &&
+            createdAt !== bankPinsWhen &&
+            createdAt !== manualWhen,
         ),
       );
       await migrate(drizzle(pool), { migrationsFolder: folder });
@@ -436,7 +447,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
   });
 
   it("refuses to go up while a legacy order breaks a status invariant, and applies once the rows are repaired", async () => {
-    await rollBackBankProfiles();
+    await rollBackLaterMigrations();
     await pool.query(await down());
     const paidWithoutPaidAt = await insertOrder(pool, { status: "paid" });
     const fulfilledWithoutFulfilledAt = await insertOrder(pool, {
@@ -444,11 +455,15 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       paid_at: new Date(),
     });
     // payment_method exists since 0026: a fork may have stored a `cod` order as `paid`.
-    const codPaid = await insertOrder(pool, {
-      status: "paid",
-      paid_at: new Date(),
-      payment_method: "cod",
-    });
+    const codPaid = await insertOrder(
+      pool,
+      {
+        status: "paid",
+        paid_at: new Date(),
+        payment_method: "cod",
+      },
+      false,
+    );
     const before = await journal();
     await expect(migrate(drizzle(pool), { migrationsFolder: folder })).rejects.toMatchObject({
       cause: expect.objectContaining({
@@ -636,7 +651,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
         "insert into order_status_change (order_id, from_status, to_status, actor_type) values ($1, 'awaiting_payment', 'paid', 'admin')",
         [orderId],
       );
-      await rollBackBankProfiles();
+      await rollBackLaterMigrations();
       await pool.query(await down());
       expect(await state()).toEqual(REMOVED);
       await migrate(drizzle(pool), { migrationsFolder: folder });
@@ -1179,7 +1194,10 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       }
       for (const update of [
         ["update sales_order set cod_shipment_id=$2 where id=$1", [orderId, spareShipmentId]],
-        ["update sales_order set payment_method='fake' where id=$1", [orderId]],
+        [
+          "update sales_order set payment_method='fake', cod_collection=null where id=$1",
+          [orderId],
+        ],
       ] as const) {
         const error = await expectRefused(
           client,
@@ -1193,7 +1211,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
       // Writing the same values, or other columns, is not a change of either.
       await expectAccepted(client, () =>
         client.query(
-          "update sales_order set payment_method='cod', cod_shipment_id=$2, status='fulfilled', paid_at=now() where id=$1",
+          "update sales_order set payment_method='cod', cod_collection='carrier', cod_shipment_id=$2, status='fulfilled', paid_at=now() where id=$1",
           [orderId, shipmentId],
         ),
       );

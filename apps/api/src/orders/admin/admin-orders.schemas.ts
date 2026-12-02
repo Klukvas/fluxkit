@@ -1,5 +1,6 @@
 import {
   CATALOG_LIMITS,
+  COD_MODES,
   createMoney,
   EMAIL_MAX_LENGTH,
   MAX_LINE_QUANTITY,
@@ -165,11 +166,15 @@ export type MarkPaidBody = z.output<typeof markPaidSchema>;
 // ---- Responses ----
 
 const textsSchema = z.record(z.string(), z.string());
+const codCollectionSchema = z.enum(COD_MODES).nullable().meta({
+  description: "Collection mode snapshotted at checkout; null for an order without COD.",
+});
 
 export const adminOrderSummarySchema = z.object({
   id: uuidSchema,
   number: z.string(),
   paymentMethod: z.string().nullable(),
+  codCollection: codCollectionSchema,
   status: statusSchema,
   placedAt: timestampSchema,
   expiresAt: timestampSchema,
@@ -282,6 +287,7 @@ export const adminOrderSchema = z.object({
   expiredAt: timestampSchema.nullable(),
   cancellationReason: z.string().nullable(),
   paymentReference: z.string().nullable(),
+  codCollection: codCollectionSchema,
   codShipmentId: uuidSchema.nullable().meta({
     description:
       "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",

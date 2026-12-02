@@ -36,6 +36,7 @@ export const auditEventList: Shape<Admin.AdminAuditEventList> = paginated({
         "integration.check_completed",
         "cod_attention.resolved",
         "shipment.confirmed_absent",
+        "shipment.manual_recorded",
       ],
     },
     targetKind: {

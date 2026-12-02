@@ -1,7 +1,7 @@
 import type { AdminShippingMethod } from "@fluxkit/api-client";
 import { describe, expect, it } from "vitest";
 import {
-  codEnabledToSave,
+  codOptionToSave,
   emptyMethodForm,
   kindUsesProvider,
   methodCreateBody,
@@ -30,6 +30,7 @@ function stored(overrides: Partial<AdminShippingMethod> = {}): AdminShippingMeth
     countryCodes: ["UA", "PL"],
     isActive: true,
     codEnabled: false,
+    codMode: "carrier",
     position: 3,
     createdAt: "2026-10-24T10:00:00.000Z",
     updatedAt: "2026-10-24T10:00:00.000Z",
@@ -285,37 +286,40 @@ describe("a method priced in another currency", () => {
   });
 });
 
-describe("the cash-on-delivery switch (codEnabled, ADR 0063 §7)", () => {
-  it("reads the stored switch and sends it on create only when on, with a carrier", () => {
-    expect(methodFormFrom(stored({ codEnabled: true }), context.locales, 2, "UAH").codEnabled).toBe(
-      true,
-    );
-    expect(emptyMethodForm(context.locales).codEnabled).toBe(false);
-    expect(
-      methodCreateBody(filled({ providerCode: "fake", codEnabled: true }), context),
-    ).toMatchObject({ codEnabled: true });
-    expect(methodCreateBody(filled({ providerCode: "fake" }), context)).not.toHaveProperty(
-      "codEnabled",
-    );
-    // No carrier, or store pickup: never sent on (the API refuses `carrier_no_cod` and `store_pickup`).
-    expect(methodCreateBody(filled({ codEnabled: true }), context)).not.toHaveProperty(
-      "codEnabled",
-    );
-    expect(
-      codEnabledToSave(filled({ kind: "store_pickup", providerCode: "fake", codEnabled: true })),
-    ).toBe(false);
+describe("the cash-on-delivery mode", () => {
+  it("reads the saved mode and creates either enabled mode only with a carrier", () => {
+    expect(emptyMethodForm(context.locales).codOption).toBe("off");
+    for (const codMode of ["carrier", "manual"] as const) {
+      expect(
+        methodFormFrom(stored({ codEnabled: true, codMode }), context.locales, 2, "UAH").codOption,
+      ).toBe(codMode);
+      expect(
+        methodCreateBody(filled({ providerCode: "fake", codOption: codMode }), context),
+      ).toMatchObject({ codEnabled: true, codMode });
+      expect(methodCreateBody(filled({ codOption: codMode }), context)).not.toHaveProperty(
+        "codEnabled",
+      );
+      expect(
+        codOptionToSave(filled({ kind: "store_pickup", providerCode: "fake", codOption: codMode })),
+      ).toBe("off");
+    }
+    const disabled = methodCreateBody(filled({ providerCode: "fake" }), context);
+    expect(disabled).not.toHaveProperty("codEnabled");
+    expect(disabled).not.toHaveProperty("codMode");
   });
 
-  it("patches the switch only when it changes, and turns it off with the carrier", () => {
+  it("patches only the changed COD fields and turns COD off when clearing the carrier", () => {
     const on = methodFormFrom(stored({ codEnabled: true }), context.locales, 2, "UAH");
-    const off = methodFormFrom(stored(), context.locales, 2, "UAH");
+    const off = methodFormFrom(stored({ codMode: "manual" }), context.locales, 2, "UAH");
+    expect(off.codOption).toBe("off");
     expect(
-      methodPatchBody(off, { ...off, codEnabled: true }, context, { pricingShown: true }),
+      methodPatchBody(off, { ...off, codOption: "carrier" }, context, { pricingShown: true }),
     ).toEqual({
       codEnabled: true,
+      codMode: "carrier",
     });
     expect(
-      methodPatchBody(on, { ...on, codEnabled: false }, context, { pricingShown: true }),
+      methodPatchBody(on, { ...on, codOption: "off" }, context, { pricingShown: true }),
     ).toEqual({
       codEnabled: false,
     });
@@ -328,5 +332,16 @@ describe("the cash-on-delivery switch (codEnabled, ADR 0063 §7)", () => {
     expect(
       methodPatchBody(on, { ...on, kind: "store_pickup" }, context, { pricingShown: true }),
     ).toMatchObject({ kind: "store_pickup", codEnabled: false });
+    const manual = { ...on, codOption: "manual" as const };
+    expect(methodPatchBody(on, manual, context, { pricingShown: true })).toEqual({
+      codMode: "manual",
+    });
+    expect(methodPatchBody(manual, on, context, { pricingShown: true })).toEqual({
+      codMode: "carrier",
+    });
+    expect(methodPatchBody(manual, manual, context, { pricingShown: true })).toEqual({});
+    expect(
+      methodPatchBody(manual, { ...manual, codOption: "off" }, context, { pricingShown: true }),
+    ).toEqual({ codEnabled: false });
   });
 });

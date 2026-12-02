@@ -385,7 +385,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       );
       return;
     }
-    const orderId = await createOrder({ payment_method: "cod" });
+    const orderId = await createOrder({ payment_method: "cod", cod_collection: "carrier" });
     const shipmentId = await insertId("shipment", {
       order_id: orderId,
       provider_code: "fake",

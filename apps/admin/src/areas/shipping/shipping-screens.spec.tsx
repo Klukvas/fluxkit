@@ -74,6 +74,7 @@ function method(overrides: Partial<AdminShippingMethod> = {}): AdminShippingMeth
     countryCodes: ["UA"],
     isActive: true,
     codEnabled: false,
+    codMode: "carrier",
     position: 0,
     createdAt: "2026-10-24T10:00:00.000Z",
     updatedAt: "2026-10-24T10:00:00.000Z",
@@ -235,19 +236,27 @@ function form(
 }
 
 describe("the delivery method form", () => {
-  it("shows the cash-on-delivery switch only with a carrier, off and explained without one, absent for store pickup", () => {
+  it("shows the three COD modes, explains manual mode and disables COD without a carrier", () => {
     const stored = methodFormFrom(method(), ["uk", "en"], 2, "UAH");
-    const checkbox = (html: string) => /<input[^>]*name="codEnabled"[^>]*>/.exec(html)?.[0] ?? null;
-    const withCarrier = form({ ...stored, codEnabled: true }, { mode: "edit" });
-    expect(checkbox(withCarrier)).toContain('checked=""');
-    expect(checkbox(withCarrier)).not.toContain("disabled");
+    const select = (html: string) =>
+      /<select[^>]*name="codMode"[^>]*>.*?<\/select>/.exec(html)?.[0] ?? null;
+    const withCarrier = form({ ...stored, codOption: "carrier" }, { mode: "edit" });
+    expect(select(withCarrier)).toContain('value="carrier" selected=""');
+    expect(select(withCarrier)).not.toContain('disabled=""');
     expect(withCarrier).toContain("§ship.form.codEnabledHint");
-    const noCarrier = form({ ...stored, providerCode: "", codEnabled: true }, { mode: "edit" });
-    expect(checkbox(noCarrier)).toContain('disabled=""');
-    expect(checkbox(noCarrier)).not.toContain("checked");
+    for (const option of ["off", "carrier", "manual"]) {
+      expect(select(withCarrier)).toContain(`§ship.form.codOption.${option}`);
+    }
+    const manual = form({ ...stored, codOption: "manual" }, { mode: "edit" });
+    expect(select(manual)).toContain('value="manual" selected=""');
+    expect(manual).toContain("§ship.form.codManualHint");
+    expect(manual).not.toContain("§ship.form.codEnabledHint");
+    const noCarrier = form({ ...stored, providerCode: "", codOption: "manual" }, { mode: "edit" });
+    expect(select(noCarrier)).toContain('disabled=""');
+    expect(select(noCarrier)).toContain('value="off" selected=""');
     expect(noCarrier).toContain("§ship.form.codEnabledNoCarrier");
-    expect(checkbox(form({ ...stored, kind: "store_pickup" }, { mode: "edit" }))).toBeNull();
-    expect(checkbox(form(stored, { mode: "edit", canManage: false }))).toContain('disabled=""');
+    expect(select(form({ ...stored, kind: "store_pickup" }, { mode: "edit" }))).toBeNull();
+    expect(select(form(stored, { mode: "edit", canManage: false }))).toContain('disabled=""');
   });
 
   it("renders without hardcoded text, in create and in edit", () => {
@@ -502,10 +511,12 @@ describe("messages built from data exist in uk and en within the files the area 
   it("covers kinds, statuses, price types, money and field reasons, check reasons and refusals", async () => {
     const { SHIPPING_REASONS, CHECK_REASONS, METHOD_REFUSAL_RULES } =
       await import("./shipping-errors");
-    const { METHOD_KINDS } = await import("./method-form");
+    const { METHOD_COD_OPTIONS, METHOD_KINDS } = await import("./method-form");
+    const { codOptionLabelKey } = await import("./method-view");
     const { PRICING_TYPES } = await import("./pricing-form");
     const keys = [
       ...METHOD_KINDS.flatMap((kind) => [`ship.kind.${kind}`, `ship.kind.hint.${kind}`]),
+      ...METHOD_COD_OPTIONS.map(codOptionLabelKey),
       "ship.status.active",
       "ship.status.inactive",
       ...PRICING_TYPES.flatMap((type) => [

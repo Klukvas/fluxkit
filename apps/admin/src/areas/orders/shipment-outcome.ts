@@ -1,9 +1,6 @@
 import type { AdminShipment, AdminShipmentCreateResult, ProblemDetails } from "@fluxkit/api-client";
-import {
-  describeFieldError,
-  describeProblem,
-  type MessageDescriptor,
-} from "../../lib/problem-messages";
+import type { MessageDescriptor } from "../../lib/problem-messages";
+import { describeOrderAreaFieldError, describeOrderAreaProblem } from "./order-reasons";
 import { CARRIER_REASONS, safeCarrierCodes } from "./shipment-carrier";
 
 /**
@@ -79,12 +76,25 @@ export function describeShipmentProblem(
       ? { key: `shipment.refusal.${rule}` }
       : { key: `shipment.refusal.${rule}`, code: codes.join(", ") };
   }
-  return describeProblem(status, problem);
+  return describeOrderAreaProblem(status, problem);
 }
 
 /** The fields of the create form a `400` can name (`errors[].path`), and the form field each belongs to. */
 export function createFieldOfPath(path: string): string {
-  return path.startsWith("declaredValue") ? "declaredValue" : path;
+  if (path === "declaredValue" || path.startsWith("declaredValue.")) return "declaredValue";
+  return path.startsWith("codAmount.") ? "codAmount" : path;
+}
+
+export function describeManualWaybillProblem(
+  status: number,
+  problem: ProblemDetails,
+  retryAfter: string | null,
+): MessageDescriptor {
+  if (problem.code === "rule_violation" && problem.rule === "cod_amount_mismatch") {
+    return { key: "shipment.manual.amountMismatch" };
+  }
+  if (problem.code === "conflict") return { key: "shipment.manual.trackingConflict" };
+  return describeShipmentProblem(status, problem, retryAfter);
 }
 
 /** A `400` of the create route on the form's fields; what has no field goes to the summary. */
@@ -95,7 +105,7 @@ export function createFieldErrors(
   const found: Partial<Record<string, MessageDescriptor>> = {};
   const other: MessageDescriptor[] = [];
   for (const error of problem.errors ?? []) {
-    const descriptor = describeFieldError(error.code);
+    const descriptor = describeOrderAreaFieldError(error.code);
     const field = createFieldOfPath(error.path);
     if (!fields.includes(field)) other.push(descriptor);
     else if (found[field] === undefined) found[field] = descriptor;
@@ -109,6 +119,8 @@ export type ShipmentNotice =
   | { kind: "failed"; reason: string; providerCodes: string[] }
   | { kind: "unknownCreate" }
   | { kind: "lostCreate" }
+  | { kind: "manualRecorded"; trackingNumber: string }
+  | { kind: "lostManualRecord" }
   | { kind: "reconciled"; found: boolean }
   | { kind: "refreshed" }
   | { kind: "cancelled" }

@@ -11,6 +11,7 @@ import type {
 import type { Shape } from "../shape.js";
 import { address, contact, localized, money, orderStatus, paginated } from "./common.js";
 import { payment } from "./payments.js";
+import { codMode } from "./shipping.js";
 import { shipment } from "./shipments.js";
 
 const codClosureDisposition = { enum: ["returned", "lost"] } as const;
@@ -69,6 +70,7 @@ export const orderList: Shape<
     id: "string",
     number: "string",
     paymentMethod: { nullable: "string" },
+    codCollection: { nullable: codMode },
     status: orderStatus,
     placedAt: "string",
     expiresAt: "string",
@@ -190,6 +192,7 @@ export const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
     expiredAt: { nullable: "string" },
     cancellationReason: { nullable: "string" },
     paymentReference: { nullable: "string" },
+    codCollection: { nullable: codMode },
     codShipmentId: { nullable: "string" },
     codClosureDisposition: { nullable: codClosureDisposition },
     codClosureEvidence: { nullable: "string" },
@@ -209,6 +212,9 @@ export const codAttentionList: Shape<AdminCodAttentionList> = {
     limit: "integer",
     offset: "integer",
     pastDispatchDeadline: {
+      array: { object: { orderId: "string", orderNumber: "string", expiresAt: "string" } },
+    },
+    manualWaybillsNeeded: {
       array: { object: { orderId: "string", orderNumber: "string", expiresAt: "string" } },
     },
 

@@ -102,6 +102,7 @@ export const salesOrder = pgTable(
     cancellationReason: text("cancellation_reason"),
     paymentReference: text("payment_reference"),
     paymentMethod: text("payment_method"),
+    codCollection: text("cod_collection", { enum: ["carrier", "manual"] }),
     // Cash on delivery (ADR 0063 §3): the shipment a dispatch pinned; settlement, closure and the payout bind to it. Its
     // foreign key (sales_order_cod_shipment_id_fkey, RESTRICT) is composite, (id, cod_shipment_id) -> shipment
     // (order_id, id), so the pinned shipment is one of this order's own. It lives in the hand-written part of
@@ -274,6 +275,11 @@ export const salesOrder = pgTable(
       foreignColumns: [codBankProfileVersion.id],
     }).onDelete("restrict"),
     index("sales_order_cod_bank_profile_version_id_idx").on(t.codBankProfileVersionId),
+    check("sales_order_cod_collection_check", sql`${t.codCollection} IN ('carrier', 'manual')`),
+    check(
+      "sales_order_cod_collection_method_check",
+      sql`(${t.paymentMethod} IS NOT DISTINCT FROM 'cod') = (${t.codCollection} IS NOT NULL)`,
+    ),
     check(
       "sales_order_cod_bank_profile_pin_check",
       sql`${t.codBankProfileVersionId} IS NULL OR ${t.paymentMethod} IS NOT DISTINCT FROM 'cod'`,

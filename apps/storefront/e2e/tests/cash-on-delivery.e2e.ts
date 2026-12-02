@@ -48,7 +48,11 @@ async function withCodStack(work: (stack: ExtraStack) => Promise<void>): Promise
 }
 
 /** An active courier of the fake carrier that offers cash on delivery. */
-async function createCodCourier(admin: AdminApi, code: string): Promise<void> {
+async function createCodCourier(
+  admin: AdminApi,
+  code: string,
+  codMode: "carrier" | "manual" = "carrier",
+): Promise<void> {
   await admin.createShippingMethod({
     code,
     title: "Courier, pay on delivery",
@@ -56,6 +60,7 @@ async function createCodCourier(admin: AdminApi, code: string): Promise<void> {
     providerCode: "fake",
     pricing: { type: "flat", amount: DELIVERY_PRICE },
     codEnabled: true,
+    codMode,
   });
 }
 
@@ -252,5 +257,45 @@ test("an order above the COD cap: no Pay on delivery choice, the amount hint, th
     await expect(payment.getByText(FAKE_LABEL, { exact: true })).toBeVisible();
     await expect(payment.getByRole("radio", { name: COD_LABEL })).toHaveCount(0);
     await expect(payment.getByText(COD_LABEL, { exact: true })).toHaveCount(0);
+  });
+});
+
+test("manual COD: place the order and see the usual pay-on-delivery wording", async ({
+  page,
+  shopper,
+  admin,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await createCodCourier(admin, `cod_manual_${String(testInfo.retry)}`, "manual");
+  const expectedTotal = (await addVariant(shopper, HOODIE, 1)) + DELIVERY_PRICE;
+
+  await withCodStack(async (stack) => {
+    await page.goto(`${stack.origin}/en/checkout`);
+    await waitForHydration(page);
+    await expect(page.getByRole("radio", { name: /Courier, pay on delivery/ })).toBeChecked();
+    await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "cod-manual") });
+
+    const cod = paymentRegion(page).getByRole("radio", { name: COD_LABEL, exact: true });
+    await expect(cod).toHaveAccessibleDescription(COD_FEE_NOTE);
+    await cod.check();
+    await page.getByRole("button", { name: "Place the order", exact: true }).click();
+    await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
+
+    const main = page.getByRole("main");
+    await expect(
+      main.getByText("Being prepared for dispatch, pay on delivery").first(),
+    ).toBeVisible();
+    await expect(
+      main.getByText(
+        `We are preparing your order for dispatch. You pay ${uah(expectedTotal)} on delivery, when you receive the parcel.`,
+      ),
+    ).toBeVisible();
+    await expect(main.getByText(COD_FEE_NOTE)).toBeVisible();
+    await expect(await admin.orderByNumber(await orderNumberOnPage(page))).toMatchObject({
+      paymentMethod: "cod",
+      codCollection: "manual",
+      status: "awaiting_payment",
+      total: { amount: expectedTotal, currency: "UAH" },
+    });
   });
 });

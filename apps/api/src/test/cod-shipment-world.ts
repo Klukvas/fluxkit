@@ -1,3 +1,4 @@
+import type { CodMode } from "@fluxkit/core";
 import { expect } from "vitest";
 import type { ProblemBody } from "../common/problem.filter.js";
 import { withTransaction } from "../common/transaction.js";
@@ -48,16 +49,21 @@ export class CodShipments {
   constructor(private readonly world: ShipmentWorld) {}
 
   /** An awaiting COD order of `kind`, deadline `COD_DEADLINE_HOURS` after now (the API clock). */
-  async place(kind: PlacedKind = "pickup", lines?: PlaceLine[]): Promise<PlacedForAdmin> {
+  async place(
+    kind: PlacedKind = "pickup",
+    lines?: PlaceLine[],
+    codCollection: CodMode = "carrier",
+  ): Promise<PlacedForAdmin> {
     const placed = await this.world.place(kind, lines);
     this.orderIds.add(placed.id);
     await this.setDeadline(
       placed.id,
       new Date(this.world.clock.now().getTime() + COD_DEADLINE_HOURS * HOUR),
     );
-    await this.world.pool.query("update sales_order set payment_method = 'cod' where id = $1", [
-      placed.id,
-    ]);
+    await this.world.pool.query(
+      "update sales_order set payment_method = 'cod', cod_collection = $2 where id = $1",
+      [placed.id, codCollection],
+    );
     return placed;
   }
 

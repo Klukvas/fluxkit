@@ -140,6 +140,37 @@ describe("version retention review counts (real Postgres)", () => {
     expect(queries).toHaveLength(4);
     expect(JSON.stringify(rows)).not.toContain("fixture@example.com");
   });
+  it("keeps settled and closed manual waybills in total without counting them as open work", async () => {
+    const ship = await version("shipping");
+    for (const [origin, status, createdAt] of [
+      ["manual", "fulfilled", OLDEST],
+      ["manual", "cancelled", OLDEST],
+      ["api", "fulfilled", LATER],
+    ] as const) {
+      const orderId = await order();
+      const shipmentId = randomUUID();
+      await pool.query(
+        `insert into shipment
+           (id,order_id,provider_code,status,client_reference,origin,declared_value_amount,currency,
+            payer,weight_grams,length_mm,width_mm,height_mm,seats,integration_credential_version_id,
+            created_at,tracking_number,cod_amount,cod_currency,cod_confirmed_amount,cod_confirmed_currency)
+         values($1::uuid,$2,'fixture','created','ABCD-EF01',$3,100,'UAH','sender',1,1,1,1,1,$4,$5,$1::text,100,'UAH',100,'UAH')`,
+        [shipmentId, orderId, origin, ship.id, createdAt],
+      );
+      await pool.query(
+        `update sales_order set payment_method='cod', cod_collection=$3, cod_shipment_id=$2,
+           status=$4, fulfilled_at=now(), cancelled_at=case when $4='cancelled' then now() end,
+           cod_closure_disposition=case when $4='cancelled' then 'lost' end,
+           cod_closure_evidence=case when $4='cancelled' then 'Carrier confirmed loss' end,
+           paid_at=case when $4='fulfilled' then paid_at end where id=$1`,
+        [orderId, shipmentId, origin === "manual" ? "manual" : "carrier", status],
+      );
+    }
+    expect((await repository.versionHistory([ship.integrationId]))[0]?.dependents).toEqual({
+      shipments: { open: 1, total: 3, oldestOpenAt: LATER.toISOString() },
+    });
+  });
+
   it("terminal-only dependencies have a null oldestOpenAt; empty input runs no query", async () => {
     const pay = await version("payment");
     await payment(pay.id, "succeeded");
