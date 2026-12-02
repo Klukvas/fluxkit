@@ -11,13 +11,14 @@ import { refreshAdminConfig } from "../../layout/config-refresh";
 import { useRefreshingResource } from "../../lib/use-refreshing-resource";
 import { useSession } from "../../session/session-context";
 import { PageHeader } from "../../views/status-views";
+import { CodBankProfileDialog } from "./cod-bank-profile-dialog";
 import { EmailRouteForm, type EmailRouteResult } from "./email-route-form";
 import {
   IntegrationsListView,
   type IntegrationsState,
   type SecretAction,
 } from "./integrations-list-view";
-import { useCanManageIntegrations } from "./integrations-permissions";
+import { canManageCodBankProfile, useCanManageIntegrations } from "./integrations-permissions";
 import { SecretDialog, type SecretDialogResult, type SecretDialogTarget } from "./secret-dialog";
 import { secretHolder } from "./use-secret-values";
 
@@ -33,8 +34,10 @@ export function IntegrationsPage() {
   const { t, locale } = useI18n();
   const session = useSession();
   const canManage = useCanManageIntegrations();
+  const holder = secretHolder(session.state);
   const resource = useRefreshingResource((signal) => adminClient.listIntegrations({ signal }), []);
   const [target, setTarget] = useState<SecretDialogTarget | null>(null);
+  const [payout, setPayout] = useState<{ id: string; holder: string } | null>(null);
   const [notice, setNotice] = useState<SecretDialogResult | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
 
@@ -62,6 +65,15 @@ export function IntegrationsPage() {
   }
 
   const close = useCallback(() => setTarget(null), []);
+  const closePayout = useCallback(() => setPayout(null), []);
+  const mayOpenPayout =
+    holder !== null && canManageCodBankProfile(session.state.me?.permissions ?? null);
+  const activePayout = mayOpenPayout && payout?.holder === holder ? payout : null;
+  const busy = resource.refreshing || target !== null || activePayout !== null;
+
+  useEffect(() => {
+    if (payout !== null && activePayout === null) closePayout();
+  }, [payout, activePayout, closePayout]);
 
   function routeDone(result: EmailRouteResult) {
     setNotice(result);
@@ -88,8 +100,8 @@ export function IntegrationsPage() {
           t={t}
           mode={state.data.emailRouteMode}
           revision={state.data.revision}
-          holder={secretHolder(session.state)}
-          busy={resource.refreshing || target !== null}
+          holder={holder}
+          busy={busy}
           onDone={routeDone}
         />
       ) : null}
@@ -98,10 +110,20 @@ export function IntegrationsPage() {
         uiLocale={locale}
         state={state}
         canManage={canManage}
-        busy={resource.refreshing || target !== null}
+        busy={busy}
         onRetry={resource.reload}
         onAction={open}
+        onOpenCodProfile={
+          mayOpenPayout
+            ? (id) => {
+                if (!busy) setPayout({ id, holder });
+              }
+            : undefined
+        }
       />
+      {activePayout === null ? null : (
+        <CodBankProfileDialog {...activePayout} onClose={closePayout} />
+      )}
       {target === null || resource.data === null ? null : (
         <SecretDialog
           target={target}

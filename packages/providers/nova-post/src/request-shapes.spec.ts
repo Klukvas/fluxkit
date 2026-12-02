@@ -27,6 +27,24 @@ describe("Nova Post request shapes (the spike's verified forms)", () => {
     await stub.close();
   });
 
+  it("refuses COD before authorizing or sending a waybill on the normal adapter", async () => {
+    const { provider } = providerOn(stub);
+    const cod = {
+      amount: 125_050,
+      currency: "UAH" as const,
+      get readBankProfile(): never {
+        throw new Error("The unconfigured adapter must not even inspect this accessor");
+      },
+    };
+    expect(provider).not.toHaveProperty("cashOnDelivery");
+    expect(await provider.createWaybill(waybillRequest({ cod }), live())).toEqual({
+      ok: false,
+      reason: "not_supported",
+      providerCodes: ["cod_stub_only", "not_sent"],
+    });
+    expect(stub.requests).toEqual([]);
+  });
+
   it("exchanges the key for a JWT once and then sends the RAW JWT, never Bearer", async () => {
     const { provider } = providerOn(stub);
     await provider.searchCities({ query: "Тест", locale: "uk", limit: 5 }, live());

@@ -47,3 +47,6 @@ Typed clients for the public store API (`createStoreClient`) and the admin API (
 
 - `src/types.ts`, `client.ts`, `operations.ts` — payment-method discovery, guest/customer CAS setters, optional checkout intent and nullable order intent (optional on client reads for older servers); contract and request tests cover the additions.
 - `src/admin-types.ts` — `AdminIntegrationDependents` / `IntegrationResourceDependents` on each version: kind-specific payment/refund, shipment or email counts with nullable oldest-open timestamp. `admin-contract.spec.ts` checks the required union against OpenAPI.
+
+## COD payout metadata (PR3b)
+- `src/admin-types/shipping.ts` and `src/testing/admin-shapes/shipping.ts` — optional response-only `codBankProfile` for staff. `src/admin-types/orders.ts` and `src/testing/admin-shapes/orders.ts` — optional derived blocked profile list. `src/types/payment-methods.ts` — public discovery reason `cod_profile_missing`. OpenAPI contract specs compare both provider settings verbs and the public reason set.

@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { visibleNavigation } from "../../layout/navigation";
 import { canAccess } from "../../permissions";
 import { ROUTES } from "../../routes";
-import { INTEGRATION_WRITE_OPERATIONS, canManageIntegrations } from "./integrations-permissions";
+import {
+  INTEGRATION_WRITE_OPERATIONS,
+  canManageCodBankProfile,
+  canManageIntegrations,
+} from "./integrations-permissions";
 
 /**
  * The permission table of the Integrations area, per role (ADR 0058): the navigation entry, the route and the write
@@ -27,6 +31,7 @@ describe("the Integrations area per role", () => {
       expect(route?.permission).toBe("integrations.manage");
       expect(canAccess(permissions, route?.permission ?? "denied")).toBe(TABLE[role]);
       expect(canManageIntegrations(permissions)).toBe(TABLE[role]);
+      expect(canManageCodBankProfile(permissions)).toBe(TABLE[role]);
     });
   }
 
@@ -39,6 +44,7 @@ describe("the Integrations area per role", () => {
         .includes("integrations"),
     ).toBe(false);
     expect(canManageIntegrations(null)).toBe(false);
+    expect(canManageCodBankProfile(null)).toBe(false);
   });
 
   it("names both writes of the screen", () => {

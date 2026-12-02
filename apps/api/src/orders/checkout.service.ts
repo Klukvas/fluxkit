@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { ORDER_NUMBER_BYTES, type StoreLocale } from "@fluxkit/core";
+import { COD_PAYMENT_METHOD, ORDER_NUMBER_BYTES, type StoreLocale } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import { hashSessionToken } from "../auth/session-token.js";
 import type { CartDiscountRequest } from "../cart/cart-discount.js";
@@ -201,11 +201,17 @@ export class CheckoutService {
     const facts = await this.placementFacts(tx, { context, discount, input, locale, prepared });
     const priced = await this.checkoutPricing.price(tx, facts);
 
+    const cod =
+      input.paymentMethod === COD_PAYMENT_METHOD && priced.totals.total.amount > 0
+        ? await this.codFacts.of(tx, context, priced.shipping, priced.totals.total, {
+            preparedIdentity: prepared.pickup?.identity,
+          })
+        : undefined;
     const paymentMethod = await this.paymentMethods.placement(
       input.paymentMethod,
       priced.totals.total,
       tx,
-      await this.codFacts.of(tx, context, priced.shipping),
+      cod,
     );
     return this.writer.persist(
       tx,
@@ -221,6 +227,8 @@ export class CheckoutService {
         lines: facts.lines,
         priced,
         paymentMethod,
+        codBankProfileVersionId:
+          paymentMethod === COD_PAYMENT_METHOD ? (cod?.profileVersionId ?? null) : null,
         // With a code, the adjuster's clock after its lock: no TTL is consumed while waiting (plan 6.1 step 4).
         placedAt: priced.discount?.placedAt ?? now,
         now,

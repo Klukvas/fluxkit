@@ -15,6 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { adminUser } from "./admin-auth.js";
+import { codBankProfileVersion } from "./cod-bank-profile.js";
 import { product, variant } from "./catalog.js";
 import { customer } from "./customers.js";
 import { reservation } from "./pricing-inventory.js";
@@ -106,6 +107,7 @@ export const salesOrder = pgTable(
     // (order_id, id), so the pinned shipment is one of this order's own. It lives in the hand-written part of
     // 0029_cash_on_delivery.sql: declaring it here would need shipping.ts, which imports this file (no import cycles).
     codShipmentId: uuid("cod_shipment_id"),
+    codBankProfileVersionId: uuid("cod_bank_profile_version_id"),
     // How a dispatched COD order was closed without a payout: `returned` or `lost` (ADR 0063 §3, owner decision 2).
     codClosureDisposition: text("cod_closure_disposition"),
     // The operator's evidence reference for that closure (free text, like payment_reference).
@@ -266,6 +268,16 @@ export const salesOrder = pgTable(
     index("sales_order_placed_at_idx").on(t.placedAt.desc()),
     // The admin search by exact email.
     index("sales_order_email_idx").on(t.email),
+    foreignKey({
+      name: "sales_order_cod_bank_profile_version_id_fkey",
+      columns: [t.codBankProfileVersionId],
+      foreignColumns: [codBankProfileVersion.id],
+    }).onDelete("restrict"),
+    index("sales_order_cod_bank_profile_version_id_idx").on(t.codBankProfileVersionId),
+    check(
+      "sales_order_cod_bank_profile_pin_check",
+      sql`${t.codBankProfileVersionId} IS NULL OR ${t.paymentMethod} IS NOT DISTINCT FROM 'cod'`,
+    ),
   ],
 );
 

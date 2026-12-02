@@ -275,8 +275,10 @@ export class ShippingCheckoutService {
     orderId: string,
     decision: Extract<ShippingDecision, { kind: "priced" }>,
     discountAmount = 0,
+    pinnedCod = false,
   ): Promise<void> {
     const { method, point, adjustment } = decision;
+    if (pinnedCod) await this.recheckCodMethod(tx, method, point);
     try {
       await this.repository.insertOrderShipping(tx, {
         orderId,
@@ -319,6 +321,31 @@ export class ShippingCheckoutService {
       includedInPrice: adjustment.includedInPrice,
       source: adjustment.source,
     });
+  }
+
+  private async recheckCodMethod(
+    tx: Transaction,
+    priced: StoreShippingMethodRow,
+    point: PickupPoint | null,
+  ): Promise<void> {
+    // Stay last in the checkout lock order, after the inventory writes. Any refusal rolls back the placement and pin.
+    const current = await this.repository.lockMethodForCodSnapshot(tx, priced.id);
+    if (
+      current?.isActive !== true ||
+      !current.codEnabled ||
+      current.code !== priced.code ||
+      current.providerCode !== priced.providerCode ||
+      current.providerService !== priced.providerService ||
+      current.kind !== priced.kind ||
+      current.currency !== priced.currency ||
+      point === null ||
+      !current.countryCodes.includes(point.countryCode)
+    ) {
+      throw ruleViolation(
+        "This payment method is not available for this order.",
+        "payment_method_unavailable",
+      );
+    }
   }
 
   /**

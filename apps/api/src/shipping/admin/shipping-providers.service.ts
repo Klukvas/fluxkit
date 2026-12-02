@@ -8,6 +8,7 @@ import {
 } from "@fluxkit/core";
 import { translatePostgresError } from "../../common/postgres-errors.js";
 import { notFound, validationFailed } from "../../common/problem.js";
+import { COD_BANK_PROFILE_CARRIER } from "../registry/cod-carrier-policy.js";
 import { ShippingProviders } from "../registry/shipping-providers.js";
 import { callProvider, describeOutcome } from "../shipments/provider-call.js";
 import { providerSettingsErrors } from "./provider-settings.js";
@@ -33,8 +34,12 @@ export class ShippingProvidersService {
   ) {}
 
   async getSettings(code: string): Promise<ProviderSettingsResponse> {
-    await this.provider(code);
-    return toResponse(code, await this.settings.find(code));
+    const provider = await this.provider(code);
+    const [row, profile] = await Promise.all([
+      this.settings.find(code),
+      this.codBankProfile(code, provider),
+    ]);
+    return toResponse(code, row, profile);
   }
 
   async putSettings(
@@ -54,11 +59,26 @@ export class ShippingProvidersService {
     if (errors.length > 0) {
       throw validationFailed(errors);
     }
+    // Read before replacing settings, so a failed metadata read cannot obscure a committed save.
+    const profile = await this.codBankProfile(code, provider);
     try {
-      return toResponse(code, await this.settings.upsert(code, settings, adminUserId));
+      return toResponse(code, await this.settings.upsert(code, settings, adminUserId), profile);
     } catch (error) {
       throw translatePostgresError(error);
     }
+  }
+
+  private async codBankProfile(
+    code: string,
+    provider: ShippingProviderPort,
+  ): Promise<ProviderSettingsResponse["codBankProfile"]> {
+    // The closed Nova Post adapter omits its fixture-only capability. Readiness is still useful for freight staff.
+    if (code !== COD_BANK_PROFILE_CARRIER && provider.cashOnDelivery?.requiresBankProfile !== true)
+      return undefined;
+    const versionId = await this.settings.currentCodBankProfileId(code);
+    return versionId === null
+      ? { status: "missing", versionId: null }
+      : { status: "ready", versionId };
   }
 
   /**
@@ -127,11 +147,16 @@ export class ShippingProvidersService {
   }
 }
 
-function toResponse(code: string, row: ProviderSettingRow | undefined): ProviderSettingsResponse {
+function toResponse(
+  code: string,
+  row: ProviderSettingRow | undefined,
+  codBankProfile: ProviderSettingsResponse["codBankProfile"],
+): ProviderSettingsResponse {
   return {
     providerCode: code,
     settings: (row?.settings ?? {}) as Record<string, unknown>,
     updatedAt: row === undefined ? null : row.updatedAt.toISOString(),
     updatedBy: row?.updatedBy ?? null,
+    ...(codBankProfile === undefined ? {} : { codBankProfile }),
   };
 }

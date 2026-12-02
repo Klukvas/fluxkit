@@ -1269,6 +1269,8 @@ describe("shipping schema (migration 0006, real Postgres)", () => {
       expect(result.rows.map((row) => [row.table, row.name])).toEqual([
         ["order_shipping", "order_shipping_immutable"],
         ["order_shipping", "order_shipping_no_truncate"],
+        // Migration 0031 (cod-bank-profile-pins-migration.spec.ts): the shipment copies its order's bank profile pin.
+        ["shipment", "shipment_cod_bank_pin_guard"],
         ["shipment", "shipment_credential_binding_guard"],
         ["shipment_status_change", "shipment_status_change_append_only"],
         ["shipment_status_change", "shipment_status_change_no_truncate"],
@@ -1278,7 +1280,10 @@ describe("shipping schema (migration 0006, real Postgres)", () => {
         if (row.name.endsWith("_no_truncate")) {
           expect(row.definition).toContain("BEFORE TRUNCATE");
           expect(row.definition).toContain("FOR EACH STATEMENT");
-        } else if (row.name === "shipment_credential_binding_guard") {
+        } else if (
+          row.name === "shipment_credential_binding_guard" ||
+          row.name === "shipment_cod_bank_pin_guard"
+        ) {
           expect(row.definition).toContain("BEFORE INSERT OR UPDATE");
           expect(row.definition).toContain("FOR EACH ROW");
         } else {

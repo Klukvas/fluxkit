@@ -166,6 +166,7 @@ function ProviderCard({
   busy,
   onAction,
   onReload,
+  onOpenCodProfile,
 }: {
   t: Translator;
   uiLocale: string;
@@ -180,6 +181,7 @@ function ProviderCard({
     version?: AdminIntegrationVersion,
   ) => void;
   onReload: () => void;
+  onOpenCodProfile?: ((id: string) => void) | undefined;
 }) {
   const headingId = `intg-provider-${integration.id}`;
   const name = labelText(t, providerLabel(integration.providerCode));
@@ -195,6 +197,20 @@ function ProviderCard({
         {name}
       </h3>
       {guide === null ? null : <Guide t={t} guide={guide} open={isUntouched} />}
+      {canManage &&
+      onOpenCodProfile !== undefined &&
+      integration.kind === "shipping" &&
+      integration.providerCode === "nova_post" ? (
+        <div>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => onOpenCodProfile(integration.id)}
+          >
+            {t("intg.codProfile.open")}
+          </Button>
+        </div>
+      ) : null}
       {canManage && (runtime.turnOn || runtime.turnOff) ? (
         <div className="flex flex-wrap gap-2">
           {runtime.turnOn ? (
@@ -265,6 +281,7 @@ export function IntegrationsListView({
   busy,
   onRetry,
   onAction,
+  onOpenCodProfile,
 }: {
   t: Translator;
   uiLocale: string;
@@ -273,6 +290,7 @@ export function IntegrationsListView({
   /** A write or a reload runs: the revision on screen may be old, so no new change starts. */
   busy: boolean;
   onRetry: () => void;
+  onOpenCodProfile?: ((id: string) => void) | undefined;
   onAction: (
     action: SecretAction,
     integration: AdminIntegration,
@@ -313,6 +331,7 @@ export function IntegrationsListView({
                 storage={storage}
                 revision={state.data.revision}
                 onReload={onRetry}
+                onOpenCodProfile={onOpenCodProfile}
                 canManage={canManage}
                 busy={busy}
                 onAction={(action, secret, version) =>

@@ -8,6 +8,7 @@ import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { orderShipping, salesOrder, shippingMethod } from "../../database/schema/index.js";
 import { ShippingProviderRegistry } from "../registry/index.js";
 import {
+  NOVA_POST_TEST_PROVIDER_CODE,
   TEST_PROVIDER_CODE,
   testShippingProviders,
   type TestShippingProvider,
@@ -97,7 +98,7 @@ describe("admin shipping methods", () => {
 
   beforeAll(async () => {
     await ensureMigrated();
-    owner = await startApp({ extraShippingProviders: testShippingProviders() });
+    owner = await startApp({ extraShippingProviders: testShippingProviders({ novaPost: true }) });
     db = owner.app.get<Database>(DRIZZLE);
   });
 
@@ -559,6 +560,33 @@ describe("admin shipping methods", () => {
         `${PREFIX}cod_%`,
       ]);
       expect(rows.rows).toHaveLength(0);
+    });
+
+    it("allows Nova Post freight but refuses COD on create, update and stale-method activation", async () => {
+      const providerCode = NOVA_POST_TEST_PROVIDER_CODE;
+      expect(
+        await create(validBody("nova_post_cod", { providerCode, codEnabled: true })),
+      ).toMatchObject({
+        status: 409,
+        body: { code: "rule_violation", rule: "carrier_no_cod" },
+      });
+      const freight = await made("nova_post_freight", { providerCode });
+      expect(freight).toMatchObject({ providerCode, codEnabled: false });
+      const id = String(freight.id);
+      const patch = (body: Json) =>
+        http<Json & ProblemBody>(owner.baseUrl, "PATCH", `/admin/shipping/methods/${id}`, { body });
+      expect(ruleOf(await patch({ codEnabled: true }))).toBe("409:carrier_no_cod");
+
+      await pool.query("update shipping_method set cod_enabled = true where id = $1", [id]);
+      expect(ruleOf(await patch({ isActive: true }))).toBe("409:carrier_no_cod");
+      const stale = await pool.query(
+        "select is_active, cod_enabled from shipping_method where id = $1",
+        [id],
+      );
+      expect(stale.rows).toEqual([{ is_active: false, cod_enabled: true }]);
+      const enabledFreight = await patch({ codEnabled: false, isActive: true });
+      expect(enabledFreight.status).toBe(200);
+      expect(enabledFreight.body).toMatchObject({ isActive: true, codEnabled: false });
     });
 
     it("checks a patch's merged state: switching on, or moving a COD method to store pickup or another carrier", async () => {

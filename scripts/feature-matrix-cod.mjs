@@ -1,6 +1,6 @@
 // HTTP steps of the cash-on-delivery matrix modes (ADR 0063; scripts/feature-matrix-cod.sh starts the API and checks the
 // database). Test only: talks to the API on 127.0.0.1 through its public and admin routes, never to the database.
-// Usage: node scripts/feature-matrix-cod.mjs <on|off-prepare|off-drain|ineligible> <port> <state file>
+// Usage: node scripts/feature-matrix-cod.mjs <on|off-prepare|off-drain|ineligible|nova-post-profile> <port> <state file>
 // The admin's credentials come from MATRIX_COD_ADMIN_EMAIL and MATRIX_COD_ADMIN_PASSWORD (never argv, never printed);
 // MATRIX_COD_TTL_HOURS is the ORDER_COD_DISPATCH_TTL_HOURS the API was started with.
 import assert from "node:assert/strict";
@@ -287,8 +287,7 @@ async function ineligible() {
   const admin = await signIn();
   const cod = await createMethod(admin, { providerCode: "fake", codEnabled: true });
   const plain = await createMethod(admin, { providerCode: "fake", codEnabled: false });
-  // A carrier without the capability (Nova Post in PR3a), no carrier and store pickup never carry codEnabled.
-  await createMethod(admin, { providerCode: "nova_post", codEnabled: true }, "carrier_no_cod");
+  await assertNovaPostProfileGate(admin);
   await createMethod(admin, { providerCode: null, codEnabled: true }, "carrier_no_cod");
   await createMethod(
     admin,
@@ -332,7 +331,67 @@ async function ineligible() {
   expectRule(await place(three, cod, "cod"), "cod_amount_limit", "place cod above the cap");
 }
 
-const phases = { on, "off-prepare": offPrepare, "off-drain": offDrain, ineligible };
+/** Exercise the real env-mode adapter and the ID-only response without making any carrier call. */
+async function assertNovaPostProfileGate(admin) {
+  const settingsPath = "/admin/shipping/providers/nova_post/settings";
+  const integrations = await admin.send("GET", "/admin/integrations");
+  assert.equal(integrations.status, 200, "list integrations");
+  const integration = integrations.body.items.find((row) => row.providerCode === "nova_post");
+  assert.ok(integration, "Nova Post ships an installed integration");
+  const profilePath = `/admin/integrations/${integration.id}/cod-bank-profile`;
+  const before = await admin.send("GET", profilePath);
+  assert.equal(before.status, 200, "read the owner profile");
+  if (before.body.profile === null) {
+    const empty = await admin.send("GET", settingsPath);
+    assert.equal(empty.status, 200, "read empty Nova Post settings");
+    assert.deepEqual(empty.body.codBankProfile, { status: "missing", versionId: null });
+  }
+  const saved = await admin.send("PUT", profilePath, {
+    body: {
+      expectedVersion: before.body.profile?.version ?? 0,
+      currentPassword: process.env.MATRIX_COD_ADMIN_PASSWORD,
+      contractNumber: "Synthetic matrix agreement",
+      merchantTaxId: "0000000137",
+      iban: "UA890000000000000000000000000",
+      currency: "UAH",
+    },
+  });
+  assert.equal(saved.status, 200, "save synthetic payout profile");
+  const ready = await admin.send("GET", settingsPath);
+  assert.equal(ready.status, 200, "read Nova Post settings with a saved profile");
+  assert.deepEqual(ready.body.codBankProfile, {
+    status: "ready",
+    versionId: saved.body.profile.id,
+  });
+  for (const field of ["contractNumber", "merchantTaxId", "iban"]) {
+    assert.ok(
+      !JSON.stringify(ready.body).includes(saved.body.profile[field]),
+      "settings do not echo payout values",
+    );
+  }
+  const updated = await admin.send("PUT", settingsPath, {
+    body: {
+      settings: {
+        senderName: "Synthetic Sender",
+        senderPhone: "380501234567",
+        senderDivisionId: 1,
+        payerDefault: "Recipient",
+        defaultParcel: { weightGrams: 500, lengthMm: 100, widthMm: 100, heightMm: 100 },
+      },
+    },
+  });
+  assert.equal(updated.status, 200, "replace only freight settings");
+  assert.deepEqual(updated.body.codBankProfile, ready.body.codBankProfile);
+  await createMethod(admin, { providerCode: "nova_post", codEnabled: true }, "carrier_no_cod");
+}
+
+const phases = {
+  on,
+  "off-prepare": offPrepare,
+  "off-drain": offDrain,
+  ineligible,
+  "nova-post-profile": async () => assertNovaPostProfileGate(await signIn()),
+};
 const run = phases[phase];
 if (run === undefined) throw new Error(`unknown phase: ${String(phase)}`);
 await run();

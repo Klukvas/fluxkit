@@ -50,6 +50,14 @@ export const shippingProviderSettings: Shape<AdminShippingProviderSettings> = {
     settings: json,
     updatedAt: { nullable: "string" },
     updatedBy: { nullable: "string" },
+    codBankProfile: {
+      optional: {
+        oneOf: [
+          { object: { status: { enum: ["ready"] }, versionId: "string" } },
+          { object: { status: { enum: ["missing"] }, versionId: "null" } },
+        ],
+      },
+    },
   },
 };
 export const shippingProviderCheck: Shape<AdminShippingProviderCheck> = {
