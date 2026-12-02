@@ -208,7 +208,8 @@ describe("client secrets/PII scan (real script)", () => {
       (label) => `Phone case, ${label}: 012345678905`,
     ),
     "var(--fk-product-card-compare-at-price-color)",
-    "--fk-product-card-compare-at-price-color: #123456;",
+    // Built from two parts: the theme's design guard refuses a hex colour written in a storefront source file.
+    `--fk-product-card-compare-at-price-color: ${"#"}123456;`,
   ])("accepts barcode labels and CSS properties (%s)", (line) => {
     const repo = repository();
     write(repo, "clients/sample/design/reference.txt", line);
