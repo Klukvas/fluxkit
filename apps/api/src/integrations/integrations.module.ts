@@ -1,3 +1,8 @@
+import { STUB_ONLY_COD_SHIPPING_PROVIDERS } from "@fluxkit/config";
+import {
+  CodCarrierPolicy,
+  STUB_ONLY_COD_CARRIER_CODES,
+} from "../shipping/registry/cod-carrier-policy.js";
 import { ShippingActivationService } from "./shipping-activation.service.js";
 import { ShippingProviders } from "../shipping/registry/shipping-providers.js";
 import { PaymentProviders } from "../payments/registry/payment-providers.js";
@@ -38,6 +43,8 @@ export class IntegrationsModule {
         IntegrationRuntime,
         PaymentProviders,
         ShippingProviders,
+        CodCarrierPolicy,
+        { provide: STUB_ONLY_COD_CARRIER_CODES, useValue: STUB_ONLY_COD_SHIPPING_PROVIDERS },
         MerchantBaselineCipher,
         PaymentMerchantEnrollment,
         PaymentActivationService,
@@ -54,6 +61,7 @@ export class IntegrationsModule {
         MANAGED_EMAIL_SOURCE,
         PaymentProviders,
         ShippingProviders,
+        CodCarrierPolicy,
         IntegrationsRepository,
         InstalledIntegrations,
         SecretCipher,

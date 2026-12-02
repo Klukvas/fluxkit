@@ -128,7 +128,7 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       expect(row).toMatchObject({ cod_amount: null, operation: null });
     });
 
-    it("blocks label creation for a restored Nova Post COD order with no carrier call or hold", async () => {
+    it("blocks label creation for a restored Nova Post COD order without a pin, before any carrier call or hold", async () => {
       const method = await world.methods.create({
         providerCode: NOVA_POST_TEST_PROVIDER_CODE,
         pricing: { type: "flat", amount: 0 },
@@ -147,7 +147,10 @@ describe("COD shipments: claim, holds, fencing, confirm-absent (ADR 0063 §5, §
       expect(provider.cashOnDelivery).toEqual({ currencies: ["UAH"] });
       const refused = await world.create(order.id);
       expect(refused.status).toBe(409);
-      expect(refused.body).toMatchObject({ code: "rule_violation", rule: "carrier_no_cod" });
+      expect(refused.body).toMatchObject({
+        code: "rule_violation",
+        rule: "cod_profile_unavailable",
+      });
       expect(provider.waybillRequests).toEqual([]);
       expect(await world.shipmentRows(order.id)).toEqual([]);
       expect(await cod.reservations(order.id)).toEqual([{ status: "active", held: false }]);

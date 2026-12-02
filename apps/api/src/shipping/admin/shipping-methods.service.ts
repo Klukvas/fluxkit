@@ -19,7 +19,7 @@ import {
 } from "../../common/problem.js";
 import { withTransaction, type DbExecutor } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
-import { effectiveCodCapability, isStubOnlyCodCarrier } from "../registry/cod-carrier-policy.js";
+import { CodCarrierPolicy } from "../registry/cod-carrier-policy.js";
 import { ShippingProviders } from "../registry/shipping-providers.js";
 import { toShippingMethodResponse } from "./shipping-methods.mapper.js";
 import {
@@ -46,6 +46,7 @@ export class ShippingMethodsService {
   constructor(
     @Inject(ShippingMethodsRepository) private readonly methods: ShippingMethodsRepository,
     @Inject(ShippingProviders) private readonly providers: ShippingProviders,
+    @Inject(CodCarrierPolicy) private readonly codCarrier: CodCarrierPolicy,
     @Inject(LOCALE_CONFIG) private readonly locale: LocaleConfig,
     @Inject(PRICING_CONFIG) private readonly pricing: PricingConfig,
     @Inject(DRIZZLE) private readonly database: Database,
@@ -58,7 +59,7 @@ export class ShippingMethodsService {
       providerService: body.providerService ?? null,
       codEnabled: body.codEnabled ?? false,
     };
-    requireLiveCodCarrier(state);
+    this.requireLiveCodCarrier(state);
     const errors = [
       ...this.textErrors(body),
       ...stateErrors(state),
@@ -170,7 +171,7 @@ export class ShippingMethodsService {
     };
     // A stale row may be deactivated or have COD turned off, but cannot be reactivated or kept selling COD.
     if (body.isActive !== false || body.codEnabled === true || touchesProvider(body)) {
-      requireLiveCodCarrier(state);
+      this.requireLiveCodCarrier(state);
     }
     const errors = [
       ...this.textErrors(body),
@@ -220,7 +221,7 @@ export class ShippingMethodsService {
       state.providerCode === null
         ? undefined
         : await this.providers.get(state.providerCode, executor);
-    const capability = effectiveCodCapability(provider);
+    const capability = this.codCarrier.capability(provider);
     if (capability === undefined) {
       throw carrierNoCod();
     }
@@ -283,12 +284,11 @@ export class ShippingMethodsService {
     }
     return [];
   }
-}
-
-/** Stub-only collection is refused even when the carrier is not loaded for freight. */
-function requireLiveCodCarrier(state: MethodState): void {
-  if (state.codEnabled && isStubOnlyCodCarrier(state.providerCode)) {
-    throw carrierNoCod();
+  /** Stub-only collection is refused even when the carrier is not loaded for freight. */
+  private requireLiveCodCarrier(state: MethodState): void {
+    if (state.codEnabled && this.codCarrier.isStubOnly(state.providerCode)) {
+      throw carrierNoCod();
+    }
   }
 }
 

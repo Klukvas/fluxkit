@@ -26,12 +26,20 @@ export function isCashOnDeliveryCapability(
   if (typeof value !== "object" || value === null) {
     return false;
   }
-  const { currencies, requiresBankProfile } = value as {
+  const { currencies, requiresBankProfile, maxAmountMinor, acceptsRoute } = value as {
     currencies?: unknown;
     requiresBankProfile?: unknown;
+    maxAmountMinor?: unknown;
+    acceptsRoute?: unknown;
   };
   return (
     (requiresBankProfile === undefined || requiresBankProfile === true) &&
+    (maxAmountMinor === undefined ||
+      (typeof maxAmountMinor === "number" &&
+        Number.isSafeInteger(maxAmountMinor) &&
+        maxAmountMinor > 0 &&
+        maxAmountMinor <= MAX_AMOUNT)) &&
+    (acceptsRoute === undefined || typeof acceptsRoute === "function") &&
     Array.isArray(currencies) &&
     currencies.length >= 1 &&
     currencies.length <= MAX_CASH_ON_DELIVERY_CURRENCIES &&

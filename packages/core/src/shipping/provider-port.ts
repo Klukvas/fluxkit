@@ -72,10 +72,20 @@ export type ShippingCapabilities = Readonly<Record<ShippingCapability, boolean>>
  * it separately when it loads a provider (`isCashOnDeliveryCapability`), and a provider without it never receives a
  * `WaybillRequest.cod` (the API refuses a COD waybill before any carrier call).
  */
+export interface CodShippingRoute {
+  readonly countryCode: string;
+  readonly pointKind: PickupPointKind;
+  readonly pickupPointRef: string;
+  readonly methodKind: "pickup_point";
+  readonly service: string | null;
+}
+
 export interface CashOnDeliveryCapability {
   readonly currencies: readonly string[];
   /** A host must pin and validate the merchant's payout profile before offering COD for this carrier. */
   readonly requiresBankProfile?: true;
+  readonly maxAmountMinor?: number;
+  readonly acceptsRoute?: (route: CodShippingRoute) => boolean;
 }
 
 export const PROVIDER_FAILURE_REASONS = Object.freeze([
@@ -198,6 +208,13 @@ export interface EstimateRequest {
   readonly settings: Readonly<Record<string, unknown>>;
 }
 
+export type CodBankProfile = Readonly<{
+  contractNumber: string;
+  merchantTaxId: string;
+  iban: string;
+  currency: "UAH";
+}>;
+
 export interface WaybillRequest {
   /** Our order number, sent to the carrier so `findWaybill` can find the waybill after a lost answer. */
   readonly clientReference: string;
@@ -219,7 +236,10 @@ export interface WaybillRequest {
    * Cash on delivery (ADR 0063 §8): the amount the carrier collects from the recipient, in minor units of a currency of the
    * provider's `cashOnDelivery` capability (the order total, never the declared value). Absent for every other waybill.
    */
-  readonly cod?: Money;
+  readonly cod?: Money & {
+    /** Present only on the admitted COD create request for the matching carrier. */
+    readonly readBankProfile?: () => CodBankProfile;
+  };
 }
 
 export interface WaybillCreated {

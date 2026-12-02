@@ -63,6 +63,7 @@ export interface RequestSpec {
   readonly timeoutMs: number;
   /** A `401` refreshes the JWT and repeats the call once. Never for a create (no idempotency, spike 7a H22). */
   readonly retryOn401: boolean;
+  readonly sensitiveDiagnostics?: true;
 }
 
 export interface Answer {
@@ -281,17 +282,33 @@ export class NovaPostHttp {
   private pending: Promise<string> | undefined;
   private readonly now: () => number;
 
-  constructor(private readonly options: NovaPostHttpOptions) {
+  private readonly options: NovaPostHttpOptions;
+
+  constructor(options: NovaPostHttpOptions) {
+    this.options = Object.freeze({ ...options });
     this.now = options.now ?? Date.now;
   }
 
+  /** Positive fixture transport is limited to this client's own fixed origin. */
+  isStubLoopback(): boolean {
+    const port = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})(?:\/[A-Za-z0-9._/-]*)?(?![\s\S])/.exec(
+      this.options.baseUrl,
+    )?.[1];
+    return port !== undefined && Number(port) <= 65_535;
+  }
+
   /** A valid JWT: the cached one, the one being fetched, or a new one (`fresh` skips the cache). */
-  async jwt(signal: AbortSignal, operation: string, fresh = false): Promise<string> {
+  async jwt(
+    signal: AbortSignal,
+    operation: string,
+    fresh = false,
+    sensitive = false,
+  ): Promise<string> {
     if (!fresh && this.token !== undefined && this.now() < this.token.validUntil) {
       return this.token.jwt;
     }
     if (this.pending === undefined) {
-      const started = this.authorize(operation).finally(() => {
+      const started = this.authorize(operation, sensitive).finally(() => {
         if (this.pending === started) {
           this.pending = undefined;
         }
@@ -314,7 +331,7 @@ export class NovaPostHttp {
    * `invalid_credentials` and forgets the token.
    */
   async request(spec: RequestSpec, signal: AbortSignal): Promise<Answer> {
-    const jwt = await this.jwt(signal, spec.operation);
+    const jwt = await this.jwt(signal, spec.operation, false, spec.sensitiveDiagnostics);
     const first = await this.send(spec, jwt, signal);
     if (first.status !== 401) {
       return first;
@@ -323,7 +340,7 @@ export class NovaPostHttp {
     if (!spec.retryOn401) {
       throw new NovaPostCallError(spec.operation, "invalid_credentials", ["401"]);
     }
-    const again = await this.jwt(signal, spec.operation);
+    const again = await this.jwt(signal, spec.operation, false, spec.sensitiveDiagnostics);
     const second = await this.send(spec, again, signal);
     if (second.status === 401) {
       this.invalidate(again);
@@ -332,7 +349,7 @@ export class NovaPostHttp {
     return second;
   }
 
-  private async authorize(operation: string): Promise<string> {
+  private async authorize(operation: string, sensitive: boolean): Promise<string> {
     // Its own limit, not a caller's signal: callers wait for it with theirs (single flight).
     const signal = AbortSignal.timeout(SHIPPING_PROVIDER_TIMEOUTS_MS.lookup);
     const url = buildUrl(this.options.baseUrl, "/clients/authorization", {
@@ -341,6 +358,7 @@ export class NovaPostHttp {
     const answer = await this.fetch("authorization", url, { method: "GET" }, signal, {
       maxBytes: NOVA_POST_SIZE_CAPS.small,
       accept: "application/json",
+      sensitive,
     });
     if (answer.status === 200) {
       const parsed = authorizationAnswerSchema.safeParse(answer.json);
@@ -357,7 +375,7 @@ export class NovaPostHttp {
       };
       return jwt;
     }
-    const codes = carrierCodesOf(answer.status, answer.json);
+    const codes = carrierCodesOf(answer.status, sensitive ? undefined : answer.json);
     // 422 "API key expired" / "api key status is ...", 401, 403: the key does not work.
     if (answer.status === 401 || answer.status === 403 || answer.status === 422) {
       throw new NovaPostCallError(operation, "invalid_credentials", codes);
@@ -385,7 +403,11 @@ export class NovaPostHttp {
       buildUrl(this.options.baseUrl, spec.path, spec.query),
       { method: spec.method, headers, body },
       AbortSignal.any([signal, ceiling]),
-      { maxBytes: spec.maxBytes, accept: spec.accept ?? "application/json" },
+      {
+        maxBytes: spec.maxBytes,
+        accept: spec.accept ?? "application/json",
+        sensitive: spec.sensitiveDiagnostics,
+      },
     );
   }
 
@@ -395,7 +417,7 @@ export class NovaPostHttp {
     url: string,
     init: { method: string; headers?: Record<string, string>; body?: string },
     signal: AbortSignal,
-    read: { maxBytes: number; accept: string },
+    read: { maxBytes: number; accept: string; sensitive?: boolean | undefined },
   ): Promise<Answer> {
     const started = performance.now();
     const elapsed = () => Math.round(performance.now() - started);
@@ -448,7 +470,8 @@ export class NovaPostHttp {
       );
       throw new NovaPostCallError(operation, "unavailable", codes);
     }
-    const json = parseJson(bytes, contentType);
+    const json =
+      response.status >= 400 && read.sensitive ? undefined : parseJson(bytes, contentType);
     if (response.status >= 400) {
       this.options.logger.warn(
         `${operation}: HTTP ${String(response.status)} (${carrierCodesOf(response.status, json).join(",")}) after ${String(elapsed())} ms`,

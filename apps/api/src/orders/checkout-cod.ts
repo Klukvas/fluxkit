@@ -2,8 +2,20 @@ import { Inject, Injectable } from "@nestjs/common";
 import { isLineOnHand } from "@fluxkit/core";
 import type { PricedCart } from "../cart/cart-pricing.service.js";
 import type { Transaction } from "../common/transaction.js";
-import type { CodCheckoutFacts } from "../payments/cod-checkout.js";
-import { effectiveCodCapability } from "../shipping/registry/cod-carrier-policy.js";
+import { ruleViolation } from "../common/problem.js";
+import {
+  currentCodBankProfileId,
+  lockCurrentCodBankProfileId,
+} from "../integrations/cod-bank-profile-metadata.js";
+import { IntegrationUnavailableError } from "../integrations/installed-integrations.js";
+import {
+  codEligibility,
+  NOT_A_CHECKOUT,
+  type CheckoutTotal,
+  type CodCheckoutFacts,
+} from "../payments/cod-checkout.js";
+import { PAYMENTS_CONFIG, type PaymentsConfig } from "../payments/payments-config.js";
+import { CodCarrierPolicy } from "../shipping/registry/cod-carrier-policy.js";
 import { ShippingProviders } from "../shipping/registry/shipping-providers.js";
 import { methodKind } from "../shipping/store/shipping-options.service.js";
 import type { PricedShipping } from "./checkout-pricing.js";
@@ -42,36 +54,93 @@ export function allLinesOnHand(context: PricedCart): boolean {
  */
 @Injectable()
 export class CheckoutCodFacts {
-  constructor(@Inject(ShippingProviders) private readonly providers: ShippingProviders) {}
+  constructor(
+    @Inject(ShippingProviders) private readonly providers: ShippingProviders,
+    @Inject(CodCarrierPolicy) private readonly carrierPolicy: CodCarrierPolicy,
+    @Inject(PAYMENTS_CONFIG) private readonly config: PaymentsConfig,
+  ) {}
 
   async of(
     tx: Transaction,
     context: PricedCart,
     shipping: PricedShipping | undefined,
-  ): Promise<CodCheckoutFacts> {
-    return {
-      allLinesOnHand: allLinesOnHand(context),
-      shippingMethod:
-        shipping === undefined
-          ? null
-          : {
-              codEnabled: shipping.method.codEnabled,
-              kind: methodKind(shipping.method),
-              providerCodCurrencies: await this.codCurrencies(tx, shipping.method.providerCode),
-            },
+    total: CheckoutTotal,
+    placement?: { readonly preparedIdentity: string | undefined },
+  ): Promise<CodCheckoutFacts & { readonly profileVersionId?: string }> {
+    if (!this.config.cashOnDelivery.enabled || total.amount === 0) return NOT_A_CHECKOUT;
+    const allOnHand = allLinesOnHand(context);
+    if (shipping === undefined) return { allLinesOnHand: allOnHand, shippingMethod: null };
+
+    const { method, point } = shipping;
+    const code = method.providerCode;
+    const provider =
+      code === null
+        ? undefined
+        : placement === undefined
+          ? (await this.providers.available(tx)).find((port) => port.code === code)
+          : await this.providers.get(code, tx);
+    const capability = this.carrierPolicy.capability(provider);
+    const kind = methodKind(method);
+    const acceptsRoute = capability?.acceptsRoute;
+    const shippingMethod = {
+      codEnabled: method.codEnabled,
+      kind,
+      providerCodCurrencies: capability?.currencies ?? null,
+      ...(capability?.maxAmountMinor === undefined
+        ? {}
+        : { providerCodMaxAmount: capability.maxAmountMinor }),
+      ...(acceptsRoute === undefined
+        ? {}
+        : {
+            codRouteSupported:
+              kind === "pickup_point" &&
+              point !== null &&
+              acceptsRoute({
+                countryCode: point.countryCode,
+                pickupPointRef: point.ref,
+                pointKind: point.kind,
+                methodKind: kind,
+                service: method.providerService,
+              }),
+          }),
     };
+    const facts = { allLinesOnHand: allOnHand, shippingMethod };
+    if (
+      code === null ||
+      capability?.requiresBankProfile !== true ||
+      codEligibility(this.config, total, facts)?.eligible !== true
+    )
+      return facts;
+
+    const id =
+      placement === undefined
+        ? await currentCodBankProfileId(tx, code)
+        : await lockCurrentCodBankProfileId(tx, code);
+    if (id === null)
+      return { ...facts, shippingMethod: { ...shippingMethod, bankProfileMissing: true } };
+    if (placement !== undefined) await this.assertAdmitted(tx, code, placement.preparedIdentity);
+    return { ...facts, profileVersionId: id };
   }
 
-  private async codCurrencies(
+  private async assertAdmitted(
     tx: Transaction,
-    providerCode: string | null,
-  ): Promise<readonly string[] | null> {
-    if (providerCode === null) {
-      return null;
+    code: string,
+    preparedIdentity: string | undefined,
+  ): Promise<void> {
+    try {
+      const versionId = await this.providers.admit(tx, code);
+      const provider = await this.providers.forShipment(
+        { providerCode: code, integrationCredentialVersionId: versionId },
+        tx,
+      );
+      if (provider === undefined || this.providers.identity(provider) !== preparedIdentity)
+        throw new IntegrationUnavailableError();
+    } catch (error) {
+      if (!(error instanceof IntegrationUnavailableError)) throw error;
+      throw ruleViolation(
+        "This payment method is not available for this order.",
+        "payment_method_unavailable",
+      );
     }
-    const provider = (await this.providers.available(tx)).find(
-      (port) => port.code === providerCode,
-    );
-    return effectiveCodCapability(provider)?.currencies ?? null;
   }
 }

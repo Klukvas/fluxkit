@@ -1,3 +1,5 @@
+import { resolvePinnedCodBankProfile } from "../../integrations/cod-bank-profile-runtime.js";
+import { COD_BANK_PROFILE_CARRIER, CodCarrierPolicy } from "../registry/cod-carrier-policy.js";
 import { IntegrationUnavailableError } from "../../integrations/installed-integrations.js";
 import { lockShippingProfile } from "../registry/shipping-profile-lock.js";
 import { Inject, Injectable, Logger } from "@nestjs/common";
@@ -8,6 +10,7 @@ import {
   isTrackedShipmentStatus,
   PROVIDER_CODE_NOT_SENT,
   SHIPPING_LIMITS,
+  type CodBankProfile,
   type Money,
   type ShipmentPayer,
   type ShipmentStatus,
@@ -138,6 +141,7 @@ export class ShipmentsService {
     @Inject(ShipmentTrackingService) private readonly tracking: ShipmentTrackingService,
     @Inject(CodShipmentsService) private readonly cod: CodShipmentsService,
     @Inject(ShippingProviders) private readonly registry: ShippingProviders,
+    @Inject(CodCarrierPolicy) private readonly codCarrier: CodCarrierPolicy,
     @Inject(SHIPMENT_CALL_TIMEOUTS) private readonly timeouts: ShipmentCallTimeouts,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -463,6 +467,13 @@ export class ShipmentsService {
         "no_carrier",
       );
     }
+    if (codOrder) {
+      this.cod.assertCreateWindow(order, now);
+      await this.requireNoActiveShipment(tx, order.id);
+    }
+    const bankProfile = codOrder
+      ? await this.pinnedProfile(tx, order, snapshot.providerCode)
+      : undefined;
     await this.changes.lockActor(tx, actor);
     await lockShippingProfile(tx, snapshot.providerCode);
     const versionId = await this.registry.admit(tx, snapshot.providerCode);
@@ -480,13 +491,13 @@ export class ShipmentsService {
         },
       ]);
     }
-    const claim = codOrder ? this.cod.admitCreate(order, provider, now) : undefined;
-    if ((await this.shipments.findActive(tx, order.id)) !== undefined) {
-      throw activeShipmentExists();
-    }
-    if (claim === undefined) {
+    if (codOrder) {
+      this.requireCodCarrier(order, snapshot, provider, bankProfile !== undefined);
+    } else {
+      await this.requireNoActiveShipment(tx, order.id);
       await this.assertFulfillable(tx, order, actor, now);
     }
+    const claim = codOrder ? this.cod.createClaim(order, now) : undefined;
     const prepared = await this.writePending(tx, {
       order,
       snapshot,
@@ -496,11 +507,66 @@ export class ShipmentsService {
       actor,
       now,
       claim,
+      bankProfile,
     });
     if (claim !== undefined) {
       await this.cod.holdStock(tx, order);
     }
     return prepared;
+  }
+
+  private async requireNoActiveShipment(tx: Transaction, orderId: string): Promise<void> {
+    if ((await this.shipments.findActive(tx, orderId)) !== undefined) throw activeShipmentExists();
+  }
+
+  private async pinnedProfile(tx: Transaction, order: OrderRow, providerCode: string) {
+    if (providerCode !== COD_BANK_PROFILE_CARRIER) {
+      if (order.codBankProfileVersionId !== null) throw codRefusal("carrier_no_cod");
+      return undefined;
+    }
+    const read = await resolvePinnedCodBankProfile(
+      tx,
+      order.codBankProfileVersionId,
+      providerCode,
+      order.currency,
+    );
+    if (read === undefined) throw codRefusal("cod_profile_unavailable");
+    return read;
+  }
+
+  private requireCodCarrier(
+    order: OrderRow,
+    snapshot: OrderShippingRow,
+    provider: ShippingProviderPort,
+    hasProfile: boolean,
+  ): void {
+    const capability = this.codCarrier.capability(provider);
+    if (
+      provider.code !== snapshot.providerCode ||
+      capability?.currencies.includes(order.currency) !== true ||
+      hasProfile !== (capability.requiresBankProfile === true) ||
+      (capability.maxAmountMinor !== undefined && order.totalAmount > capability.maxAmountMinor)
+    ) {
+      throw codRefusal("carrier_no_cod");
+    }
+    const acceptsRoute = capability.acceptsRoute;
+    if (acceptsRoute === undefined) return;
+    const point = orderPickupPointSchema.safeParse(snapshot.destination);
+    const address = parseAddress(order.shippingAddress);
+    if (
+      snapshot.kind !== "pickup_point" ||
+      !point.success ||
+      address === null ||
+      !acceptsRoute({
+        methodKind: snapshot.kind,
+        countryCode: address.countryCode,
+        pointKind: point.data.kind,
+        pickupPointRef: point.data.providerRef,
+        service: snapshot.providerService,
+      })
+    ) {
+      throw codRefusal("carrier_no_cod");
+    }
   }
 
   /** The mark-fulfilled rule of a paid order, read without committing anything (a rolled-back dry run). */
@@ -535,6 +601,7 @@ export class ShipmentsService {
       readonly actor: ShipmentActorRef & { type: "admin" };
       readonly now: Date;
       readonly claim: CodCreateClaim | undefined;
+      readonly bankProfile: (() => CodBankProfile) | undefined;
     },
   ): Promise<PreparedCreate> {
     const { order, snapshot, provider, body, claim } = input;
@@ -561,6 +628,7 @@ export class ShipmentsService {
         payer,
         ...parcel,
         ...claim?.columns,
+        codBankProfileVersionId: order.codBankProfileVersionId,
         createdBy: input.actor.adminId,
         createdAt: input.now,
         updatedAt: input.now,
@@ -577,7 +645,17 @@ export class ShipmentsService {
       recipient: recipientOf(order),
       destination: destinationOf(order, snapshot.kind, snapshot.destination),
       settings: await this.shipments.providerSettings(tx, provider.code),
-      ...(claim === undefined ? {} : { cod: claim.cod }),
+      ...(claim === undefined
+        ? {}
+        : {
+            cod:
+              input.bankProfile === undefined
+                ? claim.cod
+                : {
+                    ...claim.cod,
+                    readBankProfile: input.bankProfile,
+                  },
+          }),
     };
     return { row, request, provider };
   }

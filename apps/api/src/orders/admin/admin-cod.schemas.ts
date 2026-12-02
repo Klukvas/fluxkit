@@ -141,6 +141,19 @@ export const adminCodAttentionListSchema = z.object({
       description:
         "Derived, at most 100, oldest claim first: COD shipments whose carrier create or cancel claim has been open for 15 minutes or more (ADR 0063 §6). Reconcile, refresh or confirm absence; time alone never settles a claim.",
     }),
+  blockedProfiles: z
+    .array(
+      z.object({
+        orderId: uuidSchema,
+        orderNumber: z.string(),
+        reason: z.literal("cod_profile_unavailable"),
+      }),
+    )
+    .optional()
+    .meta({
+      description:
+        "Derived, at most 100: COD orders awaiting dispatch without an active shipment whose payout profile is missing or belongs to another carrier.",
+    }),
 });
 
 export type AdminCodAttentionList = z.output<typeof adminCodAttentionListSchema>;
