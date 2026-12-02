@@ -14,7 +14,7 @@ import { checkoutPaymentContext } from "./checkout-payment";
 import { clientFailure, mergeFieldFailures, missingRequired, type Failure } from "./failure";
 import { paymentMethodKey } from "./payment-method-name";
 import { paymentMethodsReady, type PaymentMethodsState } from "./payment-methods-store";
-import { checkPhone, phoneFailure } from "./phone";
+import { checkPhone, phoneFailure, phoneFieldNumber, phoneFieldDisplay } from "./phone";
 import {
   deliveryMode,
   deliveryPlan,
@@ -105,7 +105,10 @@ export function sectionOfFailure(
 
 function contactFailure(input: CheckoutSectionsInput, required: string[]): Failure | null {
   const text = input.values["phone"] ?? "";
-  const phone = checkPhone(text, input.config.phoneDefaultCountry);
+  const phone = checkPhone(
+    phoneFieldNumber(text, input.config.phoneDefaultCountry),
+    input.config.phoneDefaultCountry,
+  );
   return mergeFieldFailures(
     missingRequired(input.values, required),
     text.trim() === "" || phone.ok ? null : phoneFailure("phone", phone.problem),
@@ -195,7 +198,14 @@ function summaryParts(
     key: input.signedIn
       ? "checkout.section.contact.summary"
       : "checkout.section.contact.summaryGuest",
-    values: Object.fromEntries(CONTACT_FIELDS.map((path) => [path, input.values[path] ?? ""])),
+    values: Object.fromEntries(
+      CONTACT_FIELDS.map((path) => [
+        path,
+        path === "phone"
+          ? phoneFieldDisplay(input.values[path] ?? "", input.config.phoneDefaultCountry)
+          : (input.values[path] ?? ""),
+      ]),
+    ),
   };
 }
 

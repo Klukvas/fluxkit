@@ -66,7 +66,8 @@ import { clientFailure, failureText, type Failure } from "../lib/failure";
 import { localizedHref } from "../lib/locale-path";
 import { LegalNotice, noticeLinks } from "./legal-notice";
 import { formatMoney, type MoneyText } from "../lib/money";
-import { checkPhone, formatPhoneTyping, phoneFailure } from "../lib/phone";
+import { checkPhone, phoneFieldNumber, phoneFailure } from "../lib/phone";
+import { PhoneField } from "./phone-field";
 import { loginHref } from "../lib/safe-next";
 import {
   deliveryMode,
@@ -138,23 +139,6 @@ export function checkoutLabels(t: Translator, config: CheckoutConfig): Record<st
       : t("checkout.field.optional", { label });
   }
   return labels;
-}
-
-/**
- * The phone field's next value: formatted (`formatPhoneTyping`) only when the caret is at the end and the change is not a
- * deletion there (typing at the end, or a paste that replaced the text), so deleting a space or editing in the middle never
- * fights the shopper or moves the caret; anything else is kept as typed.
- */
-export function phoneTypingValue(
-  previous: string,
-  input: { value: string; selectionStart: number | null },
-): string {
-  const next = input.value;
-  const atEnd = input.selectionStart === null || input.selectionStart === next.length;
-  const deletedAtEnd = next.length < previous.length && previous.startsWith(next);
-  return atEnd && next !== previous && !deletedAtEnd
-    ? formatPhoneTyping(next, checkoutConfig.phoneDefaultCountry)
-    : next;
 }
 
 export interface CheckoutPageViewProps {
@@ -393,21 +377,10 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                 required={!signedIn}
                 {...(signedIn ? { hint: t("checkout.field.email.hintCustomer") } : {})}
               />
-              <TextField
+              <PhoneField
                 {...field("phone")}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
+                country={checkoutConfig.phoneDefaultCountry}
                 hint={t("checkout.field.phone.hint")}
-                onValueChange={(value, input) =>
-                  props.onValueChange(
-                    "phone",
-                    phoneTypingValue(values["phone"] ?? "", {
-                      value,
-                      selectionStart: input.selectionStart,
-                    }),
-                  )
-                }
               />
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField {...field("firstName")} autoComplete="given-name" maxLength={100} />
@@ -605,7 +578,7 @@ export function CheckoutPage({
   const [draftStorage] = useState(() => browserCheckoutDraftStorage());
   const [draftRestored, setDraftRestored] = useState(false);
   useEffect(() => {
-    const draft = loadCheckoutDraft(draftStorage, Date.now());
+    const draft = loadCheckoutDraft(draftStorage, Date.now(), checkoutConfig.phoneDefaultCountry);
     if (draft !== null) {
       setValues((current) => ({ ...current, ...draft.values }));
       setMethodCode(draft.methodCode);
@@ -676,6 +649,7 @@ export function CheckoutPage({
   const navigation = useCheckoutSections({
     sections,
     failure: form.failure,
+    dismissedFailure: form.dismissedFailure,
     fieldOrder,
     setFailure: form.setFailure,
     pending: form.pending || checkoutState.pending,
@@ -743,7 +717,12 @@ export function CheckoutPage({
           />
         )
       }
-      onValueChange={form.setValue}
+      onValueChange={(path, value) => {
+        form.setValue(path, value);
+        if (path === "phone" && form.failure?.fieldErrors.some((error) => error.path === "phone")) {
+          form.dismissFieldError("phone");
+        }
+      }}
       onSelectMethod={(code) => {
         if (code === methodCode) return;
         checkout.forgetShippingConsent();
@@ -772,13 +751,19 @@ export function CheckoutPage({
           check: (submitted) => {
             const text = submitted["phone"] ?? "";
             if (text.trim() === "") return null; // reported as a blank required field
-            const phone = checkPhone(text, checkoutConfig.phoneDefaultCountry);
+            const phone = checkPhone(
+              phoneFieldNumber(text, checkoutConfig.phoneDefaultCountry),
+              checkoutConfig.phoneDefaultCountry,
+            );
             return phone.ok ? null : phoneFailure("phone", phone.problem);
           },
           run: async (submitted) => {
             setOrdersHref(null);
             // The phone is checked here (friendly per-field texts) and sent as E.164; the API still judges it.
-            const phone = checkPhone(submitted["phone"] ?? "", checkoutConfig.phoneDefaultCountry);
+            const phone = checkPhone(
+              phoneFieldNumber(submitted["phone"] ?? "", checkoutConfig.phoneDefaultCountry),
+              checkoutConfig.phoneDefaultCountry,
+            );
             if (!phone.ok) return phoneFailure("phone", phone.problem);
             const result = await checkout.submit(
               { ...submitted, phone: phone.e164, [SHIPPING_METHOD_FIELD]: methodCode },

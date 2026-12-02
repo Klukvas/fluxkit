@@ -1,3 +1,6 @@
+import type { CountryCode } from "libphonenumber-js/min";
+import { restorePhoneFieldText } from "./phone";
+
 /**
  * The checkout form's draft in this tab's `sessionStorage` (review SQ-05, 2026-11-02): the language switch is a full page
  * load on purpose (`locale-switcher.tsx`), which used to wipe the phone, the city and the street the shopper had typed.
@@ -109,7 +112,11 @@ export function clearCheckoutDraft(storage: DraftStorage | null): void {
 }
 
 /** The draft saved in this tab within the last hour, or `null`; an expired or unreadable entry is removed. */
-export function loadCheckoutDraft(storage: DraftStorage | null, now: number): CheckoutDraft | null {
+export function loadCheckoutDraft(
+  storage: DraftStorage | null,
+  now: number,
+  country: CountryCode,
+): CheckoutDraft | null {
   if (storage === null) return null;
   let text: string | null;
   try {
@@ -135,5 +142,14 @@ export function loadCheckoutDraft(storage: DraftStorage | null, now: number): Ch
     clearCheckoutDraft(storage);
     return null;
   }
-  return { values, methodCode: stored.methodCode };
+  return {
+    values:
+      values["phone"] === undefined
+        ? values
+        : {
+            ...values,
+            phone: restorePhoneFieldText(values["phone"], country),
+          },
+    methodCode: stored.methodCode,
+  };
 }

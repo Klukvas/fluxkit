@@ -1,5 +1,6 @@
 import type { ShippingOption } from "@fluxkit/api-client";
 import { Button, Input, createTranslator } from "@fluxkit/ui";
+import { getCountryCallingCode } from "libphonenumber-js/min";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
@@ -9,6 +10,7 @@ import { initialCartState, type CartState } from "../lib/cart-store";
 import { initialCheckoutValues } from "../lib/checkout-form";
 import { initialCheckoutState, type CheckoutState } from "../lib/checkout-store";
 import { formatMoney } from "../lib/money";
+import { phonePlaceholder } from "../lib/phone";
 import { initialShippingState, type ShippingState } from "../lib/shipping-model";
 import { cartLine, cartOf, shippingOption, shippingOptionsOf } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
@@ -669,7 +671,12 @@ describe("checkout page with shipping methods", () => {
     ];
     for (const overrides of states) {
       const html = renderPage(overrides);
-      let rest = html.split("Україна").join(" ");
+      // The phone field's calling-code prefix is data from the config, not language text.
+      let rest = html
+        .split("Україна")
+        .join(" ")
+        .split(`+${getCountryCallingCode(checkoutConfig.phoneDefaultCountry)}`)
+        .join(" ");
       for (const amount of [1999, 5000, 7001, 7500, 6000]) {
         rest = rest.split(formatMoney(UAH(amount), 2, "uk")).join(" ");
       }
@@ -677,7 +684,11 @@ describe("checkout page with shipping methods", () => {
         leftoverText(rest.replace(/PICKERS/g, " ").replace(/§[^<]*/g, " ")),
         JSON.stringify(Object.keys(overrides)),
       ).toBe("");
-      for (const attribute of textAttributes(html)) expect(leftoverText(attribute)).toBe("");
+      // The phone placeholder is the mask's shape, not language text.
+      const phoneMask = phonePlaceholder(checkoutConfig.phoneDefaultCountry);
+      for (const attribute of textAttributes(html)) {
+        expect(leftoverText(attribute.split(phoneMask).join(" "))).toBe("");
+      }
       expect(html.match(/<h1/g)).toHaveLength(1);
       const headings = [...html.matchAll(/<h([1-6])/g)].map((match) => Number(match[1]));
       for (let index = 1; index < headings.length; index += 1) {

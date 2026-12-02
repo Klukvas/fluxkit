@@ -16,6 +16,7 @@ import { checkoutSectionHeaderId } from "./checkout-section";
 export function useCheckoutSections({
   sections,
   failure,
+  dismissedFailure,
   fieldOrder,
   ready,
   pending,
@@ -23,6 +24,7 @@ export function useCheckoutSections({
 }: {
   sections: readonly CheckoutSectionState[];
   failure: Failure | null;
+  dismissedFailure?: Failure | null;
   fieldOrder: readonly string[];
   ready: boolean;
   pending: boolean;
@@ -36,7 +38,9 @@ export function useCheckoutSections({
   const initialized = useRef(false);
   const focusNext = useRef<CheckoutSectionId | null>(null);
   const failureSection =
-    failure !== navigation.failure ? sectionOfFailure(failure, fieldOrder) : null;
+    failure !== navigation.failure && failure !== dismissedFailure
+      ? sectionOfFailure(failure, fieldOrder)
+      : null;
   const open =
     failureSection !== null && sections.some((entry) => entry.id === failureSection)
       ? failureSection

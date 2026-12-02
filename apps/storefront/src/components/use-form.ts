@@ -28,15 +28,13 @@ export function useForm<V extends Record<string, string>>(options: {
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const summaryRef = useRef<HTMLDivElement>(null);
-  const dismissedFailure = useRef<Failure | null | undefined>(undefined);
+  const [dismissedFailure, setDismissedFailure] = useState<Failure | null>(null);
 
   useEffect(() => {
-    const dismissed = dismissedFailure.current === failure;
-    dismissedFailure.current = undefined;
-    if (!dismissed && failure !== null) {
+    if (failure !== dismissedFailure && failure !== null) {
       focusAfterFailure(failure, fieldOrder, fieldIds, summaryRef.current, document);
     }
-  }, [failure, fieldOrder, fieldIds]);
+  }, [failure, dismissedFailure, fieldOrder, fieldIds]);
 
   function setValue(name: keyof V & string, value: string): void {
     setValues((current) => ({ ...current, [name]: value }));
@@ -45,9 +43,8 @@ export function useForm<V extends Record<string, string>>(options: {
   function dismissFieldError(path: string): void {
     const next = withoutFieldErrors(failure, path);
     if (next === failure) return;
-    // Skip only this failure update, so a later failed submit still moves focus normally. Computed outside a state
-    // updater: StrictMode runs updaters twice, and the ref must name the object React actually keeps.
-    dismissedFailure.current = next;
+    // Both focus and checkout navigation acknowledge this exact update; a later submit creates a new failure object.
+    setDismissedFailure(next);
     setFailure(next);
   }
 
@@ -99,6 +96,7 @@ export function useForm<V extends Record<string, string>>(options: {
     setValue,
     setValues,
     failure,
+    dismissedFailure,
     setFailure,
     dismissFieldError,
     pending,

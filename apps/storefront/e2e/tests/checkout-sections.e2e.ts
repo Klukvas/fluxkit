@@ -74,7 +74,7 @@ test("locked panels, Continue validation, one visible region, summaries and pres
   await expect(header(page, "delivery")).toBeFocused();
   await expect(header(page, "contact")).toHaveAccessibleName("1. Contact details Edit");
   await expect(header(page, "contact")).toHaveAccessibleDescription(
-    /Olena Shevchenko, 050 123 4567/,
+    /Olena Shevchenko, \+380 \(50\) 123-45-67/,
   );
   await expect(page.locator("#checkout-section-contact-content")).toHaveAttribute("hidden", "");
   await expect(field(page, "Email")).toBeAttached();
@@ -335,7 +335,7 @@ for (const interaction of [null, "typing", "header", "continue"] as const) {
       }
       if (interaction !== null) await waitForCheckoutSections(page);
       session.release();
-      await expect(field(page, "Phone")).toHaveValue("050 123 4567");
+      await expect(field(page, "Phone")).toHaveValue("(50) 123-45-67");
       await expect(header(page, "contact")).toHaveAttribute("aria-expanded", "true");
       shipping.release();
       await waitForCheckoutSections(page);

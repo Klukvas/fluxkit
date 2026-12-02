@@ -139,15 +139,68 @@ function usePhoneEditing({ value, country, onValueChange }: PhoneFieldProps, onE
   };
 }
 
+/**
+ * Defers a blur check while a pointer is pressed. A blur caused by pressing a button (Continue, Place the order) must not
+ * add the error line before that press is released: the line moves the button down between mousedown and mouseup, the
+ * click never lands, and the shopper would have to press twice. One pending check at most; it runs after the release's
+ * click (a timeout), at once when the window loses focus (a release it will never see), and never after unmount.
+ */
+function useDeferredBlurCheck() {
+  const pressed = useRef(false);
+  const pending = useRef<(() => void) | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const down = (): void => {
+      pressed.current = true;
+    };
+    const release = (): void => {
+      pressed.current = false;
+      const show = pending.current;
+      pending.current = null;
+      if (show !== null) timer.current = setTimeout(show, 0);
+    };
+    const lost = (): void => {
+      pressed.current = false;
+      const show = pending.current;
+      pending.current = null;
+      show?.();
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", release, true);
+    document.addEventListener("pointercancel", release, true);
+    window.addEventListener("blur", lost);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", release, true);
+      document.removeEventListener("pointercancel", release, true);
+      window.removeEventListener("blur", lost);
+      pending.current = null;
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, []);
+  return (show: () => void): void => {
+    if (pressed.current) {
+      pending.current = show;
+      return;
+    }
+    pending.current = null;
+    show();
+  };
+}
+
 function usePhoneProblem({ value, country, failure, name, t }: PhoneFieldProps) {
   const [blurProblem, setBlurProblem] = useState<PhoneProblem | null>(null);
   const [editedFailure, setEditedFailure] = useState<Failure | null>(null);
+  const deferBlurCheck = useDeferredBlurCheck();
+  // An edit made before a deferred blur check lands makes that check stale.
+  const edits = useRef(0);
   const error =
     fieldMessage(failure === editedFailure ? null : failure, name, t) ??
     (blurProblem === null ? undefined : t(`checkout.field.phone.error.${blurProblem}`));
   return {
     error,
     onEdit: () => {
+      edits.current += 1;
       setEditedFailure(failure);
       setBlurProblem(null);
     },
@@ -157,7 +210,11 @@ function usePhoneProblem({ value, country, failure, name, t }: PhoneFieldProps) 
         return;
       }
       const result = checkPhone(phoneFieldNumber(value, country), country);
-      setBlurProblem(result.ok ? null : result.problem);
+      const problem = result.ok ? null : result.problem;
+      const edit = edits.current;
+      deferBlurCheck(() => {
+        if (edits.current === edit) setBlurProblem(problem);
+      });
     },
   };
 }

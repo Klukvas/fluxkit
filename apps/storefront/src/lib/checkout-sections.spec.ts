@@ -33,7 +33,7 @@ function input(overrides: Partial<CheckoutSectionsInput> = {}): CheckoutSections
     values: {
       ...initialCheckoutValues(checkoutConfig),
       email: "shopper@example.test",
-      phone: "0501234567",
+      phone: "(50) 123-45-67",
       firstName: "Olena",
       lastName: "Shevchenko",
       "shippingAddress.city": "Kyiv",
@@ -82,10 +82,21 @@ describe("checkout sections: existing completion rules", () => {
     expect(guest?.attention).toBe(true);
     expect(guest?.failure?.fieldErrors.map((error) => error.path)).toEqual(["email", "phone"]);
     expect(
-      byId(input({ values: { ...values, phone: "0501234567" }, signedIn: true }), "contact")
+      byId(input({ values: { ...values, phone: "(50) 123-45-67" }, signedIn: true }), "contact")
         ?.complete,
     ).toBe(true);
   });
+  it("Continue refuses a partial national mask and accepts the complete number", () => {
+    const base = input();
+    const partial = checkoutSections(input({ values: { ...base.values, phone: "(50) 12" } }));
+    expect(incompleteSectionsThrough(partial, "contact")?.failure?.fieldErrors).toContainEqual({
+      path: "phone",
+      code: "too_short",
+      messageKey: "checkout.field.phone.error.too_short",
+    });
+    expect(incompleteSectionsThrough(checkoutSections(base), "contact")).toBeNull();
+  });
+
   it("distinguishes blank from attention and locks all sections after incomplete contact", () => {
     const sections = checkoutSections(input({ values: initialCheckoutValues(checkoutConfig) }));
     expect(sections.map((entry) => entry.reachable)).toEqual([true, false, false]);
@@ -326,7 +337,7 @@ describe("checkout section navigation and summaries", () => {
       key: "checkout.section.contact.summaryGuest",
       values: {
         email: "shopper@example.test",
-        phone: "0501234567",
+        phone: "+380 (50) 123-45-67",
         firstName: "Olena",
         lastName: "Shevchenko",
       },
