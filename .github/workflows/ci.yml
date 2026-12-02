@@ -226,7 +226,7 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @fluxkit/storefront exec playwright install --with-deps chromium
       # The storefront suite, then the admin suite, on the applied client tree (default run, no optional feature; the feature
-      # runs stay in the template's `e2e` job).
+      # runs stay in the template's `e2e-storefront` and `e2e-admin` jobs).
       - run: pnpm test:e2e
       - name: Upload the Playwright report and traces
         if: failure()
@@ -306,16 +306,17 @@ jobs:
       - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
         run: bash scripts/feature-matrix.sh group ${{ matrix.group }}
 
-  e2e:
-    name: End-to-end (Playwright, Chromium)
+  e2e-storefront:
+    name: End-to-end storefront (Playwright, Chromium)
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-latest
-    # The default run, then the blog scenarios of both suites with the feature on.
+    # The storefront suite: the default run, then its scenarios with optional features on (split from the admin suite so the
+    # two run in parallel, each on its own services).
     timeout-minutes: 45
     env:
-      # Both suites (storefront, then admin) WIPE this database at the start of their run (apps/storefront/e2e/README.md,
-      # apps/admin/e2e/README.md): a dedicated one, never the verify job's.
+      # The suite WIPES this database at the start of each run (apps/storefront/e2e/README.md): a dedicated one, never the verify
+      # job's.
       E2E_DATABASE_URL: postgres://fluxkit:ci-postgres@localhost:5432/fluxkit_e2e_test
     services:
       postgres:
@@ -357,26 +358,19 @@ jobs:
           exit 1
       - run: pnpm build
       # Chromium only, the browser revision that belongs to the pinned @playwright/test (no cache: a restored browser of
-      # another revision would be a silent mismatch; the download is a few seconds). The admin suite pins the same
-      # version, so this one browser serves both suites.
+      # another revision would be a silent mismatch; the download is a few seconds).
       - name: Install Chromium
         run: pnpm --filter @fluxkit/storefront exec playwright install --with-deps chromium
-      # The storefront suite, then the admin suite; the first failure stops the step and pnpm names the failing package.
       # The default run is the template's (no feature): it also checks the blog and the coupons switched off (blog-off.e2e.ts,
-      # coupons-off.e2e.ts; blog.e2e.ts and coupons.e2e.ts skip themselves; the admin's blog.e2e.ts and coupons.e2e.ts check
-      # their feature off).
-      - run: pnpm test:e2e
-      # The optional blog (ADR 0049) switched on: each suite again with its API on FEATURES_ENABLED=blog (and the blog's
+      # coupons-off.e2e.ts; blog.e2e.ts and coupons.e2e.ts skip themselves).
+      - run: pnpm --filter @fluxkit/storefront test:e2e
+      # The optional blog (ADR 0049) switched on: the storefront suite again with its API on FEATURES_ENABLED=blog (and the blog's
       # migration), its blog files only (the other files are written for the template without a feature link in the header).
-      # Both wipe E2E_DATABASE_URL at their start like the default run.
+      # It wipes E2E_DATABASE_URL at its start like the default run.
       - name: Storefront blog scenarios (E2E_FEATURES=blog)
         env:
           E2E_FEATURES: blog
         run: pnpm --filter @fluxkit/storefront test:e2e blog
-      - name: Admin blog scenarios (ADMIN_E2E_FEATURES=blog)
-        env:
-          ADMIN_E2E_FEATURES: blog
-        run: pnpm --filter @fluxkit/admin test:e2e blog
       # The optional coupons (discounts plan 13, PR 4): the storefront suite again with its API on FEATURES_ENABLED=coupons
       # (and the coupons' migration), its coupon files only (coupons.e2e.ts; coupons-off.e2e.ts skips itself and runs in the
       # default run above). Two of its scenarios start a second API on the same database (feature off, Redis cut).
@@ -384,6 +378,79 @@ jobs:
         env:
           E2E_FEATURES: coupons
         run: pnpm --filter @fluxkit/storefront test:e2e coupons
+      - name: Upload the Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-storefront
+          path: |
+            apps/storefront/playwright-report
+            apps/storefront/test-results
+          retention-days: 7
+
+  e2e-admin:
+    name: End-to-end admin (Playwright, Chromium)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
+    runs-on: ubuntu-latest
+    # The admin suite: the default run, then its scenarios with optional features on (split from the storefront suite so
+    # the two run in parallel, each on its own services).
+    timeout-minutes: 45
+    env:
+      # The suite WIPES this database at the start of each run (apps/admin/e2e/README.md): a dedicated one, never the verify
+      # job's.
+      E2E_DATABASE_URL: postgres://fluxkit:ci-postgres@localhost:5432/fluxkit_e2e_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: fluxkit
+          POSTGRES_PASSWORD: ci-postgres
+          POSTGRES_DB: fluxkit_e2e_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fluxkit -d fluxkit_e2e_test" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      meilisearch:
+        image: getmeili/meilisearch:v1.55.0
+        env:
+          MEILI_ENV: development
+          MEILI_MASTER_KEY: ci-meili-master-key-0123456789
+          MEILI_NO_ANALYTICS: "true"
+        ports: ["7700:7700"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Wait for Meilisearch
+        run: |
+          for _ in $(seq 1 60); do
+            curl -fsS "$MEILI_URL/health" && exit 0
+            sleep 1
+          done
+          echo "Meilisearch did not become healthy" >&2
+          exit 1
+      - run: pnpm build
+      # Chromium only, the browser revision that belongs to the pinned @playwright/test (no cache: a restored browser of
+      # another revision would be a silent mismatch; the download is a few seconds).
+      - name: Install Chromium
+        run: pnpm --filter @fluxkit/admin exec playwright install --with-deps chromium
+      # The default run is the template's (no feature): its blog.e2e.ts and coupons.e2e.ts check their feature off.
+      - run: pnpm --filter @fluxkit/admin test:e2e
+      # The optional blog (ADR 0049) switched on: the admin suite again with its API on FEATURES_ENABLED=blog (and the blog's
+      # migration), its blog files only. It wipes E2E_DATABASE_URL at its start like the default run.
+      - name: Admin blog scenarios (ADMIN_E2E_FEATURES=blog)
+        env:
+          ADMIN_E2E_FEATURES: blog
+        run: pnpm --filter @fluxkit/admin test:e2e blog
       # The coupons' admin slice (discounts plan 13, PR 5): the admin suite again with its API on FEATURES_ENABLED=coupons,
       # its coupon file only (coupons.e2e.ts; its default-run part checks the feature off in the default run above). One
       # scenario seeds 9 101 discounted orders by SQL for the report above 2^53 (e2e/support/coupons.ts).
@@ -402,10 +469,8 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-admin
           path: |
-            apps/storefront/playwright-report
-            apps/storefront/test-results
             apps/admin/playwright-report
             apps/admin/test-results
           retention-days: 7

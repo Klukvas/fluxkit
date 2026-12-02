@@ -361,7 +361,7 @@ the light feature-matrix groups (their checks still report), `e2e` and `deploy-s
 - `docs` (PRs only, `scripts/check-docs.mjs`): changed controllers need `docs/api/` updates, schema/migration changes need `CHANGELOG.md`, new packages need `docs/files/`,
   renamed design tokens need `docs/contracts/theme-tokens.md`. `openapi.json` freshness is enforced by a test.
   Changes to `apps/storefront/src/config/{brand,catalog,header,footer,slots}.ts` or `.tsx` need a change under `docs/contracts/` (rule self-tested on every run, `--self-test`).
-- `e2e`: `pnpm test:e2e` (Playwright, Chromium) against real Postgres, Redis and Meilisearch, with no feature on; then the blog specs of both suites with the blog on (`E2E_FEATURES=blog`, `ADMIN_E2E_FEATURES=blog`).
+- `e2e-storefront` and `e2e-admin` (in parallel, each on its own services): one Playwright suite each (Chromium) against real Postgres, Redis and Meilisearch, with no feature on; then that suite's specs with optional features on (blog, coupons; the admin also both at once). Locally `pnpm test:e2e` still runs both suites.
 - `visual` (behind `visual-gate`; runs for a PR labelled `visual-check`, a PR touching the theme, the UI library, the storefront source or the harness, and on manual runs): `bash scripts/visual-compare.sh <base-ref>`
   compares computed styles (zero tolerance, per-PR `.visual/exceptions.json`) and screenshots of the storefront against the merge-base (`apps/storefront/e2e/README.md`, "Visual comparison").
 - `compose`: `infra/docker-compose.yml` starts and every service becomes healthy.
