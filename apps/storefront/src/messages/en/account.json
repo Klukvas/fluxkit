@@ -7,6 +7,7 @@
   "account.field.firstName": "First name",
   "account.field.lastName": "Last name",
   "account.field.phone": "Phone",
+  "account.field.phone.hint": "A number from another country: start with + and its country code.",
   "account.field.phoneOptional": "Phone (optional)",
   "account.field.currentPassword": "Current password",
   "account.field.newPassword": "New password",

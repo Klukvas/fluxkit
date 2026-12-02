@@ -1,6 +1,8 @@
 import { Button, createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { phoneFailure, phonePlaceholder } from "../lib/phone";
+import { checkoutConfig } from "../config/checkout";
 import { formatDate } from "../lib/date";
 import { clientFailure, failureFromResult, missingRequired, type Failure } from "../lib/failure";
 import { customer } from "../lib/test-fixtures";
@@ -10,7 +12,7 @@ import { AccountGateView } from "./account-gate";
 import { AccountNavView } from "./account-nav";
 import { AccountOverviewView } from "./account-overview";
 import { AlreadySignedInView, LoginFormView, type LoginFormViewProps } from "./login-form";
-import { PasswordFormView, ProfileFormView } from "./profile-forms";
+import { PasswordFormView, ProfileForm, ProfileFormView } from "./profile-forms";
 import { RegisterFormView, type RegisterFormViewProps } from "./register-form";
 import { CartNoticesView } from "./session-notices";
 import {
@@ -20,6 +22,56 @@ import {
   textAttributes,
   textOf,
 } from "./test-helpers";
+import type { FormEvent, SetStateAction } from "react";
+import { createAccountStore } from "../lib/account-store";
+import { immediateClient, json } from "../lib/test-fetch";
+import { AccountStoreContext } from "./session-provider";
+import { I18nProvider } from "./i18n-provider";
+
+// Persist only the profile controller's hooks between server renders; nested views use React normally.
+const profileHooks = vi.hoisted(() => ({
+  active: false,
+  slots: [] as unknown[],
+  cursor: 0,
+  effects: [] as (() => void)[],
+}));
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return {
+    ...react,
+    useState: <T,>(initial: T) => {
+      if (!profileHooks.active) return react.useState(initial);
+      const index = profileHooks.cursor++;
+      if (!(index in profileHooks.slots)) profileHooks.slots[index] = initial;
+      return [
+        profileHooks.slots[index],
+        (next: SetStateAction<T>) => {
+          profileHooks.slots[index] =
+            typeof next === "function"
+              ? (next as (previous: T) => T)(profileHooks.slots[index] as T)
+              : next;
+        },
+      ];
+    },
+    useRef: <T,>(initial: T) => {
+      if (!profileHooks.active) return react.useRef(initial);
+      const index = profileHooks.cursor++;
+      if (!(index in profileHooks.slots)) profileHooks.slots[index] = { current: initial };
+      return profileHooks.slots[index];
+    },
+    useEffect: (effect: () => void, deps: readonly unknown[]) => {
+      if (!profileHooks.active) return react.useEffect(effect, deps);
+      const index = profileHooks.cursor++;
+      const previous = profileHooks.slots[index] as readonly unknown[] | undefined;
+      if (
+        previous === undefined ||
+        deps.some((value, position) => !Object.is(value, previous[position]))
+      )
+        profileHooks.effects.push(effect);
+      profileHooks.slots[index] = deps;
+    },
+  };
+});
 
 const { uk, en } = messagesByLocale;
 
@@ -452,9 +504,14 @@ describe("account views: language and text", () => {
     for (const [name, element] of Object.entries(views(t, "uk"))) {
       // The member-since date is formatted data, like a price.
       const html = renderToStaticMarkup(element).replaceAll(formatDate(createdAt, "uk"), "");
-      expect(leftoverText(html), name).toBe("");
+      // Calling codes are formatted phone data, like dates and prices.
+      expect(leftoverText(html.replace(/\+\d+/g, "")), name).toBe("");
       for (const value of textAttributes(html))
-        expect(value.startsWith("§"), `${name}: ${value}`).toBe(true);
+        expect(
+          value.startsWith("§") ||
+            (name === "profile" && value === phonePlaceholder(checkoutConfig.phoneDefaultCountry)),
+          `${name}: ${value}`,
+        ).toBe(true);
     }
   });
 
@@ -518,5 +575,147 @@ describe("account menu of the account pages (side menu on desktop, tabs on a pho
     expect(en["nav.account.privacy"]).toBe("Privacy and data");
     expect(en["account.data.title"]).toBe("Privacy and data");
     expect(uk["nav.account.privacy"]).toBe("Конфіденційність і дані");
+  });
+});
+
+// The suite has no DOM dependency: capture the real form's submit handler during an actual React server render.
+// This exercises useForm and the account store/API boundary without replacing either implementation.
+function profileHarness(phone: string | null, firstName = "Ada") {
+  profileHooks.slots = [];
+  profileHooks.effects = [];
+  const who = customer({ phone, firstName });
+  const { client, calls } = immediateClient(() => json({ customer: who }));
+  const store = createAccountStore({ client, onSessionChanged: vi.fn() });
+  const submit: { current: ((event: FormEvent<HTMLFormElement>) => void) | null } = {
+    current: null,
+  };
+  let change: Parameters<typeof ProfileFormView>[0]["onValueChange"];
+  function Probe() {
+    profileHooks.cursor = 0;
+    profileHooks.active = true;
+    let view: ReturnType<typeof ProfileForm>;
+    try {
+      view = ProfileForm({ customer: who });
+    } finally {
+      profileHooks.active = false;
+    }
+    submit.current = view.props.onSubmit;
+    change = view.props.onValueChange;
+    return view;
+  }
+  const render = () =>
+    renderToStaticMarkup(
+      <I18nProvider locale="en" messages={en}>
+        <AccountStoreContext.Provider value={store}>
+          <Probe />
+        </AccountStoreContext.Provider>
+      </I18nProvider>,
+    );
+  return {
+    html: render(),
+    render,
+    change(name: "firstName" | "lastName" | "phone", value: string) {
+      change(name, value);
+    },
+    flushEffects() {
+      const effects = profileHooks.effects.splice(0);
+      for (const effect of effects) effect();
+    },
+    calls,
+    async submit() {
+      if (submit.current === null) throw new Error("Profile form did not render");
+      await submit.current({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>);
+    },
+  };
+}
+
+describe("profile phone submission with real useForm/account store", () => {
+  it.each(["Ada", ""])(
+    "dismisses the stale phone summary without moving focus; preserves other errors (firstName=%j)",
+    async (firstName) => {
+      let focused = "profile-phone";
+      vi.stubGlobal("document", {
+        getElementById: (id: string) => ({
+          focus() {
+            focused = id;
+          },
+        }),
+      });
+      try {
+        const profile = profileHarness("12", firstName);
+        profile.flushEffects();
+        await profile.submit();
+        const invalid = profile.render();
+        profile.flushEffects();
+        expect(focused).toBe(firstName === "" ? "profile-first-name" : "profile-phone");
+        expect(invalid).toContain('href="#profile-phone"');
+        expect(invalid).toContain("The number is too short");
+        if (firstName === "") expect(invalid).toContain('href="#profile-first-name"');
+        focused = "profile-phone";
+        profile.change("phone", "(50) 123-45-67");
+        const edited = profile.render();
+        profile.flushEffects();
+        expect(edited).not.toContain('href="#profile-phone"');
+        expect(edited).not.toContain("The number is too short");
+        if (firstName === "") expect(edited).toContain('href="#profile-first-name"');
+        else expect(edited).not.toContain('role="alert"');
+        expect(focused).toBe("profile-phone");
+        profile.change("phone", "(1");
+        profile.render();
+        await profile.submit();
+        expect(profile.render()).toContain('href="#profile-phone"');
+        profile.flushEffects();
+        expect(focused).toBe(firstName === "" ? "profile-first-name" : "profile-phone");
+        expect(profile.calls).toHaveLength(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it("shows stored E.164 as national text and sends E.164", async () => {
+    const profile = profileHarness("+380501234567");
+    expect(inputOf(profile.html, "profile-phone")).toContain('value="(50) 123-45-67"');
+    expect(profile.html).toContain(
+      "A number from another country: start with + and its country code.",
+    );
+    await profile.submit();
+    expect(profile.calls).toHaveLength(1);
+    expect(profile.calls[0]).toMatchObject({
+      method: "PATCH",
+      url: "/store/account/me",
+      body: { phone: "+380501234567" },
+    });
+  });
+
+  it("keeps a foreign country code in the request", async () => {
+    const profile = profileHarness("+12025550100");
+    expect(inputOf(profile.html, "profile-phone")).toContain('value="+1 202 555 0100"');
+    await profile.submit();
+    expect(profile.calls[0]?.body).toMatchObject({ phone: "+12025550100" });
+  });
+
+  it("refuses a short phone before any API call; its failure has a linked field message", async () => {
+    const profile = profileHarness("12");
+    await profile.submit();
+    expect(profile.calls).toHaveLength(0);
+    const html = renderToStaticMarkup(
+      <ProfileFormView
+        {...formBase}
+        failure={phoneFailure("phone", "too_short")}
+        values={{ firstName: "Ada", lastName: "S", phone: "(12)" }}
+        onValueChange={vi.fn()}
+      />,
+    );
+    expect(inputOf(html, "profile-phone")).toContain('aria-invalid="true"');
+    expect(html).toContain("§checkout.field.phone.error.too_short");
+    expect(html).toContain('href="#profile-phone"');
+  });
+
+  it("sends null for an empty phone", async () => {
+    const profile = profileHarness(null);
+    expect(inputOf(profile.html, "profile-phone")).toContain('value=""');
+    await profile.submit();
+    expect(profile.calls[0]?.body).toMatchObject({ phone: null });
   });
 });
