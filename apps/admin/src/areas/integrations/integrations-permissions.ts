@@ -16,6 +16,10 @@ export function canManageIntegrations(permissions: readonly string[] | null): bo
   return INTEGRATION_WRITE_OPERATIONS.every((operation) => canRun(permissions, operation));
 }
 
+export function canManageCodBankProfile(permissions: readonly string[] | null): boolean {
+  return canRun(permissions, "getCodBankProfile") && canRun(permissions, "putCodBankProfile");
+}
+
 export function useCanManageIntegrations(): boolean {
   const session = useSession();
   return canManageIntegrations(session.state.me?.permissions ?? null);

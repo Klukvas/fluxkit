@@ -33832,7 +33832,7 @@
     },
     "/admin/shipping/providers/{code}/settings": {
       "get": {
-        "description": "A provider with nothing saved yet answers `{}` and `updatedAt: null`.",
+        "description": "A provider with nothing saved yet answers `{}` and `updatedAt: null`. Carriers that require a COD payout profile also return its readiness and current version ID, never bank values.",
         "operationId": "ShippingProvidersController_getSettings",
         "parameters": [
           {
@@ -33871,6 +33871,42 @@
                       "nullable": true,
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "codBankProfile": {
+                      "description": "Current COD payout profile ID only, if the carrier requires one. Readiness does not enable COD.",
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["ready"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["missing"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [null]
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        }
+                      ]
                     }
                   },
                   "required": ["providerCode", "settings", "updatedAt", "updatedBy"],
@@ -33935,7 +33971,7 @@
         "x-fluxkit-permission": "shipping.manage"
       },
       "put": {
-        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
+        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. COD payout profile readiness, when present, is response-only. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
         "operationId": "ShippingProvidersController_putSettings",
         "parameters": [
           {
@@ -34003,6 +34039,42 @@
                       "nullable": true,
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "codBankProfile": {
+                      "description": "Current COD payout profile ID only, if the carrier requires one. Readiness does not enable COD.",
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["ready"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["missing"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [null]
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        }
+                      ]
                     }
                   },
                   "required": ["providerCode", "settings", "updatedAt", "updatedBy"],

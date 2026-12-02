@@ -375,3 +375,79 @@ test("the session ends while a key is typed: nothing typed stays in the page und
   await expect(apiKey.getByText("Not set", { exact: true })).toBeVisible();
   expect(secretOf((await fakeEmail(api)).integration, "api_key")?.state).toBe("not_set");
 });
+
+test("the COD payout dialog discards stale drafts, rereads uncertain saves and wipes on pagehide", async ({
+  page,
+  signIn,
+  owner,
+}) => {
+  const title = "Payout account for cash on delivery";
+  const list = await owner.get<IntegrationList>("/admin/integrations");
+  const novaPost = list.items.find((item) => item.providerCode === "nova_post");
+  if (novaPost === undefined) throw new Error("Nova Post is not installed in the browser fixture.");
+  const profile = {
+    id: "00000000-0000-4000-8000-000000000001",
+    createdAt: "2026-12-02T00:00:00.000Z",
+    contractNumber: "Synthetic current payout contract",
+    merchantTaxId: "0000000137",
+    iban: "UA890000000000000000000000000",
+    currency: "UAH",
+  };
+  let reads = 0;
+  const versions: number[] = [];
+  await page.route(`**/admin/integrations/${novaPost.id}/cod-bank-profile`, async (route) => {
+    if (route.request().method() === "GET") {
+      reads += 1;
+      await route.fulfill({ json: { profile: { ...profile, version: reads + 1 } } });
+      return;
+    }
+    const body = route.request().postDataJSON() as { expectedVersion: number; currency: string };
+    expect(body.currency).toBe("UAH");
+    versions.push(body.expectedVersion);
+    const stale = versions.length === 1;
+    await route.fulfill({
+      status: stale ? 409 : 503,
+      contentType: "application/problem+json",
+      json: {
+        type: "about:blank",
+        title: stale ? "Conflict" : "Unavailable",
+        status: stale ? 409 : 503,
+        code: stale ? "rule_violation" : "service_unavailable",
+        ...(stale ? { rule: "cod_bank_profile_version_stale" } : {}),
+      },
+    });
+  });
+  await signIn("owner");
+  await page.goto(`${SPA}/integrations`);
+  const open = page.getByRole("button", { name: title, exact: true });
+  await expect(open).toBeVisible();
+  expect(reads).toBe(0);
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: title });
+  const contract = dialog.getByLabel("COD contract number");
+  const password = dialog.getByLabel("Your current password");
+  const save = dialog.getByRole("button", { name: "Save payout account" });
+  await contract.fill("Synthetic discarded draft");
+  await password.fill("synthetic-step-up");
+  await save.click();
+  await expect(dialog.getByText("Current version: 3")).toBeVisible();
+  await expect(contract).toHaveValue(profile.contractNumber);
+  await expect(password).toHaveValue("");
+  expect(versions).toEqual([2]);
+
+  await password.fill("synthetic-step-up");
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(reads).toBe(2);
+  await dialog.getByRole("button", { name: "Read payout account again" }).click();
+  await expect(dialog.getByText("Current version: 4")).toBeVisible();
+  expect(versions).toEqual([2, 3]);
+
+  await password.fill("synthetic-pagehide-draft");
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog.getByText("Current version: 5")).toBeVisible();
+  await expect(password).toHaveValue("");
+  expect(versions).toEqual([2, 3]);
+});

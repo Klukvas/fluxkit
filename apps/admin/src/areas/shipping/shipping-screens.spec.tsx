@@ -1,4 +1,5 @@
 import type { AdminConfig, AdminShippingMethod } from "@fluxkit/api-client";
+import { createTranslator } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
 import {
   leftoverText,
@@ -12,10 +13,36 @@ import { MethodFormView } from "./method-form-view";
 import { MethodsView, type MethodListState } from "./methods-page";
 import { PricingFields } from "./pricing-fields";
 import { MAX_TIERS, emptyPricingValues } from "./pricing-form";
-import { CheckResult, ProviderNotEnabled, ProvidersView, SaveResult } from "./provider-pages";
+import {
+  CheckResult,
+  CodBankProfileReadiness,
+  ProviderNotEnabled,
+  ProvidersView,
+  SaveResult,
+} from "./provider-pages";
 
 const sentinel = sentinelTranslator();
 const noop = () => undefined;
+
+describe("COD profile readiness", () => {
+  it("renders readonly readiness, including the UUID only when saved", async () => {
+    const versionId = "00000000-0000-4000-8000-000000000001";
+    const t = createTranslator(await messagesForArea("en", MESSAGE_FILES), "en");
+    const ready = renderInRouter(
+      <CodBankProfileReadiness t={t} profile={{ status: "ready", versionId }} />,
+    );
+    expect(ready).toContain(t("ship.codProfile.ready"));
+    expect(ready).toContain(versionId);
+    expect(ready).toContain(t("ship.codProfile.stubOnly"));
+    expect(ready).not.toMatch(/<input|<button|<form/);
+    const missing = renderInRouter(
+      <CodBankProfileReadiness t={sentinel} profile={{ status: "missing", versionId: null }} />,
+    );
+    expect(missing).toContain("§ship.codProfile.missing");
+    expect(missing).not.toContain("§ship.codProfile.versionId");
+    expect(renderInRouter(<CodBankProfileReadiness t={sentinel} profile={undefined} />)).toBe("");
+  });
+});
 
 const config: AdminConfig = {
   defaultLocale: "uk",

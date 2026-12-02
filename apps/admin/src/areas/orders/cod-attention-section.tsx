@@ -108,6 +108,23 @@ export function CodAttentionView({
         {t("order.codList.title")}
       </h2>
       <p className="max-w-prose text-muted-foreground">{t("order.codList.intro")}</p>
+      {list.blockedProfiles && list.blockedProfiles.length > 0 ? (
+        <>
+          <h3 className="text-base font-semibold text-foreground">
+            {t("order.codList.blockedProfilesTitle")}
+          </h3>
+          <ul className="flex flex-col gap-2">
+            {list.blockedProfiles.map((row) => (
+              <li key={row.orderId}>
+                <OrderLink t={t} id={row.orderId} number={row.orderNumber} />
+                <p className="text-sm text-muted-foreground">
+                  {t("order.codList.profileUnavailable")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {list.items.length === 0 ? null : (
         <>
           <h3 className="text-base font-semibold text-foreground">

@@ -18,7 +18,8 @@
 #                     start naming the variable; with an invented key it must start and report nova_post, never print the
 #                     key, and send nothing to Nova Post at startup (the JWT is fetched on first use): the API runs with a
 #                     preloaded fetch wrapper that logs and refuses any request to a Nova Post host, and the log must show
-#                     the wrapper active and no such request
+#                     the wrapper active and no such request, including after a saved synthetic COD payout profile.
+#                     Freight settings expose profile readiness, but COD methods stay refused.
 # The email provider (ADR 0031 decision 4) has the same kind of observable, "Email provider loaded: <code|none>", and the
 # public flag `emailDelivery` of GET /store/config:
 #   providers-email-none start the API without EMAIL_PROVIDER (none), expect "none", emailDelivery false and no mention of fake
@@ -120,6 +121,11 @@ case "$mode" in
     fi
     grep -F "NOVA_POST_API_KEY is required" /tmp/fluxkit-matrix-api.log \
       || { echo "expected a startup error naming NOVA_POST_API_KEY" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    # shellcheck source=scripts/feature-matrix-cod.sh
+    . "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-cod.sh"
+    cod_require_test_database
+    node apps/api/dist/database/migrate.js
+    cod_create_owner
     # With an invented key: it starts, reports nova_post and the sandbox, never prints the key. No call is made at startup:
     # a preloaded wrapper of fetch (the plugin's only way to the network) logs and refuses any request to a Nova Post host.
     guard_dir="$(mktemp -d)"
@@ -137,7 +143,9 @@ globalThis.fetch = (input, init) => {
 console.log("matrix-guard: active");
 GUARD
     invented_key="matrix-invented-key-$(date +%s)-0000000000"
-    NOVA_POST_API_KEY="$invented_key" MATRIX_NODE_IMPORT="$guard_dir/no-nova-post.mjs" run_api "" "nova_post"
+    cod_dir="$guard_dir"
+    PAYMENT_COD_ENABLED=true PAYMENT_COD_MAX_AMOUNT=20000 NOVA_POST_API_KEY="$invented_key" \
+      MATRIX_NODE_IMPORT="$guard_dir/no-nova-post.mjs" run_api "" "nova_post"
     # Give anything started in the background at boot a moment to run before the log is read.
     sleep 3
     grep -F "Shipping providers loaded: nova_post" /tmp/fluxkit-matrix-api.log \
@@ -148,8 +156,9 @@ GUARD
       || { echo "the API log contains the Nova Post key" >&2; exit 1; }
     grep -F "matrix-guard: active" /tmp/fluxkit-matrix-api.log \
       || { echo "the fetch wrapper was not loaded into the API" >&2; cat /tmp/fluxkit-matrix-api.log >&2; exit 1; }
+    cod_step nova-post-profile
     ! grep -F "matrix-guard: refused" /tmp/fluxkit-matrix-api.log \
-      || { echo "the API sent a request to Nova Post at startup" >&2; exit 1; }
+      || { echo "the API sent a request to Nova Post" >&2; exit 1; }
     rm -rf "$guard_dir"
     ;;
   providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression)

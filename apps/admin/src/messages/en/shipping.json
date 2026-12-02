@@ -156,5 +156,10 @@
   "errors.reason.currency_not_supported": "This carrier does not collect cash on delivery in the shop currency.",
   "ship.form.codEnabled": "Offer cash on delivery",
   "ship.form.codEnabledHint": "Shoppers may pay the carrier on delivery with this method. The carrier must collect cash on delivery in the shop currency; the shop checks this when you save.",
-  "ship.form.codEnabledNoCarrier": "Cash on delivery needs a carrier: enter the carrier code first. Store pickup cannot be paid on delivery."
+  "ship.form.codEnabledNoCarrier": "Cash on delivery needs a carrier: enter the carrier code first. Store pickup cannot be paid on delivery.",
+  "ship.codProfile.title": "Cash-on-delivery payout account",
+  "ship.codProfile.ready": "A payout account is saved.",
+  "ship.codProfile.missing": "No payout account has been saved.",
+  "ship.codProfile.versionId": "Current version ID: {id}",
+  "ship.codProfile.stubOnly": "For Nova Post, a saved account does not enable live cash on delivery."
 }

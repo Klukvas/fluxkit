@@ -4,6 +4,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, notInArray } from "drizzle-orm";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { shipment, shippingProviderSetting } from "../../database/schema/index.js";
+import { currentCodBankProfileId } from "../../integrations/cod-bank-profile-metadata.js";
 
 export type ProviderSettingRow = typeof shippingProviderSetting.$inferSelect;
 
@@ -18,6 +19,10 @@ export class ShippingProviderSettingsRepository {
       .from(shippingProviderSetting)
       .where(eq(shippingProviderSetting.providerCode, providerCode));
     return row;
+  }
+
+  currentCodBankProfileId(providerCode: string): Promise<string | null> {
+    return currentCodBankProfileId(this.db, providerCode);
   }
 
   /** Creates or replaces the row of the provider, recording who saved it. One statement, so two saves cannot interleave. */
