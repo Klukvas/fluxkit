@@ -1,6 +1,8 @@
 # Changelog
 
 - Admin: shipping method codes stay whole on phones (the table scrolls); category names and "Add subcategory" in the tree are standalone link targets (its English accessible name now starts with the visible text); a direct visit to a not-yet-loaded screen shows a localized loading state; the Ukrainian shipping texts say "оформлення замовлення" instead of "checkout". No API, schema or config change.
+- Add the Heisenberg Ice client design (direction D, fresh green): token palette, self-hosted fonts, home sections, cards, uk/en messages and ice demo catalog under `clients/heisenberg-ice/`; selected by `FLUXKIT_CLIENT`, with design-independent functional header/catalog e2e checks and no template output change.
+
 - Client design folders (ADR 0065): build-time `FLUXKIT_CLIENT` overlay with exact file allowlists, SHA-256/git-blob checks, rollback of bytes and permission bits on apply failure, pre-read secret-filename/Docker-path/card-stem guards and strict UTF-8 secrets/PII scan, per-client CI builds and clean-checkout Docker selection; deploy keeps full-SHA image tags and refuses an existing different/missing `dev.fluxkit.client` label before any push (`template` is reserved). Empty selection preserves the template; mechanism only, no client design included.
 
 - Storefront header on phones (below `sm`): a long text logo wraps to at most two vertically centred lines instead of being cut, and when the header renders a menu the listed `language` control moves into the menu's panel like the theme switch (a navigation landmark named by `locale.switcher.label`); from `sm` nothing changes. Contract text in `docs/contracts/header-footer.md` (controls row). No API, schema, token or config change.

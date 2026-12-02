@@ -1,0 +1,111 @@
+{
+  "name": "heisenberg-ice",
+  "replaces": {
+    "packages/theme/src/brand-overrides.css": {
+      "sha256": "24bc17e44ebfe972554ab957a55e33534282fa280508184773ee9e02e2115403",
+      "blob": "2139aea3a0058984c770dc80a94380954c3c24ac"
+    },
+    "packages/theme/src/admin-overrides.css": {
+      "sha256": "75f9e74364035cff8e3d9dbc233fae3bc43306faa8492cfe5698ab74c6cecb59",
+      "blob": "4bf7ce684fc130d22d892613a9b5c581baa81461"
+    },
+    "packages/theme/src/email-theme.ts": {
+      "sha256": "dd2b687c9a65d1943fa6f9772fcd4e96ee71c532f4daf7a2f6cec6fcdccdbfa5",
+      "blob": "e1cdaccae1fa7569dc93ba5e577f17a9a50bc87b"
+    },
+    "packages/theme/src/theme-color.ts": {
+      "sha256": "75bf4462f6d9f236fa6d25e0795d3d8f4666415515dc024fb9570446315bd0ba",
+      "blob": "ca582ac49a973004e17ced621d0107a1301037a9"
+    },
+    "apps/storefront/src/config/home.ts": {
+      "sha256": "2961be8d51fb4009a9a1932bf53a823f57f333b5841bba7acc300d42a60a2d38",
+      "blob": "a747ffea9b25be58858205becf0c00182525f197"
+    },
+    "apps/storefront/src/config/slots.tsx": {
+      "sha256": "72f888d434547821737811a96a34016d89936ea648550cc1cb5b907faf43fe97",
+      "blob": "2c923dda7d8b6a3bd1cb723f5ea5e59574f8b36e"
+    },
+    "apps/storefront/src/config/custom-sections.ts": {
+      "sha256": "d1238e49f99ee01f0b4ff2247b68064662a7ca898b065aba7fde1bc1efd97939",
+      "blob": "c6f7aa2096e0c3a8052bae538581a404c035a467"
+    },
+    "apps/storefront/src/config/fonts.ts": {
+      "sha256": "c9bb9aecdbd0554805ec3e6d39e06220ac2c546258eb17084cde6d2d8388496d",
+      "blob": "9e76ae21f9d307a1e500ad0920575a3e6b14a1e9"
+    },
+    "apps/storefront/src/components/cards/custom.ts": {
+      "sha256": "a72426f09b8ccfa4c67816c1116c5089363fd6287b6af6efef4edaa05a2d0e28",
+      "blob": "73792fe9f631497a98cc2ccf8d4846ae3e5efd62"
+    },
+    "apps/storefront/src/messages-overrides/uk.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "blob": "0967ef424bce6791893e9a57bb952f80fd536e93"
+    },
+    "apps/storefront/src/messages-overrides/en.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "blob": "0967ef424bce6791893e9a57bb952f80fd536e93"
+    },
+    "apps/storefront/src/messages-extra/uk.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "blob": "0967ef424bce6791893e9a57bb952f80fd536e93"
+    },
+    "apps/storefront/src/messages-extra/en.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "blob": "0967ef424bce6791893e9a57bb952f80fd536e93"
+    },
+    "apps/admin/src/messages-overrides/uk.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "blob": "0967ef424bce6791893e9a57bb952f80fd536e93"
+    },
+    "apps/admin/src/messages-overrides/en.json": {
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "blob": "0967ef424bce6791893e9a57bb952f80fd536e93"
+    },
+    "seeds/src/index.ts": {
+      "sha256": "5990f20309a4e1147ce0bda1c385eb14c5e8a4a24e11d4db941196a3f76f1058",
+      "blob": "7a7db090b90b8abd273da157dda216125bdafff6"
+    },
+    "seeds/src/datasets.spec.ts": {
+      "sha256": "725b1fde22a201b1cffecf37177b24f75d3ead305838b87c4af97a6975ac9b5c",
+      "blob": "57ada44df32d88ba70b6d5167e0e349294333203"
+    },
+    "scripts/third-party-notices.mjs": {
+      "sha256": "19c3232d8b562a7e0a3ae39da8c5f7c898cd4a59364efd247c558ffad1ffe756",
+      "blob": "4e585459fe87ea82ef0b71dc9a9aace539f158d5"
+    }
+  },
+  "removes": {
+    "packages/theme/src/brand-overrides.upstream.spec.ts": {
+      "sha256": "ed509cb5797e52070ecdd273e39940349fb87e7df4b25eb053a4162fee9ac61f",
+      "blob": "730786d3de187bf0dfc590a8a15841d27e213d12"
+    },
+    "apps/storefront/src/config/slots.upstream.spec.ts": {
+      "sha256": "b0c42b09bc5dd362aa2e7e71d38a7d132cdb4ab4bbb1a33a2d24031c06d29675",
+      "blob": "bbe635f94bb3fa12346216abe79cb212a74daeec"
+    },
+    "apps/storefront/src/components/cards/custom.upstream.spec.ts": {
+      "sha256": "0d53a51cbcb8b681e37b655faefc8a14d0472b961e18d9fa93b86c0d3826efe1",
+      "blob": "0778637924398f1cda43311615e307862cb4e921"
+    },
+    "apps/storefront/src/lib/home-template-default.upstream.spec.ts": {
+      "sha256": "fc0fb5407b1fc17357e1783a5fbb8b60d06555f55ce29337784f8adb925808fb",
+      "blob": "27459c38a7c900b697164736e74832f771c45409"
+    },
+    "apps/storefront/e2e/tests/design-a.e2e.ts": {
+      "sha256": "33b557bb5c623d53f7be92b34eedd4786afa720139ef5d178480b433026f9bfb",
+      "blob": "39af6a58174182edfad3f3bb3f387e90dfeafe27"
+    },
+    "apps/storefront/e2e/tests/design-b.e2e.ts": {
+      "sha256": "c13063d11a09ad1cca22f1cc2fd14ea1148fc5d4688e5b02f8fd70f9fb7c350e",
+      "blob": "941e306f3f0907c47b4bb98d00afcf9013fa2140"
+    },
+    "apps/storefront/e2e/tests/home-banners.e2e.ts": {
+      "sha256": "d9fbcd2361d494069ef94f4402711007cd6c32599bc151c0bc2d023ed125ba83",
+      "blob": "bcb16a9c289076e737b5366254180ea3cf17efbf"
+    },
+    "apps/storefront/e2e/tests/playful-home.e2e.ts": {
+      "sha256": "131a64e1d895501e208081a51587d9064b05e9e020d095d80eb9227fdd57c8ec",
+      "blob": "71e699fa7745e7cd9a61f9c48065b062ce2506c9"
+    }
+  }
+}
