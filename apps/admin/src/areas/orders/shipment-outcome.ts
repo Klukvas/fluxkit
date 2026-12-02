@@ -84,7 +84,20 @@ export function describeShipmentProblem(
 
 /** The fields of the create form a `400` can name (`errors[].path`), and the form field each belongs to. */
 export function createFieldOfPath(path: string): string {
-  return path.startsWith("declaredValue") ? "declaredValue" : path;
+  if (path === "declaredValue" || path.startsWith("declaredValue.")) return "declaredValue";
+  return path.startsWith("codAmount.") ? "codAmount" : path;
+}
+
+export function describeManualWaybillProblem(
+  status: number,
+  problem: ProblemDetails,
+  retryAfter: string | null,
+): MessageDescriptor {
+  if (problem.code === "rule_violation" && problem.rule === "cod_amount_mismatch") {
+    return { key: "shipment.manual.amountMismatch" };
+  }
+  if (problem.code === "conflict") return { key: "shipment.manual.trackingConflict" };
+  return describeShipmentProblem(status, problem, retryAfter);
 }
 
 /** A `400` of the create route on the form's fields; what has no field goes to the summary. */
@@ -109,6 +122,8 @@ export type ShipmentNotice =
   | { kind: "failed"; reason: string; providerCodes: string[] }
   | { kind: "unknownCreate" }
   | { kind: "lostCreate" }
+  | { kind: "manualRecorded"; trackingNumber: string }
+  | { kind: "lostManualRecord" }
   | { kind: "reconciled"; found: boolean }
   | { kind: "refreshed" }
   | { kind: "cancelled" }

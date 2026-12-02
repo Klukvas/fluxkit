@@ -62,6 +62,7 @@ function wordsOnly(html: string): string {
 function shipment(overrides: Partial<AdminShipment> = {}): AdminShipment {
   return {
     id: "s1",
+    origin: "api",
     status: "delivered",
     providerCode: "fake",
     providerService: null,
@@ -117,6 +118,7 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     paymentMethod: "cod",
     shipments: [shipment()],
     codShipmentId: "s1",
+    codCollection: "carrier",
     codClosureDisposition: null,
     codClosureEvidence: null,
     codPayout: null,

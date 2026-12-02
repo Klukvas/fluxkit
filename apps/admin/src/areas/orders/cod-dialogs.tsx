@@ -93,18 +93,25 @@ export function DispatchCodDialog({
   orderNumber,
   tracking,
   amountText,
+  manual = false,
   error,
   errorRef,
   busy,
   onConfirm,
   onClose,
-}: DialogBase & { tracking: string; amountText: string; onConfirm: () => void }) {
+}: DialogBase & { tracking: string; amountText: string; manual?: boolean; onConfirm: () => void }) {
   return (
     <ConfirmDialog
       open={open}
       busy={busy}
       title={t("order.cod.dispatch.title", { number: orderNumber })}
-      description={t("order.cod.dispatch.description", { tracking, amount: amountText })}
+      description={t(
+        manual ? "order.cod.dispatch.manualDescription" : "order.cod.dispatch.description",
+        {
+          tracking,
+          amount: amountText,
+        },
+      )}
       confirmLabel={busy ? t("order.dialog.sending") : t("order.cod.dispatch.submit")}
       cancelLabel={t("order.dialog.cancel")}
       onClose={onClose}

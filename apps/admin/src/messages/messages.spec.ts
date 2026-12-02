@@ -320,6 +320,7 @@ describe("message keys used in the source", () => {
       "closeCodOrder",
       "resolveCodAttention",
       "createShipment",
+      "recordManualShipment",
       "reconcileShipment",
       "cancelShipment",
       "refreshShipment",

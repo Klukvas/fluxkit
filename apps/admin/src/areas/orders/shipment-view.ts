@@ -125,7 +125,7 @@ const HAS_WAYBILL: readonly ShipmentStatus[] = [
  * of an order awaiting dispatch can be confirmed absent by a person.
  */
 export function offeredShipmentActions(
-  shipment: Pick<AdminShipment, "status" | "createdAt" | "cod" | "operation">,
+  shipment: Pick<AdminShipment, "status" | "createdAt" | "cod" | "operation" | "origin">,
   permissions: readonly string[] | null,
   now: Date,
   orderStatus: AdminOrder["status"],
@@ -135,12 +135,13 @@ export function offeredShipmentActions(
     now.getTime() - new Date(shipment.createdAt).getTime() >= STALE_PENDING_MS;
   const cod = shipment.cod !== null;
   const codOpen = cod && orderStatus === "awaiting_payment";
+  const api = shipment.origin === "api";
   const wanted: Record<ShipmentAction, boolean> = {
-    reconcile: shipment.status === "unknown" || stalePending,
-    label: HAS_WAYBILL.includes(shipment.status),
+    reconcile: api && (shipment.status === "unknown" || stalePending),
+    label: api && HAS_WAYBILL.includes(shipment.status),
     refresh: TRACKED.includes(shipment.status),
     cancel: shipment.status === "created" && (!cod || (codOpen && shipment.operation === null)),
-    confirmAbsent: codOpen && shipment.operation !== null,
+    confirmAbsent: api && codOpen && shipment.operation !== null,
   };
   return SHIPMENT_ACTIONS.filter(
     (action) => wanted[action] && canRun(permissions, SHIPMENT_ACTION_OPERATIONS[action]),
@@ -154,19 +155,30 @@ export function offeredShipmentActions(
  * - `exists`: an active shipment already exists (an `unknown` one included: never a second create);
  * - `not_paid`: the form is shown but off until the order is paid (only a `paid` order ships; a cash-on-delivery order
  *   ships while it awaits dispatch, `awaiting_payment`, ADR 0063 §6, and the label is prepared before any payment);
- * - `ready`: the form is on.
+ * - `ready`: the carrier API form is on;
+ * - `manual_ready`: record a cabinet waybill instead; hidden when dispatch is not awaiting a new waybill.
  */
 export type CreateGate =
   | { kind: "hidden" }
   | { kind: "no_carrier" }
   | { kind: "exists"; shipment: AdminShipment }
   | { kind: "not_paid"; status: AdminOrder["status"] }
-  | { kind: "ready" };
+  | { kind: "ready" }
+  | { kind: "manual_ready" };
 
 export function createGate(
-  order: Pick<AdminOrder, "status" | "shipping" | "shipments" | "paymentMethod">,
+  order: Pick<AdminOrder, "status" | "shipping" | "shipments" | "paymentMethod" | "codCollection">,
   permissions: readonly string[] | null,
 ): CreateGate {
+  if (order.codCollection === "manual") {
+    return canRun(permissions, "recordManualShipment") &&
+      order.status === "awaiting_payment" &&
+      order.shipping !== null &&
+      order.shipping.providerCode !== null &&
+      activeShipment(order.shipments) === null
+      ? { kind: "manual_ready" }
+      : { kind: "hidden" };
+  }
   if (!canRun(permissions, "createShipment")) return { kind: "hidden" };
   if (order.shipping === null || order.shipping.providerCode === null)
     return { kind: "no_carrier" };

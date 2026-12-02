@@ -16,6 +16,10 @@ describe("withLazyReasonFallback", () => {
       "Something went wrong Code: cod_waybill_pending",
     );
     expect(t("errors.reason.carrier_no_cod")).toBe("Something went wrong Code: carrier_no_cod");
+    for (const code of ["cod_manual_waybill", "not_cod_manual"]) {
+      const descriptor = describeFieldError(code);
+      expect(t(descriptor.key)).toBe(`Something went wrong Code: ${code}`);
+    }
     expect(t("errors.reason.required")).toBe("Required");
   });
 

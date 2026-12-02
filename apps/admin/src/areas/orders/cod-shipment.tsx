@@ -8,7 +8,7 @@ import { moneyText, type MoneyContext } from "./order-view";
  */
 export function codShipmentItems(
   t: Translator,
-  shipment: Pick<AdminShipment, "cod" | "codConfirmed" | "operation">,
+  shipment: Pick<AdminShipment, "cod" | "codConfirmed" | "operation" | "origin">,
   money: MoneyContext,
   date: (value: string) => string,
 ): DescriptionListItem[] {
@@ -17,7 +17,11 @@ export function codShipmentItems(
     { id: "cod", term: t("shipment.field.cod"), description: moneyText(shipment.cod, money) },
     {
       id: "codConfirmed",
-      term: t("shipment.field.codConfirmed"),
+      term: t(
+        shipment.origin === "manual"
+          ? "shipment.manual.amountConfirmed"
+          : "shipment.field.codConfirmed",
+      ),
       description:
         shipment.codConfirmed === null ? (
           <span className="text-muted-foreground">{t("shipment.field.codNotConfirmed")}</span>

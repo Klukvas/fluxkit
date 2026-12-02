@@ -574,6 +574,7 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
         open={dialog.kind === "dispatchCod"}
         orderNumber={order.number}
         tracking={dispatchableCodShipment(order)?.trackingNumber ?? ""}
+        manual={order.codCollection === "manual"}
         amountText={amountText}
         error={dialog.kind === "dispatchCod" ? topError : null}
         errorRef={errorRef}

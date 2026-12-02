@@ -10,6 +10,7 @@ import { formatDateTime } from "../../lib/format";
 import { dispatchShipment } from "./cod-forms";
 import { codAttentionKey, sortedAttention } from "./cod-view";
 import { moneyText, type MoneyContext } from "./order-view";
+import { activeShipment } from "./shipment-view";
 
 /**
  * The cash-on-delivery part of the order detail (ADR 0063): what the carrier collects, the dispatch shipment, the payout
@@ -33,6 +34,9 @@ function stageKey(order: AdminOrder): string {
   if (order.codClosureDisposition !== null) return "closed";
   switch (order.status) {
     case "awaiting_payment":
+      if (order.codCollection === "manual") {
+        return activeShipment(order.shipments) === null ? "awaitingManual" : "manualRecorded";
+      }
       return "awaiting";
     case "fulfilled_unpaid":
       return "dispatched";

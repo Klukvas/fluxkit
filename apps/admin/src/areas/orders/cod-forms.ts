@@ -3,6 +3,7 @@ import type {
   AdminOrder,
   CloseAdminCodOrderBody,
   ConfirmAdminShipmentAbsentBody,
+  RecordManualAdminShipmentBody,
   ResolveAdminCodAttentionBody,
   SettleAdminCodOrderBody,
 } from "@fluxkit/api-client";
@@ -69,6 +70,32 @@ export type SettlePlan =
 
 function moneyIssue(reason: string, exponent: number): MessageDescriptor {
   return { key: `shipment.money.${reason}`, values: { decimals: exponent } };
+}
+
+export const EMPTY_MANUAL_WAYBILL = { trackingNumber: "", codAmount: "" };
+export type ManualWaybillValues = typeof EMPTY_MANUAL_WAYBILL;
+export type ManualWaybillIssues = Partial<Record<keyof ManualWaybillValues, MessageDescriptor>>;
+export const MANUAL_WAYBILL_FIELDS = ["trackingNumber", "codAmount"] as const;
+
+/** Core's CARRIER_REFERENCE_PATTERN (the SPA does not bundle core). */
+export const MANUAL_WAYBILL_NUMBER_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function planManualWaybill(
+  values: ManualWaybillValues,
+  currency: string,
+  exponent: number,
+): { ok: true; body: RecordManualAdminShipmentBody } | { ok: false; issues: ManualWaybillIssues } {
+  const issues: ManualWaybillIssues = {};
+  const trackingNumber = values.trackingNumber.trim();
+  if (trackingNumber === "") issues.trackingNumber = { key: "errors.reason.required" };
+  else if (!MANUAL_WAYBILL_NUMBER_PATTERN.test(trackingNumber)) {
+    issues.trackingNumber = { key: "shipment.manual.numberFormat" };
+  }
+  const amount = parseMoneyInput(values.codAmount, exponent);
+  if (!amount.ok) issues.codAmount = moneyIssue(amount.reason, exponent);
+  if (!amount.ok || issues.trackingNumber !== undefined) return { ok: false, issues };
+  // The target amount is intentionally not an input here. The API compares the re-entered amount under its lock.
+  return { ok: true, body: { trackingNumber, codAmount: { amount: amount.amount, currency } } };
 }
 
 /**

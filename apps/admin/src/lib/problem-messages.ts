@@ -62,6 +62,8 @@ export const ORDER_AREA_REASON_CODES = [
   "operation_in_progress",
   "no_open_operation",
   "not_cod_shipment",
+  "cod_manual_waybill",
+  "not_cod_manual",
   "cod_order_not_open",
   "cod_dispatch_deadline_passed",
   "waybill_not_found",
