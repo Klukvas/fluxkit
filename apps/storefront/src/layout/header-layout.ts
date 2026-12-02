@@ -30,8 +30,8 @@ export type HeaderBlockName = "menu" | "logo" | "navigation" | "search" | "contr
 
 /**
  * The client islands of the controls group: the language list, the theme menu (Light / Dark / System, only while `showToggle`
- * of `config/theme.ts` is true; below `sm` it moves into the menu's panel when the header has a menu, so a phone's row keeps
- * room for the logo), the cart icon with its count, the account menu.
+ * of `config/theme.ts` is true), the cart icon with its count, the account menu. Below `sm` language and theme move into the
+ * menu's panel when the header renders a menu, so a phone's row keeps room for the logo.
  */
 export type HeaderControlName = "language" | "theme" | "cart" | "account";
 
@@ -85,11 +85,17 @@ export type PanelAlign = "start" | "end";
 
 /**
  * `withTheme` on `menu`: the panel also holds the theme switch below `sm`, where the `theme` control is hidden; `themeInMenu`
- * on `controls` says the same from the control's side. `picker` is the `navigation` block in `picker` mode (from `xl` only, so
- * the `theme` control shows next to it and its panel needs no switch).
+ * on `controls` says the same from the control's side. `withLanguage` / `languageInMenu` do the same for the language list.
+ * `picker` is the `navigation` block in `picker` mode (from `xl` only, so language and theme show next to it).
  */
 export type HeaderBlockView =
-  | { kind: "menu"; links: readonly HeaderLink[]; align: PanelAlign; withTheme: boolean }
+  | {
+      kind: "menu";
+      links: readonly HeaderLink[];
+      align: PanelAlign;
+      withTheme: boolean;
+      withLanguage: boolean;
+    }
   | {
       kind: "picker";
       categories: readonly HeaderCategoryLink[];
@@ -99,7 +105,12 @@ export type HeaderBlockView =
   | { kind: "logo" }
   | { kind: "navigation"; links: readonly HeaderLink[] }
   | { kind: "search" }
-  | { kind: "controls"; controls: readonly HeaderControlName[]; themeInMenu: boolean };
+  | {
+      kind: "controls";
+      controls: readonly HeaderControlName[];
+      themeInMenu: boolean;
+      languageInMenu: boolean;
+    };
 
 /**
  * Where the menu's panel (`w-max min-w-48`, absolutely placed under its button) opens. Below `lg` the logo grows
@@ -210,12 +221,22 @@ export function headerView(
   );
   const hasMenu = config.blocks.includes("menu") && links.length > 0;
   const themeInMenu = hasMenu && config.blocks.includes("controls") && controls.includes("theme");
+  const languageInMenu =
+    hasMenu && config.blocks.includes("controls") && controls.includes("language");
   const align = menuPanelAlign(config);
   const blocks: HeaderBlockView[] = [];
   for (const name of config.blocks) {
     switch (name) {
       case "menu":
-        if (hasMenu) blocks.push({ kind: "menu", links, align, withTheme: themeInMenu });
+        if (hasMenu) {
+          blocks.push({
+            kind: "menu",
+            links,
+            align,
+            withTheme: themeInMenu,
+            withLanguage: languageInMenu,
+          });
+        }
         break;
       case "navigation":
         if (links.length === 0) break;
@@ -237,7 +258,8 @@ export function headerView(
         if (input.searchEnabled) blocks.push({ kind: "search" });
         break;
       case "controls":
-        if (controls.length > 0) blocks.push({ kind: "controls", controls, themeInMenu });
+        if (controls.length > 0)
+          blocks.push({ kind: "controls", controls, themeInMenu, languageInMenu });
         break;
       default: {
         const unknown: never = name;

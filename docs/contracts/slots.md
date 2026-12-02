@@ -56,7 +56,8 @@ card, 320, 375, 1280 px) and no overflowing link or overlapping column in the fo
   one-line bar it measured 97 px tall in review) and takes more of a phone's screen. `scroll-padding-top` (`app/globals.css`, 5 rem =
   80 px below `lg`) does NOT grow with it: an anchor or a focused field can land under the header. There is no fork-owned stylesheet for
   the storefront yet, so a fork with a bar either keeps it short, shows it only from `lg` (`max-lg:hidden` on the bar), or raises
-  `scroll-padding-top` in `app/globals.css` (a core edit).
+  `scroll-padding-top` in `app/globals.css` (a core edit). Without JavaScript or before hydration, a bar shown below `lg` can push
+  the phone menu past a short viewport because its CSS height cap assumes only the header row's height.
 - `product-card.actions` focus order: on `grid` the actions come before the brand link and the title in the DOM, as they come first on
   screen (the image is above the text); on `list` they come after the price, at the row's end. While an action has the focus, the whole
   card shows its `focus-within` outline, as for the title and brand links.

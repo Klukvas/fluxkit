@@ -23,7 +23,7 @@ import { CartBadge } from "./cart-badge";
 import { HeaderDisclosure, menuItem } from "./header-menu";
 import { HeaderSearchToggle } from "./header-search-toggle";
 import { ChevronDownIcon, MenuIcon, MoonIcon, SunIcon } from "./icons";
-import { LocaleSwitcher } from "./locale-switcher";
+import { LocaleSwitcher, MenuLanguage } from "./locale-switcher";
 import { SearchBox } from "./search-box";
 import { ThemeSwitch, type ThemeSwitchLabels } from "./theme-switch";
 
@@ -71,11 +71,13 @@ function MenuBlock({
   links,
   align,
   withTheme,
+  withLanguage,
   context,
 }: {
   links: readonly HeaderLink[];
   align: PanelAlign;
   withTheme: boolean;
+  withLanguage: boolean;
   context: HeaderContext;
 }) {
   const { t } = context;
@@ -91,6 +93,7 @@ function MenuBlock({
           <LinkItems links={links} />
         </ul>
       </nav>
+      {withLanguage ? <MenuLanguage /> : null}
       {withTheme ? <MenuTheme context={context} /> : null}
     </HeaderDisclosure>
   );
@@ -191,12 +194,16 @@ function NavigationBlock({ links, t }: { links: readonly HeaderLink[]; t: Transl
   );
 }
 
-function control(name: HeaderControlName, themeInMenu: boolean, context: HeaderContext): ReactNode {
+function control(
+  name: HeaderControlName,
+  view: Extract<HeaderBlockView, { kind: "controls" }>,
+  context: HeaderContext,
+): ReactNode {
   switch (name) {
     case "language":
-      return <LocaleSwitcher key={name} />;
+      return <LocaleSwitcher key={name} languageInMenu={view.languageInMenu} />;
     case "theme":
-      return <ThemeControl key={name} themeInMenu={themeInMenu} context={context} />;
+      return <ThemeControl key={name} themeInMenu={view.themeInMenu} context={context} />;
     case "cart":
       return <CartBadge key={name} />;
     case "account":
@@ -218,6 +225,7 @@ function block(view: HeaderBlockView, context: HeaderContext): ReactNode {
           links={view.links}
           align={view.align}
           withTheme={view.withTheme}
+          withLanguage={view.withLanguage}
           context={context}
         />
       );
@@ -248,7 +256,7 @@ function block(view: HeaderBlockView, context: HeaderContext): ReactNode {
     case "controls":
       return (
         <div key={view.kind} className="fk-header-end">
-          {view.controls.map((name) => control(name, view.themeInMenu, context))}
+          {view.controls.map((name) => control(name, view, context))}
         </div>
       );
     default: {
@@ -262,7 +270,7 @@ function block(view: HeaderBlockView, context: HeaderContext): ReactNode {
  * Server-rendered header, ONE row of controls in every language (owner request 2026-11-02). Its blocks and their order come
  * from `config/header.ts` through `headerView` (`layout/header-layout.ts`, plan L3); the defaults: the menu button (below `xl`),
  * the logo (`brand-logo.tsx`, `config/brand.ts`), the "Categories" picker (from `xl`, `PickerBlock`), the search box (in the row from `lg`; below it a search icon that opens a full-width second row, `HeaderSearchToggle`), then
- * the language, theme, cart and account icons. Below `lg` the header is sticky (`.fk-site-header`: the cart count stays in view
+ * the language, theme, cart and account icons (language and theme move into the menu below `sm` when listed). Below `lg` the header is sticky (`.fk-site-header`: the cart count stays in view
  * while scrolling; `scroll-padding-top` keeps anchors and focused fields out from under it). In the `row` display the main
  * navigation exists twice in the markup (inline from `xl`, or the picker, and inside the menu); one of them is always
  * `display: none`, so assistive technology meets one. `categories` is `null` when the API could not be read

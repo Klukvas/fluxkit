@@ -27,7 +27,7 @@
     "page": "*",
     "selector": "header.banner",
     "property": "screenshot",
-    "reason": "plan 2026-11-15-header-categories-position (owner's choice C): from xl the header reads logo, Categories, search, controls instead of Categories, logo; the header is masked at 1280 (computed styles identical; the 390 frames are unchanged)"
+    "reason": "client folders plan PR 1 (phone header): below sm the text logo wraps to two smaller lines and the language list moves into the menu's panel; the header is masked in the screenshots (desktop headers are unchanged and still guarded by their computed styles, which masks do not affect)"
   },
   {
     "page": "*",
@@ -3047,5 +3047,41 @@
     "selector": "home.hero",
     "property": "screenshot",
     "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): element shot left out (taken on home only): the hero heading takes the display role and the demo picture is new, so the hero changes size; its computed styles are still recorded"
+  },
+  {
+    "page": "home-390",
+    "selector": "header.first-link",
+    "property": "font-size",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "home-390",
+    "selector": "header.first-link",
+    "property": "line-height",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "home-390",
+    "selector": "header.first-link",
+    "property": "letter-spacing",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "header.first-link",
+    "property": "font-size",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "header.first-link",
+    "property": "line-height",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "header.first-link",
+    "property": "letter-spacing",
+    "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
   }
 ]

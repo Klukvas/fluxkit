@@ -224,6 +224,76 @@ test("the header is one row of controls at 1280 in uk and en, and at 390 the con
   }
 });
 
+for (const [kind, name] of [
+  ["multiword", "The Extraordinary Demo Shop With A Very Long Multiword Name"],
+  ["unbroken", "ExtraordinaryDemoShopWithAnExceptionallyLongUnbrokenName"],
+] as const) {
+  test(`a long ${kind} logo wraps to two lines on phones and truncates on one line from sm`, async ({
+    page,
+  }) => {
+    await page.goto("/en");
+    await waitForHydration(page);
+    await expect(
+      page.getByRole("banner").getByText("Loading the account", { exact: true }),
+    ).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
+    const logo = page.locator("header .fk-logo");
+    test.skip(
+      (await logo.locator(".fk-logo-image").count()) > 0,
+      "Text wrapping does not apply to the configured image logo.",
+    );
+    await page.evaluate((text) => {
+      const span = document.querySelector("header .fk-logo > span");
+      if (span === null) throw new Error("Missing text logo span");
+      span.textContent = text;
+    }, name);
+
+    for (const width of [320, 375, 640]) {
+      await page.setViewportSize({ width, height: 800 });
+      const metrics = await logo.evaluate((link) => {
+        const span = link.querySelector("span");
+        if (span === null) throw new Error("Missing text logo span");
+        const rect = link.getBoundingClientRect();
+        const style = getComputedStyle(link);
+        return {
+          height: rect.height,
+          textHeight: span.getBoundingClientRect().height,
+          lineHeight: Number.parseFloat(getComputedStyle(span).lineHeight),
+          textOverflow: style.textOverflow,
+          whiteSpace: style.whiteSpace,
+          overflowX: style.overflowX,
+          isTruncated: link.scrollWidth > link.clientWidth,
+          rowOffsets: [...document.querySelectorAll("header .fk-header-row > *")]
+            .filter((element) => element.getBoundingClientRect().width > 0)
+            .map((element) => Math.abs(element.getBoundingClientRect().top - rect.top)),
+          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(metrics.height, `${width}: logo touch target`).toBeGreaterThanOrEqual(44);
+      expect(metrics.pageOverflow, `${width}: no horizontal page overflow`).toBe(0);
+      expect(metrics.rowOffsets.length).toBeGreaterThan(1);
+      for (const offset of metrics.rowOffsets) {
+        expect(offset, `${width}: header controls stay beside the logo`).toBeLessThanOrEqual(1);
+      }
+      if (width < 640) {
+        expect(metrics.textHeight, `${width}: wraps beyond one line`).toBeGreaterThan(
+          metrics.lineHeight,
+        );
+        expect(metrics.textHeight, `${width}: at most two lines`).toBeLessThanOrEqual(
+          2 * metrics.lineHeight + 1,
+        );
+      } else {
+        expect(metrics.textHeight).toBeLessThanOrEqual(metrics.lineHeight + 1);
+        expect(metrics.height).toBeCloseTo(metrics.lineHeight, 0);
+        expect(metrics.textOverflow).toBe("ellipsis");
+        expect(metrics.whiteSpace).toBe("nowrap");
+        expect(metrics.overflowX).toBe("hidden");
+        expect(metrics.isTruncated).toBe(true);
+      }
+    }
+  });
+}
+
 test("the header in Ukrainian: one dropdown open at a time, panels inside a 390 px screen, sign-out from the account menu", async ({
   page,
   shopper,
@@ -234,16 +304,16 @@ test("the header in Ukrainian: one dropdown open at a time, panels inside a 390 
   await expect(page.getByRole("banner").getByRole("link", { name: /^Кошик/ })).toHaveAccessibleName(
     /товарів у кошику/,
   );
-  const language = page.getByRole("button", { name: "Мова сайту: Українська" });
+  const menu = page.getByRole("banner").getByRole("button", { name: "Меню", exact: true });
   const account = page.getByRole("banner").getByRole("button", { name: "Акаунт: Api" });
-  await language.click();
+  await menu.click();
   await expect(page.getByRole("link", { name: "English" })).toBeVisible();
   for (const panel of await page.locator("header details[open] > div").all()) {
     const box = await panel.boundingBox();
     expect(box !== null && box.x >= 0 && box.x + box.width <= 390).toBe(true);
   }
   await account.click();
-  await expect(language).toHaveAttribute("aria-expanded", "false");
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("link", { name: "English" })).toBeHidden();
   await expect(page.getByRole("link", { name: "Мої замовлення" })).toBeVisible();
   const box = await page.locator("header details[open] > div").boundingBox();
