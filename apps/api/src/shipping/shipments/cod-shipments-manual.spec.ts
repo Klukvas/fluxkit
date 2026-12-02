@@ -4,6 +4,7 @@ import type { PlacedForAdmin } from "../../test/admin-orders-world.js";
 import { CodShipments } from "../../test/cod-shipment-world.js";
 import { http } from "../../test/http.js";
 import { ShipmentWorld, type ShipmentAnswer } from "../../test/shipment-world.js";
+import { ShipmentTrackingService } from "./shipment-tracking.service.js";
 
 const HOUR_MS = 3_600_000;
 
@@ -32,13 +33,14 @@ describe("Manual COD shipments (real Postgres)", () => {
     codAmount: { amount: order.total, currency: "UAH" },
   });
 
-  const record = (order: PlacedForAdmin, body: unknown = bodyFor(order)) =>
-    http<ShipmentAnswer>(
-      world.orders.owner.baseUrl,
-      "POST",
-      `/admin/orders/${order.id}/shipments/manual`,
-      { body },
-    );
+  const record = (
+    order: PlacedForAdmin,
+    body: unknown = bodyFor(order),
+    running = world.orders.owner,
+  ) =>
+    http<ShipmentAnswer>(running.baseUrl, "POST", `/admin/orders/${order.id}/shipments/manual`, {
+      body,
+    });
 
   async function recorded(order: PlacedForAdmin, number = randomUUID()) {
     const result = await record(order, bodyFor(order, number));
@@ -53,6 +55,37 @@ describe("Manual COD shipments (real Postgres)", () => {
   }
 
   const totalCarrierCalls = () => Object.values(world.provider().calls).reduce((a, b) => a + b, 0);
+
+  it("allows sender profile edits with an open cabinet waybill but not with an open API waybill", async () => {
+    const manual = await recorded(await place());
+    const save = (senderName: string) =>
+      http(
+        world.orders.owner.baseUrl,
+        "PUT",
+        `/admin/shipping/providers/${manual.providerCode}/settings`,
+        {
+          body: { settings: { senderName } },
+        },
+      );
+    try {
+      const saved = await save("Sender One");
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect(saved.body).toMatchObject({ settings: { senderName: "Sender One" } });
+      const api = await world.created((await world.paid("pickup")).id);
+      expect(api).toMatchObject({
+        providerCode: manual.providerCode,
+        origin: "api",
+        status: "created",
+      });
+      const refused = await save("Sender Two");
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ rule: "shipping_profile_work_open" });
+    } finally {
+      await world.pool.query("delete from shipping_provider_setting where provider_code = $1", [
+        manual.providerCode,
+      ]);
+    }
+  });
 
   it("blocks API creation before any carrier call, then records the manual number with holds, its first journal entry, event and audit", async () => {
     const order = await place();
@@ -155,6 +188,8 @@ describe("Manual COD shipments (real Postgres)", () => {
       { ...valid, trackingNumber: "not a waybill" },
       { ...valid, trackingNumber: "x".repeat(65) },
       { ...valid, codAmount: { ...valid.codAmount, amount: 1.5 } },
+      { ...valid, codAmount: { ...valid.codAmount, amount: -1 } },
+      { ...valid, codAmount: { ...valid.codAmount, amount: 1_000_000_000_001 } },
       { ...valid, codAmount: { ...valid.codAmount, confirmed: true } },
     ]) {
       expect((await record(order, invalid)).status).toBe(400);
@@ -206,6 +241,81 @@ describe("Manual COD shipments (real Postgres)", () => {
     expect(await cod.reservations(released.id)).toEqual([{ status: "expired", held: false }]);
   });
 
+  it("serializes concurrent record requests on two API connections and records one event and audit entry", async () => {
+    const order = await place();
+    const holder = await world.pool.connect();
+    let pending: ReturnType<typeof record>[] = [];
+    try {
+      await holder.query("begin");
+      await holder.query("select id from sales_order where id = $1 for update", [order.id]);
+      pending = [
+        record(order, bodyFor(order)),
+        record(order, bodyFor(order), world.orders.manager),
+      ];
+      await expect
+        .poll(
+          async () => {
+            const waiting = await world.pool.query<{ count: number }>(
+              `select count(*)::int as count from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'
+                and query ilike '%sales_order%for update%'`,
+            );
+            return waiting.rows[0]?.count;
+          },
+          { timeout: 5_000 },
+        )
+        .toBe(2);
+    } finally {
+      try {
+        await holder.query("rollback");
+      } finally {
+        holder.release();
+        await Promise.allSettled(pending);
+      }
+    }
+    const results = await Promise.all(pending);
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(results.find(({ status }) => status === 409)?.body.rule).toBe("shipment_exists");
+    const { id } = await cod.onlyShipment(order.id);
+    expect(await world.events(id)).toEqual([expect.objectContaining({ type: "shipment.created" })]);
+    const audit = await world.pool.query(
+      "select detail from admin_audit_event where target_id = $1 and action = 'shipment.manual_recorded'",
+      [order.id],
+    );
+    expect(audit.rows).toEqual([{ detail: { shipmentId: id } }]);
+  });
+
+  it("lists actionable manual orders by deadline, restores a task on cancellation and drops it at expiry before the sweep", async () => {
+    const later = await place();
+    const sooner = await place();
+    const carrier = await cod.place();
+    const cancelled = await place();
+    expect((await world.orders.cancel(cancelled.id)).status).toBe(200);
+    const deadline = new Date(world.clock.now().getTime() + HOUR_MS);
+    await cod.setDeadline(sooner.id, deadline);
+    const cases = [later, sooner, carrier, cancelled].map(({ id }) => id);
+    const tasks = async () => {
+      const result = await http<{
+        manualWaybillsNeeded: { orderId: string; orderNumber: string; expiresAt: string }[];
+      }>(world.orders.owner.baseUrl, "GET", "/admin/cod-attention");
+      expect(result.status).toBe(200);
+      return result.body.manualWaybillsNeeded.filter(({ orderId }) => cases.includes(orderId));
+    };
+    expect((await tasks()).map(({ orderId }) => orderId)).toEqual([sooner.id, later.id]);
+    expect((await tasks())[0]).toEqual({
+      orderId: sooner.id,
+      orderNumber: sooner.number,
+      expiresAt: deadline.toISOString(),
+    });
+    const { id } = await recorded(sooner);
+    expect((await tasks()).map(({ orderId }) => orderId)).toEqual([later.id]);
+    expect((await world.action(sooner.id, id, "cancel")).status).toBe(200);
+    expect((await tasks()).map(({ orderId }) => orderId)).toEqual([sooner.id, later.id]);
+    world.clock.set(deadline);
+    expect(await cod.orderStatus(sooner.id)).toBe("awaiting_payment");
+    expect((await tasks()).map(({ orderId }) => orderId)).toEqual([later.id]);
+  });
+
   it("never calls the carrier for label, reconcile, confirm-absent or cancel; cancel clears holds and allows another number", async () => {
     const order = await place();
     const { id } = await recorded(order);
@@ -250,6 +360,18 @@ describe("Manual COD shipments (real Postgres)", () => {
     );
     expect(settled.status, JSON.stringify(settled.body)).toBe(200);
     expect(settled.body).toMatchObject({ status: "fulfilled", codCollection: "manual" });
+    const tracking = world.orders.owner.app.get(ShipmentTrackingService);
+    // A poll that started before the payout must not re-arm tracking once its answer arrives.
+    const now = world.clock.now();
+    expect(
+      await tracking.applyAnswer(shipment.id, undefined, { type: "system" }, now),
+    ).toMatchObject({
+      applied: "gone",
+    });
+    expect(await tracking.applyFailure(shipment.id, now)).toMatchObject({ applied: "gone" });
+    expect(await world.shipmentRows(order.id)).toMatchObject([
+      { status: "created", next_track_at: null },
+    ]);
     const line = await world.pool.query(
       "select carrier, waybill from cod_payout where order_id = $1",
       [order.id],

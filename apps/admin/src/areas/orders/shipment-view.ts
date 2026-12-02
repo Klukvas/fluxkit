@@ -169,9 +169,11 @@ export type CreateGate =
 export function createGate(
   order: Pick<AdminOrder, "status" | "shipping" | "shipments" | "paymentMethod" | "codCollection">,
   permissions: readonly string[] | null,
+  dispatchDeadlinePassed = false,
 ): CreateGate {
   if (order.codCollection === "manual") {
     return canRun(permissions, "recordManualShipment") &&
+      !dispatchDeadlinePassed &&
       order.status === "awaiting_payment" &&
       order.shipping !== null &&
       order.shipping.providerCode !== null &&

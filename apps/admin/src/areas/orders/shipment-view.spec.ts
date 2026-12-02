@@ -272,6 +272,7 @@ describe("the create gate", () => {
     const ready = createGate(manual, MANAGER);
     expect(ready.kind).toBe("manual_ready");
     expect(showsCreateForm(ready)).toBe(false);
+    expect(createGate(manual, MANAGER, true).kind).toBe("hidden");
     const recorded = shipment({ origin: "manual", cod: { amount: 99, currency: "UAH" } });
     expect(createGate({ ...manual, shipments: [recorded] }, MANAGER).kind).toBe("hidden");
     expect(createGate({ ...manual, status: "fulfilled_unpaid" }, MANAGER).kind).toBe("hidden");

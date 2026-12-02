@@ -214,6 +214,9 @@ export const codAttentionList: Shape<AdminCodAttentionList> = {
     pastDispatchDeadline: {
       array: { object: { orderId: "string", orderNumber: "string", expiresAt: "string" } },
     },
+    manualWaybillsNeeded: {
+      array: { object: { orderId: "string", orderNumber: "string", expiresAt: "string" } },
+    },
 
     blockedProfiles: {
       optional: {

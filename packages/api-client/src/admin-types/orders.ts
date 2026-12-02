@@ -181,13 +181,13 @@ export interface AdminCodAttention {
 }
 
 /**
- * `GET /admin/cod-attention`: open items, oldest first, plus two derived lists: the orders past their dispatch deadline
- * with a live waybill, and the COD shipments whose carrier operation claim has been open for 15 minutes or more.
+ * `GET /admin/cod-attention`: open items, oldest first, plus derived tasks such as overdue work and missing waybills.
  */
 export interface AdminCodAttentionList extends Paginated<
   AdminCodAttention & { orderId: string; orderNumber: string }
 > {
   pastDispatchDeadline: { orderId: string; orderNumber: string; expiresAt: string }[];
+  manualWaybillsNeeded: { orderId: string; orderNumber: string; expiresAt: string }[];
   overdueClaims: {
     orderId: string;
     orderNumber: string;

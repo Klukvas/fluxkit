@@ -127,8 +127,9 @@ New route `POST /admin/orders/{id}/shipments/manual` (`orders.write`, CSRF heade
   (pre-filled empty, so the operator re-types it), and "Save waybill".
 - With a recorded manual waybill: the shipment card says "Made by hand in the carrier's cabinet"; no label download; "Cancel" explains that
   it must be cancelled in the cabinet first. The existing COD actions (dispatch, payout, closure, attention) are unchanged.
-- The orders list shows a "COD by hand" marker for manual COD orders still waiting for a waybill, and the existing attention section lists
-  manual COD orders with no waybill as their dispatch deadline nears (derived by query, nothing stored).
+- The orders list shows a "COD by hand" marker for every manual COD order. The attention section lists awaiting manual COD orders with
+  no active waybill, oldest dispatch deadline first (derived by query, nothing stored). The detail replaces the cabinet instruction and
+  hides the recording form at the deadline, including on an already-open page.
 - Every new string goes through the admin messages in `uk` and `en`; new error codes get their friendly texts and the lazy-reason fallback.
 
 ### D9. Storefront and mail
@@ -223,6 +224,4 @@ the cabinet, Nova Post plain delivery setup.
 
 ## Implementation notes
 
-- D8: the order list marks manual COD orders in `awaiting_payment`. The attention section does not add a pre-deadline item for orders
-  without a waybill. Those orders expire normally and release their stock.
 - Placement rechecks the shipping method under lock for every COD order, not only Nova Post orders with a pinned payout profile.

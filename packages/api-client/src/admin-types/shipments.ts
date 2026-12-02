@@ -41,7 +41,7 @@ export interface AdminShipment {
   carrierCost: Money | null;
   /** Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect; null without COD. */
   cod: Money | null;
-  /** The COD amount the carrier confirmed when it accepted the waybill (ADR 0063 §8); null until then. */
+  /** Carrier echo for API waybills, staff-entered evidence for manual ones, or null until confirmed. */
   codConfirmed: Money | null;
   /** The open carrier operation claim of a COD shipment (ADR 0063 §6); null when none. */
   operation: AdminShipmentOperation | null;

@@ -33,6 +33,7 @@
 # Build, migrate, seed the test fixture and create the owner the HTTP steps sign in with (credentials only in this
 # process's environment, never printed); the API itself is started by each mode.
 cod_prepare() {
+  cod_require_test_database
   cod_dir="$(mktemp -d)"
   # The seed's demo images (and anything the API stores) go to the mode's temporary directory, removed at the end.
   export MEDIA_DIR="$cod_dir/media"
@@ -57,9 +58,15 @@ cod_create_owner() {
 }
 
 cod_require_test_database() {
+  local database
   node -e 'if (!URL.canParse(process.env.DATABASE_URL) || !new URL(process.env.DATABASE_URL).pathname.endsWith("_test")) {
-    throw new Error("The synthetic COD payout profile scenario needs a disposable _test database.");
-  }'
+    throw new Error("This COD feature-matrix mode needs a disposable _test database.");
+  }' || return 1
+  # For socket URLs the pathname can be a directory, not the database that pg connects to.
+  if ! database="$(db_value "select current_database()")" || [[ "$database" != *_test ]]; then
+    echo "This COD feature-matrix mode must connect to a disposable database ending in _test." >&2
+    return 1
+  fi
 }
 
 # cod_step <phase>: one phase of scripts/feature-matrix-cod.mjs against the running API; the API log on failure.
@@ -161,7 +168,6 @@ expect_no_nova_post_requests() {
 }
 
 cod_mode_ineligible() {
-  cod_require_test_database
   cod_prepare
   orders_before="$(db_value "select count(*) from sales_order")"
   payments_before="$(db_value "select count(*) from payment")"

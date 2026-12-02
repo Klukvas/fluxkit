@@ -2,7 +2,7 @@
 
 import type * as Admin from "../../admin-types.js";
 import type { Shape } from "../shape.js";
-import { inputType, json, localized, moneyInput, role, uuid } from "./common.js";
+import { inputType, json, localized, money, moneyInput, role, uuid } from "./common.js";
 import { resolutionOutcome } from "./payments.js";
 import { level } from "./product-types.js";
 import { codMode, shippingKind, shippingPricing } from "./shipping.js";
@@ -73,7 +73,7 @@ export const body = {
     },
   } satisfies Shape<Admin.CreateAdminShipmentBody>,
   recordManualShipment: {
-    object: { trackingNumber: "string", codAmount: moneyInput },
+    object: { trackingNumber: "string", codAmount: money },
   } satisfies Shape<Admin.RecordManualAdminShipmentBody>,
   confirmShipmentAbsent: {
     object: { reason: "string" },

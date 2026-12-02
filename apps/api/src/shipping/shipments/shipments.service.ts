@@ -27,6 +27,7 @@ import { isUniqueViolation } from "../../common/postgres-errors.js";
 import { notFound, ruleViolation, validationFailed } from "../../common/problem.js";
 import { withTransaction, type DbExecutor, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
+import { isFinishedManualCodShipment } from "../../orders/cod/closed-shipment.js";
 import { parseAddress } from "../../orders/order-view.js";
 import {
   OrdersRepository,
@@ -387,11 +388,14 @@ export class ShipmentsService {
         "shipment_not_tracked",
       );
     }
-    const provider = await this.requireBoundProvider(row, "tracking");
     const order = await this.orders.findById(this.database, orderId);
     if (order === undefined) {
       throw notFound("Order");
     }
+    if (isFinishedManualCodShipment(order, row)) {
+      throw ruleViolation("This cabinet waybill is no longer tracked.", "shipment_not_tracked");
+    }
+    const provider = await this.requireBoundProvider(row, "tracking");
     if (order.contactErasedAt !== null) {
       throw ruleViolation(
         "The order's contact data was erased; it cannot be tracked.",

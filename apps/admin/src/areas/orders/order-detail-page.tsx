@@ -137,6 +137,29 @@ interface ActionError {
   field: string | null;
 }
 
+function useDispatchDeadlinePassed(deadline: number | null): boolean {
+  const [, setElapsedDeadline] = useState<number | null>(null);
+  useEffect(() => {
+    if (deadline === null || !Number.isFinite(deadline)) return;
+    let timer: number | undefined;
+    function check() {
+      window.clearTimeout(timer);
+      if (deadline === null) return;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) setElapsedDeadline(deadline);
+      else timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
+    }
+    check();
+    // Recheck immediately if the browser throttled timers while the tab was hidden.
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [deadline]);
+  return deadline !== null && deadline <= Date.now();
+}
+
 function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig }) {
   const { t, locale } = useI18n();
   const session = useSession();
@@ -161,6 +184,12 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
   const [lastSettleAttempt, setLastSettleAttempt] = useState<SettleAdminCodOrderBody | null>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
+  const pendingOrder = resource.data;
+  const manualDeadline =
+    pendingOrder?.codCollection === "manual" && pendingOrder.status === "awaiting_payment"
+      ? Date.parse(pendingOrder.expiresAt)
+      : null;
+  const dispatchDeadlinePassed = useDispatchDeadlinePassed(manualDeadline);
 
   const dirty =
     (dialog.kind === "markPaid" && isMarkPaidDirty(dialog.values)) ||
@@ -478,6 +507,7 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
               t={t}
               uiLocale={locale}
               order={order}
+              dispatchDeadlinePassed={dispatchDeadlinePassed}
               money={money}
               mayResolve={canRun(permissions, "resolveCodAttention")}
               busy={busy || resource.refreshing}
@@ -489,6 +519,7 @@ function OrderDetail({ orderId, config }: { orderId: string; config: AdminConfig
           <ShipmentSection
             key={order.id}
             order={order}
+            dispatchDeadlinePassed={dispatchDeadlinePassed}
             config={config}
             permissions={permissions}
             meId={meId}

@@ -265,7 +265,7 @@ describe("order list screen", () => {
     expect(html).toContain('<th scope="row"');
   });
 
-  it("labels only manual COD orders awaiting payment in both locales", async () => {
+  it("labels manual COD as a payment type in both locales, regardless of status", async () => {
     const pending: AdminOrderSummary = {
       ...summary,
       paymentMethod: "cod",
@@ -281,8 +281,9 @@ describe("order list screen", () => {
       const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
       expect(renderRow(t, pending)).toContain(label);
       expect(renderRow(t, { ...pending, codCollection: "carrier" })).not.toContain(label);
-      expect(renderRow(t, { ...pending, status: "fulfilled_unpaid" })).not.toContain(label);
-      expect(renderRow(t, { ...pending, status: "expired" })).not.toContain(label);
+      for (const status of ["fulfilled_unpaid", "fulfilled", "cancelled", "expired"] as const) {
+        expect(renderRow(t, { ...pending, status })).toContain(label);
+      }
       expect(renderRow(t, { ...summary, status: "awaiting_payment" })).not.toContain(label);
     }
   });

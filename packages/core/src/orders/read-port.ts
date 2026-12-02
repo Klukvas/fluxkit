@@ -188,7 +188,7 @@ export interface AdminOrderShipmentView {
   readonly carrierCost: AdminOrderMoney | null;
   /** Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect; null without COD. */
   readonly cod?: AdminOrderMoney | null;
-  /** The COD amount the carrier confirmed when it accepted the waybill (ADR 0063 §8); null until then. */
+  /** Carrier echo for API waybills, staff-entered evidence for manual ones, or null until confirmed. */
   readonly codConfirmed?: AdminOrderMoney | null;
   /** The open carrier operation claim of a COD shipment (ADR 0063 §6); null when none. Never the fencing token. */
   readonly operation?: {

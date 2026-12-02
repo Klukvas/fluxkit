@@ -19,6 +19,8 @@ export interface CodShippingMethodFacts {
   readonly codEnabled: boolean;
   readonly codMode: CodMode;
   readonly kind: ShippingMethodKind;
+  /** Manual COD still needs a provider enabled for new delivery work. */
+  readonly providerAvailable: boolean;
   /** The currencies the method's provider declares for COD (`cashOnDelivery.currencies`); `null` when it declares none. */
   readonly providerCodCurrencies: readonly string[] | null;
   readonly codRouteSupported?: boolean;
@@ -109,6 +111,7 @@ function methodReason(
   }
   // Even a COD-marked method of a COD carrier: at store pickup no carrier hands the parcel over or collects the money.
   if (method.kind === "store_pickup") return "store_pickup";
+  if (method.codMode === "manual" && !method.providerAvailable) return "shipping_not_cod";
   if (method.codMode === "carrier" && method.codRouteSupported === false) return "shipping_not_cod";
   return null;
 }

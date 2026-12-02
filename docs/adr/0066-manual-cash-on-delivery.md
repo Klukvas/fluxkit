@@ -38,5 +38,13 @@ The existing COD lifecycle already handles stock, dispatch, settlement and closu
   recording the waybill, and checks the payout against the total, but it cannot verify what staff typed into the cabinet. The owner
   accepts the residual risk of a parcel sent without collection or with the wrong amount.
 - Tracking may not find a waybill made under a different cabinet or account. Staff can still check it in the cabinet and settle the order.
+- Manual COD requires the method's provider to be enabled at discovery and placement, but still needs no COD capability or payout profile.
+- Settlement or evidenced closure stops tracking the pinned manual waybill without changing its carrier status. It no longer blocks
+  erasure or retention. Open manual shipments do not depend on the API sender profile or block activation of replacement credentials.
+- The order list tags every manual COD order. The attention section lists awaiting manual orders without an active shipment, oldest
+  deadline first. The detail screen stops offering waybill recording when the deadline passes.
 - Roll out the migration and API, then the admin, before enabling manual COD. Migration rollback refuses while a manual method, order or
   shipment exists. Existing API-created shipments and carrier-mode eligibility keep their rules.
+- Stop the old API before applying migration `0032_manual_cod`, as [ADR 0063](0063-cash-on-delivery-core.md) already requires for COD.
+  No old writer may insert a COD order after the migration. With `PAYMENT_COD_ENABLED=false` (the default and the test server's current
+  setting), old binaries place no COD orders.

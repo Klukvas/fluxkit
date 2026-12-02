@@ -116,6 +116,40 @@ test.describe("cash on delivery", () => {
     await endOpenShipmentsOf(ordersOfTest.splice(0));
   });
 
+  test("manual COD: an open detail page stops offering recording at the deadline", async ({
+    page,
+    signIn,
+    owner,
+    playwright,
+  }, testInfo) => {
+    test.setTimeout(150_000);
+    const u = unique(testInfo);
+    const placed = await placeCodOrder(
+      owner,
+      playwright,
+      u,
+      `e2e-manual-deadline-${u}@example.com`,
+      "manual",
+    );
+    const id = await owner.orderIdByNumber(placed.number);
+    ordersOfTest.push(id);
+    const { expiresAt } = await owner.get<{ expiresAt: string }>(`/admin/orders/${id}`);
+    await signIn("manager");
+    await page.clock.install({ time: new Date(Date.parse(expiresAt) - 60_000) });
+    const main = await openOrder(page, id, placed.number);
+    const form = main.getByRole("region", { name: "Cash on delivery by hand", exact: true });
+    const stage = main.getByRole("region", { name: "Cash on delivery", exact: true });
+    const instruction = stage.getByText(/^Create the waybill in the carrier's cabinet/);
+    await expect(form).toBeVisible();
+    await expect(instruction).toBeVisible();
+    await page.clock.fastForward(60_000);
+    await expect(stage.getByText(/^The dispatch deadline has passed\./)).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await expect(instruction).toHaveCount(0);
+    expect(await owner.orderStatus(id)).toBe("awaiting_payment");
+    await owner.post(`/admin/orders/${id}/cancel`, { reason: "Test complete" }, 200);
+  });
+
   test("manual COD: record a cabinet waybill, dispatch and settle the payout", async ({
     page,
     signIn,

@@ -101,7 +101,7 @@ export class AdminCodAttentionController {
   @ApiOperation({
     summary: "List the open cash-on-delivery attention items",
     description:
-      "Open items oldest first (`total` counts all open items), plus two derived lists: the COD orders past their dispatch deadline whose waybill is live or uncertain, and the COD shipments whose carrier create or cancel claim has been open for 15 minutes or more.",
+      "Open items oldest first (`total` counts all open items), plus derived work: manual COD orders needing a cabinet waybill, past dispatch deadlines with a live or uncertain waybill, overdue carrier claims, and unavailable payout profiles.",
   })
   @ApiQuery({
     name: "limit",

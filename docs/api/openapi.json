@@ -32184,7 +32184,7 @@
     },
     "/admin/cod-attention": {
       "get": {
-        "description": "Open items oldest first (`total` counts all open items), plus two derived lists: the COD orders past their dispatch deadline whose waybill is live or uncertain, and the COD shipments whose carrier create or cancel claim has been open for 15 minutes or more.",
+        "description": "Open items oldest first (`total` counts all open items), plus derived work: manual COD orders needing a cabinet waybill, past dispatch deadlines with a live or uncertain waybill, overdue carrier claims, and unavailable payout profiles.",
         "operationId": "AdminCodAttentionController_list",
         "parameters": [
           {
@@ -32349,6 +32349,29 @@
                       },
                       "description": "Derived, at most 100, oldest deadline first: COD orders still awaiting dispatch past their deadline whose waybill is live or uncertain, which the expiry job leaves alone (ADR 0063 §5)."
                     },
+                    "manualWaybillsNeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "orderId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "orderNumber": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": ["orderId", "orderNumber", "expiresAt"],
+                        "additionalProperties": false
+                      },
+                      "description": "Derived, at most 100, oldest deadline first: manual COD orders awaiting dispatch without an active shipment (ADR 0066)."
+                    },
                     "overdueClaims": {
                       "type": "array",
                       "items": {
@@ -32415,6 +32438,7 @@
                     "limit",
                     "offset",
                     "pastDispatchDeadline",
+                    "manualWaybillsNeeded",
                     "overdueClaims"
                   ],
                   "additionalProperties": false
@@ -34133,7 +34157,7 @@
         "x-fluxkit-permission": "shipping.manage"
       },
       "put": {
-        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. COD payout profile readiness, when present, is response-only. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
+        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. COD payout profile readiness, when present, is response-only. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open API shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
         "operationId": "ShippingProvidersController_putSettings",
         "parameters": [
           {
@@ -35394,7 +35418,9 @@
                     "type": "object",
                     "properties": {
                       "amount": {
-                        "type": "number",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000000000,
                         "description": "Integer minor units of the order currency."
                       },
                       "currency": {
@@ -37084,7 +37110,7 @@
     },
     "/admin/orders/{id}/shipments/{shipmentId}/refresh": {
       "post": {
-        "description": "What the tracking job does, now, for one shipment with a waybill that is still on its way; a new status is journalled with this admin as the actor. A carrier failure changes nothing.",
+        "description": "What the tracking job does, now, for one shipment with a waybill that is still on its way; a new status is journalled with this admin as the actor. A carrier failure changes nothing. A pinned cabinet waybill stops being tracked when its COD order is settled or closed.",
         "operationId": "ShipmentsController_refresh",
         "parameters": [
           {
@@ -46805,7 +46831,7 @@
     },
     "/admin/integrations/{id}/activate": {
       "post": {
-        "description": "Selects a complete stored email/payment/shipping credential for new work when enablement is delegated. Email requires EMAIL_FROM; payment requires supported shop currency, a public storefront URL, merchant enrollment when declared, and no open legacy work. Shipping requires a complete client and no open null-bound legacy shipments. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
+        "description": "Selects a complete stored email/payment/shipping credential for new work when enablement is delegated. Email requires EMAIL_FROM; payment requires supported shop currency, a public storefront URL, merchant enrollment when declared, and no open legacy work. Shipping requires a complete client and no open null-bound API shipments. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
         "operationId": "IntegrationsController_activate",
         "parameters": [
           {

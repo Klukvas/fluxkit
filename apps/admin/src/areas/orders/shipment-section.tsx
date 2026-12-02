@@ -58,6 +58,7 @@ interface SectionError {
 
 export function ShipmentSection({
   order,
+  dispatchDeadlinePassed,
   config,
   permissions,
   meId,
@@ -65,6 +66,7 @@ export function ShipmentSection({
   onChanged,
 }: {
   order: AdminOrder;
+  dispatchDeadlinePassed: boolean;
   config: AdminConfig;
   permissions: readonly string[] | null;
   meId: string;
@@ -98,7 +100,7 @@ export function ShipmentSection({
   const dialogErrorRef = useRef<HTMLDivElement>(null);
   const focusAfterCommit = useFocusAfterCommit();
 
-  const gate = createGate(order, permissions);
+  const gate = createGate(order, permissions, dispatchDeadlinePassed);
   const blocker = useUnsavedChangesGuard(
     ((gate.kind === "ready" && isShipmentDirty(values, defaults)) ||
       (gate.kind === "manual_ready" &&
@@ -197,6 +199,7 @@ export function ShipmentSection({
   async function submitManual(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (gate.kind !== "manual_ready" || flight.pending()) return;
+    if (Date.parse(order.expiresAt) <= Date.now()) return;
     setNotice(null);
     setError(null);
     const plan = planManualWaybill(manualValues, order.currency, exponent);
@@ -331,7 +334,13 @@ export function ShipmentSection({
         order={order}
         money={money}
         shipments={order.shipments}
-        actionsFor={(shipment) => offeredShipmentActions(shipment, permissions, now, order.status)}
+        actionsFor={(shipment) =>
+          shipment.origin === "manual" &&
+          shipment.id === order.codShipmentId &&
+          (order.status === "fulfilled" || order.codClosureDisposition !== null)
+            ? []
+            : offeredShipmentActions(shipment, permissions, now, order.status)
+        }
         onAction={onAction}
         busy={busy}
         meId={meId}

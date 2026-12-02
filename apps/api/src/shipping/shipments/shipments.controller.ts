@@ -161,7 +161,7 @@ export class ShipmentsController {
   @ApiOperation({
     summary: "Ask the carrier for the current status of one shipment",
     description:
-      "What the tracking job does, now, for one shipment with a waybill that is still on its way; a new status is journalled with this admin as the actor. A carrier failure changes nothing.",
+      "What the tracking job does, now, for one shipment with a waybill that is still on its way; a new status is journalled with this admin as the actor. A carrier failure changes nothing. A pinned cabinet waybill stops being tracked when its COD order is settled or closed.",
   })
   @ApiParam(ID_PARAM)
   @ApiParam(SHIPMENT_PARAM)

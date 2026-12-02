@@ -24,6 +24,7 @@ import {
   shipment,
 } from "../../database/schema/index.js";
 import { lockEmailSuppressionAddress } from "../../email/suppression/email-suppression-lock.js";
+import { isFinishedManualCodShipment } from "../../orders/cod/closed-shipment.js";
 import { subjectMailCondition, subjectOrdersCondition, type ResolvedSubject } from "../subject.js";
 
 /** A mail to the subject that a sender holds under a live lease: wait for it (the lease is 2 minutes) and try again. */
@@ -138,7 +139,12 @@ export class PrivacyErasureService {
               .from(payment)
               .where(inArray(payment.orderId, ids)),
             await tx
-              .select({ orderId: shipment.orderId, status: shipment.status })
+              .select({
+                id: shipment.id,
+                orderId: shipment.orderId,
+                origin: shipment.origin,
+                status: shipment.status,
+              })
               .from(shipment)
               .where(inArray(shipment.orderId, ids)),
           ];
@@ -171,7 +177,7 @@ export class PrivacyErasureService {
         .filter((row) => orderOfPayment.get(row.paymentId) === order.id)
         .map((row) => row.status as RefundStatus),
       shipmentStatuses: shipments
-        .filter((row) => row.orderId === order.id)
+        .filter((row) => row.orderId === order.id && !isFinishedManualCodShipment(order, row))
         .map((row) => row.status as ShipmentStatus),
     }));
     const lastRefundAt = new Map<string, Date>();

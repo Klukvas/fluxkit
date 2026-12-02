@@ -181,6 +181,31 @@ describe("COD placement (real Postgres)", () => {
     });
   });
 
+  it("stops offering and placing manual COD after its address carrier is disabled", async () => {
+    const enabled = await world.app({
+      extraShippingProviders: testShippingProviders({ novaPost: true }),
+      cashOnDelivery: { enabled: true, maxAmount: COD_CAP },
+    });
+    const method = await world.shipments.methods.create({
+      providerCode: NOVA_POST_TEST_PROVIDER_CODE,
+      pricing: { type: "flat", amount: 0 },
+      codEnabled: true,
+      codMode: "manual",
+    });
+    const cart = await world.cart(undefined, enabled);
+    expect((await world.discover(cart.who, method)).body.methods.map(({ code }) => code)).toContain(
+      "cod",
+    );
+
+    // Env-managed providers are disabled by restarting without them, while the method and cart survive.
+    const disabled = world.sameCart(cart, world.codOn);
+    const discovery = await world.discover(disabled.who, method);
+    expect(discovery.status).toBe(200);
+    expect(discovery.body.methods.map(({ code }) => code)).not.toContain("cod");
+    expect(discovery.body.reasons).toContainEqual({ code: "cod", reason: "shipping_not_cod" });
+    expect(await refused(disabled, { method })).toBe("payment_method_unavailable");
+  });
+
   it("accepts a total equal to the cap, shipping included", async () => {
     const cart = await world.cart([{ quantity: 1, price: COD_CAP - 500 }]);
     const result = await world.place(cart, {

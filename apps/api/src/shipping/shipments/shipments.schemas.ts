@@ -1,6 +1,7 @@
 import {
   CARRIER_REFERENCE_PATTERN,
   createMoney,
+  MAX_AMOUNT,
   PROVIDER_FAILURE_REASONS,
   SHIPMENT_PAYERS,
   type Money,
@@ -19,33 +20,36 @@ export const PARCEL_LIMITS = Object.freeze({
   descriptionMaxLength: 200,
 });
 
-const declaredValueSchema = z
-  .strictObject({
-    amount: z.number().meta({ description: "Integer minor units of the order currency." }),
-    currency: z.string().meta({ description: "ISO 4217 code; must be the order currency." }),
-  })
-  .transform((value, context): Money => {
-    const created = createMoney(value.amount, value.currency);
-    if (!created.ok) {
-      context.addIssue({
-        code: "custom",
-        path: [created.reason === "unsupported_currency" ? "currency" : "amount"],
-        message: created.reason,
-        params: { code: created.reason },
-      });
-      return z.NEVER;
-    }
-    if (created.money.amount < 0) {
-      context.addIssue({
-        code: "custom",
-        path: ["amount"],
-        message: "A declared value is not negative.",
-        params: { code: "negative_amount" },
-      });
-      return z.NEVER;
-    }
-    return created.money;
-  });
+const waybillAmount = (amount: z.ZodNumber) =>
+  z
+    .strictObject({
+      amount: amount.meta({ description: "Integer minor units of the order currency." }),
+      currency: z.string().meta({ description: "ISO 4217 code; must be the order currency." }),
+    })
+    .transform((value, context): Money => {
+      const created = createMoney(value.amount, value.currency);
+      if (!created.ok) {
+        context.addIssue({
+          code: "custom",
+          path: [created.reason === "unsupported_currency" ? "currency" : "amount"],
+          message: created.reason,
+          params: { code: created.reason },
+        });
+        return z.NEVER;
+      }
+      if (created.money.amount < 0) {
+        context.addIssue({
+          code: "custom",
+          path: ["amount"],
+          message: "A declared value is not negative.",
+          params: { code: "negative_amount" },
+        });
+        return z.NEVER;
+      }
+      return created.money;
+    });
+
+const declaredValueSchema = waybillAmount(z.number());
 
 const side = (name: string) =>
   z
@@ -58,7 +62,7 @@ const side = (name: string) =>
 /** `POST /admin/orders/{id}/shipments/manual`. The COD amount is re-entered, not inferred. */
 export const recordManualShipmentSchema = z.strictObject({
   trackingNumber: z.string().trim().regex(CARRIER_REFERENCE_PATTERN),
-  codAmount: declaredValueSchema.meta({
+  codAmount: waybillAmount(z.int().min(0).max(MAX_AMOUNT)).meta({
     description:
       "COD amount entered in the carrier cabinet, in minor units. Must equal the order total and currency.",
   }),

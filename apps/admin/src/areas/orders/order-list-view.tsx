@@ -265,9 +265,7 @@ export function OrderResultsView({
       cell: (row) => (
         <span className="flex flex-wrap items-center gap-1">
           {t(orderPaymentMethodLabelKey(row.paymentMethod))}
-          {row.codCollection === "manual" && row.status === "awaiting_payment" ? (
-            <Badge>{t("order.list.manualCod")}</Badge>
-          ) : null}
+          {row.codCollection === "manual" ? <Badge>{t("order.list.manualCod")}</Badge> : null}
         </span>
       ),
     },
