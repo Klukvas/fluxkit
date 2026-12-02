@@ -161,7 +161,7 @@ roll_service() {
       return 1
     fi
   done
-  # Both edges refresh Docker DNS every second (nginx valid=1s, Caddy refresh 1s); 11 s is a wide margin.
+  # Both edges refresh Docker DNS within about 2 s (nginx valid=1s, Caddy refresh 1s); 11 s is a wide margin.
   # Discover new addresses before removing any old one.
   log "$service: replacements healthy; waiting for edge DNS refresh"
   sleep 11

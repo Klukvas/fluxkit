@@ -153,18 +153,24 @@ pass "coupons off on the same database: the discounted order reads the same (gue
 # name, which empties its API upstream, then recreate the replicas: the first request after Compose reports them healthy
 # must reach them. nginx keeps an emptied upstream until its next lookup, so this fails with a long resolver validity
 # (`valid=10s` answered 502 here; docs/deployment.md, "The edge proxy (nginx)").
-edge_lookup_failures() { compose logs --no-color edge 2>&1 | grep -c 'api could not be resolved' || true; }
-LOOKUP_FAILURES_BEFORE=$(edge_lookup_failures)
+# Only NXDOMAIN ("3: Host not found") removes the peers; nginx keeps them on other resolver errors.
+edge_nxdomain_count() {
+  local logs
+  logs=$(compose logs --no-color edge 2>&1) || return 1
+  grep -cF 'api could not be resolved (3: Host not found)' <<<"$logs" || [[ $? == 1 ]]
+}
+NXDOMAIN_BEFORE=$(edge_nxdomain_count) || fail "could not read the edge log"
 compose stop api >/dev/null
 EDGE_UPSTREAM_EMPTIED=no
 for _ in $(seq 1 60); do
-  if (($(edge_lookup_failures) > LOOKUP_FAILURES_BEFORE)); then
+  NXDOMAIN_NOW=$(edge_nxdomain_count) || fail "could not read the edge log"
+  if ((NXDOMAIN_NOW > NXDOMAIN_BEFORE)); then
     EDGE_UPSTREAM_EMPTIED=yes
     break
   fi
   sleep 0.5
 done
-[[ "$EDGE_UPSTREAM_EMPTIED" == yes ]] || fail "the edge did not fail a lookup of the api name within 30 s of stopping every replica"
+[[ "$EDGE_UPSTREAM_EMPTIED" == yes ]] || fail "the edge did not get NXDOMAIN for the api name within 30 s of stopping every replica"
 compose up -d --no-build --no-deps --force-recreate --wait --wait-timeout 120 api >/dev/null
 request GET /store/config
 expect_status 200 "GET /store/config right after recreating every api replica"

@@ -11,9 +11,10 @@ server_tokens off;
 
 # Docker's resolver (or whatever /etc/resolv.conf names): the upstreams are resolved again while nginx runs, so a
 # recreated API or storefront container with a new address is found without restarting the edge. valid=1s, not longer:
-# a lookup made while every replica is gone (a plain `compose up -d` recreate) empties the upstream, and nginx keeps it
-# empty (502 "no live upstreams") until the next lookup. With 1 s the edge finds the new replicas about 2 s after they
-# start, before they pass their health check; 10 s left the shop answering 502 for up to 10 s after the API was healthy.
+# an NXDOMAIN answer while every replica is gone (a plain `compose up -d` recreate) empties the upstream, and nginx keeps
+# it empty (502 "no live upstreams") until the next lookup, about valid + 1 s later. With 1 s the edge finds the new
+# replicas within about 2 s of their start, before they pass their health check; 10 s left it answering 502 for up to
+# 10 s after the API was healthy again.
 resolver ${NGINX_LOCAL_RESOLVERS} valid=1s ipv6=off;
 
 upstream fluxkit_api {
