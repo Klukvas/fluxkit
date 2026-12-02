@@ -48,7 +48,7 @@ describe("no brand literals in specs and e2e (plan B3)", () => {
   it("scans the unit specs and the whole e2e suite", () => {
     const paths = scanned.map((file) => relative(appRoot, file));
     expect(paths).toContain(join("src", "lib", "page-metadata.spec.ts"));
-    expect(paths).toContain(join("e2e", "tests", "design-a.e2e.ts"));
+    expect(paths).toContain(join("e2e", "tests", "guest-purchase.e2e.ts"));
     expect(paths).toContain(join("e2e", "support", "env.ts"));
     expect(shopNames.length).toBeGreaterThan(0);
   });

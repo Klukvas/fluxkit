@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -87,7 +88,16 @@ function repository(withClient = true, withGit = true): string {
 }
 
 function run(repo: string, name: string | undefined, ...args: string[]) {
-  const env = { ...process.env };
+  return runWithEnv(repo, name, args);
+}
+
+function runWithEnv(
+  repo: string,
+  name: string | undefined,
+  args: string[],
+  extra: Record<string, string> = {},
+) {
+  const env = { ...process.env, ...extra };
   delete env.FLUXKIT_CLIENT;
   if (name !== undefined) env.FLUXKIT_CLIENT = name;
   const result = spawnSync(process.execPath, [script, ...args], {
@@ -187,49 +197,76 @@ describe("client:apply (real script, disposable repositories)", () => {
   });
 
   const deniedPaths = [
-    "/absolute",
-    "C:/absolute",
-    "apps/storefront/src/../escape.ts",
-    "README.md",
-    "apps/storefront/src/package.json",
-    "package.json",
-    "pnpm-lock.yaml",
-    "apps/storefront/src/pnpm-lock.yaml",
-    ".github/workflows/ci.yml",
-    "apps/storefront/src/.github/workflows/ci.yml",
-    "Dockerfile",
-    "Dockerfile.client",
-    "apps/storefront/src/Dockerfile.client",
-    ".env",
-    ".env.local",
-    "apps/storefront/src/.env.example",
-    "apps/api/drizzle/0000.sql",
-    "packages/core/src/index.ts",
-    "scripts/client-apply.mjs",
-    "scripts/third-party-notices.mjs.extra",
-    "apps/admin/src/config/brand.ts",
-    "apps/storefront/e2e/tests/guest-purchase.e2e.ts",
-    "apps\\storefront\\src\\escape.ts",
-    "apps/storefront/src/./escape.ts",
+    ...[
+      "/absolute",
+      "C:/absolute",
+      "apps/storefront/src/../escape.ts",
+      "apps\\storefront\\src\\escape.ts",
+      "apps/storefront/src/./escape.ts",
+    ].map((path) => ({ path, reason: "unsafe path" })),
+    ...[
+      "apps/storefront/src/package.json",
+      "package.json",
+      "pnpm-lock.yaml",
+      "apps/storefront/src/pnpm-lock.yaml",
+      ".github/workflows/ci.yml",
+      "apps/storefront/src/.github/workflows/ci.yml",
+      "Dockerfile",
+      "Dockerfile.client",
+      "apps/storefront/src/Dockerfile.client",
+      ".env",
+      ".env.local",
+      "apps/storefront/src/.env.example",
+      "apps/api/drizzle/0000.sql",
+      "packages/core/src/index.ts",
+      "scripts/client-apply.mjs",
+    ].map((path) => ({ path, reason: "denied path" })),
+    ...[
+      "README.md",
+      "scripts/third-party-notices.mjs.extra",
+      "apps/admin/src/config/brand.ts",
+      "apps/storefront/e2e/tests/guest-purchase.e2e.ts",
+      "apps/storefront/src/fork-marker.upstream.spec.ts",
+      "apps/admin/src/arbitrary.upstream.spec.ts",
+    ].map((path) => ({ path, reason: "allowlist" })),
   ];
-  it.each(deniedPaths)("refuses a replacement path: %s", (path) => {
+  it.each(deniedPaths)("refuses a replacement path: $path", ({ path, reason }) => {
     const repo = repository();
-    manifest(repo, { name: "sample", replaces: { [path]: base }, removes: {} });
+    // Keep the valid client intact; add only the forbidden record and its bytes.
+    if (reason !== "unsafe path" && !path.includes(".env")) {
+      write(repo, path);
+      write(repo, `clients/sample/files/${path}`, "client");
+    }
+    manifest(repo, {
+      name: "sample",
+      replaces: { [replaced]: base, [path]: base },
+      removes: { [removed]: base },
+    });
     commit(repo);
-    expect(run(repo, "sample").status).toBe(1);
+    const result = run(repo, "sample");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(
+      `Refused ${reason === "allowlist" ? "replacement outside the replaceable allowlist" : reason}:`,
+    );
     unchanged(repo);
   });
 
-  it.each(deniedPaths.filter((path) => !path.endsWith("guest-purchase.e2e.ts")))(
-    "refuses a removal path: %s",
-    (path) => {
-      const repo = repository();
-      manifest(repo, { name: "sample", replaces: {}, removes: { [path]: base } });
-      commit(repo);
-      expect(run(repo, "sample").status).toBe(1);
-      unchanged(repo);
-    },
-  );
+  it.each(deniedPaths)("refuses a removal path: $path", ({ path, reason }) => {
+    const repo = repository();
+    if (reason !== "unsafe path" && !path.includes(".env")) write(repo, path);
+    manifest(repo, {
+      name: "sample",
+      replaces: { [replaced]: base },
+      removes: { [removed]: base, [path]: base },
+    });
+    commit(repo);
+    const result = run(repo, "sample");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(
+      `Refused ${reason === "allowlist" ? "removal outside the design-pinning allowlist" : reason}:`,
+    );
+    unchanged(repo);
+  });
 
   it.each([".env.example", "package.json", "outside.txt"])(
     "validates unlisted overlay files (%s)",
@@ -238,7 +275,13 @@ describe("client:apply (real script, disposable repositories)", () => {
       const target = path === "outside.txt" ? path : `apps/storefront/src/${path}`;
       write(repo, `clients/sample/files/${target}`, "refused");
       commit(repo);
-      expect(run(repo, "sample").status).toBe(1);
+      const result = run(repo, "sample");
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        path === "outside.txt"
+          ? "Refused write outside the client file allowlists:"
+          : "Refused denied path:",
+      );
       unchanged(repo);
     },
   );
@@ -262,15 +305,15 @@ describe("client:apply (real script, disposable repositories)", () => {
       commit(repo);
       const result = run(repo, "sample");
       expect(result.status).toBe(1);
-      expect(result.output).toContain("symlink");
+      expect(result.output).toContain("Refused symlink:");
       expect(existsSync(join(repo, ".fluxkit-client"))).toBe(false);
     },
   );
 
-  it("allows removal exceptions but never lets them bypass the denylist", () => {
+  it("allows explicitly listed design removals but never bypasses the denylist", () => {
     const repo = repository();
     const e2e = "apps/storefront/e2e/tests/design-a.e2e.ts";
-    const upstream = "apps/admin/src/example.upstream.spec.tsx";
+    const upstream = "apps/storefront/src/config/slots.upstream.spec.ts";
     write(repo, e2e);
     write(repo, upstream);
     manifest(repo, {
@@ -289,18 +332,20 @@ describe("client:apply (real script, disposable repositories)", () => {
       removes: { "packages/core/bad.upstream.spec.ts": base },
     });
     commit(denied);
-    expect(run(denied, "sample").output).toContain("denied path");
+    expect(run(denied, "sample").output).toContain(
+      "Refused denied path: packages/core/bad.upstream.spec.ts",
+    );
   });
 
   it.each([
-    "missing overlay",
-    "overlap",
-    "invalid hash",
-    "invalid blob",
-    "wrong name",
-    "invalid map",
-    "invalid JSON",
-  ])("refuses a malformed manifest (%s)", (kind) => {
+    ["missing overlay", "Missing overlay file for replaced path:"],
+    ["overlap", "Path is both replaced and removed:"],
+    ["invalid hash", "Invalid base record for"],
+    ["invalid blob", "Invalid base record for"],
+    ["wrong name", "Invalid clients/sample/client.json:"],
+    ["invalid map", "Invalid clients/sample/client.json:"],
+    ["invalid JSON", "Cannot parse clients/sample/client.json:"],
+  ])("refuses a malformed manifest (%s)", (kind, diagnostic) => {
     const repo = repository();
     const value: Manifest = {
       name: "sample",
@@ -317,7 +362,9 @@ describe("client:apply (real script, disposable repositories)", () => {
       write(repo, "clients/sample/client.json", '{"name":"sample","replaces":[],"removes":{}}');
     if (kind === "invalid JSON") write(repo, "clients/sample/client.json", "invalid");
     commit(repo);
-    expect(run(repo, "sample").status).toBe(1);
+    const result = run(repo, "sample");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(diagnostic);
     unchanged(repo);
   });
 
@@ -366,6 +413,21 @@ describe("client:apply (real script, disposable repositories)", () => {
     ["email address", ["person", "private.invalid"].join("@")],
     ["phone number", ["+380", "67", "123", "45", "67"].join(" ")],
     ["phone number", ["067", "123", "45", "67"].join("-")],
+    ["phone number", "tel:0671234567"],
+    ["phone number", "Телефон: 067 123 45 67"],
+    ...["AKIA", "ASIA"].map((prefix) => ["AWS access key", prefix + "A1".repeat(8)]),
+    ...["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"].map((prefix) => [
+      "GitHub token",
+      prefix + "aB9".repeat(12),
+    ]),
+    ["Google API key", "AIza" + "aB9x_".repeat(7)],
+    ...["a", "b", "p", "r", "s"].map((type) => [
+      "Slack token",
+      "xox" + type + "-" + "aB9-".repeat(10),
+    ]),
+    ["long hex", "0123456789abcdef".repeat(2)],
+    ["long base64", "AbC+/0xy".repeat(5)],
+    ["long base64", "AbC_/0-x".repeat(5) + "."],
   ])("scan rejects %s without printing its value", (kind, value) => {
     const repo = repository();
     write(repo, "clients/sample/design/reference.txt", `Safe heading\n${value}\n`);
@@ -377,19 +439,332 @@ describe("client:apply (real script, disposable repositories)", () => {
     unchanged(repo);
   });
 
-  it("scan allows only explicit contact placeholders and skips binary extensions", () => {
+  it("scan allows only explicit contact placeholders and verified binary signatures", () => {
     const repo = repository();
     write(
       repo,
       "clients/sample/README.md",
       "shop@example.com sales@shop.example.org demo@example.net\n+380000000000\n+380 00 000 00 00\n2026-12-02\n",
     );
-    for (const extension of ["woff2", "webp", "png"])
-      write(repo, `clients/sample/design/image.${extension}`, "person@private.invalid");
+    const magic: Record<string, Buffer> = {
+      woff2: Buffer.from("wOF2"),
+      woff: Buffer.from("wOFF"),
+      png: Buffer.from("89504e470d0a1a0a", "hex"),
+      webp: Buffer.from("RIFF0000WEBP"),
+      jpg: Buffer.from("ffd8ff", "hex"),
+      jpeg: Buffer.from("ffd8ff", "hex"),
+      gif: Buffer.from("GIF89a"),
+      ico: Buffer.from("00000100", "hex"),
+      avif: Buffer.from("0000ftypavif"),
+    };
+    for (const [extension, signature] of Object.entries(magic)) {
+      const target = `clients/sample/design/image.${extension}`;
+      write(repo, target, "");
+      writeFileSync(
+        join(repo, target),
+        Buffer.concat([signature, Buffer.from("person@private.invalid")]),
+      );
+    }
     commit(repo);
     expect(run(repo, undefined, "--check", "--all").status).toBe(0);
     unchanged(repo);
   });
+
+  it("accepts UUIDs, SVG coordinates, EANs, minor units and dates in the scan", () => {
+    const repo = repository();
+    write(
+      repo,
+      "clients/sample/design/reference.txt",
+      [
+        'id: "5eedba22-0000-4000-8000-0000000c0f01",',
+        '<path d="M11 21c0-6 4-10 10-10-1 6-4 10-10 10Z" />',
+        'ean: "4820001234567", amount: 12000, compareAtAmount: 9999999999,',
+        "2026-12-02",
+      ].join("\n"),
+    );
+    const result = run(repo, undefined, "--check", "--all");
+    expect(result.output).toContain("secrets/PII scan passed");
+    expect(result.status).toBe(0);
+  });
+
+  it("recognizes complete base64 tokens instead of filename and public URL fragments", () => {
+    const repo = repository();
+    write(
+      repo,
+      "clients/sample/design/reference.txt",
+      '"apps/storefront/src/config/fonts/montserrat/OFL.txt"\nhttps://github.com/googlefonts/golos-text\n`packages/core/src/search/stemmers/snowball/`',
+    );
+    const result = run(repo, undefined, "--check", "--all");
+    expect(result.output).toContain("secrets/PII scan passed");
+    expect(result.status).toBe(0);
+  });
+
+  it("rejects a well-formed blob id that does not hash the current base bytes", () => {
+    const repo = repository();
+    manifest(repo, {
+      name: "sample",
+      replaces: { [replaced]: { ...base, blob: "a".repeat(40) } },
+      removes: { [removed]: base },
+    });
+    const result = run(repo, "sample", "--check");
+    expect(result.output).toContain(`Manifest blob mismatch: ${replaced}`);
+    expect(result.status).toBe(1);
+    unchanged(repo);
+  });
+
+  it("--check accepts unrelated tracked and untracked dirt without writing", () => {
+    const repo = repository();
+    write(repo, "unrelated.txt", "before");
+    commit(repo);
+    write(repo, "unrelated.txt", "after");
+    write(repo, "untracked.txt", "untracked");
+    expect(run(repo, "sample", "--check").status).toBe(0);
+    expect(run(repo, undefined, "--check", "--all").status).toBe(0);
+    expect(readFileSync(join(repo, "unrelated.txt"), "utf8")).toBe("after");
+    unchanged(repo);
+  });
+
+  it.each([
+    "apps/storefront/src/proxy.ts",
+    "apps/storefront/src/app/page.tsx",
+    "apps/storefront/src/lib/cart-store.ts",
+    "apps/storefront/src/config/arbitrary.ts",
+  ])("refuses non-design source writes with a policy diagnostic (%s)", (path) => {
+    const repo = repository();
+    write(repo, path);
+    write(repo, `clients/sample/files/${path}`, "client");
+    manifest(repo, { name: "sample", replaces: { [path]: base }, removes: { [removed]: base } });
+    commit(repo);
+    const result = run(repo, "sample");
+    expect(result.output).toContain(
+      `Refused replacement outside the replaceable allowlist: ${path}`,
+    );
+    expect(result.status).toBe(1);
+  });
+
+  it.each([
+    "apps/storefront/src/components/cards/grid-card.tsx",
+    "scripts/generate-existing.mjs",
+    "seeds/src/coffee/new.ts",
+    "seeds/assets/coffee/new.svg",
+  ])("never overwrites an existing file or seed folder through new-only paths (%s)", (path) => {
+    const repo = repository();
+    if (path.startsWith("seeds/")) write(repo, path.replace("new.", "existing."));
+    else write(repo, path);
+    write(repo, `clients/sample/files/${path}`, "client");
+    commit(repo);
+    const result = run(repo, "sample");
+    expect(result.output).toContain(
+      path.startsWith("seeds/")
+        ? "Refused new file in existing seed folder"
+        : "new overlay path already exists",
+    );
+    expect(result.status).toBe(1);
+    unchanged(repo);
+  });
+
+  it("allows new client components, cards, fonts, public assets, seeds, generators and client e2e", () => {
+    const repo = repository();
+    const paths = [
+      "apps/storefront/src/components/client/hero.tsx",
+      "apps/storefront/src/components/cards/new-card.tsx",
+      "apps/storefront/public/new.svg",
+      "apps/admin/public/favicon.svg",
+      "seeds/src/new-data/index.ts",
+      "seeds/assets/new-data/ice.svg",
+      "scripts/generate-new.mjs",
+      "apps/storefront/e2e/tests/client-home.e2e.ts",
+    ];
+    for (const path of paths) write(repo, `clients/sample/files/${path}`, "client");
+    commit(repo);
+    const result = run(repo, "sample");
+    expect(result.output).toContain("Applied client sample");
+    expect(result.status).toBe(0);
+    for (const path of paths) expect(readFileSync(join(repo, path), "utf8")).toBe("client");
+  });
+
+  it.each([
+    "apps/storefront/src/components/client/PACKAGE.JSON",
+    "apps/storefront/public/.Env.local",
+    "apps/storefront/public/DockERfile.client",
+  ])("folds case for denied names (%s)", (path) => {
+    const repo = repository();
+    write(repo, `clients/sample/files/${path}`, "client");
+    const result = run(repo, "sample", "--check");
+    expect(result.output).toContain(`Refused denied path: ${path}`);
+    expect(result.status).toBe(1);
+    unchanged(repo);
+  });
+
+  it.each([
+    "apps/storefront/public/сlient.svg",
+    "apps/storefront/public/café.svg",
+    "apps/storefront/public/a b.svg",
+    "apps/storefront/public/a\nsecret.svg",
+  ])("refuses unsafe names before scanning without echoing them (%s)", (path) => {
+    const repo = repository();
+    write(repo, `clients/sample/files/${path}`, "person@private.invalid");
+    const result = run(repo, undefined, "--check", "--all");
+    expect(result.output).toContain("Refused unsafe path:");
+    expect(result.output).not.toContain(path);
+    expect(result.output).not.toContain("private.invalid");
+    expect(result.status).toBe(1);
+  });
+
+  it("rejects case collisions between overlay paths and manifest target components", () => {
+    const repo = repository();
+    // One physical overlay and a second spelling in the manifest work on either filesystem casing mode.
+    manifest(repo, {
+      name: "sample",
+      replaces: { [replaced.replace("brand-overrides", "BRAND-OVERRIDES")]: base },
+      removes: { [removed]: base },
+    });
+    const result = run(repo, "sample", "--check");
+    expect(result.output).toContain("Refused case-insensitive overlay collision:");
+    expect(result.status).toBe(1);
+  });
+
+  it("rejects case collisions with a different existing template path", () => {
+    const repo = repository();
+    write(repo, "apps/storefront/public/Logo.svg");
+    write(repo, "clients/sample/files/apps/storefront/public/logo.svg", "client");
+    const result = run(repo, "sample", "--check");
+    expect(result.output).toContain("Refused case-insensitive template collision:");
+    expect(result.status).toBe(1);
+  });
+
+  it.each(["spec only", "fixtures only"])(
+    "requires header/footer fixture removal together with its spec (%s)",
+    (kind) => {
+      const repo = repository();
+      const spec = "apps/storefront/src/components/header-footer-defaults.upstream.spec.tsx";
+      const fixture = "apps/storefront/src/components/header-footer-defaults/header.uk.txt";
+      write(repo, spec);
+      write(repo, fixture);
+      manifest(repo, {
+        name: "sample",
+        replaces: { [replaced]: base },
+        removes: { [kind === "spec only" ? spec : fixture]: base },
+      });
+      const result = run(repo, "sample", "--check");
+      expect(result.output).toContain("Refused partial header/footer removal:");
+      expect(result.status).toBe(1);
+    },
+  );
+
+  it("allows removal of all header/footer fixtures together with their design spec", () => {
+    const repo = repository();
+    const paths = [
+      "apps/storefront/src/components/header-footer-defaults.upstream.spec.tsx",
+      ...["header.uk", "header.en", "footer.uk", "footer.en"].map(
+        (name) => `apps/storefront/src/components/header-footer-defaults/${name}.txt`,
+      ),
+    ];
+    for (const path of paths) write(repo, path);
+    manifest(repo, {
+      name: "sample",
+      replaces: { [replaced]: base },
+      removes: Object.fromEntries(paths.map((path) => [path, base])),
+    });
+    commit(repo);
+    expect(run(repo, "sample").status).toBe(0);
+    for (const path of paths) expect(existsSync(join(repo, path))).toBe(false);
+  });
+
+  it.each(["woff2", "woff", "webp", "png", "jpg", "jpeg", "gif", "ico", "avif", "ttf", "otf"])(
+    "scans text disguised as a binary file (%s)",
+    (extension) => {
+      const repo = repository();
+      write(repo, `clients/sample/design/asset.${extension}`, "heading\nperson@private.invalid\n");
+      const result = run(repo, undefined, "--check", "--all");
+      expect(result.output).toContain(`clients/sample/design/asset.${extension}:2: email address`);
+      expect(result.output).not.toContain("person@private.invalid");
+      expect(result.status).toBe(1);
+    },
+  );
+
+  it("does not exempt unrelated client.json hashes or long tokens in mockup scripts/styles", () => {
+    const repo = repository();
+    const token = "0123456789abcdef".repeat(4);
+    write(
+      repo,
+      "clients/sample/design/mockup.html",
+      `<style>/* ${token} */</style>\n<script>const key = "${token}";</script>`,
+    );
+    const value = {
+      name: "sample",
+      replaces: { [replaced]: base },
+      removes: { [removed]: base },
+      extra: { sha256: token },
+    };
+    write(repo, "clients/sample/client.json", JSON.stringify(value));
+    const result = run(repo, undefined, "--check", "--all");
+    expect(result.output).toContain("clients/sample/design/mockup.html:1: long hex");
+    expect(result.output).toContain("clients/sample/design/mockup.html:2: long hex");
+    expect(result.output).toContain("clients/sample/client.json:1: long hex");
+    expect(result.output).not.toContain(token);
+    expect(result.status).toBe(1);
+  });
+
+  it("exempts only numeric SVG geometry in reference mockups", () => {
+    const repo = repository();
+    const geometry = "M0 0 L" + "1".repeat(43) + " 0Z";
+    write(repo, "clients/sample/design/mockup.html", `<svg><path d="${geometry}" /></svg>`);
+    expect(run(repo, undefined, "--check", "--all").status).toBe(0);
+    write(
+      repo,
+      "clients/sample/design/mockup.html",
+      `<svg><path data-token="${geometry}" /></svg>`,
+    );
+    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+    write(
+      repo,
+      "clients/sample/design/mockup.html",
+      `<script>const text = '<svg><path d="${geometry}" /></svg>';</script>`,
+    );
+    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+    write(
+      repo,
+      "clients/sample/files/apps/storefront/public/new.svg",
+      `<svg><path d="${geometry}" /></svg>`,
+    );
+    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+  });
+
+  it.each(["copy", "remove", "marker"])(
+    "rolls back bytes and created directories after a late %s failure",
+    (phase) => {
+      const repo = repository();
+      // Test-only Node preload faults the actual filesystem operation AFTER its write, including a partial marker.
+      // No failure-injection setting is added to the production script.
+      const preload = join(repo, "fail-operation.mjs");
+      writeFileSync(
+        preload,
+        `import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
+      const phase = ${JSON.stringify(phase)};
+      const operation = phase === "copy" ? "copyFileSync" : phase === "remove" ? "unlinkSync" : "writeFileSync";
+      const original = fs[operation]; let failed = false;
+      fs[operation] = (...args) => { const result = original(...args);
+        if (!failed && (phase !== "marker" || String(args[0]).endsWith(".fluxkit-client"))) {
+          failed = true; throw new Error("test-only late failure");
+        } return result; };
+      syncBuiltinESMExports();`,
+      );
+      commit(repo);
+      const before = treeBytes(repo);
+      const result = runWithEnv(repo, "sample", [], { NODE_OPTIONS: `--import=${preload}` });
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(
+        "Apply failed; all original files restored and newly created files/directories removed.",
+      );
+      expect(result.output.trim().split("\n")).toHaveLength(1);
+      expect(treeBytes(repo)).toEqual(before);
+      expect(execFileSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" })).toBe(
+        "",
+      );
+      unchanged(repo);
+    },
+  );
 
   it.each([{ args: ["--all"] }, { args: ["--unknown"] }, { args: ["--check", "--check"] }])(
     "returns usage error 2 for %j",
@@ -400,3 +775,16 @@ describe("client:apply (real script, disposable repositories)", () => {
     },
   );
 });
+
+function treeBytes(repo: string, directory = ""): Record<string, string> {
+  return Object.fromEntries(
+    readdirSync(join(repo, directory), { withFileTypes: true })
+      .filter((entry) => entry.name !== ".git")
+      .flatMap((entry): [string, string][] => {
+        const path = directory ? `${directory}/${entry.name}` : entry.name;
+        return entry.isDirectory()
+          ? [[`${path}/`, "directory"], ...Object.entries(treeBytes(repo, path))]
+          : [[path, readFileSync(join(repo, path)).toString("base64")]];
+      }),
+  );
+}

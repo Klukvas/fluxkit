@@ -30,4 +30,3 @@ Dockerfile
 .dockerignore
 
 clients/*/design/
-.fluxkit-client

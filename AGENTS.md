@@ -301,9 +301,10 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 - By the owner's decision of 2026-12-02, client designs live in `clients/<name>/` in this public repository (ADR 0065), selected at build time with `FLUXKIT_CLIENT`.
 - Client folders contain design code, assets and demo placeholders only: no secrets, credentials, personal data, real customers or orders.
 - Client work goes through the overlay (`client.json` and `files/`), never by editing core files for a client. One applied client per checkout/worktree; use a fresh tree for another client or the template.
+- Apply accepts exact replaceable/removable design files and new-only design paths (exported lists in `scripts/client-apply.mjs`); safe ASCII paths, case-folded collision checks and both SHA-256/git-blob base checks precede writing. Failures roll back original bytes and newly created paths. Functional specs and the fork-marker check stay.
 - Generic fixes found in client work go to core as their own reviewed PRs. Client-specific changes stay in their client folder.
 - Publishing a client's design needs that client's consent. Public-repository exposure is an explicit part of the owner's decision.
-- Without `FLUXKIT_CLIENT`, template output stays unchanged. Required `verify` checks every client's base hashes before merge and scans all client folders for secrets/PII.
+- Without `FLUXKIT_CLIENT`, template output stays unchanged. Required `verify` checks every client's SHA-256/git-blob bases before merge and scans all client folders for secrets/PII (contextual phones; extension-matched binary signatures only; narrow manifest-hash/reference-SVG exclusions).
 - Legal pages ship as placeholders. A client's release build sets `STOREFRONT_REQUIRE_LEGAL_TEXT=true` so `next build` refuses while one remains (opt-in).
 
 ## 16. Dependencies
@@ -345,7 +346,7 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge:
 
 - `verify`: `pnpm client:apply --check --all` (all client manifests and base hashes, plus the secrets/PII scan), lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
-- `clients-list`: discovers `clients/*/client.json` as a JSON array (`[]` without clients). `client` runs one parallel **Client build (<name>)** job per client with `FLUXKIT_CLIENT`: apply, build, lint, typecheck, boundaries, theme/storefront/admin/seeds tests, notices and both Playwright suites (same services, separate unit and `_e2e_test` databases). Skipped with zero clients. Make each client job required once green on `main`; the whole successful CI run gates deploy.
+- `clients-list`: discovers `clients/*/client.json` as a JSON array (`[]` without clients). `client` runs one parallel **Client build (<name>)** job per client with `FLUXKIT_CLIENT`: apply, remove clients/ before build (same tree as Docker), build, lint, typecheck, boundaries, theme/storefront/admin/seeds tests, notices and both Playwright suites (same services, separate unit and `_e2e_test` databases). Skipped with zero clients. Make each client job required once green on `main`; the whole successful CI run gates deploy.
 - `feature-matrix` (`scripts/feature-matrix.sh`): `on` (`FEATURES_ENABLED=example,blog,coupons`: the blog's and the coupons' migrations run, routes exist and are guarded, `features` lists them), `off` (404, no blog or coupon tables), `deleted`
   (first the coupons' discounted-history fixture on a kept disposable database; then every feature's folders removed: the package, its app slices and the coupons' host specs; lint/types/boundaries/tests still pass and the core history check reads the kept history). Core must never depend on a feature. The other modes (section 1) check
   provider plugins (`providers-*`) and search (`search-off`: routes 404, no search table writes; `search-on`: seeds, reindexes against a real engine and finds the seeded product).

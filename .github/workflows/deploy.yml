@@ -68,6 +68,10 @@ jobs:
             echo "::error::FLUXKIT_CLIENT must be a client folder name (lowercase letters, digits and single dashes)"
             exit 1
           fi
+          if [ -n "$FLUXKIT_CLIENT" ] && { [ ! -f scripts/client-apply.mjs ] || [ ! -f "clients/$FLUXKIT_CLIENT/client.json" ]; }; then
+            echo "::error::Selected release SHA must contain scripts/client-apply.mjs and clients/$FLUXKIT_CLIENT/client.json"
+            exit 1
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Check CI for a manual deploy
         if: github.event_name == 'workflow_dispatch'

@@ -166,6 +166,7 @@ jobs:
           PGPASSWORD: ci-postgres
         run: psql -h localhost -U fluxkit -d postgres -c 'CREATE DATABASE fluxkit_test'
       - run: pnpm client:apply
+      - run: rm -rf clients
       - run: pnpm build
       - run: pnpm lint
       - run: pnpm typecheck
