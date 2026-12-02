@@ -344,7 +344,7 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 ## 18. CI requirements
 
 CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge. A docs-only PR (every changed file is `*.md`, renames counted both ways; job `changes`) skips the client builds,
-the light feature-matrix groups (their checks still report), `e2e` and `deploy-smoke`; `verify` and the two `deleted` groups always run because unit specs read docs; pushes to `main` run everything:
+the light feature-matrix groups (their checks still report), `e2e-storefront`, `e2e-admin` and `deploy-smoke`; `verify` and the two `deleted` groups always run because unit specs read docs; pushes to `main` run everything:
 
 - `verify`: `pnpm client:apply --check --all` (all client manifests and base hashes, plus the secrets/PII scan), lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
 - `clients-list`: discovers `clients/*/client.json` as a JSON array (`[]` without clients). `client` runs one parallel **Client build (<name>)** job per client with `FLUXKIT_CLIENT`: apply, remove clients/ before build (same tree as Docker), build, lint, typecheck, boundaries, theme/storefront/admin/seeds tests, notices and both Playwright suites (same services, separate unit and `_e2e_test` databases). Skipped with zero clients. Make each client job required once green on `main`; the whole successful CI run gates deploy.
@@ -361,7 +361,7 @@ the light feature-matrix groups (their checks still report), `e2e` and `deploy-s
 - `docs` (PRs only, `scripts/check-docs.mjs`): changed controllers need `docs/api/` updates, schema/migration changes need `CHANGELOG.md`, new packages need `docs/files/`,
   renamed design tokens need `docs/contracts/theme-tokens.md`. `openapi.json` freshness is enforced by a test.
   Changes to `apps/storefront/src/config/{brand,catalog,header,footer,slots}.ts` or `.tsx` need a change under `docs/contracts/` (rule self-tested on every run, `--self-test`).
-- `e2e`: `pnpm test:e2e` (Playwright, Chromium) against real Postgres, Redis and Meilisearch, with no feature on; then the blog specs of both suites with the blog on (`E2E_FEATURES=blog`, `ADMIN_E2E_FEATURES=blog`).
+- `e2e-storefront` and `e2e-admin` (in parallel, each on its own services): one Playwright suite each (Chromium) against real Postgres, Redis and Meilisearch, with no feature on; then that suite's specs with optional features on (blog, coupons; the admin also both at once). Locally `pnpm test:e2e` still runs both suites.
 - `visual` (behind `visual-gate`; runs for a PR labelled `visual-check`, a PR touching the theme, the UI library, the storefront source or the harness, and on manual runs): `bash scripts/visual-compare.sh <base-ref>`
   compares computed styles (zero tolerance, per-PR `.visual/exceptions.json`) and screenshots of the storefront against the merge-base (`apps/storefront/e2e/README.md`, "Visual comparison").
 - `compose`: `infra/docker-compose.yml` starts and every service becomes healthy.
