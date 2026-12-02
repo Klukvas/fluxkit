@@ -393,7 +393,8 @@ for (const width of [1024, 1280]) {
       const header = page.getByRole("banner");
       await expect(header.locator('a[href="#site-search"]')).toBeHidden();
       await expect(header.getByRole("link", { name: "Search", exact: true })).toHaveCount(0);
-      expect((await stableBox(header)).height).toBeLessThanOrEqual(64);
+      // A header.top slot sits above the control row, which keeps its own 64 px budget.
+      expect((await stableBox(header.locator(".fk-header-row"))).height).toBeLessThanOrEqual(64);
       const logo = await stableBox(header.getByRole("link", { name: SHOP_NAME.en, exact: true }));
       const search = await stableBox(header.getByRole("combobox", { name: "Search products" }));
       const cart = await stableBox(header.getByRole("link", { name: /Cart/ }));

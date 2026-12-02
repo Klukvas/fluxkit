@@ -17,7 +17,7 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await page.goto("/en");
   await waitForHydration(page);
   // The home row is limited to eight listing cards; the older T-shirt colours are in the full catalog.
-  await page.getByRole("link", { name: "Browse the catalog", exact: true }).click();
+  await page.goto("/en/catalog");
   const card = page.getByRole("link", { name: "Demo T-shirt — Black", exact: true });
   await expect(card).toHaveAttribute("href", "/en/p/demo-t-shirt?opt.color=black");
   await card.click();

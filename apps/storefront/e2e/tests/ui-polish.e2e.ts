@@ -210,7 +210,7 @@ test("the header is one row of controls at 1280 in uk and en, and at 390 the con
     await page.setViewportSize({ width, height: 800 });
     await page.goto(`/${locale}`);
     await waitForHydration(page).catch(() => undefined);
-    const tops = await page.locator("header > div > *").evaluateAll((items) =>
+    const tops = await page.locator("header > .fk-header-row > *").evaluateAll((items) =>
       items
         .filter((item) => item.getBoundingClientRect().width > 0)
         .filter((item) => item.querySelector('[role="search"]') === null)

@@ -2,7 +2,8 @@
 
 ## Root
 
-- `clients/` - client design folders, discovered by manifest; `client.json` records base hashes/blob ids, `files/` is the overlay and `design/` is reference only. Absent until a client is added; never imported by template packages.
+- `clients/` - client design folders, discovered by manifest; `client.json` records base hashes/blob ids, `files/` is the overlay and `design/` is reference only. Never imported by template packages.
+- `clients/heisenberg-ice/` - Heisenberg Ice direction D overlay: tokens, self-hosted fonts/OFL, home sections, cards, uk/en messages, demo ice catalog and client e2e; manifest records 18 replacements and 8 design-pinning removals; README covers placeholders and hotspots, `design/` holds the reference mockup.
 - `scripts/client-apply.mjs` - Node-only build-time overlay: validates selection, clean tree, paths and all base hashes before copying/removing files; writes `.fluxkit-client`. `--check --all` also scans all client text for secrets/PII without printing values. `scripts/client-scan.mjs` owns the shared pre-read secret-filename policy and strict UTF-8 secrets/PII scan, including verified image-data and provenance-hash handling. Tested by `apps/storefront/src/client-apply.spec.ts`, `client-apply-policy.spec.ts` (policy and rollback), `client-deploy.spec.ts` (the deploy workflow's client identity step) and `client-scan.spec.ts`, with disposable repository helpers in `src/test-support/client-apply.ts`.
 - `package.json` - private workspace root; scripts `build`, `typecheck`, `lint`, `format`, `format:check`, `check:boundaries`; pins pnpm and Node range; devDependencies pinned exactly (turbo, typescript 6.0.3, eslint, typescript-eslint, prettier, dependency-cruiser).
 - `pnpm-workspace.yaml` - workspace globs: `apps/*`, `packages/*`, `packages/features/*`, `packages/providers/*`, `seeds`.
