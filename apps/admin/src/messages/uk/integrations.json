@@ -103,6 +103,8 @@
   "intg.dialog.revoke.submit": "Відкликати",
   "intg.dialog.revoke.submitting": "Відкликання…",
   "intg.dialog.value": "Ключ",
+  "intg.dialog.showKey": "Показати ключ",
+  "intg.dialog.hideKey": "Приховати ключ",
   "intg.dialog.valueHint": "Вставте його точно так, як показує сервіс. Пробіли на початку й у кінці буде відкинуто.",
   "intg.dialog.password": "Ваш поточний пароль",
   "intg.dialog.passwordHint": "Запитується для кожної зміни ключа.",

@@ -21,8 +21,6 @@
   "user.password.notMet": "Not met:",
   "user.password.ruleLength": "{min} to {max} characters (now {count})",
   "user.password.ruleNotEmail": "Not the user's email address",
-  "user.password.show": "Show password",
-  "user.password.hide": "Hide password",
   "user.password.generate": "Generate a password",
   "user.password.generatedNote": "A random password is in the field and shown once. Copy it now: after saving it is not shown again.",
   "user.dialog.cancel": "Cancel",

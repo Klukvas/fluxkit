@@ -67,8 +67,13 @@ const dist = join(import.meta.dirname, "dist");
  * the shell's `KNOWN_REASON_CODES` for `areas/orders/order-reasons.ts` (lazy; the orders and payments areas describe their
  * refusals with it). Client build, gzip level 9, 3 chunks, measured locally: 473 466 raw, 140 992 gzip on main, 473 697 raw,
  * 141 045 gzip with the manual COD change and 473 303 raw, 140 894 gzip after the move.
+ * Password show/hide toggle (the shared `PasswordInput` and its eye icons on the eager sign-in form, plus its two uk and en
+ * `common` labels), gzip level 9, 3 chunks, Node 22: template 473 109 raw, 140 871 gzip on main and 474 592 raw, 141 368 gzip
+ * after; client build (heisenberg-ice, the larger) 473 303 raw, 140 894 gzip on main and 474 786 raw, 141 410 gzip after,
+ * 210 bytes over the gzip cap. Gzip moves to 142 800 (about the larger measured size plus 1 %, orchestrator decision
+ * 2026-12-02), raw is unchanged.
  */
-const INITIAL_JS_BUDGET = { raw: 476_000, gzip: 141_200 };
+const INITIAL_JS_BUDGET = { raw: 476_000, gzip: 142_800 };
 
 /** Every lazily loaded area module of the route table. */
 const AREA_MODULES = [

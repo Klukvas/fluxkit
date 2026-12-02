@@ -1,4 +1,4 @@
-import { Alert, Field, Input, type Translator } from "@fluxkit/ui";
+import { Alert, Field, Input, PasswordInput, type Translator } from "@fluxkit/ui";
 import type { InputHTMLAttributes, Ref } from "react";
 import { failureText, type Failure } from "../lib/failure";
 import { focusRing } from "./styles";
@@ -76,6 +76,7 @@ export function TextField({
   value,
   onValueChange,
   required = true,
+  type,
   ...input
 }: {
   id: string;
@@ -101,15 +102,24 @@ export function TextField({
       {...(hint === undefined ? {} : { hint })}
       {...(error === undefined ? {} : { error })}
     >
-      {(control) => (
-        <Input
-          {...control}
-          name={name}
-          value={value}
-          onChange={(event) => onValueChange(event.currentTarget.value, event.currentTarget)}
-          {...input}
-        />
-      )}
+      {(control) => {
+        const props: InputHTMLAttributes<HTMLInputElement> = {
+          ...control,
+          name,
+          value,
+          onChange: (event) => onValueChange(event.currentTarget.value, event.currentTarget),
+          ...input,
+        };
+        return type === "password" ? (
+          <PasswordInput
+            {...props}
+            showLabel={t("account.password.show")}
+            hideLabel={t("account.password.hide")}
+          />
+        ) : (
+          <Input {...props} type={type} />
+        );
+      }}
     </Field>
   );
 }

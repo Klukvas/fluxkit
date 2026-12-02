@@ -12,6 +12,7 @@ import { Badge } from "./badge";
 import { BannerCard } from "./banner-card";
 import { Breadcrumbs } from "./breadcrumbs";
 import { Checkbox } from "./checkbox";
+import { CloseButton } from "./close-button";
 import { ConfirmDialog } from "./confirm-dialog";
 import { DataTable } from "./data-table";
 import { DescriptionList } from "./description-list";
@@ -24,6 +25,7 @@ import { LiveRegion } from "./live-region";
 import { LocaleTextField } from "./locale-text-field";
 import { OptionPicker } from "./option-picker";
 import { Pagination } from "./pagination";
+import { PasswordInput } from "./password-input";
 import { PriceText } from "./price-text";
 import { ProductImage } from "./product-image";
 import { QuantityInput } from "./quantity-input";
@@ -55,6 +57,15 @@ const cases: [string, ReactElement][] = [
   [
     "IconButton",
     <IconButton key="icon-button" label={s("label")} icon={<HomeIcon className="size-5" />} />,
+  ],
+  ["CloseButton", <CloseButton key="close-button" label={s("close")} />],
+  [
+    "PasswordInput hidden",
+    <PasswordInput key="password-hidden" showLabel={s("show")} hideLabel={s("hide")} />,
+  ],
+  [
+    "PasswordInput visible",
+    <PasswordInput key="password-visible" showLabel={s("show")} hideLabel={s("hide")} visible />,
   ],
   [
     "Drawer",

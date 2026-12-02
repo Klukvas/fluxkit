@@ -46,7 +46,7 @@ Narrative, rendering findings and how-tos: `apps/storefront/README.md`. Rules: `
 - `src/config/demo-notice.ts` - FluxLab URLs per locale with the demo UTM query, separate from shop branding.
 - `src/lib/demo-notice.server.ts` - `demoNoticeEnabled()`: reads `StorefrontEnv.demoNotice` after `connection()`, per request; used by the locale layout and checkout route. Never imported by client code.
 - `src/components/demo-notice.tsx` - persistent server-rendered strip between the skip link and header; `site-shell.tsx` mounts it and the dialog only when its `demoNotice` prop is true.
-- `src/components/demo-notice-dialog.tsx` - hydrated first-visit `@fluxkit/ui` Dialog; records the visit in `localStorage` key `fluxkit_demo_notice_seen` before it opens (once per browser); closing touches no storage; storage that cannot be read or written keeps it closed. No cookie or shopper data.
+- `src/components/demo-notice-dialog.tsx` - hydrated first-visit `@fluxkit/ui` Dialog with an X and separate footer actions; records the visit in `localStorage` key `fluxkit_demo_notice_seen` before it opens (once per browser); closing touches no storage; storage that cannot be read or written keeps it closed. No cookie or shopper data.
 - `src/messages/{uk,en}/shell.json` - `demo.*` copy, registered as client messages in `messages/areas.ts`; checkout renders the info Alert in loading, error, empty and ready states only with the flag on.
 - `src/components/demo-notice*.spec.tsx`, `src/lib/demo-notice.server.spec.ts` - strip/locale URLs, hydration and dismissal/storage lifecycle, disabled shell, runtime flag reads; checkout notice coverage in `checkout.spec.tsx`.
 
