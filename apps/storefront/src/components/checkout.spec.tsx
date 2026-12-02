@@ -1,10 +1,9 @@
-import { Button } from "@fluxkit/ui";
+import { Button, createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { FormEvent } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
 import { messagesByLocale } from "../messages";
-import { createTranslator } from "@fluxkit/ui";
 import { checkoutPaymentContext } from "../lib/checkout-payment";
 import { initialPaymentMethodsState, type PaymentMethodsState } from "../lib/payment-methods-store";
 import { initialCartState, type CartState } from "../lib/cart-store";
@@ -14,7 +13,12 @@ import { initialCheckoutState, type CheckoutState } from "../lib/checkout-store"
 import { clientFailure, failureFromResult } from "../lib/failure";
 import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
-import { CheckoutPageView, phoneTypingValue, type CheckoutPageViewProps } from "./checkout-page";
+import { CheckoutPage, CheckoutPageView, type CheckoutPageViewProps } from "./checkout-page";
+import { I18nProvider } from "./i18n-provider";
+import { SessionProvider } from "./session-provider";
+import * as formModule from "./use-form";
+import * as checkoutModule from "../lib/checkout-store";
+import { phoneFailure, phonePlaceholder } from "../lib/phone";
 import { CheckoutSummary } from "./checkout-summary";
 import { CheckoutSection } from "./checkout-section";
 import {
@@ -24,6 +28,8 @@ import {
   textAttributes,
   textOf,
 } from "./test-helpers";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 const { uk, en } = messagesByLocale;
 
@@ -121,7 +127,7 @@ function withoutData(html: string): string {
   for (const amount of [1000, 2000, 4321]) {
     rest = rest.split(formatMoney({ amount, currency: "UAH" }, 2, "uk")).join(" ");
   }
-  return rest.split("Україна").join(" ");
+  return rest.split("Україна").join(" ").replaceAll("+380", " ");
 }
 
 const render = (overrides: Partial<CheckoutPageViewProps> = {}) =>
@@ -208,6 +214,12 @@ describe("checkout page: the form", () => {
     }
     expect(tagOf(html, "checkout-email")).toContain('type="email"');
     expect(tagOf(html, "checkout-phone")).toContain('type="tel"');
+    expect(tagOf(html, "checkout-phone")).toContain('placeholder="(__) ___-__-__"');
+    expect(tagOf(html, "checkout-phone")).toContain(
+      'aria-describedby="checkout-phone-prefix checkout-phone-hint"',
+    );
+    expect(html).toMatch(/id="checkout-phone-prefix"[^>]*>\+380<\/span>/);
+
     expect(html).toContain("<form");
     expect(html).toContain("noValidate");
   });
@@ -580,7 +592,10 @@ describe("checkout page: money and text", () => {
     ] satisfies Partial<CheckoutPageViewProps>[]) {
       const html = render(overrides);
       expect(leftoverText(withoutData(html))).toBe("");
-      for (const attribute of textAttributes(html)) expect(leftoverText(attribute)).toBe("");
+      for (const attribute of textAttributes(html))
+        expect(
+          leftoverText(attribute.replace(phonePlaceholder(checkoutConfig.phoneDefaultCountry), "")),
+        ).toBe("");
       expect(html.match(/<h1/g)).toHaveLength(1);
     }
     const headings = [...render().matchAll(/<h([1-6])/g)].map((match) => Number(match[1]));
@@ -607,31 +622,6 @@ describe("checkout page: money and text", () => {
       expect(stock).toContain(messages["checkout.stock.title"]);
       expect(stock).toContain(messages["checkout.stock.description"]);
     }
-  });
-});
-
-describe("phone field while typing (national format, caret never fights the shopper)", () => {
-  it("formats when a digit is added at the end", () => {
-    expect(phoneTypingValue("050123456", { value: "0501234567", selectionStart: 10 })).toBe(
-      "050 123 4567",
-    );
-    expect(phoneTypingValue("050 123 456", { value: "050 123 4567", selectionStart: 12 })).toBe(
-      "050 123 4567",
-    );
-  });
-
-  it("formats a paste that replaced the whole text (review m2 of PR 211)", () => {
-    expect(phoneTypingValue("050 999", { value: "0501234567", selectionStart: 10 })).toBe(
-      "050 123 4567",
-    );
-  });
-
-  it("keeps the text as typed while deleting (a space can be removed) or editing in the middle", () => {
-    expect(phoneTypingValue("050 123 4567", { value: "050 123 456", selectionStart: 11 })).toBe(
-      "050 123 456",
-    );
-    expect(phoneTypingValue("050 123", { value: "050123", selectionStart: 3 })).toBe("050123");
-    expect(phoneTypingValue("050 123", { value: "0590 123", selectionStart: 3 })).toBe("0590 123");
   });
 });
 
@@ -671,7 +661,7 @@ describe("checkout accordion markup", () => {
     const values = {
       ...initialCheckoutValues(checkoutConfig),
       email: "olena@example.test",
-      phone: "0501234567",
+      phone: "(50) 123-45-67",
       firstName: "Olena",
       lastName: "Shevchenko",
       "shippingAddress.city": "Kyiv",
@@ -686,7 +676,7 @@ describe("checkout accordion markup", () => {
     expect(html).toMatch(
       /id="checkout-section-contact-header"[^>]*aria-describedby="checkout-section-contact-summary"[^>]*>[\s\S]*?<span[^>]*>Contact details<\/span><span[^>]*>Edit<\/span>/,
     );
-    expect(html).toContain("Olena Shevchenko, 0501234567, olena@example.test");
+    expect(html).toContain("Olena Shevchenko, +380 (50) 123-45-67, olena@example.test");
     expect(html).toContain("Street 1, Kyiv");
     expect(html).toMatch(/id="checkout-section-payment-header" aria-expanded="true"/);
     expect(html).not.toContain('id="checkout-section-payment-locked"');
@@ -707,7 +697,7 @@ describe("checkout accordion markup", () => {
     const values = {
       ...initialCheckoutValues(checkoutConfig),
       email: "shopper@example.test",
-      phone: "0501234567",
+      phone: "(50) 123-45-67",
       firstName: "Olena",
       lastName: "Shopper",
       "shippingAddress.city": "Kyiv",
@@ -756,5 +746,55 @@ describe("checkout accordion markup", () => {
     );
     expect(delivery?.props.disabled).toBe(true);
     expect(delivery?.props["aria-disabled"]).toBe(true);
+  });
+});
+
+describe("checkout phone controller", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it.each([
+    ["(50) 123-45-67", "+380501234567"],
+    ["+48 512 345 678", "+48512345678"],
+  ])("validates and sends the field entry %s as E.164", async (phone, e164) => {
+    const submit = vi.fn<ReturnType<typeof formModule.useForm>["submit"]>();
+    const setValue = vi.fn();
+    const dismissFieldError = vi.fn();
+    const place = vi.fn().mockResolvedValue({ kind: "cartEmpty", href: "/en/cart" });
+    const originalForm = formModule.useForm;
+    const originalCheckout = checkoutModule.createCheckoutStore;
+    vi.spyOn(formModule, "useForm").mockImplementation((options) => ({
+      ...originalForm(options),
+      failure: phoneFailure("phone", "too_short"),
+      submit,
+      setValue,
+      dismissFieldError,
+    }));
+    vi.spyOn(checkoutModule, "createCheckoutStore").mockImplementation((options) => ({
+      ...originalCheckout(options),
+      submit: place,
+    }));
+    let view = <CheckoutPageView {...props()} />;
+    function Probe() {
+      view = CheckoutPage({ exponent: 2 });
+      return null;
+    }
+    renderToStaticMarkup(
+      <I18nProvider locale="en" messages={en}>
+        <SessionProvider locale="en" children={<Probe />} />
+      </I18nProvider>,
+    );
+    const controller = view.props;
+    controller.onValueChange("phone", phone);
+    expect(dismissFieldError).toHaveBeenCalledWith("phone");
+    controller.onSubmit({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>);
+    const config = submit.mock.calls[0]?.[1];
+    if (config === undefined) throw new Error("Missing checkout submit configuration");
+    const values = { ...initialCheckoutValues(checkoutConfig), phone };
+    expect(config.required).toContain("phone");
+    expect(config.check?.({ ...values, phone: "" })).toBeNull();
+    expect(config.check?.(values)).toBeNull();
+    expect(await config.run(values)).toBeNull();
+    expect(place).toHaveBeenCalledWith(expect.objectContaining({ phone: e164 }), {
+      signedIn: false,
+    });
   });
 });

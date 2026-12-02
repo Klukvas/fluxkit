@@ -12,8 +12,8 @@ import { clientFailure, type Failure } from "./failure";
  *
  * - The default country is the shop's (`checkoutConfig.phoneDefaultCountry`, `UA`): a number typed without `+` is read as a
  *   number of that country, one typed with `+` as international.
- * - While typing, the number is shown in its national format (`formatPhoneTyping`); the island applies it only when the
- *   text grew at its end, so deleting or editing in the middle never fights the shopper or moves the caret.
+ * - The shared PhoneField shows a national mask beside the calling code, or an international entry after `+`.
+ *   `editPhone` keeps the caret anchored to digits while typing, deleting or replacing text.
  * - On submit `checkPhone` refuses a number of a wrong length or one the metadata cannot read (friendly per-field texts),
  *   and gives the E.164 form (`+380501234567`) that the request carries. The API keeps its own, wider rule
  *   (`normalizePhone` in core: optional `+`, 7 to 15 digits): nothing on the server is loosened; E.164 passes it.
@@ -25,13 +25,6 @@ export type PhoneProblem = "too_short" | "too_long" | "invalid";
 
 export type PhoneCheck = { ok: true; e164: string } | { ok: false; problem: PhoneProblem };
 
-/** The text as it should be shown while typing: national format for the default country, international after a `+`. */
-export function formatPhoneTyping(text: string, country: CountryCode): string {
-  // Characters that cannot be part of a number are dropped by the formatter; keep the text when it gives nothing back.
-  const formatted = new AsYouType(country).input(normalizePhoneCharacters(text));
-  return formatted === "" ? text : formatted;
-}
-
 export function checkPhone(text: string, country: CountryCode): PhoneCheck {
   const trimmed = normalizePhoneCharacters(text).trim();
   const length = validatePhoneNumberLength(trimmed, country);
@@ -41,13 +34,6 @@ export function checkPhone(text: string, country: CountryCode): PhoneCheck {
   const parsed = parsePhoneNumberFromString(trimmed, country);
   if (parsed === undefined || !parsed.isValid()) return { ok: false, problem: "invalid" };
   return { ok: true, e164: parsed.number };
-}
-
-/** A stored phone (an account's, E.164 or digits) as the field shows it: national for the default country, else international. */
-export function phoneForDisplay(stored: string, country: CountryCode): string {
-  const parsed = parsePhoneNumberFromString(normalizePhoneCharacters(stored), country);
-  if (parsed === undefined || !parsed.isValid()) return stored;
-  return parsed.country === country ? parsed.formatNational() : parsed.formatInternational();
 }
 
 /** The message of a refused phone, shown on the field (`checkout.field.phone.error.<problem>`). */
@@ -81,11 +67,6 @@ function stripTrunkPrefix(digits: string, country: CountryCode): string {
   return parsePhoneNumberFromString(digits, country)?.nationalNumber ?? digits;
 }
 
-function nationalDigits(digits: string, country: CountryCode): string {
-  const national = stripTrunkPrefix(digits, country);
-  return national.slice(0, NATIONAL_PHONE_FORMATS[country]?.mask.match(/#/g)?.length);
-}
-
 function formatNationalDigits(digits: string, country: CountryCode): string {
   if (digits === "") return "";
   const convention = NATIONAL_PHONE_FORMATS[country];
@@ -104,14 +85,14 @@ function formatNationalDigits(digits: string, country: CountryCode): string {
   return text;
 }
 
-/** Full entries may include a calling code; typing `380…` digit by digit deliberately does not strip it. */
-export function normalizePhoneEntry(raw: string, country: CountryCode): string {
+/** Uncapped national digits after entry-prefix handling; null denotes another country's international entry. */
+function phoneEntryNationalDigits(raw: string, country: CountryCode): string | null {
   raw = normalizePhoneCharacters(raw);
   const digits = digitsOf(raw);
   const callingCode = getCountryCallingCode(country);
   if (raw.trimStart().startsWith("+")) {
-    if (!digits.startsWith(callingCode)) return new AsYouType().input(`+${digits}`);
-    return formatNationalDigits(nationalDigits(digits.slice(callingCode.length), country), country);
+    if (!digits.startsWith(callingCode)) return null;
+    return stripTrunkPrefix(digits.slice(callingCode.length), country);
   }
   const convention = NATIONAL_PHONE_FORMATS[country];
   const nationalLength = convention?.mask.match(/#/g)?.length;
@@ -120,10 +101,26 @@ export function normalizePhoneEntry(raw: string, country: CountryCode): string {
     (nationalLength === undefined
       ? validatePhoneNumberLength(`+${digits}`) === undefined
       : digits.length > nationalLength);
-  return formatNationalDigits(
-    nationalDigits(hasCallingCode ? digits.slice(callingCode.length) : digits, country),
-    country,
-  );
+  return stripTrunkPrefix(hasCallingCode ? digits.slice(callingCode.length) : digits, country);
+}
+
+/** Full entries may include a calling code; typing `380…` digit by digit deliberately does not strip it. */
+export function normalizePhoneEntry(raw: string, country: CountryCode): string {
+  const national = phoneEntryNationalDigits(raw, country);
+  if (national === null) return new AsYouType().input(`+${digitsOf(raw)}`);
+  const capped = national.slice(0, NATIONAL_PHONE_FORMATS[country]?.mask.match(/#/g)?.length);
+  return formatNationalDigits(capped, country);
+}
+
+/**
+ * Restoration may change punctuation and strip recognized entry prefixes, but must never cap digits.
+ * Compare the result with the SAME uncapped prefix handling used by normalizePhoneEntry; foreign international entries
+ * keep all their digits. If formatting loses any significant digit, leave the original text for validation to refuse.
+ */
+export function restorePhoneFieldText(text: string, country: CountryCode): string {
+  const normalized = normalizePhoneEntry(text, country);
+  const significant = phoneEntryNationalDigits(text, country) ?? digitsOf(text);
+  return digitsOf(normalized) === significant ? normalized : text;
 }
 
 export interface PhoneEdit {
@@ -333,4 +330,10 @@ export function phoneFieldText(stored: string, country: CountryCode): string {
 
 export function phonePlaceholder(country: CountryCode): string {
   return NATIONAL_PHONE_FORMATS[country]?.mask.replaceAll("#", "_") ?? "";
+}
+
+/** A summary includes the calling code displayed beside a national field entry. */
+export function phoneFieldDisplay(fieldText: string, country: CountryCode): string {
+  if (fieldText === "" || fieldText.startsWith("+")) return fieldText;
+  return `+${getCountryCallingCode(country)} ${fieldText}`;
 }

@@ -3,28 +3,18 @@ import { messagesByLocale } from "../messages";
 import {
   editPhone,
   normalizePhoneEntry,
+  restorePhoneFieldText,
   phoneFieldNumber,
+  phoneFieldDisplay,
   phoneFieldText,
   phonePlaceholder,
   checkPhone,
-  formatPhoneTyping,
   phoneFailure,
-  phoneForDisplay,
 } from "./phone";
 
 const { uk, en } = messagesByLocale;
 
 describe("checkout phone (libphonenumber-js, min metadata)", () => {
-  it("shows a Ukrainian number in the national format while it is typed", () => {
-    expect(formatPhoneTyping("050", "UA")).toBe("050");
-    expect(formatPhoneTyping("0501234567", "UA")).toBe("050 123 4567");
-    expect(formatPhoneTyping("+380501234567", "UA")).toBe("+380 50 123 4567");
-  });
-
-  it("keeps text the formatter cannot read instead of emptying the field", () => {
-    expect(formatPhoneTyping("abc", "UA")).toBe("abc");
-  });
-
   it("sends E.164 for a national or an international Ukrainian number", () => {
     expect(checkPhone("050 123 4567", "UA")).toEqual({ ok: true, e164: "+380501234567" });
     expect(checkPhone("+380 50 123 4567", "UA")).toEqual({ ok: true, e164: "+380501234567" });
@@ -50,13 +40,6 @@ describe("checkout phone (libphonenumber-js, min metadata)", () => {
     }
   });
 
-  it("shows an account's stored phone formatted", () => {
-    expect(phoneForDisplay("+380501234567", "UA")).toBe("050 123 4567");
-    expect(phoneForDisplay("0501234567", "UA")).toBe("050 123 4567");
-    expect(phoneForDisplay("+48512345678", "UA")).toBe("+48 512 345 678");
-    expect(phoneForDisplay("12", "UA")).toBe("12");
-  });
-
   it("marks the phone field with a friendly text in both languages", () => {
     for (const problem of ["too_short", "too_long", "invalid"] as const) {
       const failure = phoneFailure("phone", problem);
@@ -71,6 +54,23 @@ describe("checkout phone (libphonenumber-js, min metadata)", () => {
 });
 
 describe("shared phone field", () => {
+  it.each([
+    ["", ""],
+    ["050 123 4567", "(50) 123-45-67"],
+    ["+380 50 123 4567", "(50) 123-45-67"],
+    ["380501234567", "(50) 123-45-67"],
+    ["(50) 123-45-67", "(50) 123-45-67"],
+    ["050 12", "(50) 12"],
+    ["+48 512 345 678", "+48 512 345 678"],
+    ["050 123 4567 89", "050 123 4567 89"],
+    ["+380 50123456789", "+380 50123456789"],
+    ["38050123456789", "38050123456789"],
+    ["50123456789", "50123456789"],
+  ])("restores %s only when formatting keeps every significant digit", (raw, expected) => {
+    expect(restorePhoneFieldText(raw, "UA")).toBe(expected);
+    expect(restorePhoneFieldText(expected, "UA")).toBe(expected);
+  });
+
   it.each([
     "+380 50 123 45 67",
     "+380501234567",
@@ -564,4 +564,16 @@ it("anchors a newly typed international marker even when national digits follow 
   expect(
     editPhone({ previous: "(38) 0", next: "+(38) 0", caret: 1, inputType: "insertText" }, "UA"),
   ).toEqual({ text: "+380", caret: 1 });
+});
+
+describe("phone field summary", () => {
+  it.each([
+    ["(50) 123-45-67", "UA", "+380 (50) 123-45-67"],
+    ["+44 7700 900123", "UA", "+44 7700 900123"],
+    ["", "UA", ""],
+    ["(50) 12", "UA", "+380 (50) 12"],
+    ["7700 900123", "GB", "+44 7700 900123"],
+  ] as const)("shows %s with its calling code", (text, country, expected) => {
+    expect(phoneFieldDisplay(text, country)).toBe(expected);
+  });
 });

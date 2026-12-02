@@ -157,15 +157,15 @@ describe("prefillFromCustomer", () => {
   it("fills empty contact fields from the account and never overwrites what the shopper typed", () => {
     const values = prefillFromCustomer(
       { ...initialCheckoutValues(checkoutConfig), firstName: "Typed" },
-      customer({ phone: "+380501112233" }),
+      customer({ phone: "+380501234567" }),
       checkoutConfig.phoneDefaultCountry,
     );
     expect(values).toMatchObject({
       email: "shopper@example.test",
       firstName: "Typed",
       lastName: "Shopper",
-      // Shown like a typed number: national format for the shop's phone country (2026-11-02); sent as E.164 again.
-      phone: "050 111 2233",
+      // The calling code is displayed by PhoneField, outside the editable national mask.
+      phone: "(50) 123-45-67",
     });
     expect(
       prefillFromCustomer(
