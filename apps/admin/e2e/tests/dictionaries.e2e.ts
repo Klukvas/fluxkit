@@ -137,7 +137,7 @@ test("dictionaries: option with values, attribute with options, product type, br
   }
   await page.goto(`${SPA}/catalog/categories`);
   const tree = main.getByRole("navigation", { name: "Category tree" });
-  await tree.getByRole("link", { name: `Add a subcategory to Rooms ${u}` }).click();
+  await tree.getByRole("link", { name: `Add subcategory to Rooms ${u}` }).click();
   await expect(main.getByRole("textbox", { name: "Parent category" })).toHaveValue(
     new RegExp(`Rooms ${u}`),
   );

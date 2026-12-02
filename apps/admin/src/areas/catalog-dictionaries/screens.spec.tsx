@@ -919,6 +919,20 @@ describe("category tree view", () => {
     expect(writer).toContain('href="/admin-ui/catalog/categories/new?parentId=a"');
     expect(writer).toContain("§dict.category.addChild");
     expect(writer).toContain("§dict.category.inactive");
+    for (const link of writer.match(/<a\b[^>]*>/g) ?? []) {
+      expect(link).toContain("inline-flex");
+      expect(link).toContain("min-h-6");
+      expect(link).toContain("pointer-coarse:min-h-11");
+    }
+    // Category name links also keep a minimum width, so a one-letter name is still a full target.
+    const nameLinks = (writer.match(/<a\b[^>]*>/g) ?? []).filter((link) =>
+      /\/categories\/(?!new)[^"/?]+"/.test(link),
+    );
+    expect(nameLinks.length).toBeGreaterThan(0);
+    for (const link of nameLinks) {
+      expect(link).toContain("min-w-6");
+      expect(link).toContain("pointer-coarse:min-w-11");
+    }
     const viewer = tree([item({ id: "a" })], false);
     expect(viewer).not.toContain("categories/new");
     expect(viewer).not.toContain("§dict.category.addChild");

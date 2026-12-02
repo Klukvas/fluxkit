@@ -10,12 +10,18 @@
 server_tokens off;
 
 # Docker's resolver (or whatever /etc/resolv.conf names): the upstreams are resolved again while nginx runs, so a
-# recreated API or storefront container with a new address is found without restarting the edge.
-resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+# recreated API or storefront container with a new address is found without restarting the edge. While every replica
+# is gone (a plain `compose up -d` recreate) Docker's DNS answers NXDOMAIN or SERVFAIL, and both leave a dead upstream:
+#   NXDOMAIN  nginx empties the upstream (502 "no live upstreams") until the next lookup, about valid + 1 s later;
+#   SERVFAIL  nginx keeps the old addresses and asks again only after resolver_timeout (30 s by default).
+# valid=1s and resolver_timeout 2s: the edge finds the new replicas within a few seconds of their start, before they
+# pass their health check (valid=10s and the default timeout left it answering 502 for 10 to 30 s after that).
+resolver ${NGINX_LOCAL_RESOLVERS} valid=1s ipv6=off;
+resolver_timeout 2s;
 
 upstream fluxkit_api {
     zone fluxkit_api 64k;
-    # One refused connection takes the address out for 20 s: longer than the stop linger plus the 10 s
+    # One refused connection takes the address out for 20 s: longer than the stop linger plus the 1 s
     # DNS cache, so a replica that has stopped accepting is not selected again while nginx still lists it.
     server ${FLUXKIT_API_UPSTREAM} resolve max_fails=1 fail_timeout=20s;
     keepalive 16;

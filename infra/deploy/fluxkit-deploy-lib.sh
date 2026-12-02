@@ -161,7 +161,8 @@ roll_service() {
       return 1
     fi
   done
-  # nginx caches Docker DNS for 10 seconds (Caddy refreshes sooner). Discover new addresses before removing any old one.
+  # Both edges refresh Docker DNS within about 2 s (nginx valid=1s, Caddy refresh 1s); 11 s is a wide margin.
+  # Discover new addresses before removing any old one.
   log "$service: replacements healthy; waiting for edge DNS refresh"
   sleep 11
   log "$service: draining and removing $old_count old replicas"
