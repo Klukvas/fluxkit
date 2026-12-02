@@ -60,9 +60,9 @@ export class ShipmentsController {
   @Post(":id/shipments")
   @HttpCode(201)
   @ApiOperation({
-    summary: "Create the carrier waybill of a paid order",
+    summary: "Create the carrier waybill of an eligible order",
     description:
-      "Only for a `paid` order with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only.",
+      "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Cash-on-delivery orders may create a waybill while they await dispatch. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
   })
   @ApiParam(ID_PARAM)
   @ApiZodBody(createShipmentSchema)

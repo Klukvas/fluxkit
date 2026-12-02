@@ -36,7 +36,7 @@ Timeouts: the API's signal plus a per-request ceiling from `SHIPPING_PROVIDER_TI
 
 ## Limits and known gaps
 - In the largest cities the picker lists all branches but only part of the lockers (Kyiv: about 8 000 points, 7 400 of them lockers; at most 15 pages of 100, fewer when the carrier is slow: the time budget keeps the answer inside the 5 s lookup limit); the cut is logged. A locker not listed still works when its id reaches the checkout.
-- Not built: delivery to an address, cash on delivery, webhooks, international shipments, several parcels, courier pickups.
+- Not built: delivery to an address, webhooks, international shipments, several parcels, courier pickups.
 - Unverified: domestic prices and their unit, every status code but `1` and `2`, the label answer, rate-limit numbers, the tracking batch limit, the `ids[]` filter staying available, `totalCost` on list rows (absent: a reconciled waybill has no carrier cost), whether `GET /shipments` stays sorted by `createdAt` across pages.
 - Tracking of a MIXED batch (known and unknown numbers) is unverified: production answered `404 "Shipments not found"` for batches of unknown numbers only. If it answered `404` for a whole mixed batch, every shipment of that batch would go without updates (job 8 sends up to 100 numbers per call); the stub answers the known part, an assumption.
 - A `422` without field keys on a create is read as a server error (`unavailable`, then reconcile settles `failed` after 5 minutes when nothing exists): a carrier refusal worded only in `errorMessage` therefore takes that longer way.
@@ -44,7 +44,7 @@ Timeouts: the API's signal plus a per-request ceiling from `SHIPPING_PROVIDER_TI
 ## Tests
 `pnpm --filter @fluxkit/provider-nova-post test`: a local stub carrier on `127.0.0.1` (`src/test-support/stub-carrier.ts`, invented data only) and a no-network guard (`src/test-support/no-network.ts`) that fails a spec file on any request to another host. The stub refuses what production refused (a create body without a required field or with a one-word contact name, a print without `type=marking`, settlements without upper-case `countryCodes[]`; `src/stub-carrier.spec.ts`), and a spec that does not import the guard checks it is wired for every file (`src/no-network-wired.spec.ts`). Specs cover the verified request shapes, the JWT cache, error and size mapping, `findWaybill` paging, the status table, secrets in logs, the module's startup refusal and the core provider contract check.
 
-How to remove: delete `packages/providers/nova-post`, remove `nova_post` from `SHIPPING_PROVIDERS_ENABLED` and the two variables from the environment. Nothing in core or `apps/api` references it (CI: `scripts/feature-matrix.sh providers-deleted`). Orders and shipments already made keep their snapshot; env-bound shipment actions answer `409 provider_not_enabled`; managed bindings answer `409 credential_unavailable` because the bound provider package is missing.
+How to remove: delete `packages/providers/nova-post`, remove `nova_post` from `SHIPPING_PROVIDERS_ENABLED` and the two variables from the environment. Neither core nor `apps/api` imports the plugin (CI: `scripts/feature-matrix.sh providers-deleted`). Orders and shipments already made keep their snapshot; env-bound shipment actions answer `409 provider_not_enabled`; managed bindings answer `409 credential_unavailable` because the bound provider package is missing.
 
 ## Managed credentials (PR 3)
 
@@ -54,3 +54,26 @@ How to remove: delete `packages/providers/nova-post`, remove `nova_post` from `S
 - Check reuses `checkConnection`: fresh JWT, then one division read; no waybill is created. Tracking remains polling; no webhook setup is needed.
 - Activation/rotation selects keys only for new work. Bound shipments keep their old active/draining key for reconcile, tracking, cancellation and labels after disable; revoke stops later calls. Directory caches belong to the exact version/environment. A sender profile and shipping methods are still required, with no profile relocation.
 - Managed contract tests run against the HTTP stub; denial tests assert zero fetch, including authorization. This does not establish live sandbox/account behavior. See [deployment cutover](../../../docs/deployment.md#switching-shipping-from-env-keys-to-admin-keys).
+
+## Cash on delivery (PR3b, stub only)
+
+- Ordinary env and managed clients cannot send a collection request, including in sandbox. The API blocks COD on Nova Post methods, checkout and label creation even after the owner saves a payout account. Freight and its settings are unchanged. There is no configuration bypass.
+- `src/cod-wire.spec.ts` injects an in-process protocol with a loopback-only origin, invented service ID `771001`, whole-shipment row `null`, domestic fixture branch `700005`, default freight service `null` and a 50,000-minor-unit fixture cap. Both collection amount fields use exact integer UAH minor units **in the fixture only**. This does not establish a live scale or limit.
+- The fixture maps one `COD` / `PaymentControl` service from the server total and exact pinned profile. It keeps freight payer and declared value separate. The stub fixture fixes `commissionPayer` to `Recipient`. The payer is not configurable and changing that needs the owner's approval. Merchant tax IDs stay strings. CREATE and FIND independently confirm only the carrier’s amount and currency. Missing or inconsistent echoes do not confirm a payout amount. Tracking never settles COD.
+
+### S1 conditions for live activation
+
+All eight items remain **UNKNOWN** for the owner's live account. Record evidence and obtain explicit owner approval before changing the gate.
+
+| ID | Evidence needed |
+|---|---|
+| N1 | Domestic UA agreement and PaymentControl availability. |
+| N2 | Both amount scales, currency/precision, exact service ID, whole-shipment row, request schema and CREATE/FIND echo schemas. |
+| N3 | Verified divisions and freight services, agreement and payout-route maximum. A cash ceiling does not establish an IBAN cap. |
+| N4 | Account identity, tax ID and IBAN, contract applicability to the bound credential and the commission payer. |
+| N5 | Actual tariff and approved shopper disclosure/link. |
+| N6 | Reconciliation, payout evidence and tracking. Codes 9/10/11 do not settle an order. |
+| N7 | Safe cancellation, refusal, returns and storage handling, including double-collection prevention. |
+| N8 | Sandbox/production costs, credential rotation and in-flight work. |
+
+The Nova Post/NovaPay agreement, processor/recipient disclosures and lawful retention also need owner/legal review. No live COD call or new data transfer is enabled by this PR.

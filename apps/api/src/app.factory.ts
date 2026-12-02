@@ -1,4 +1,4 @@
-import type { LogLevel } from "@nestjs/common";
+import type { DynamicModule, LogLevel } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from "@nestjs/swagger";
@@ -117,6 +117,12 @@ export type CreateAppEnv = Pick<AppEnv, "databaseUrl" | "enabledFeatures" | "fea
   >;
 
 export interface CreateAppOptions {
+  /** Tests only: compose the real application with Nest TestingModule provider overrides. */
+  composeTestApp?: (
+    root: DynamicModule,
+    adapter: DrainingExpressAdapter,
+    logger: LogLevel[],
+  ) => Promise<NestExpressApplication>;
   /** Tests only. Without it admin requests are authenticated by the session cookie (`SessionAdminAuthenticator`). */
   adminAuthenticator?: AdminAuthenticator;
   /** Tests only: other numbers for the named rate limits. */
@@ -222,7 +228,11 @@ export async function createApp(
         fallbacks: env.emailFallbackProviders ?? [],
         providersDir: options.emailProvidersDir ?? DEFAULT_EMAIL_PROVIDERS_DIR,
       });
-  const app = await NestFactory.create<NestExpressApplication>(
+  const compose =
+    options.composeTestApp ??
+    ((root, adapter, logger) =>
+      NestFactory.create<NestExpressApplication>(root, adapter, { logger }));
+  const app = await compose(
     AppModule.register({
       databaseUrl: env.databaseUrl,
       features,
@@ -303,7 +313,7 @@ export async function createApp(
       cleanExpiredSessionsOnBootstrap: options.cleanExpiredSessionsOnBootstrap,
     }),
     new DrainingExpressAdapter(),
-    { logger: options.logLevels ?? ["error", "warn", "log"] },
+    options.logLevels ?? ["error", "warn", "log"],
   );
   // The payment webhook keeps its exact body bytes (ADR 0032 decision 12): mounted before Nest registers its JSON parser
   // at init, on this path only, so no other route's raw body is kept and the signature is checked over what arrived.

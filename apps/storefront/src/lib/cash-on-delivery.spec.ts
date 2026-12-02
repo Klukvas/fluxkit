@@ -19,6 +19,17 @@ const answer = (reasons: PaymentMethods["reasons"]): PaymentMethods => ({
   reasons,
 });
 
+it("uses the existing delivery hint for a missing carrier payout profile", () => {
+  expect(
+    codIneligibleHintKey({
+      methods: [],
+      manualFallback: false,
+      reasons: [{ code: "cod", reason: "cod_profile_missing" }],
+    }),
+  ).toBe("payment.cod.unavailable.delivery");
+  expect(codPlacementMessageKey("cod_profile_missing")).toBe("payment.cod.unavailable.delivery");
+});
+
 describe("cash on delivery in checkout", () => {
   it("names the method in every locale (never the unknown fallback)", () => {
     expect(paymentMethodKey("cod")).toBe("payment.method.cod");

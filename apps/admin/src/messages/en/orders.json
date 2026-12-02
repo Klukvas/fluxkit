@@ -485,5 +485,8 @@
   "errors.reason.cod_dispatch_deadline_passed": "The dispatch deadline of this cash-on-delivery order has passed, so no label can be prepared. Nothing was sent to the carrier.",
   "errors.reason.waybill_not_found": "The carrier does not list this waybill, which is not proof that none exists. Nothing changed; check again later or confirm its absence with a reason.",
   "errors.reason.claim_too_recent": "The carrier operation started too recently: its answer may still arrive. Nothing changed; try again once it is listed as overdue.",
-  "errors.reason.zero_total": "A cash-on-delivery label needs an amount to collect; this order's total is zero."
+  "errors.reason.zero_total": "A cash-on-delivery label needs an amount to collect; this order's total is zero.",
+  "order.codList.blockedProfilesTitle": "Orders blocked by a payout profile",
+  "order.codList.profileUnavailable": "The payout profile pinned to this order is unavailable. A newer profile cannot replace it.",
+  "shipment.refusal.cod_profile_unavailable": "This order's pinned payout profile is unavailable. No new cash-on-delivery waybill was sent."
 }

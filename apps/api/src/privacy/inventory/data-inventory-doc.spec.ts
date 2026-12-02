@@ -63,7 +63,7 @@ const ROW_FACTS: Readonly<Record<string, { purpose: string; retention: string }>
   D22: {
     purpose: "Sending parcels and configuring COD payouts (C, LI)",
     retention:
-      "Sender profile and active COD details: until the owner changes them. Replaced COD versions remain until authorized maintenance removes superseded rows. No timed purge. PR3b will protect versions referenced by orders and shipments. Restricted database backups also contain these columns.",
+      "Sender profile and active COD details: until the owner changes them. Replaced COD versions remain until authorized maintenance removes superseded rows. No timed purge. Versions referenced by orders or shipments are retained while either reference exists, including after settlement or anonymisation. Restricted database backups also contain these columns.",
   },
   D23: { purpose: "Catalog images", retention: "Job 7 removes abandoned uploads" },
   D24: {

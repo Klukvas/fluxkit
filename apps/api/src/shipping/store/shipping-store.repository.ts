@@ -41,6 +41,18 @@ export class ShippingStoreRepository {
     return row;
   }
 
+  async lockMethodForCodSnapshot(
+    db: DbExecutor,
+    id: string,
+  ): Promise<StoreShippingMethodRow | undefined> {
+    const [row] = await db
+      .select()
+      .from(shippingMethod)
+      .where(eq(shippingMethod.id, id))
+      .for("share");
+    return row;
+  }
+
   /** The non-secret settings of a provider (`{}` before the first save). */
   async providerSettings(providerCode: string): Promise<Readonly<Record<string, unknown>>> {
     const [row] = await this.db

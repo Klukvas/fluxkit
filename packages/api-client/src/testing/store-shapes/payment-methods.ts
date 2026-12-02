@@ -33,6 +33,7 @@ export const paymentMethods: Shape<PaymentMethods> = {
               "store_pickup",
               "backorder_lines",
               "cod_amount_limit",
+              "cod_profile_missing",
             ],
           },
         },

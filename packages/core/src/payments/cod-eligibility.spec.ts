@@ -39,6 +39,7 @@ describe("decideCodEligibility (ADR 0063 §7)", () => {
       "backorder_lines",
       "zero_total",
       "cod_amount_limit",
+      "cod_profile_missing",
     ]);
     expect(Object.isFrozen(COD_INELIGIBLE_REASONS)).toBe(true);
   });
@@ -55,6 +56,27 @@ describe("decideCodEligibility (ADR 0063 §7)", () => {
     expect(decideCodEligibility(input({ total: 1_000_000 }))).toEqual(ELIGIBLE);
     expect(decideCodEligibility(input({ total: 1_000_001 }))).toEqual(refused("cod_amount_limit"));
     expect(decideCodEligibility(input({ total: 1, maxAmount: 1 }))).toEqual(ELIGIBLE);
+  });
+
+  it("checks route and agreement limits before a missing profile", () => {
+    const profileFacts = method({ bankProfileMissing: true, providerCodMaxAmount: 50_000 });
+    expect(
+      decideCodEligibility(input({ total: 1, maxAmount: 50_001, shippingMethod: profileFacts })),
+    ).toEqual(refused("cod_amount_limit"));
+    expect(
+      decideCodEligibility(
+        input({ total: 50_000, maxAmount: 50_000, shippingMethod: profileFacts }),
+      ),
+    ).toEqual(refused("cod_profile_missing"));
+    expect(
+      decideCodEligibility(
+        input({
+          total: 1,
+          maxAmount: 50_000,
+          shippingMethod: { ...profileFacts, codRouteSupported: false },
+        }),
+      ),
+    ).toEqual(refused("shipping_not_cod"));
   });
 
   it("refuses a free order (nothing to collect)", () => {

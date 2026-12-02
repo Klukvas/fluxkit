@@ -23,6 +23,7 @@ type CodReason = PaymentMethods["reasons"][number]["reason"];
  */
 const COD_HINT_KEYS: Partial<Record<CodReason, string>> = {
   shipping_not_cod: "payment.cod.unavailable.delivery",
+  cod_profile_missing: "payment.cod.unavailable.delivery",
   carrier_no_cod: "payment.cod.unavailable.delivery",
   store_pickup: "payment.cod.unavailable.delivery",
   backorder_lines: "payment.cod.unavailable.backorder",
@@ -39,7 +40,7 @@ export function codIneligibleHintKey(answer: PaymentMethods | null): string | nu
  * rule. It is the same text as the discovery hint of that reason, so the checkout shows it once (the hint steps aside).
  */
 export function codPlacementMessageKey(rule: string): string | null {
-  return rule === "cod_amount_limit" || rule === "backorder_lines"
+  return rule === "cod_amount_limit" || rule === "backorder_lines" || rule === "cod_profile_missing"
     ? (COD_HINT_KEYS[rule] ?? null)
     : null;
 }

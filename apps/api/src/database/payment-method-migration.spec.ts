@@ -28,6 +28,7 @@ describe("payment method migration: reversible only without stored intent (real 
     };
     const when = journal.entries.find((entry) => entry.tag === tag)?.when;
     expect(when).toBeTypeOf("number");
+    const bankPinsDown = await readFile(`${folder}/0031_cod_bank_profile_pins.down.sql`, "utf8");
     const bankProfileDown = await readFile(
       `${folder}/0030_cod_bank_profile_version.down.sql`,
       "utf8",
@@ -45,16 +46,18 @@ describe("payment method migration: reversible only without stored intent (real 
           "0028_order_discounts",
           "0029_cash_on_delivery",
           "0030_cod_bank_profile_version",
+          "0031_cod_bank_profile_pins",
         ].includes(entry.tag),
       )
       .map((entry) => entry.when);
-    expect(newerWhens).toHaveLength(4);
+    expect(newerWhens).toHaveLength(5);
     const before = await pool.query<{ created_at: string }>(
       "select created_at from drizzle.__drizzle_migrations where created_at <> all($1) order by created_at",
       [[when, ...newerWhens]],
     );
     for (let pass = 0; pass < 2; pass += 1) {
       // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+      await pool.query(bankPinsDown);
       await pool.query(bankProfileDown);
       await pool.query(cashOnDeliveryDown);
       await pool.query(orderDiscountsDown);

@@ -83,6 +83,8 @@ export function providerProblem(
 export const COD_RULES = Object.freeze({
   carrier_no_cod:
     "The carrier of this order does not collect cash on delivery in the order currency.",
+  cod_profile_unavailable:
+    "The payout profile pinned to this order is unavailable. Nothing changed.",
   cod_dispatched: "The cash-on-delivery order was dispatched; only its closure applies now.",
   cod_order_not_open: "A cash-on-delivery order ships only while it awaits dispatch.",
   cod_dispatch_deadline_passed: "The dispatch deadline of this cash-on-delivery order has passed.",

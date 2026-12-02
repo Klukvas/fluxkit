@@ -111,6 +111,7 @@ function list(state: IntegrationsState, options: { canManage?: boolean; busy?: b
       busy={options.busy ?? false}
       onRetry={noop}
       onAction={noop}
+      onOpenCodProfile={noop}
     />,
   );
 }
@@ -141,6 +142,14 @@ const isDisabled = (tag: string) => /\sdisabled=""/.test(tag);
 const inputs = (html: string) => html.match(/<input[^>]*>/g) ?? [];
 
 describe("the Integrations list", () => {
+  it("offers the payout dialog only for Nova Post and even without saved or enabled credentials", () => {
+    const novaPost: AdminIntegration = { ...unknown, providerCode: "nova_post", secrets: [] };
+    const state = ready([novaPost, monobank, resend], "disabled");
+    const open = "§intg.codProfile.open";
+    expect(list(state).split(open)).toHaveLength(2);
+    expect(list(state, { canManage: false })).not.toContain(open);
+    expect(list(ready([unknown], "disabled"))).not.toContain(open);
+  });
   it("says first that saved keys are stored and not used yet", () => {
     const html = list(ready([resend]));
     expect(html).toContain("§intg.inactive.title");

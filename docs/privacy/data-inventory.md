@@ -140,7 +140,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `sales_order` | `email`, `phone`, `first_name`, `last_name` | personal (P) | D6 | included | anonymise |  |
 | `sales_order` | `shipping_address`, `billing_address` | personal (P) | D7 | included | anonymise |  |
 | `sales_order` | `number`, `status`, `locale`, `currency`, `payment_method`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
-| `sales_order` | `id`, `cod_shipment_id` | pseudonymous (Q) | D8 | excluded | keep | Internal id; the export identifies an order by its number. |
+| `sales_order` | `id`, `cod_shipment_id`, `cod_bank_profile_version_id` | pseudonymous (Q) | D8 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `sales_order` | `cod_closure_disposition` | pseudonymous (Q) | D8 | excluded | keep | Internal operational data of a COD closure (`returned` or `lost`, ADR 0063 §3); admin only, the export shows the status. |
 | `sales_order` | `cod_closure_evidence`, `cancellation_reason` | free text (F) | D10 | included | anonymise |  |
 | `sales_order` | `customer_id` | pseudonymous (Q) | D8 | excluded | set_null | Detached by the customer delete (ADR 0019 foreign key). |
@@ -154,7 +154,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `search_synonym_group` | `id`, `locale`, `terms`, `created_at`, `updated_at` | none | D24 | not_applicable | not_applicable |  |
 | `search_synonym_group` | `created_by_admin_id` | staff (S) | D24 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `shipment` | `next_track_at`, `tracking_attempts`, `operation`, `operation_claimed_at` | none | D13 | not_applicable | not_applicable |  |
-| `shipment` | `id`, `order_id`, `provider_ref`, `integration_credential_version_id`, `operation_token` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
+| `shipment` | `id`, `order_id`, `provider_ref`, `integration_credential_version_id`, `operation_token`, `cod_bank_profile_version_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `shipment` | `provider_code`, `provider_service`, `status`, `carrier_status_code`, `carrier_status_at`, `tracking_number`, `client_reference`, `declared_value_amount`, `currency`, `carrier_cost_amount`, `payer`, `weight_grams`, `length_mm`, `width_mm`, `height_mm`, `seats`, `created_at`, `updated_at`, `cancelled_at`, `delivered_at`, `cod_amount`, `cod_currency`, `cod_confirmed_amount`, `cod_confirmed_currency` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `shipment` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `shipment_status_change` | `id`, `shipment_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
@@ -197,7 +197,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | D19 | Staff sign-in | Removed after expiry by the expired-session cleanup |
 | D20 | Accountability (LI) | Forever; set to NULL when the admin user is deleted |
 | D21 | Inventory journal | Forever, append-only |
-| D22 | Sending parcels and configuring COD payouts (C, LI) | Sender profile and active COD details: until the owner changes them. Replaced COD versions remain until authorized maintenance removes superseded rows. No timed purge. PR3b will protect versions referenced by orders and shipments. Restricted database backups also contain these columns. |
+| D22 | Sending parcels and configuring COD payouts (C, LI) | Sender profile and active COD details: until the owner changes them. Replaced COD versions remain until authorized maintenance removes superseded rows. No timed purge. Versions referenced by orders or shipments are retained while either reference exists, including after settlement or anonymisation. Restricted database backups also contain these columns. |
 | D23 | Catalog images | Job 7 removes abandoned uploads |
 | D24 | No personal data (catalog, pricing, inventory, shipping methods, search, health) | Not applicable |
 | D25 | Accountability (L, LI) | Requests 1095 days after completion, audit events 365 days; only when `ORDER_CONTACT_RETENTION_DAYS` is set (job 12) |
