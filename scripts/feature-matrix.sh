@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Feature and provider matrix (AGENTS.md section 18).
 # Usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-email-failover|providers-email-failover-exhausted|providers-email-failover-pinned|providers-email-suppression|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off
+# Groups: scripts/feature-matrix.sh group <name> runs sequential modes with a service reset before each (CI=true only).
+# See scripts/feature-matrix-group.sh for the five groups, coverage guard and failure summary.
 #   on      build, migrate and start the API with FEATURES_ENABLED=example,blog,coupons (the combined run): expect /health,
 #           /example/ping, the blog's and the coupons' tables and migrations tables, `features` ["blog","coupons","example"] in
 #           GET /store/config, the blog's store routes (200, an unknown post 404) and its admin routes with their permissions
@@ -48,7 +50,10 @@
 #                The key and the prefix's indexes are deleted at the end.
 set -euo pipefail
 
-mode="${1:?usage: scripts/feature-matrix.sh on|off|deleted|providers-on|providers-off|providers-deleted|providers-nova-post|providers-email-fake|providers-email-none|providers-email-resend|providers-email-brevo|providers-payment-fake|providers-payment-none|providers-payment-monobank|providers-payment-liqpay|providers-payment-wayforpay|payment-cod-on|payment-cod-off|payment-cod-ineligible|search-on|search-off}"
+mode="${1:?usage: scripts/feature-matrix.sh <mode>|group <name> (modes listed in the header)}"
+if [ "$mode" = "group" ]; then
+  exec bash "$(dirname "${BASH_SOURCE[0]}")/feature-matrix-group.sh" "${2:?usage: scripts/feature-matrix.sh group <name>}"
+fi
 : "${DATABASE_URL:?DATABASE_URL must be set}"
 port="${MATRIX_PORT:-3999}"
 # The API refuses to start without it (ADR 0023); this one is throwaway and only lives in the process started below.

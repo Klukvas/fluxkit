@@ -5,8 +5,8 @@
 # `port`, then calls run_cod_mode for every payment-cod-* mode. The HTTP steps are scripts/feature-matrix-cod.mjs.
 # Each mode migrates and seeds the test fixture (`--dataset test`, its screwdriver costs 18 900 minor units, 120 on hand),
 # creates one throwaway owner and starts the API with the test-only `fake` carrier (it collects COD in UAH) and NO online
-# payment provider (a COD-only shop). Run each on a database without fake waybills (CI: a fresh service container per
-# job): the fake numbers its waybills from FAKE000001 in every API process and a tracking number is unique, so the modes
+# payment provider (a COD-only shop). Run each on a database without fake waybills (CI groups recreate it before each
+# mode): the fake numbers its waybills from FAKE000001 in every API process and a tracking number is unique, so the modes
 # refuse such a database up front. Each step creates its shipping methods with a unique code.
 #   payment-cod-on         PAYMENT_COD_ENABLED=true (cap 50 000, ORDER_COD_DISPATCH_TTL_HOURS=48), EMAIL_PROVIDER=fake: a
 #                          method with codEnabled; discovery lists only `cod`; the COD placement has no online payment

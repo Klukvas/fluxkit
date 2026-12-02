@@ -505,7 +505,7 @@ Notes:
 | `pnpm openapi:export` | regenerates `docs/api/openapi.json` (a test fails when it is stale) |
 | `pnpm check:licenses` / `pnpm audit:prod` / `pnpm notices` | license policy, production audit, third-party notices file |
 | `pnpm check:docs` | docs-with-code rules against `origin/main` |
-| `pnpm feature-matrix on\|off\|deleted\|providers-on\|providers-off\|providers-deleted\|providers-nova-post\|providers-email-fake\|providers-email-none\|providers-email-resend\|providers-payment-fake\|providers-payment-none` | feature, shipping provider, email provider and payment provider enable/disable/delete verification (the `deleted` modes remove files, CI only) |
+| `pnpm feature-matrix <mode>` / `pnpm feature-matrix group <name>` | feature, shipping provider, email provider and payment provider enable/disable/delete verification (the `deleted` modes remove files, CI only); modes listed in the header of `scripts/feature-matrix.sh`; `group` runs one CI group of modes with a service reset before each (CI only, `scripts/feature-matrix-group.sh`) |
 
 ## Repository layout
 
