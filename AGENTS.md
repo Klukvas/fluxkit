@@ -49,7 +49,7 @@ Root scripts (always check `package.json` before using; do not invent commands):
   `pnpm integrations:rewrap [--dry-run]` (builds, rewraps stored integration envelopes for master-key rotation), `pnpm jobs:run-once` (builds, runs the scheduled jobs once), `pnpm search:reindex` (builds, rebuilds the search index),
   `pnpm feature-matrix <mode>`: `on`, `off`, `deleted`, `providers-on`, `providers-off`, `providers-deleted`, `providers-nova-post`, `providers-email-none`, `providers-email-fake`, `providers-email-resend`, `providers-email-brevo`,
   `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`,
-  `providers-payment-none`, `providers-payment-fake`, `providers-payment-monobank`, `providers-payment-liqpay`, `providers-payment-wayforpay`, `payment-cod-on`, `payment-cod-off`, `payment-cod-ineligible`, `search-off`, `search-on` (`deleted` and `providers-deleted` only with `CI=true`, they remove files;
+  `providers-payment-none`, `providers-payment-fake`, `providers-payment-monobank`, `providers-payment-liqpay`, `providers-payment-wayforpay`, `payment-cod-on`, `payment-cod-off`, `payment-cod-ineligible`, `payment-cod-manual`, `search-off`, `search-on` (`deleted` and `providers-deleted` only with `CI=true`, they remove files;
   `on`, `off` and `deleted` cover the `example`, `blog` and `coupons` features, see the script's header).
 - App dev servers (no root `dev` yet): `pnpm --filter @fluxkit/storefront dev`, `pnpm --filter @fluxkit/admin dev` (run `pnpm build` once first so workspace packages exist).
 - Run the built API: `pnpm build && pnpm --filter @fluxkit/api start` (reads the root `.env`; variables already set in your shell take precedence).
@@ -343,7 +343,8 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 
 ## 18. CI requirements
 
-CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge:
+CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge. A docs-only PR (every changed file is `*.md`, renames counted both ways; job `changes`) skips the client builds,
+the light feature-matrix groups (their checks still report), `e2e-storefront`, `e2e-admin` and `deploy-smoke`; `verify` and the two `deleted` groups always run because unit specs read docs; pushes to `main` run everything:
 
 - `verify`: `pnpm client:apply --check --all` (all client manifests and base hashes, plus the secrets/PII scan), lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
 - `clients-list`: discovers `clients/*/client.json` as a JSON array (`[]` without clients). `client` runs one parallel **Client build (<name>)** job per client with `FLUXKIT_CLIENT`: apply, remove clients/ before build (same tree as Docker), build, lint, typecheck, boundaries, theme/storefront/admin/seeds tests, notices and both Playwright suites (same services, separate unit and `_e2e_test` databases). Skipped with zero clients. Make each client job required once green on `main`; the whole successful CI run gates deploy.
@@ -351,8 +352,9 @@ CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jo
   (first the coupons' discounted-history fixture on a kept disposable database; then every feature's folders removed: the package, its app slices and the coupons' host specs; lint/types/boundaries/tests still pass and the core history check reads the kept history). Core must never depend on a feature. The other modes (section 1) check
   provider plugins (`providers-*`) and search (`search-off`: routes 404, no search table writes; `search-on`: seeds, reindexes against a real engine and finds the seeded product).
   Email routing modes: `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`.
-  Cash on delivery (ADR 0063; `scripts/feature-matrix-cod.sh`, a COD-only shop with the `fake` carrier and no online provider): `payment-cod-on` (place, label with the carrier's echo, dispatch, settle; outbox events and mails),
-  `payment-cod-off` (COD off refuses a new COD order; orders placed while on still get their label, dispatch, settlement or closure), `payment-cod-ineligible` (fail-closed refusals: `carrier_no_cod`, `store_pickup`, `shipping_not_cod`, `cod_amount_limit`, no manual fallback, nothing written).
+  Cash on delivery (ADRs 0063 and 0066; `scripts/feature-matrix-cod.sh`, a COD-only shop without an online provider): `payment-cod-on` (place, label with the carrier's echo, dispatch, settle; outbox events and mails),
+  `payment-cod-off` (COD off refuses a new COD order; orders placed while on still get their label, dispatch, settlement or closure), `payment-cod-ineligible` (fail-closed refusals: `carrier_no_cod`, `store_pickup`, `shipping_not_cod`, `cod_amount_limit`, no manual fallback, nothing written),
+  `payment-cod-manual` (Nova Post carrier COD still refused; manual COD discovery and placement, refusal of API creation and a wrong amount without writes, cabinet waybill record, dispatch, settlement, outbox, no Nova Post requests).
   CI runs the modes as five jobs `Feature matrix (<group>)` (`scripts/feature-matrix-group.sh`, `pnpm feature-matrix group <name>`, CI only): `core` (`on`, `off`, `search-*`, `payment-cod-*`), `providers-email`, `providers-payment-shipping`
   (shipping and payment provider modes), `deleted`, `providers-deleted` (each destructive mode alone). Before every mode the `_test` database is recreated, Redis flushed and Meilisearch cleared; every mode runs even after a failure, the job fails at the end with a per-mode summary, and a guard fails if a mode is in no group.
 - `policy`: `pnpm check:licenses` (policy in `scripts/license-policy.json`), `pnpm audit:prod` (fails on high severity in production dependencies),
@@ -360,7 +362,7 @@ CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jo
 - `docs` (PRs only, `scripts/check-docs.mjs`): changed controllers need `docs/api/` updates, schema/migration changes need `CHANGELOG.md`, new packages need `docs/files/`,
   renamed design tokens need `docs/contracts/theme-tokens.md`. `openapi.json` freshness is enforced by a test.
   Changes to `apps/storefront/src/config/{brand,catalog,header,footer,slots}.ts` or `.tsx` need a change under `docs/contracts/` (rule self-tested on every run, `--self-test`).
-- `e2e`: `pnpm test:e2e` (Playwright, Chromium) against real Postgres, Redis and Meilisearch, with no feature on; then the blog specs of both suites with the blog on (`E2E_FEATURES=blog`, `ADMIN_E2E_FEATURES=blog`).
+- `e2e-storefront` and `e2e-admin` (in parallel, each on its own services): one Playwright suite each (Chromium) against real Postgres, Redis and Meilisearch, with no feature on; then that suite's specs with optional features on (blog, coupons; the admin also both at once). Locally `pnpm test:e2e` still runs both suites.
 - `visual` (behind `visual-gate`; runs for a PR labelled `visual-check`, a PR touching the theme, the UI library, the storefront source or the harness, and on manual runs): `bash scripts/visual-compare.sh <base-ref>`
   compares computed styles (zero tolerance, per-PR `.visual/exceptions.json`) and screenshots of the storefront against the merge-base (`apps/storefront/e2e/README.md`, "Visual comparison").
 - `compose`: `infra/docker-compose.yml` starts and every service becomes healthy.

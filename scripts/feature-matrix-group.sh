@@ -10,7 +10,7 @@
 set -euo pipefail
 
 groups=(
-  'core:on off search-off search-on payment-cod-on payment-cod-off payment-cod-ineligible'
+  'core:on off search-off search-on payment-cod-on payment-cod-off payment-cod-ineligible payment-cod-manual'
   'providers-email:providers-email-none providers-email-fake providers-email-resend providers-email-brevo providers-email-failover providers-email-failover-exhausted providers-email-failover-pinned providers-email-suppression'
   'providers-payment-shipping:providers-on providers-off providers-nova-post providers-payment-none providers-payment-fake providers-payment-monobank providers-payment-liqpay providers-payment-wayforpay'
   'deleted:deleted'

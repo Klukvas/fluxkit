@@ -21,6 +21,7 @@ const newerTags = [
   "0029_cash_on_delivery",
   "0030_cod_bank_profile_version",
   "0031_cod_bank_profile_pins",
+  "0032_manual_cod",
 ];
 
 interface SchemaState {

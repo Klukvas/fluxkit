@@ -137,6 +137,17 @@ export class ShippingProviders {
       return this.config.shippingDelegated ? undefined : this.env.get(bound.providerCode);
     return this.load(bound.providerCode, bound.integrationCredentialVersionId, executor);
   }
+  /** Bind read-only tracking without requiring carrier readiness to record an already-created waybill. */
+  async manualTrackingBinding(tx: DbExecutor, code: string): Promise<string | null> {
+    if (!this.config.shippingDelegated) return null;
+    const [row] = await tx
+      .select({ versionId: integration.activeOutboundVersionId })
+      .from(integration)
+      .where(and(eq(integration.kind, "shipping"), eq(integration.providerCode, code)))
+      .for("share");
+    return row?.versionId ?? null;
+  }
+
   /** Locks after the existing order/shipping locks, in lifecycle order integration then version. */
   async admit(tx: DbExecutor, code: string): Promise<string | null> {
     if (!this.config.shippingDelegated) return null;

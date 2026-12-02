@@ -71,9 +71,10 @@ export class CodWorld {
   /** A COD order awaiting dispatch (placed through the real checkout, then switched to `cod`). */
   async cod(lines?: PlaceLine[]): Promise<PlacedForAdmin> {
     const placed = await this.orders.place(lines);
-    await this.pool.query("update sales_order set payment_method = 'cod' where id = $1", [
-      placed.id,
-    ]);
+    await this.pool.query(
+      "update sales_order set payment_method = 'cod', cod_collection = 'carrier' where id = $1",
+      [placed.id],
+    );
     return placed;
   }
 

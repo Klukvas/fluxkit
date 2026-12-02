@@ -16,6 +16,7 @@ import {
   PICKUP_POINT_KINDS,
   SHIPMENT_ACTORS,
   SHIPMENT_PAYERS,
+  SHIPMENT_ORIGINS,
   SHIPMENT_STATUSES,
   SHIPPING_METHOD_KINDS,
   SHIPPING_PAYERS,
@@ -374,6 +375,7 @@ export const SHIPMENT_OPERATION_KINDS = Object.freeze(["create", "cancel"] as co
  */
 export const adminShipmentSchema = z.object({
   id: uuidSchema,
+  origin: z.enum(SHIPMENT_ORIGINS),
   status: shipmentStatusSchema,
   providerCode: z.string(),
   providerService: z.string().nullable(),
@@ -384,7 +386,7 @@ export const adminShipmentSchema = z.object({
     .meta({ description: "The raw carrier code, never text." }),
   carrierStatusAt: timestampSchema.nullable(),
   clientReference: z.string().meta({ description: "Our order number as sent to the carrier." }),
-  declaredValue: moneySchemaOf(),
+  declaredValue: moneySchemaOf().nullable(),
   carrierCost: moneySchemaOf()
     .nullable()
     .meta({ description: "The carrier's price of the waybill: informational, never charged." }),
@@ -394,7 +396,7 @@ export const adminShipmentSchema = z.object({
   }),
   codConfirmed: moneySchemaOf().nullable().meta({
     description:
-      "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+      "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
   }),
   operation: z
     .object({
@@ -407,10 +409,10 @@ export const adminShipmentSchema = z.object({
         "The open carrier operation claim of a COD shipment (ADR 0063 §6): a create or cancel in flight or uncertain; null when none. Overdue claims are listed by `GET /admin/cod-attention`.",
     }),
   payer: z.enum(SHIPMENT_PAYERS),
-  weightGrams: z.number().int().min(1),
-  lengthMm: z.number().int().min(1),
-  widthMm: z.number().int().min(1),
-  heightMm: z.number().int().min(1),
+  weightGrams: z.number().int().min(1).nullable(),
+  lengthMm: z.number().int().min(1).nullable(),
+  widthMm: z.number().int().min(1).nullable(),
+  heightMm: z.number().int().min(1).nullable(),
   seats: z.number().int().min(1),
   createdBy: uuidSchema.nullable().meta({ description: "Null once that admin user was deleted." }),
   createdAt: timestampSchema,

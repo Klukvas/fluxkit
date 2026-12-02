@@ -20,6 +20,7 @@ import {
 import type { FormEvent, ReactNode, Ref } from "react";
 import { formatDateTime } from "../../lib/format";
 import type { MessageDescriptor } from "../../lib/problem-messages";
+import type { ManualWaybillIssues, ManualWaybillValues } from "./cod-forms";
 import { CodShipmentAlerts, codShipmentItems } from "./cod-shipment";
 import { actorText } from "./order-detail-view";
 import { DescriptorText, focusClass } from "./order-parts";
@@ -84,6 +85,14 @@ export function ShipmentNoticeView({
           )}
         </Alert>
       );
+    case "manualRecorded":
+      return (
+        <Alert variant="success">
+          {t("shipment.manual.recorded", { tracking: notice.trackingNumber })}
+        </Alert>
+      );
+    case "lostManualRecord":
+      return <Alert variant="warning">{t("shipment.manual.lost")}</Alert>;
     case "unknownCreate":
       return (
         <Alert variant="warning" title={t("shipment.notice.unknownTitle")}>
@@ -290,18 +299,25 @@ function ShipmentCard({
       ),
     });
   }
-  items.push(
-    {
+  if (shipment.declaredValue !== null) {
+    items.push({
       id: "declared",
       term: t("shipment.field.declared"),
       description: moneyText(shipment.declaredValue, money),
-    },
-    {
-      id: "payer",
-      term: t("shipment.field.payer"),
-      description: t(`shipment.field.payer.${shipment.payer}`),
-    },
-    {
+    });
+  }
+  items.push({
+    id: "payer",
+    term: t("shipment.field.payer"),
+    description: t(`shipment.field.payer.${shipment.payer}`),
+  });
+  if (
+    shipment.weightGrams !== null &&
+    shipment.lengthMm !== null &&
+    shipment.widthMm !== null &&
+    shipment.heightMm !== null
+  ) {
+    items.push({
       id: "parcel",
       term: t("shipment.field.parcel"),
       description: t("shipment.field.parcelValue", {
@@ -310,8 +326,8 @@ function ShipmentCard({
         width: shipment.widthMm,
         height: shipment.heightMm,
       }),
-    },
-  );
+    });
+  }
   items.push(...codShipmentItems(t, shipment, money, date));
   if (shipment.carrierCost !== null) {
     items.push({
@@ -401,6 +417,9 @@ function ShipmentCard({
       <h3 id={headingId} className="text-base font-semibold text-foreground">
         {tracking === null ? t("shipment.card.noNumber") : t("shipment.card.title", { tracking })}
       </h3>
+      {shipment.origin === "manual" ? (
+        <p className="text-muted-foreground">{t("shipment.manual.origin")}</p>
+      ) : null}
       {shipment.status === "unknown" ? (
         <Alert variant="warning" title={t("shipment.card.unknownTitle")}>
           <p>{t("shipment.card.unknownBody")}</p>
@@ -456,6 +475,27 @@ export interface CreateWaybillFormProps {
   summaryRef?: Ref<HTMLDivElement>;
   busy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}
+
+function ShipmentFormSummary({
+  t,
+  summary,
+  summaryRef,
+}: Pick<CreateWaybillFormProps, "t" | "summary" | "summaryRef">) {
+  if (summary.length === 0) return null;
+  return (
+    <div ref={summaryRef} tabIndex={-1} className={focusClass}>
+      <Alert variant="danger">
+        <ul className="flex flex-col gap-1">
+          {summary.map((descriptor, index) => (
+            <li key={`${descriptor.key}-${String(index)}`}>
+              <DescriptorText t={t} descriptor={descriptor} />
+            </li>
+          ))}
+        </ul>
+      </Alert>
+    </div>
+  );
 }
 
 function NumberField({
@@ -520,7 +560,7 @@ export function CreateWaybillForm({
   busy,
   onSubmit,
 }: CreateWaybillFormProps) {
-  if (gate.kind === "hidden") return null;
+  if (gate.kind === "hidden" || gate.kind === "manual_ready") return null;
   const reason: ReactNode =
     gate.kind === "no_carrier" ? (
       <p className="text-muted-foreground">{t("shipment.create.noCarrier")}</p>
@@ -572,19 +612,7 @@ export function CreateWaybillForm({
         className="flex max-w-2xl flex-col gap-4"
         aria-busy={busy || undefined}
       >
-        {summary.length === 0 ? null : (
-          <div ref={summaryRef} tabIndex={-1} className={focusClass}>
-            <Alert variant="danger">
-              <ul className="flex flex-col gap-1">
-                {summary.map((descriptor, index) => (
-                  <li key={`${descriptor.key}-${String(index)}`}>
-                    <DescriptorText t={t} descriptor={descriptor} />
-                  </li>
-                ))}
-              </ul>
-            </Alert>
-          </div>
-        )}
+        <ShipmentFormSummary t={t} summary={summary} summaryRef={summaryRef} />
         <fieldset disabled={!ready || busy} className="flex min-w-0 flex-col gap-4">
           <legend className="sr-only">{t("shipment.create.title")}</legend>
           <NumberField
@@ -691,6 +719,91 @@ export function CreateWaybillForm({
               {...(ready ? {} : { "aria-describedby": "shipment-gate-hint" })}
             >
               {busy ? t("order.dialog.sending") : t("shipment.create.submit")}
+            </Button>
+          </div>
+        </fieldset>
+      </form>
+    </section>
+  );
+}
+
+export function ManualWaybillForm({
+  t,
+  methodTitle,
+  totalText,
+  currency,
+  exponent,
+  values,
+  onChange,
+  issues,
+  summary,
+  summaryRef,
+  busy,
+  onSubmit,
+}: Pick<
+  CreateWaybillFormProps,
+  "t" | "currency" | "exponent" | "summary" | "summaryRef" | "busy" | "onSubmit"
+> & {
+  methodTitle: string;
+  totalText: string;
+  values: ManualWaybillValues;
+  issues: ManualWaybillIssues;
+  onChange: (values: ManualWaybillValues) => void;
+}) {
+  return (
+    <section aria-labelledby="shipment-manual-title" className="flex flex-col gap-3">
+      <h3 id="shipment-manual-title" className="text-base font-semibold text-foreground">
+        {t("shipment.manual.title")}
+      </h3>
+      <Alert variant="info">
+        <span className="tabular-nums">
+          {t("shipment.manual.intro", { method: methodTitle, amount: totalText })}
+        </span>
+      </Alert>
+      <form
+        method="post"
+        onSubmit={onSubmit}
+        noValidate
+        aria-busy={busy || undefined}
+        className="flex max-w-2xl flex-col gap-4"
+      >
+        <ShipmentFormSummary t={t} summary={summary} summaryRef={summaryRef} />
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
+          <legend className="sr-only">{t("shipment.manual.title")}</legend>
+          <Field
+            id="shipment-manual-number"
+            label={t("shipment.manual.number")}
+            error={
+              issues.trackingNumber === undefined ? undefined : (
+                <DescriptorText t={t} descriptor={issues.trackingNumber} />
+              )
+            }
+            required
+            requiredIndicator={t("order.dialog.requiredMark")}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                name="trackingNumber"
+                autoComplete="off"
+                value={values.trackingNumber}
+                onChange={(event) => onChange({ ...values, trackingNumber: event.target.value })}
+              />
+            )}
+          </Field>
+          <NumberField
+            t={t}
+            id="shipment-manual-amount"
+            label={t("shipment.manual.amount", { currency })}
+            hint={t("shipment.manual.amountHint", { decimals: exponent })}
+            value={values.codAmount}
+            issue={issues.codAmount}
+            inputMode="decimal"
+            onChange={(codAmount) => onChange({ ...values, codAmount })}
+          />
+          <div>
+            <Button type="submit" aria-busy={busy || undefined}>
+              {t(busy ? "order.dialog.sending" : "shipment.manual.submit")}
             </Button>
           </div>
         </fieldset>

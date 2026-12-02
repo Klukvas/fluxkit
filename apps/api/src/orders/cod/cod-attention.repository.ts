@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, count, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { DbExecutor, Transaction } from "../../common/transaction.js";
 import { codAttention, salesOrder, shipment } from "../../database/schema/index.js";
 import { CLOSED_SHIPMENT_SQL } from "./closed-shipment.js";
@@ -33,12 +33,16 @@ export interface OpenCodAttentionRow extends CodAttentionRow {
   readonly orderNumber: string;
 }
 
-/** A COD order past its dispatch deadline whose waybill is live or uncertain (derived, ADR 0063 §5). */
-export interface PastDispatchDeadlineRow {
+/** A COD order listed by its dispatch deadline (derived, ADRs 0063 and 0066). */
+export interface DispatchDeadlineRow {
   readonly orderId: string;
   readonly orderNumber: string;
   readonly expiresAt: Date;
 }
+
+const LIVE_WAYBILL_OF_ORDER = sql`exists (select 1 from ${shipment}
+  where ${shipment.orderId} = ${salesOrder.id}
+    and (${shipment.operation} is not null or not ${CLOSED_SHIPMENT_SQL}))`;
 
 /** A COD shipment whose carrier operation claim has been open too long (derived, ADR 0063 §6): someone has to act. */
 export interface OverdueClaimRow {
@@ -144,7 +148,7 @@ export class CodAttentionRepository {
     db: DbExecutor,
     now: Date,
     limit: number,
-  ): Promise<PastDispatchDeadlineRow[]> {
+  ): Promise<DispatchDeadlineRow[]> {
     return db
       .select({
         orderId: salesOrder.id,
@@ -157,8 +161,33 @@ export class CodAttentionRepository {
           eq(salesOrder.status, "awaiting_payment"),
           eq(salesOrder.paymentMethod, "cod"),
           sql`${salesOrder.expiresAt} <= ${now}`,
-          sql`exists (select 1 from ${shipment} where ${shipment.orderId} = ${salesOrder.id}
-                and (${shipment.operation} is not null or not ${CLOSED_SHIPMENT_SQL}))`,
+          LIVE_WAYBILL_OF_ORDER,
+        ),
+      )
+      .orderBy(asc(salesOrder.expiresAt), asc(salesOrder.id))
+      .limit(limit);
+  }
+
+  /** Manual COD orders that can still record a cabinet waybill, oldest deadline first. */
+  async listManualWaybillsNeeded(
+    db: DbExecutor,
+    now: Date,
+    limit: number,
+  ): Promise<DispatchDeadlineRow[]> {
+    return db
+      .select({
+        orderId: salesOrder.id,
+        orderNumber: salesOrder.number,
+        expiresAt: salesOrder.expiresAt,
+      })
+      .from(salesOrder)
+      .where(
+        and(
+          eq(salesOrder.status, "awaiting_payment"),
+          eq(salesOrder.paymentMethod, "cod"),
+          eq(salesOrder.codCollection, "manual"),
+          gt(salesOrder.expiresAt, now),
+          sql`not ${LIVE_WAYBILL_OF_ORDER}`,
         ),
       )
       .orderBy(asc(salesOrder.expiresAt), asc(salesOrder.id))

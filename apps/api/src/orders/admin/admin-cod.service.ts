@@ -101,6 +101,10 @@ export class AdminCodService {
         orderNumber: row.orderNumber,
         expiresAt: row.expiresAt.toISOString(),
       })),
+      manualWaybillsNeeded: list.manualWaybillsNeeded.map((row) => ({
+        ...row,
+        expiresAt: row.expiresAt.toISOString(),
+      })),
       overdueClaims: list.overdueClaims.map((row) => ({
         orderId: row.orderId,
         orderNumber: row.orderNumber,

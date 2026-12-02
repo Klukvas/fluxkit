@@ -49,18 +49,20 @@ export class ShipmentChanges {
     }
   }
 
-  /** Inserts a new shipment as `pending` (`null -> pending`, admins only) with its first journal row; no event yet. */
+  /** Inserts a new shipment and its first journal row. Only a manual waybill already exists at creation. */
   async create(
     tx: Transaction,
     values: Omit<NewShipment, "status">,
     actor: ShipmentActorRef,
   ): Promise<ShipmentRow> {
-    const decision = decideShipmentTransition(null, "pending", actor.type);
+    const status = values.origin === "manual" ? "created" : "pending";
+    const decision = decideShipmentTransition(null, status, actor.type);
     if (!decision.ok) {
       throw new RangeError(`A shipment can not be created by ${actor.type}: ${decision.reason}`);
     }
-    const row = await this.shipments.insert(tx, { ...values, status: "pending" });
-    await this.journal(tx, row, null, "pending", actor, { carrierStatusCode: null, reason: null });
+    const row = await this.shipments.insert(tx, { ...values, status });
+    await this.journal(tx, row, null, status, actor, { carrierStatusCode: null, reason: null });
+    if (status === "created") await this.recordEvent(tx, row, status);
     return row;
   }
 
@@ -102,6 +104,11 @@ export class ShipmentChanges {
       carrierStatusCode: options.carrierStatusCode ?? null,
       reason: options.reason ?? null,
     });
+    await this.recordEvent(tx, row, to);
+    return { ok: true, row };
+  }
+
+  private async recordEvent(tx: Transaction, row: ShipmentRow, to: ShipmentStatus): Promise<void> {
     const type = shipmentEventTypeFor(to);
     if (type === null) {
       throw new RangeError(`Entering ${to} is not a change of an existing shipment`);
@@ -117,7 +124,6 @@ export class ShipmentChanges {
         status: to,
       }),
     });
-    return { ok: true, row };
   }
 
   private async journal(

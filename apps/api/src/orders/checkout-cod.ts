@@ -72,6 +72,7 @@ export class CheckoutCodFacts {
     if (shipping === undefined) return { allLinesOnHand: allOnHand, shippingMethod: null };
 
     const { method, point } = shipping;
+    const kind = methodKind(method);
     const code = method.providerCode;
     const provider =
       code === null
@@ -79,12 +80,22 @@ export class CheckoutCodFacts {
         : placement === undefined
           ? (await this.providers.available(tx)).find((port) => port.code === code)
           : await this.providers.get(code, tx);
+    const methodFacts = {
+      codEnabled: method.codEnabled,
+      codMode: method.codMode,
+      kind,
+      providerAvailable: provider !== undefined,
+    };
+    if (method.codMode === "manual") {
+      return {
+        allLinesOnHand: allOnHand,
+        shippingMethod: { ...methodFacts, providerCodCurrencies: null },
+      };
+    }
     const capability = this.carrierPolicy.capability(provider);
-    const kind = methodKind(method);
     const acceptsRoute = capability?.acceptsRoute;
     const shippingMethod = {
-      codEnabled: method.codEnabled,
-      kind,
+      ...methodFacts,
       providerCodCurrencies: capability?.currencies ?? null,
       ...(capability?.maxAmountMinor === undefined
         ? {}

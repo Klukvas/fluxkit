@@ -27,6 +27,7 @@ import { isUniqueViolation } from "../../common/postgres-errors.js";
 import { notFound, ruleViolation, validationFailed } from "../../common/problem.js";
 import { withTransaction, type DbExecutor, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
+import { isFinishedManualCodShipment } from "../../orders/cod/closed-shipment.js";
 import { parseAddress } from "../../orders/order-view.js";
 import {
   OrdersRepository,
@@ -59,6 +60,7 @@ import { checkWaybill, codAmountOf, type CheckedWaybill } from "./shipment-waybi
 import type {
   CreateShipmentBody,
   CreateShipmentResult,
+  RecordManualShipmentBody,
   ShipmentList,
 } from "./shipments.schemas.js";
 import { ShipmentsRepository } from "./shipments.repository.js";
@@ -216,6 +218,14 @@ export class ShipmentsService {
     return { shipment: await this.view(this.database, settled), failure };
   }
 
+  async recordManual(
+    orderId: string,
+    adminId: string,
+    body: RecordManualShipmentBody,
+  ): Promise<AdminShipmentView> {
+    return this.view(this.database, await this.cod.recordManual(orderId, adminId, body));
+  }
+
   async reconcile(
     orderId: string,
     shipmentId: string,
@@ -227,7 +237,7 @@ export class ShipmentsService {
     const status = shipmentStatusOf(row.status);
     const stalePending =
       status === "pending" && now.getTime() - row.createdAt.getTime() >= STALE_PENDING_MS;
-    if (status !== "unknown" && !stalePending) {
+    if (row.origin === "manual" || (status !== "unknown" && !stalePending)) {
       throw ruleViolation(
         "Only a shipment whose result is unknown can be checked with the carrier.",
         "shipment_not_unknown",
@@ -296,6 +306,9 @@ export class ShipmentsService {
   async cancel(orderId: string, shipmentId: string, adminId: string): Promise<AdminShipmentView> {
     const actor: ShipmentActorRef = { type: "admin", adminId };
     const row = await this.requireShipment(orderId, shipmentId);
+    if (row.origin === "manual") {
+      return this.view(this.database, await this.cod.cancelManual(orderId, shipmentId, actor));
+    }
     if (isCod(row)) {
       return this.view(this.database, await this.cancelCod(row, actor));
     }
@@ -375,11 +388,14 @@ export class ShipmentsService {
         "shipment_not_tracked",
       );
     }
-    const provider = await this.requireBoundProvider(row, "tracking");
     const order = await this.orders.findById(this.database, orderId);
     if (order === undefined) {
       throw notFound("Order");
     }
+    if (isFinishedManualCodShipment(order, row)) {
+      throw ruleViolation("This cabinet waybill is no longer tracked.", "shipment_not_tracked");
+    }
+    const provider = await this.requireBoundProvider(row, "tracking");
     if (order.contactErasedAt !== null) {
       throw ruleViolation(
         "The order's contact data was erased; it cannot be tracked.",
@@ -403,6 +419,9 @@ export class ShipmentsService {
 
   async label(orderId: string, shipmentId: string): Promise<ShipmentLabel> {
     const row = await this.requireShipment(orderId, shipmentId);
+    if (row.origin === "manual") {
+      throw ruleViolation("Print this waybill in the carrier cabinet.", "label_not_available");
+    }
     if (
       row.providerRef === null ||
       row.trackingNumber === null ||
@@ -450,6 +469,7 @@ export class ShipmentsService {
     if (order === undefined) {
       throw notFound("Order");
     }
+    if (order.codCollection === "manual") throw codRefusal("cod_manual_waybill");
     const codOrder = isCodPaymentMethod(order.paymentMethod);
     if (!codOrder && order.status !== "paid") {
       throw orderNotPaid();

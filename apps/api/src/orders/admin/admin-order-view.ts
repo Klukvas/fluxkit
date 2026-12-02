@@ -196,6 +196,7 @@ export type PluginOrderView = Omit<AdminOrderDetail, StaffOnlyOrderMember>;
 function pluginCodView(parts: AdminOrderParts) {
   const { order, codPayout } = parts;
   return {
+    codCollection: order.codCollection,
     codShipmentId: order.codShipmentId,
     codClosureDisposition: closureDisposition(order.codClosureDisposition),
     codPayout:
@@ -275,6 +276,7 @@ export function toAdminOrderSummary(
     id: order.id,
     number: order.number,
     paymentMethod: order.paymentMethod,
+    codCollection: order.codCollection,
     status: status(order.status),
     placedAt: order.placedAt.toISOString(),
     expiresAt: order.expiresAt.toISOString(),

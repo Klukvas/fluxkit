@@ -73,6 +73,7 @@ export class ShippingActivationService {
       .where(
         and(
           eq(shipment.providerCode, row.providerCode),
+          eq(shipment.origin, "api"),
           isNull(shipment.integrationCredentialVersionId),
           notInArray(shipment.status, ["delivered", "returned", "cancelled", "failed"]),
         ),

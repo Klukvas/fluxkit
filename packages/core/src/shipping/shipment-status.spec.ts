@@ -14,6 +14,7 @@ import type { ShipmentActor, ShipmentStatus } from "./shipment-status.js";
 /** A literal copy of the table in `shipment-status.ts` (from -> to: actors), kept by hand on purpose. */
 const EXPECTED: Readonly<Record<string, readonly ShipmentActor[]>> = {
   "null->pending": ["admin"],
+  "null->created": ["admin"],
   "pending->created": ["admin", "system"],
   "pending->unknown": ["admin", "system"],
   "pending->failed": ["admin", "system"],

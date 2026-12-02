@@ -2,10 +2,10 @@
 
 import type * as Admin from "../../admin-types.js";
 import type { Shape } from "../shape.js";
-import { inputType, json, localized, moneyInput, role, uuid } from "./common.js";
+import { inputType, json, localized, money, moneyInput, role, uuid } from "./common.js";
 import { resolutionOutcome } from "./payments.js";
 import { level } from "./product-types.js";
-import { shippingKind, shippingPricing } from "./shipping.js";
+import { codMode, shippingKind, shippingPricing } from "./shipping.js";
 
 export const body = {
   privacyLookup: { object: { email: "string" } } satisfies Shape<Admin.AdminPrivacyLookupBody>,
@@ -72,6 +72,9 @@ export const body = {
       payer: { optional: { enum: ["sender", "recipient"] } },
     },
   } satisfies Shape<Admin.CreateAdminShipmentBody>,
+  recordManualShipment: {
+    object: { trackingNumber: "string", codAmount: money },
+  } satisfies Shape<Admin.RecordManualAdminShipmentBody>,
   confirmShipmentAbsent: {
     object: { reason: "string" },
   } satisfies Shape<Admin.ConfirmAdminShipmentAbsentBody>,
@@ -153,6 +156,7 @@ export const body = {
       isActive: { optional: "boolean" },
       position: { optional: "integer" },
       codEnabled: { optional: "boolean" },
+      codMode: { optional: codMode },
     },
   } satisfies Shape<Admin.CreateAdminShippingMethodBody>,
   updateShippingMethod: {
@@ -167,6 +171,7 @@ export const body = {
       isActive: { optional: "boolean" },
       position: { optional: "integer" },
       codEnabled: { optional: "boolean" },
+      codMode: { optional: codMode },
     },
   } satisfies Shape<Admin.UpdateAdminShippingMethodBody>,
   putShippingProviderSettings: {

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { isCodPaymentMethod } from "@fluxkit/core";
 import { shipment } from "../../database/schema/index.js";
 
 /**
@@ -21,3 +22,24 @@ export function isClosedShipment(row: {
 
 /** `isClosedShipment` as a SQL condition on the `shipment` table (also inside a correlated subquery). */
 export const CLOSED_SHIPMENT_SQL = sql`(${shipment.status} in ('cancelled', 'failed') or (${shipment.status} = 'returned' and ${shipment.codAmount} is not null))`;
+
+/** Settlement or an evidenced closure ends cabinet-waybill work, not the carrier's reported status. */
+export function isFinishedManualCodShipment(
+  order:
+    | {
+        readonly paymentMethod: string | null;
+        readonly status: string;
+        readonly codShipmentId: string | null;
+        readonly codClosureDisposition: string | null;
+      }
+    | undefined,
+  row: { readonly id: string; readonly origin: string },
+): boolean {
+  return (
+    row.origin === "manual" &&
+    order?.codShipmentId === row.id &&
+    isCodPaymentMethod(order.paymentMethod) &&
+    (order.status === "fulfilled" ||
+      (order.status === "cancelled" && order.codClosureDisposition !== null))
+  );
+}

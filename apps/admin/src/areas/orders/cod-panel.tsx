@@ -10,6 +10,7 @@ import { formatDateTime } from "../../lib/format";
 import { dispatchShipment } from "./cod-forms";
 import { codAttentionKey, sortedAttention } from "./cod-view";
 import { moneyText, type MoneyContext } from "./order-view";
+import { activeShipment } from "./shipment-view";
 
 /**
  * The cash-on-delivery part of the order detail (ADR 0063): what the carrier collects, the dispatch shipment, the payout
@@ -21,6 +22,7 @@ export interface CodPanelProps {
   t: Translator;
   uiLocale: string;
   order: AdminOrder;
+  dispatchDeadlinePassed: boolean;
   money: MoneyContext;
   /** The session may resolve attention items (`orders.write`). */
   mayResolve: boolean;
@@ -28,14 +30,20 @@ export interface CodPanelProps {
   onResolve: (item: AdminCodAttention) => void;
 }
 
-function stageKey(order: AdminOrder): string {
+function stageKey(order: AdminOrder, dispatchDeadlinePassed: boolean): string {
   if (order.codPayout !== null) return "settled";
   if (order.codClosureDisposition !== null) return "closed";
   switch (order.status) {
     case "awaiting_payment":
+      if (order.codCollection === "manual") {
+        if (activeShipment(order.shipments) !== null) return "manualRecorded";
+        return dispatchDeadlinePassed ? "manualDeadlinePassed" : "awaitingManual";
+      }
       return "awaiting";
     case "fulfilled_unpaid":
       return "dispatched";
+    case "expired":
+      return order.codCollection === "manual" ? "manualDeadlinePassed" : "ended";
     default:
       return "ended";
   }
@@ -180,7 +188,9 @@ export function CodPanel(props: CodPanelProps) {
       <h2 id="order-cod" className="text-lg font-semibold text-foreground">
         {t("order.cod.title")}
       </h2>
-      <p className="max-w-prose text-muted-foreground">{t(`order.cod.stage.${stageKey(order)}`)}</p>
+      <p className="max-w-prose text-muted-foreground" aria-live="polite">
+        {t(`order.cod.stage.${stageKey(order, props.dispatchDeadlinePassed)}`)}
+      </p>
       <DescriptionList items={items} />
       <section aria-labelledby="order-cod-attention" className="flex flex-col gap-2">
         <h3 id="order-cod-attention" className="text-base font-semibold text-foreground">

@@ -1,4 +1,4 @@
-# 0066. Runtime configuration from a GitHub Environment
+# 0067. Runtime configuration from a GitHub Environment
 
 Accepted 2026-12-02. Supplements [ADR 0061](0061-deploy-host-trust-model.md).
 

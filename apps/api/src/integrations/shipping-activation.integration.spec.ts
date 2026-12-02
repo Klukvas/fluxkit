@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { DRIZZLE, type Database } from "../database/database.module.js";
+import { DRIZZLE, PG_POOL, type Database } from "../database/database.module.js";
 import { startApp, type RunningApp, type StartAppOptions } from "../test/app.js";
 import { createTestAdminUser } from "../test/admin-user-fixtures.js";
 import { sessionCookieOf } from "../test/auth-http.js";
+import { CartCatalog } from "../test/cart-fixtures.js";
 import { requireEnv } from "../test/env.js";
 import { http } from "../test/http.js";
 import {
@@ -16,6 +18,9 @@ import {
   testSecretsKeyRing,
 } from "../test/integration-provider-fixture.js";
 import { ensureMigrated } from "../test/migrate.js";
+import { checkoutAs, checkoutBody, orderRow } from "../test/order-http.js";
+import { ShippingMethods } from "../test/shipping-fixtures.js";
+import { Shopper } from "../test/shopper.js";
 import type { IntegrationResponse } from "./integrations.schemas.js";
 
 const PASSWORD = "correct horse battery staple";
@@ -65,6 +70,7 @@ describe("managed shipping activation (real Postgres and Redis)", () => {
       (await call<{ revision: number }>("GET", "/admin/integrations")).body.revision;
     return {
       db,
+      app,
       item,
       call,
       revision,
@@ -204,5 +210,65 @@ describe("managed shipping activation (real Postgres and Redis)", () => {
         )
       ).rows,
     ).toEqual([{ binding: null }]);
+  });
+
+  it("reactivates a replacement credential after a cabinet waybill is recorded and dispatched during revocation", async () => {
+    const owner = await actor({ cashOnDelivery: { enabled: true, maxAmount: 10_000 } });
+    const saved = await owner.save();
+    expect(saved.status).toBe(200);
+    expect((await owner.change("activate")).status).toBe(200);
+    const versionId = saved.body.integration.versions[0]?.id;
+    if (versionId === undefined) throw new Error("missing_version");
+
+    // The test database is reset by the suite. Place while the carrier is still enabled.
+    const pool = owner.app.app.get<pg.Pool>(PG_POOL);
+    const catalog = new CartCatalog(pool);
+    await catalog.init();
+    const { variantId } = await catalog.simple({ price: 1000, onHand: 5, trackInventory: true });
+    const method = await new ShippingMethods(pool).create({
+      providerCode: "testship",
+      pricing: { type: "flat", amount: 0 },
+      codEnabled: true,
+      codMode: "manual",
+    });
+    const buyer = new Shopper(owner.app.baseUrl);
+    expect((await buyer.post("/store/cart/items", { variantId, quantity: 1 })).status).toBe(200);
+    const placed = await checkoutAs(
+      buyer,
+      checkoutBody(1000, {
+        shipping: { methodCode: method.code },
+        paymentMethod: "cod",
+      }),
+    );
+    expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+    const { id } = await orderRow(pool, placed.body.order?.number ?? "");
+    const revoked = await owner.change("revoke-secret", { versionId });
+    expect(revoked.status).toBe(200);
+    expect(revoked.body.integration.enabled).toBe(false);
+
+    const recorded = await owner.call<{ id: string }>(
+      "POST",
+      `/admin/orders/${id}/shipments/manual`,
+      {
+        trackingNumber: randomUUID(),
+        codAmount: { amount: 1000, currency: "UAH" },
+      },
+    );
+    expect(recorded.status, JSON.stringify(recorded.body)).toBe(201);
+    const dispatched = await owner.call("POST", `/admin/orders/${id}/mark-fulfilled`);
+    expect(dispatched.status, JSON.stringify(dispatched.body)).toBe(200);
+    expect(dispatched.body).toMatchObject({ status: "fulfilled_unpaid" });
+    const shipmentRow = () =>
+      pool.query(
+        "select origin, status, integration_credential_version_id from shipment where id = $1",
+        [recorded.body.id],
+      );
+    const open = [{ origin: "manual", status: "created", integration_credential_version_id: null }];
+    expect((await shipmentRow()).rows).toEqual(open);
+    expect((await owner.save()).status).toBe(200);
+    const activated = await owner.change("activate");
+    expect(activated.status, JSON.stringify(activated.body)).toBe(200);
+    expect(activated.body.integration.enabled).toBe(true);
+    expect((await shipmentRow()).rows).toEqual(open);
   });
 });

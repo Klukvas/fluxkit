@@ -10,10 +10,10 @@ import { OrdersRepository } from "../orders.repository.js";
 import {
   CodAttentionRepository,
   type CodAttentionRow,
+  type DispatchDeadlineRow,
   type NewCodAttention,
   type OpenCodAttentionRow,
   type OverdueClaimRow,
-  type PastDispatchDeadlineRow,
 } from "./cod-attention.repository.js";
 
 export type ResolveCodAttentionResult =
@@ -21,17 +21,19 @@ export type ResolveCodAttentionResult =
   /** `not_found`: no such order, or the item is not one of the order's. */
   | { readonly ok: false; readonly reason: "not_found" | "already_resolved" };
 
-/** The attention list: a page of open items and, derived, the COD orders past their dispatch deadline with a live waybill. */
+/** The attention list: a page of open items and derived COD work. */
 export interface CodAttentionList {
   readonly items: readonly OpenCodAttentionRow[];
   readonly total: number;
-  readonly pastDispatchDeadline: readonly PastDispatchDeadlineRow[];
+  readonly pastDispatchDeadline: readonly DispatchDeadlineRow[];
+  readonly manualWaybillsNeeded: readonly DispatchDeadlineRow[];
   readonly overdueClaims: readonly OverdueClaimRow[];
   readonly blockedProfiles: Awaited<ReturnType<typeof listBlockedCodProfiles>>;
 }
 
 /** How many derived "past dispatch deadline, waybill live" orders the list shows at most (oldest deadline first). */
 export const PAST_DISPATCH_DEADLINE_LIMIT = 100;
+const MANUAL_WAYBILLS_NEEDED_LIMIT = 100;
 
 /**
  * A COD carrier operation claim older than this is listed as overdue (ADR 0063 §6). A create or cancel answer comes
@@ -90,13 +92,25 @@ export class CodAttentionService {
       now,
       PAST_DISPATCH_DEADLINE_LIMIT,
     );
+    const manualWaybillsNeeded = await this.attention.listManualWaybillsNeeded(
+      this.database,
+      now,
+      MANUAL_WAYBILLS_NEEDED_LIMIT,
+    );
     const overdueClaims = await this.attention.listOverdueClaims(
       this.database,
       new Date(now.getTime() - COD_CLAIM_OVERDUE_AFTER_MS),
       OVERDUE_CLAIMS_LIMIT,
     );
     const blockedProfiles = await listBlockedCodProfiles(this.database, COD_BANK_PROFILE_CARRIER);
-    return { items, total, pastDispatchDeadline, overdueClaims, blockedProfiles };
+    return {
+      items,
+      total,
+      pastDispatchDeadline,
+      manualWaybillsNeeded,
+      overdueClaims,
+      blockedProfiles,
+    };
   }
 
   /**

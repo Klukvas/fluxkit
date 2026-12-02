@@ -111,6 +111,7 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     cancellationReason: null,
     paymentReference: null,
     codShipmentId: null,
+    codCollection: null,
     codClosureDisposition: null,
     codClosureEvidence: null,
     codPayout: null,

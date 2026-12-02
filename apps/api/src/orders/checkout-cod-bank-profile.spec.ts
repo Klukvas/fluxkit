@@ -555,10 +555,10 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
     await pool.query(
       `insert into sales_order (id, number, status, locale, currency, subtotal_amount, shipping_total,
         discount_total, tax_total, total_amount, email, phone, first_name, last_name, shipping_address,
-        idempotency_key, request_fingerprint, expires_at, payment_method, cod_bank_profile_version_id)
+        idempotency_key, request_fingerprint, expires_at, payment_method, cod_collection, cod_bank_profile_version_id)
         select $1, '0000-0001', status, locale, currency, subtotal_amount, shipping_total,
         discount_total, tax_total, total_amount, email, phone, first_name, last_name, shipping_address,
-        $2, request_fingerprint, expires_at, payment_method, $3 from sales_order where id = $4`,
+        $2, request_fingerprint, expires_at, payment_method, cod_collection, $3 from sales_order where id = $4`,
       [wrongOrderId, randomUUID(), profileId, active.row.id],
     );
     await pool.query(

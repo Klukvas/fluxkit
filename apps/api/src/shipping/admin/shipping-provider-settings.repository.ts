@@ -39,6 +39,7 @@ export class ShippingProviderSettingsRepository {
         .where(
           and(
             eq(shipment.providerCode, providerCode),
+            eq(shipment.origin, "api"),
             notInArray(shipment.status, ["delivered", "returned", "cancelled", "failed"]),
           ),
         )

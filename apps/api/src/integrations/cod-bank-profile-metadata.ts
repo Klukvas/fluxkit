@@ -70,7 +70,7 @@ export async function listBlockedCodProfiles(db: DbExecutor, providerCode: strin
     )
     .where(
       and(
-        eq(salesOrder.paymentMethod, "cod"),
+        eq(salesOrder.codCollection, "carrier"),
         eq(salesOrder.status, "awaiting_payment"),
         or(
           and(

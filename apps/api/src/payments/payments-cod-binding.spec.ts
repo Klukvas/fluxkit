@@ -30,9 +30,10 @@ describe("payments: a success bound to a COD order (real Postgres)", () => {
     const placed = await world.place([{ quantity: 2, price: 1_500 }]);
     const { paymentId, invoiceId } = await world.created(placed);
     // The order became cash on delivery behind the attempt's back (checkout refuses the switch; data from another path).
-    await world.pool.query("update sales_order set payment_method = 'cod' where id = $1", [
-      placed.id,
-    ]);
+    await world.pool.query(
+      "update sales_order set payment_method = 'cod', cod_collection = 'carrier' where id = $1",
+      [placed.id],
+    );
 
     world.provider().setStatus(invoiceId, "succeeded");
     await world.notify(invoiceId);

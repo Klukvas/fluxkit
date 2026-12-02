@@ -98,6 +98,7 @@ export class CodClosureService {
     if (!result.ok) {
       throw new Error(`Closing dispatched COD order ${order.number} was refused: ${result.reason}`);
     }
+    if (pinned?.origin === "manual") await this.cod.stopManualTracking(tx, pinned.id);
     return { ok: true, order: result.order };
   }
 }

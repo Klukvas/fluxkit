@@ -31,6 +31,7 @@ const NOW = new Date("2026-10-25T12:00:00.000Z");
 function shipment(overrides: Partial<AdminShipment> = {}): AdminShipment {
   return {
     id: "s1",
+    origin: "api",
     status: "created",
     providerCode: "fake",
     providerService: null,
@@ -76,13 +77,16 @@ const carrier = {
 } as const;
 
 function orderOf(
-  overrides: Partial<Pick<AdminOrder, "status" | "shipping" | "shipments" | "paymentMethod">> = {},
+  overrides: Partial<
+    Pick<AdminOrder, "status" | "shipping" | "shipments" | "paymentMethod" | "codCollection">
+  > = {},
 ) {
   return {
     status: "paid" as const,
     shipping: carrier,
     shipments: [],
     paymentMethod: null,
+    codCollection: null,
     ...overrides,
   };
 }
@@ -259,6 +263,34 @@ describe("the actions offered for a cash-on-delivery shipment (ADR 0063 §6; hin
 });
 
 describe("the create gate", () => {
+  it("only offers recording for an awaiting manual order with no active shipment and write permission", () => {
+    const manual = orderOf({
+      status: "awaiting_payment",
+      paymentMethod: "cod",
+      codCollection: "manual",
+    });
+    const ready = createGate(manual, MANAGER);
+    expect(ready.kind).toBe("manual_ready");
+    expect(showsCreateForm(ready)).toBe(false);
+    expect(createGate(manual, MANAGER, true).kind).toBe("hidden");
+    const recorded = shipment({ origin: "manual", cod: { amount: 99, currency: "UAH" } });
+    expect(createGate({ ...manual, shipments: [recorded] }, MANAGER).kind).toBe("hidden");
+    expect(createGate({ ...manual, status: "fulfilled_unpaid" }, MANAGER).kind).toBe("hidden");
+    expect(createGate({ ...manual, shipping: null }, MANAGER).kind).toBe("hidden");
+    expect(createGate(manual, READER).kind).toBe("hidden");
+    for (const status of ["cancelled", "returned"] as const) {
+      expect(createGate({ ...manual, shipments: [{ ...recorded, status }] }, MANAGER).kind).toBe(
+        "manual_ready",
+      );
+    }
+    expect(offeredShipmentActions(recorded, MANAGER, NOW, "awaiting_payment")).toEqual([
+      "refresh",
+      "cancel",
+    ]);
+    expect(offeredShipmentActions(recorded, MANAGER, NOW, "fulfilled_unpaid")).toEqual(["refresh"]);
+    expect(offeredShipmentActions(recorded, READER, NOW, "awaiting_payment")).toEqual([]);
+  });
+
   it("is ready only for a paid order with a carrier delivery and no active waybill", () => {
     expect(createGate(orderOf(), MANAGER)).toEqual({ kind: "ready" });
     expect(createGate(orderOf(), OWNER)).toEqual({ kind: "ready" });

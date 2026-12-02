@@ -31,6 +31,7 @@ async function placeCodOrder(
   playwright: PlaywrightWorkerArgs["playwright"],
   u: string,
   email: string,
+  codMode: "carrier" | "manual" = "carrier",
 ): Promise<PlacedOrder> {
   const methodCode = `cod_${u}`;
   await owner.createShippingMethod({
@@ -41,6 +42,7 @@ async function placeCodOrder(
     pricing: { type: "flat", amount: DELIVERY_PRICE },
     countryCodes: ["UA"],
     codEnabled: true,
+    codMode,
     isActive: true,
   });
   const codApi = await startCodApi();
@@ -112,6 +114,135 @@ test.describe("cash on delivery", () => {
   test.afterEach(async ({ owner }) => {
     await owner.deactivateAllShippingMethods();
     await endOpenShipmentsOf(ordersOfTest.splice(0));
+  });
+
+  test("manual COD: an open detail page stops offering recording at the deadline", async ({
+    page,
+    signIn,
+    owner,
+    playwright,
+  }, testInfo) => {
+    test.setTimeout(150_000);
+    const u = unique(testInfo);
+    const placed = await placeCodOrder(
+      owner,
+      playwright,
+      u,
+      `e2e-manual-deadline-${u}@example.com`,
+      "manual",
+    );
+    const id = await owner.orderIdByNumber(placed.number);
+    ordersOfTest.push(id);
+    const { expiresAt } = await owner.get<{ expiresAt: string }>(`/admin/orders/${id}`);
+    await signIn("manager");
+    await page.clock.install({ time: new Date(Date.parse(expiresAt) - 60_000) });
+    const main = await openOrder(page, id, placed.number);
+    const form = main.getByRole("region", { name: "Cash on delivery by hand", exact: true });
+    const stage = main.getByRole("region", { name: "Cash on delivery", exact: true });
+    const instruction = stage.getByText(/^Create the waybill in the carrier's cabinet/);
+    await expect(form).toBeVisible();
+    await expect(instruction).toBeVisible();
+    await page.clock.fastForward(60_000);
+    await expect(stage.getByText(/^The dispatch deadline has passed\./)).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await expect(instruction).toHaveCount(0);
+    expect(await owner.orderStatus(id)).toBe("awaiting_payment");
+    await owner.post(`/admin/orders/${id}/cancel`, { reason: "Test complete" }, 200);
+  });
+
+  test("manual COD: record a cabinet waybill, dispatch and settle the payout", async ({
+    page,
+    signIn,
+    owner,
+    playwright,
+  }, testInfo) => {
+    test.setTimeout(150_000);
+    const u = unique(testInfo);
+    const placed = await placeCodOrder(
+      owner,
+      playwright,
+      u,
+      `e2e-manual-cod-${u}@example.com`,
+      "manual",
+    );
+    const orderId = await owner.orderIdByNumber(placed.number);
+    ordersOfTest.push(orderId);
+
+    await signIn("manager");
+    const main = await openOrder(page, orderId, placed.number);
+    const delivery = main.getByRole("region", { name: "Delivery and shipments" });
+    const manual = delivery.getByRole("region", { name: "Cash on delivery by hand" });
+    await expect(manual).toBeVisible();
+    await expect(manual).toContainText(`COD courier ${u}`);
+    await expect(manual).toContainText(TOTAL_TEXT);
+    await expect(delivery.getByRole("button", { name: "Create the waybill" })).toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Dispatch COD order" })).toHaveCount(0);
+
+    const tracking = `MANUAL-${u}`;
+    const numberField = manual.getByRole("textbox", { name: "Waybill number" });
+    const amount = manual.getByRole("textbox", { name: /COD amount entered in the cabinet/ });
+    const save = manual.getByRole("button", { name: "Save waybill" });
+    await expect(amount).toHaveValue("");
+    await numberField.fill(tracking);
+    await amount.fill("200.00");
+    const manualResponse = () =>
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" && response.url().endsWith("/shipments/manual"),
+      );
+    const refused = manualResponse();
+    await save.click();
+    const refusal = await refused;
+    expect(refusal.status()).toBe(409);
+    expect(await refusal.json()).toMatchObject({ rule: "cod_amount_mismatch" });
+    await expect(
+      delivery.getByText(/^The entered COD amount must match the order total\./),
+    ).toBeVisible();
+    await expect(numberField).toHaveValue(tracking);
+    await expect(amount).toHaveValue("200.00");
+    await expect(delivery.getByRole("article", { name: `Waybill ${tracking}` })).toHaveCount(0);
+
+    await amount.fill(TOTAL_TEXT);
+    const recorded = manualResponse();
+    await save.click();
+    const record = await recorded;
+    expect(record.status()).toBe(201);
+    expect(record.request().postDataJSON()).toEqual({
+      trackingNumber: tracking,
+      codAmount: { amount: TOTAL, currency: "UAH" },
+    });
+    const card = delivery.getByRole("article", { name: `Waybill ${tracking}` });
+    await expect(card).toContainText("Made by hand in the carrier's cabinet");
+    await expect(card).toContainText("Confirmed by staff");
+    await expect(card.getByRole("button", { name: "Print label" })).toHaveCount(0);
+    await expect(manual).toHaveCount(0);
+    await card.getByRole("button", { name: "Cancel the waybill" }).click();
+    const cancel = page.getByRole("alertdialog", { name: `Cancel the waybill ${tracking}?` });
+    await expect(cancel).toContainText("Cancel the waybill in the carrier's cabinet first.");
+    await cancel.getByRole("button", { name: "Keep the waybill" }).click();
+    await expect(cancel).toBeHidden();
+
+    await main.getByRole("button", { name: "Dispatch COD order" }).click();
+    const dispatch = page.getByRole("alertdialog", { name: `Dispatch order ${placed.number}` });
+    await expect(dispatch).toContainText(tracking);
+    await dispatch.getByRole("button", { name: "Dispatch", exact: true }).click();
+    await expect(main.getByText("Shipped, awaiting payment").first()).toBeVisible();
+    expect(await owner.orderStatus(orderId)).toBe("fulfilled_unpaid");
+
+    await main.getByRole("button", { name: "Confirm COD payout" }).click();
+    const settle = page.getByRole("dialog", {
+      name: `Confirm the payout of order ${placed.number}`,
+    });
+    await expect(settle.getByRole("textbox", { name: /Collected from the recipient/ })).toHaveValue(
+      TOTAL_TEXT,
+    );
+    await settle.getByRole("textbox", { name: "Payout reference" }).fill(`MANUAL-PAYOUT-${u}`);
+    await settle.getByRole("button", { name: "Confirm payout" }).click();
+    await expect(settle).toBeHidden();
+    await expect(
+      main.getByText(/The payout is recorded and the order is fulfilled\./),
+    ).toBeVisible();
+    expect(await owner.orderStatus(orderId)).toBe("fulfilled");
   });
 
   test("COD: label, dispatch, a partial payout raised for attention, the full payout settles, the item resolved", async ({

@@ -1,6 +1,7 @@
 import type { AdminOrderSummary, Paginated } from "@fluxkit/api-client";
 import {
   Alert,
+  Badge,
   Button,
   DataTable,
   EmptyState,
@@ -261,7 +262,12 @@ export function OrderResultsView({
     {
       id: "paymentMethod",
       header: t("order.list.columnPaymentMethod"),
-      cell: (row) => t(orderPaymentMethodLabelKey(row.paymentMethod)),
+      cell: (row) => (
+        <span className="flex flex-wrap items-center gap-1">
+          {t(orderPaymentMethodLabelKey(row.paymentMethod))}
+          {row.codCollection === "manual" ? <Badge>{t("order.list.manualCod")}</Badge> : null}
+        </span>
+      ),
     },
     {
       id: "customer",
