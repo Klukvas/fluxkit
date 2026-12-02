@@ -273,6 +273,27 @@ describe("admin customer management", () => {
   });
 
   describe("GET /admin/customers/:id", () => {
+    it("returns null names in both the detail and list for a nameless customer", async () => {
+      const email = "admin-nameless@example.test";
+      const shopper = await newCustomer({ email });
+      await db
+        .update(customer)
+        .set({ firstName: null, lastName: null })
+        .where(eq(customer.id, shopper.id));
+
+      const detail = await http<Detail>(owner.baseUrl, "GET", `/admin/customers/${shopper.id}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body).toMatchObject({ email, firstName: null, lastName: null });
+
+      const list = await http<{ items: Detail[] }>(
+        owner.baseUrl,
+        "GET",
+        `/admin/customers?q=${encodeURIComponent(email)}`,
+      );
+      expect(list.status).toBe(200);
+      expect(list.body.items).toMatchObject([{ email, firstName: null, lastName: null }]);
+    });
+
     it("returns the customer with a real order count (a COUNT over sales_order, 0 without orders)", async () => {
       const shopper = await newCustomer();
       const empty = await http<Detail>(owner.baseUrl, "GET", `/admin/customers/${shopper.id}`);

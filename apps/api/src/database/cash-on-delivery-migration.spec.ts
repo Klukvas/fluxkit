@@ -10,6 +10,7 @@ import { ensureMigrated } from "../test/migrate.js";
 
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0029_cash_on_delivery";
+const optionalNamesTag = "0033_customer_optional_names";
 const manualTag = "0032_manual_cod";
 const bankPinsTag = "0031_cod_bank_profile_pins";
 const bankProfileTag = "0030_cod_bank_profile_version";
@@ -114,6 +115,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
   });
 
   async function rollBackLaterMigrations(): Promise<void> {
+    await pool.query(await readFile(`${folder}/${optionalNamesTag}.down.sql`, "utf8"));
     await pool.query(await readFile(`${folder}/${manualTag}.down.sql`, "utf8"));
     await pool.query(await readFile(`${folder}/${bankPinsTag}.down.sql`, "utf8"));
     await pool.query(await readFile(`${folder}/${bankProfileTag}.down.sql`, "utf8"));
@@ -418,6 +420,7 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
 
   it("runs up, down, up, down and removes only its own objects and bookkeeping row", async () => {
     const when = await journalWhen();
+    const optionalNamesWhen = await journalWhen(optionalNamesTag);
     const manualWhen = await journalWhen(manualTag);
     const bankPinsWhen = await journalWhen(bankPinsTag);
     const bankProfileWhen = await journalWhen(bankProfileTag);
@@ -437,7 +440,8 @@ describe("cash-on-delivery migration 0029 (ADR 0063 §10, real Postgres)", () =>
             createdAt !== when &&
             createdAt !== bankProfileWhen &&
             createdAt !== bankPinsWhen &&
-            createdAt !== manualWhen,
+            createdAt !== manualWhen &&
+            createdAt !== optionalNamesWhen,
         ),
       );
       await migrate(drizzle(pool), { migrationsFolder: folder });

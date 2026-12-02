@@ -27,20 +27,44 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
   const signIn = page.getByRole("dialog", { name: "Sign in", exact: true });
   await expect(signIn).toBeVisible();
   await signIn.getByRole("link", { name: "Create an account" }).click();
-  // Wait for the new page: a field filled while the old page is still there would be filled on the wrong form.
-  await expect(page.getByRole("heading", { level: 1, name: "Create an account" })).toBeVisible();
-  await expect(signIn).toHaveCount(0);
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("First name", { exact: true }).fill("Olena");
-  await page.getByLabel("Last name", { exact: true }).fill("Shevchenko");
-  await page.getByRole("button", { name: "Create account" }).click();
+  const register = page.getByRole("dialog", { name: "Create an account", exact: true });
+  await expect(register).toBeVisible();
+  await register.getByLabel("Email", { exact: true }).fill(email);
+  await register.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await expect(register.locator("input")).toHaveCount(2);
+  const registered = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/store/account/register",
+  );
+  await register.getByRole("button", { name: "Create account" }).click();
+  const registration = await registered;
+  expect(registration.status()).toBe(201);
+  expect(
+    Object.keys(registration.request().postDataJSON() as Record<string, unknown>).sort(),
+  ).toEqual(["email", "password"]);
 
   // Signed in; the guest cart came along (an empty account cart needs no merge notice).
   await expect(page).toHaveURL(/\/en\/account$/);
-  await expect(page.getByRole("button", { name: "Account: Olena" })).toBeVisible();
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("button", { name: "My account", exact: true })).toBeVisible();
+  await expect(page.getByText("Not given", { exact: true })).toHaveCount(2);
   await expect(page.getByRole("link", { name: /Cart.*1 item in the cart/ })).toBeVisible();
   await expect(page.getByText("Your carts were merged")).toHaveCount(0);
+
+  await page
+    .getByRole("navigation", { name: "Account sections" })
+    .getByRole("link", { name: "Profile" })
+    .click();
+  const firstName = page.getByLabel("First name", { exact: true });
+  const lastName = page.getByLabel("Last name", { exact: true });
+  await expect(firstName).toHaveValue("");
+  await expect(lastName).toHaveValue("");
+  await firstName.fill("Olena");
+  await lastName.fill("Shevchenko");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Your details were saved.")).toBeVisible();
+  await expect(header.getByRole("button", { name: "Account: Olena", exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: /^Cart/ }).first().click();
   await page
@@ -56,6 +80,7 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
   // The contact fields are prefilled from the account, once.
   await expect(page.getByLabel("Email", { exact: true })).toHaveValue(email);
   await expect(page.getByLabel("First name", { exact: true })).toHaveValue("Olena");
+  await expect(page.getByLabel("Last name", { exact: true })).toHaveValue("Shevchenko");
   await fillCheckoutForm(page, {});
   await page.getByRole("button", { name: "Place the order" }).click();
 

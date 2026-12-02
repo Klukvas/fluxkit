@@ -2960,7 +2960,7 @@
     "page": "en-register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "Registration now omits three fields, shifting the consent line, submit button and footer upward. The first textbox and primary button still have computed-style coverage"
   },
   {
     "page": "legal-privacy",
@@ -2998,7 +2998,7 @@
     "page": "register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "Registration now omits three fields, shifting the consent line, submit button and footer upward. The first textbox and primary button still have computed-style coverage"
   },
   {
     "page": "home",

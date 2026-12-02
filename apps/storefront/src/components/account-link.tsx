@@ -25,14 +25,14 @@ export function AccountLinkView({
   t,
   locale,
   signOut = null,
-  canonicalLogin = false,
+  canonicalAuthPath,
 }: {
   state: SessionState;
   t: Translator;
   locale: Locale;
   /** The "Sign out" entry of a signed-in customer's menu (`SignOutItem`, which needs the router). */
   signOut?: ReactNode;
-  canonicalLogin?: boolean;
+  canonicalAuthPath?: string | undefined;
 }) {
   if (state.status === "loading") {
     return (
@@ -55,20 +55,21 @@ export function AccountLinkView({
     );
   }
   const signedIn = state.status === "signedIn";
+  const firstName = signedIn ? state.customer.firstName : null;
   return (
     <HeaderDisclosure
       label={
-        signedIn
-          ? t("nav.account.named", { name: state.customer.firstName })
-          : t("nav.account.menu")
+        firstName !== null
+          ? t("nav.account.named", { name: firstName })
+          : t(signedIn ? "nav.account.account" : "nav.account.menu")
       }
       summary={
         <>
           <UserIcon />
-          {signedIn ? (
+          {firstName !== null ? (
             // Shown from `md`; cut with an ellipsis when it is long.
             <span aria-hidden="true" className="hidden max-w-32 truncate text-sm md:inline">
-              {state.customer.firstName}
+              {firstName}
             </span>
           ) : null}
         </>
@@ -77,7 +78,7 @@ export function AccountLinkView({
       <ul className="flex flex-col">
         {(signedIn ? accountLinks : guestLinks).map((link) => (
           <li key={link.href}>
-            {canonicalLogin && link.href === sessionLinks.signIn ? (
+            {link.href === canonicalAuthPath ? (
               <a href={localizedHref(locale, link.href)} className={menuItem}>
                 {t(link.labelKey)}
               </a>
@@ -153,9 +154,12 @@ export function AccountLink() {
   const { locale, t } = useI18n();
   const { state } = useAccount();
   const pathname = usePathname();
+  const canonicalAuthPath = [sessionLinks.signIn, sessionLinks.register].find(
+    (path) => pathname === localizedHref(locale, path),
+  );
   return (
     <AccountLinkView
-      canonicalLogin={pathname === localizedHref(locale, sessionLinks.signIn)}
+      canonicalAuthPath={canonicalAuthPath}
       state={state.session}
       t={t}
       locale={locale}

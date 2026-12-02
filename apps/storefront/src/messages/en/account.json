@@ -38,6 +38,7 @@
   "account.gate.error": "Your account could not be loaded.",
   "account.gate.retry": "Try again",
   "account.overview.profile": "Profile",
+  "account.overview.noName": "Not given",
   "account.overview.noPhone": "Not set",
   "account.overview.since": "Customer since",
   "account.overview.edit": "Edit profile",

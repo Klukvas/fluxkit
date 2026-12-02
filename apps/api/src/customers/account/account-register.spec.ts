@@ -149,10 +149,17 @@ describe("POST /store/account/register", () => {
     expect(me.status).toBe(200);
   });
 
-  it("stores phone as null when it is not sent", async () => {
-    const result = await registered(body());
+  it("registers with just email and password and persists absent contact fields as null", async () => {
+    const email = "register-without-names@example.test";
+    const result = await registered({ email, password: PASSWORD });
     expect(result.status).toBe(201);
-    expect(result.body.customer["phone"]).toBeNull();
+    expect(result.body.customer).toMatchObject({
+      email,
+      firstName: null,
+      lastName: null,
+      phone: null,
+    });
+    expect(await rowByEmail(email)).toMatchObject({ firstName: null, lastName: null, phone: null });
   });
 
   it("answers 409 conflict on email for a taken address, whatever its case or spacing, and creates nothing", async () => {
@@ -217,6 +224,18 @@ describe("POST /store/account/register", () => {
     expect(await db.$count(customer)).toBe(before);
   });
 
+  it("rejects explicit nulls for optional registration fields without creating an account", async () => {
+    const before = await db.$count(customer);
+    for (const path of ["firstName", "lastName", "phone"]) {
+      const result = await register(body({ [path]: null }));
+      expect(result.status, path).toBe(400);
+      expect(result.body.errors).toContainEqual(
+        expect.objectContaining({ path, code: "invalid_type" }),
+      );
+    }
+    expect(await db.$count(customer)).toBe(before);
+  });
+
   it("is strict about the body: unknown fields, wrong types, missing fields and oversized text are 400", async () => {
     const before = await db.$count(customer);
     const cases: [string, unknown, string, string][] = [
@@ -224,7 +243,6 @@ describe("POST /store/account/register", () => {
       ["id", body({ id: "6f1c1d2e-8b43-4f4e-9c55-0a1b2c3d4e5f" }), "id", "unknown_field"],
       ["passwordHash", body({ passwordHash: "x" }), "passwordHash", "unknown_field"],
       ["number password", body({ password: 12345678901234 }), "password", "invalid_type"],
-      ["null name", body({ firstName: null }), "firstName", "invalid_type"],
       ["missing email", { password: PASSWORD, firstName: "A", lastName: "B" }, "email", "required"],
       ["huge email", body({ email: "a".repeat(1025) }), "email", "too_big"],
       ["huge password", body({ password: "a".repeat(1025) }), "password", "too_big"],

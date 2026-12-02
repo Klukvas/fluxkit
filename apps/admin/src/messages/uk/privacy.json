@@ -50,7 +50,7 @@
   "personal.lookup.accountTitle": "Обліковий запис",
   "personal.lookup.noAccount": "Жоден обліковий запис не має цієї адреси.",
   "personal.lookup.accountName": "Ім'я",
-  "personal.lookup.fullName": "{first} {last}",
+  "personal.lookup.noName": "Ім'я не вказано",
   "personal.lookup.accountEmail": "Email",
   "personal.lookup.accountActive": "Активний",
   "personal.lookup.accountCreated": "Створено",

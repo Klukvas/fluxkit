@@ -8,16 +8,10 @@ const LABELS = {
   en: {
     email: "Email",
     password: "Password",
-    firstName: "First name",
-    lastName: "Last name",
-    phone: /^Phone/,
   },
   uk: {
     email: "Електронна пошта",
     password: "Пароль",
-    firstName: "Ім’я",
-    lastName: "Прізвище",
-    phone: /^Телефон/,
   },
 } as const;
 
@@ -70,7 +64,7 @@ test.describe("before hydration, nothing personal reaches a URL (review H1)", ()
 
       // In uk the header and the form are longer (two bytes per Cyrillic letter): the form must still be in the first HTML,
       // not outlined behind a loading view (ADR 0048; `first-html.e2e.ts` checks the raw HTML of every such page).
-      test(`${locale}: the register form posts too (email, password, name and phone stay out of the URL)`, async ({
+      test(`${locale}: the register form posts too (email and password stay out of the URL)`, async ({
         page,
       }, testInfo) => {
         const email = uniqueEmail(testInfo, `nojs-register-${locale}`);
@@ -78,12 +72,14 @@ test.describe("before hydration, nothing personal reaches a URL (review H1)", ()
         page.on("request", (request) => urls.push(request.url()));
         page.on("framenavigated", (frame) => urls.push(frame.url()));
         await page.goto(`/${locale}/account/register`);
+        await expect(page.locator("main form input")).toHaveCount(2);
         await page.getByLabel(label.email, { exact: true }).fill(email);
         await page.getByLabel(label.password, { exact: true }).fill(SECRET);
-        await page.getByLabel(label.firstName, { exact: true }).fill("Olena");
-        await page.getByLabel(label.lastName, { exact: true }).fill("Petrenko");
-        await page.getByLabel(label.phone).fill("+380501112233");
-        await page.getByLabel(label.phone).press("Enter");
+        const posted = page.waitForRequest(
+          (request) => request.isNavigationRequest() && request.method() === "POST",
+        );
+        await page.getByLabel(label.password, { exact: true }).press("Enter");
+        await posted;
         await page.waitForLoadState("load");
 
         expect(leaks(urls, email)).toEqual([]);

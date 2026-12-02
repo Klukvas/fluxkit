@@ -75,8 +75,8 @@ export interface ExportContactFacts {
 
 export interface ExportAccountFacts {
   readonly email: string;
-  readonly firstName: string;
-  readonly lastName: string;
+  readonly firstName: string | null;
+  readonly lastName: string | null;
   readonly phone: string | null;
   readonly isActive: boolean;
   readonly emailVerifiedAt: Date | null;

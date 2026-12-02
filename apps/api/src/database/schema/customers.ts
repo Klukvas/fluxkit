@@ -15,7 +15,7 @@ import {
 /**
  * Customer accounts and their sessions (docs/plans/2026-10-17-cart-and-orders.md, ADR 0016). A separate principal from
  * `admin_user`: no link between the two tables. Same naming conventions as `admin-auth.ts`. Personal data is limited to
- * email, names and an optional phone; sessions store no IP address and no user agent.
+ * email, optional names and an optional phone; sessions store no IP address and no user agent.
  *
  * The limits mirror packages/core: EMAIL_MAX_LENGTH (auth/email), CONTACT_LIMITS (orders/contact). The spec compares them.
  */
@@ -42,8 +42,8 @@ export const customer = pgTable(
     email: text("email").notNull(),
     // Self-describing scrypt string, like admin_user.password_hash.
     passwordHash: text("password_hash").notNull(),
-    firstName: text("first_name").notNull(),
-    lastName: text("last_name").notNull(),
+    firstName: text("first_name"),
+    lastName: text("last_name"),
     phone: text("phone"),
     isActive: boolean("is_active").notNull().default(true),
     // Always null in v1: email delivery is a later plan (ADR 0016); the column exists so that plan needs no migration.

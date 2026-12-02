@@ -38,6 +38,7 @@
   "account.gate.error": "Не вдалося завантажити акаунт.",
   "account.gate.retry": "Спробувати ще раз",
   "account.overview.profile": "Профіль",
+  "account.overview.noName": "Не вказано",
   "account.overview.noPhone": "Не вказано",
   "account.overview.since": "Клієнт від",
   "account.overview.edit": "Редагувати профіль",

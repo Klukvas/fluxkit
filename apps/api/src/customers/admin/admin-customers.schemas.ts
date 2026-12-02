@@ -19,8 +19,8 @@ export const updateCustomerSchema = z.strictObject({ isActive: z.boolean() });
 export const customerSummarySchema = z.object({
   id: uuidSchema,
   email: z.string(),
-  firstName: z.string(),
-  lastName: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
   isActive: z.boolean(),
   lastLoginAt: timestampSchema.nullable(),
   createdAt: timestampSchema,
