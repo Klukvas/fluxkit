@@ -7,7 +7,7 @@ name: Deploy
 #
 # Variables: DOCKERHUB_USERNAME, DEPLOY_HOST, DEPLOY_KNOWN_HOSTS (the host's public keys, `ssh-keyscan` output, checked),
 # optional DEPLOY_USER (default root), DEPLOY_PORT (default 22), DEPLOY_PUBLIC_URL (checked after the deployment),
-# STOREFRONT_IMAGE_HOSTS and STOREFRONT_REQUIRE_LEGAL_TEXT (storefront build arguments, see the Dockerfile).
+# FLUXKIT_CLIENT (build-time client folder; empty = template), STOREFRONT_IMAGE_HOSTS and STOREFRONT_REQUIRE_LEGAL_TEXT (storefront build arguments, see the Dockerfile).
 # Secrets: DOCKERHUB_TOKEN (Docker Hub access token, read and write), DEPLOY_SSH_KEY (private key whose authorized_keys line on
 # the host forces infra/deploy/fluxkit-deploy).
 
@@ -47,6 +47,7 @@ jobs:
     timeout-minutes: 45
     env:
       IMAGE_PREFIX: ${{ vars.DOCKERHUB_USERNAME }}/fluxkit
+      FLUXKIT_CLIENT: ${{ vars.FLUXKIT_CLIENT }}
     outputs:
       sha: ${{ steps.release.outputs.sha }}
     steps:
@@ -61,6 +62,18 @@ jobs:
           sha=$(git rev-parse HEAD)
           if ! git merge-base --is-ancestor "$sha" origin/main; then
             echo "::error::$sha is not on main"
+            exit 1
+          fi
+          if [ "$FLUXKIT_CLIENT" = template ]; then
+            echo "::error::FLUXKIT_CLIENT name template is reserved for the default build; leave the variable empty"
+            exit 1
+          fi
+          if [ -n "$FLUXKIT_CLIENT" ] && ! [[ "$FLUXKIT_CLIENT" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            echo "::error::FLUXKIT_CLIENT must be a client folder name (lowercase letters, digits and single dashes)"
+            exit 1
+          fi
+          if [ -n "$FLUXKIT_CLIENT" ] && { [ ! -f scripts/client-apply.mjs ] || [ ! -f "clients/$FLUXKIT_CLIENT/client.json" ]; }; then
+            echo "::error::Selected release SHA must contain scripts/client-apply.mjs and clients/$FLUXKIT_CLIENT/client.json"
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -85,6 +98,28 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Check published client identity before any push
+        env:
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          client=${FLUXKIT_CLIENT:-template}
+          for target in api storefront edge; do
+            image="${IMAGE_PREFIX}-${target}:${RELEASE_SHA}"
+            if labels=$(docker buildx imagetools inspect --format '{{ json .Image.Config.Labels }}' "$image" 2>&1); then
+              # Images published before ADR 0065 carry no label: they are template builds.
+              if ! published=$(jq -er '.["dev.fluxkit.client"] // "template"' <<< "$labels"); then
+                echo "::error::Could not read the client label of $image"
+                exit 1
+              fi
+              if [ "$published" != "$client" ]; then
+                echo "::error::$RELEASE_SHA was already published for client $published; one SHA serves one client per environment ($image)"
+                exit 1
+              fi
+            elif ! grep -Eqi 'manifest unknown|no such manifest' <<< "$labels" && [[ "$labels" != *"$image: not found"* ]]; then
+              echo "::error::Could not inspect $image; refusing to publish without checking its client identity"
+              exit 1
+            fi
+          done
       # `context: .` builds the checked-out commit (the action's default would be the workflow's own ref). The three targets
       # share the `build` stage; each writes its own cache scope and reads all three.
       - name: api image
@@ -95,6 +130,9 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGE_PREFIX }}-api:${{ steps.release.outputs.sha }}
+          labels: dev.fluxkit.client=${{ vars.FLUXKIT_CLIENT || 'template' }}
+          build-args: |
+            FLUXKIT_CLIENT=${{ vars.FLUXKIT_CLIENT }}
           cache-from: |
             type=gha,scope=deploy-api
             type=gha,scope=deploy-storefront
@@ -108,7 +146,9 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGE_PREFIX }}-storefront:${{ steps.release.outputs.sha }}
+          labels: dev.fluxkit.client=${{ vars.FLUXKIT_CLIENT || 'template' }}
           build-args: |
+            FLUXKIT_CLIENT=${{ vars.FLUXKIT_CLIENT }}
             STOREFRONT_IMAGE_HOSTS=${{ vars.STOREFRONT_IMAGE_HOSTS }}
             STOREFRONT_REQUIRE_LEGAL_TEXT=${{ vars.STOREFRONT_REQUIRE_LEGAL_TEXT }}
           cache-from: |
@@ -124,6 +164,9 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ env.IMAGE_PREFIX }}-edge:${{ steps.release.outputs.sha }}
+          labels: dev.fluxkit.client=${{ vars.FLUXKIT_CLIENT || 'template' }}
+          build-args: |
+            FLUXKIT_CLIENT=${{ vars.FLUXKIT_CLIENT }}
           cache-from: |
             type=gha,scope=deploy-api
             type=gha,scope=deploy-storefront
@@ -152,7 +195,8 @@ jobs:
           install -d -m 700 ~/.ssh
           (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key)
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      # The forced command verifies the full SHA and stages infra/ from the host's configured Git source.
+      # The forced command verifies the full SHA and stages infra/ from the host's configured Git source. Image tags stay the
+      # SHA for a client build too (one client per environment); the client is the `dev.fluxkit.client` label (ADR 0065).
       - name: Deploy
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
