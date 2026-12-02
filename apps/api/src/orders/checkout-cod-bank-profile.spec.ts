@@ -6,9 +6,11 @@ import { setTimeout } from "node:timers/promises";
 import { inspect } from "node:util";
 import type { AdminRole, CodShippingRoute } from "@fluxkit/core";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProblemBody } from "../common/problem.filter.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
+import * as bankProfileRuntime from "../integrations/cod-bank-profile-runtime.js";
+import type { ProviderSettingsResponse } from "../shipping/admin/shipping-providers.schemas.js";
 import { createTestAdminUser } from "../test/admin-user-fixtures.js";
 import { startApp, type RunningApp } from "../test/app.js";
 import { loginCookie } from "../test/auth-http.js";
@@ -67,8 +69,6 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
   let ownerCookie: string;
   let staffCookie: string;
   let profilePath: string;
-  let firstPin: string;
-  let secondPin: string;
 
   function carrier(app: RunningApp, code = CARRIER) {
     const port = app.app.get(ShippingProviderRegistry).get(code);
@@ -76,7 +76,8 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
     return port as TestShippingProvider;
   }
 
-  beforeAll(async () => {
+  // Profile history is immutable, so the missing and first-save scenarios need fresh databases.
+  beforeEach(async () => {
     fixtureDir = await createManifestFixture();
     scratch = await createScratchDatabase("fluxkit_cod_pin");
     await migrateForward(scratch.url);
@@ -144,7 +145,7 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
     profilePath = `/admin/integrations/${id}/cod-bank-profile`;
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await enabled?.app.close();
     await draining?.app.close();
     await gated?.app.close();
@@ -241,17 +242,22 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
       reasons: [{ code: "cod", reason: "cod_profile_missing" }],
     });
     const body = checkoutRequest();
-    const refused = await checkoutAs(shopper, body);
+    const refusedKey = randomUUID();
+    const refused = await checkoutAs(shopper, body, refusedKey);
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({ code: "rule_violation", rule: "cod_profile_missing" });
-    expect((await pool.query("select id from sales_order")).rowCount).toBe(0);
-    firstPin = await save(FIRST, 0);
-    expect((await discover()).body.methods).toMatchObject([{ code: "cod" }]);
+    expect(
+      (await pool.query("select id from sales_order where idempotency_key = $1", [refusedKey]))
+        .rowCount,
+    ).toBe(0);
+    const firstPin = await save(FIRST, 0);
+    const ready = await discover();
+    expect(ready.body.methods).toMatchObject([{ code: "cod" }]);
 
     const key = randomUUID();
     const { result, row } = await place(shopper, body, key);
     expect(await readPin(row.id)).toBe(firstPin);
-    secondPin = await save(SECOND, 1);
+    const secondPin = await save(SECOND, 1);
     const replayShopper = new Shopper(draining.baseUrl);
     const cookie = shopper.cookie("fluxkit_cart");
     if (cookie === undefined) throw new Error("Missing cart for replay");
@@ -260,21 +266,6 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
     expect(replay.status).toBe(200);
     expect(replay.body).toEqual(result.body);
     expect(await readPin(row.id)).toBe(firstPin);
-
-    const blocked = await http<ProblemBody>(
-      gated.baseUrl,
-      "POST",
-      `/admin/orders/${row.id}/shipments`,
-      {
-        headers: { cookie: staffCookie },
-        body: PARCEL,
-      },
-    );
-    expect(blocked.status).toBe(409);
-    expect(blocked.body).toMatchObject({ rule: "carrier_no_cod" });
-    expect(carrier(gated).calls.createWaybill).toBe(0);
-    expect(await shipments(row.id)).toEqual([]);
-    expect(await holds(row.id)).toEqual([false]);
 
     const port = carrier(draining);
     const realCreate = port.createWaybill.bind(port);
@@ -290,8 +281,8 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
       };
       return realCreate(request, signal);
     });
+    const restrictedRead = vi.spyOn(bankProfileRuntime, "resolvePinnedCodBankProfile");
     const logs = captureLogs((arg) => inspect(arg, { depth: null, maxStringLength: null }));
-    let output: string;
     try {
       const label = await staff<CreateAnswer>("POST", `/admin/orders/${row.id}/shipments`, {
         ...PARCEL,
@@ -299,6 +290,12 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
       });
       expect(label.status).toBe(201);
       expect(label.body.shipment.status).toBe("created");
+      expect(restrictedRead).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        firstPin,
+        CARRIER,
+        "UAH",
+      );
       expect(observed).toMatchObject({
         pin: {
           cod_bank_profile_version_id: firstPin,
@@ -317,40 +314,77 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
       const list = await staff("GET", `/admin/orders/${row.id}/shipments`);
       const attention = await staff<Attention>("GET", "/admin/cod-attention");
       const ownerRoute = await staff("GET", profilePath);
-      const settings = await staff("GET", `/admin/shipping/providers/${CARRIER}/settings`);
+      const settings = await staff<ProviderSettingsResponse>(
+        "GET",
+        `/admin/shipping/providers/${CARRIER}/settings`,
+      );
       expect(settings.status).toBe(200);
+      expect(settings.body.codBankProfile).toEqual({ status: "ready", versionId: secondPin });
+      const next = await place(await cart());
+      expect(await readPin(next.row.id)).toBe(secondPin);
       expect([detail.status, list.status, attention.status, ownerRoute.status]).toEqual([
         200, 200, 200, 403,
       ]);
-      output = [
+      const output = [
         JSON.stringify([
+          cache.body,
           missing.body,
           refused.body,
+          ready.body,
           result.body,
           replay.body,
+          next.result.body,
           label.body,
           detail.body,
           list.body,
           attention.body,
           ownerRoute.body,
-          settings.body,
         ]),
         logs.text(),
       ].join("\n");
+      const unredacted = `${output}\n${JSON.stringify(settings.body)}`;
+      for (const value of [...sensitiveValues(FIRST), ...sensitiveValues(SECOND)]) {
+        expect(unredacted.includes(value)).toBe(false);
+      }
+      // Only this one version ID is public to shipping staff. Check both pins everywhere else.
+      const settingsWithoutVersionId = {
+        ...settings.body,
+        codBankProfile: { ...settings.body.codBankProfile, versionId: undefined },
+      };
+      const withoutReadinessId = `${output}\n${JSON.stringify(settingsWithoutVersionId)}`;
+      for (const pin of [firstPin, secondPin]) expect(withoutReadinessId.includes(pin)).toBe(false);
     } finally {
       logs.stop();
+      restrictedRead.mockRestore();
       boundary.mockRestore();
     }
-    for (const value of [
-      ...sensitiveValues(FIRST),
-      ...sensitiveValues(SECOND),
-      firstPin,
-      secondPin,
-    ]) {
-      expect(output.includes(value)).toBe(false);
+  });
+
+  it("refuses a valid pin at the closed S1 gate without a restricted read, claim, hold or carrier call", async () => {
+    const pin = await save(FIRST, 0);
+    const { row } = await place(await cart());
+    expect(await readPin(row.id)).toBe(pin);
+
+    const restrictedRead = vi.spyOn(bankProfileRuntime, "resolvePinnedCodBankProfile");
+    try {
+      const blocked = await http<ProblemBody>(
+        gated.baseUrl,
+        "POST",
+        `/admin/orders/${row.id}/shipments`,
+        { headers: { cookie: staffCookie }, body: PARCEL },
+      );
+      expect(blocked.status).toBe(409);
+      expect(blocked.body).toMatchObject({ rule: "carrier_no_cod" });
+      expect(restrictedRead).not.toHaveBeenCalled();
+      expect(Object.values(carrier(gated).calls).every((count) => count === 0)).toBe(true);
+      expect(await shipments(row.id)).toEqual([]);
+      expect(await holds(row.id)).toEqual([false]);
+      for (const value of [...sensitiveValues(FIRST), pin]) {
+        expect(JSON.stringify(blocked.body).includes(value)).toBe(false);
+      }
+    } finally {
+      restrictedRead.mockRestore();
     }
-    const next = await place(await cart());
-    expect(await readPin(next.row.id)).toBe(secondPin);
   });
 
   it("uses the committed version after waiting on the same parent row as an owner save", async () => {
@@ -533,6 +567,26 @@ describe("profile-backed COD via the real checkout and shipment routes (Postgres
       reason: "cod_profile_unavailable",
     });
     expect(list.body.blockedProfiles.some((entry) => entry.orderId === active.row.id)).toBe(false);
+  });
+
+  it("classifies a Nova Post pin on another carrier's shipping snapshot as unavailable", async () => {
+    const pin = await save(FIRST, 0);
+    const { row } = await place(await cart());
+    expect(await readPin(row.id)).toBe(pin);
+    await rewriteImmutableShipping([row.id, TEST_PROVIDER_CODE]);
+
+    const refusal = await staff<ProblemBody>("POST", `/admin/orders/${row.id}/shipments`, PARCEL);
+    expect(refusal.status).toBe(409);
+    expect(refusal.body).toMatchObject({ rule: "cod_profile_unavailable" });
+    expect(carrier(draining, TEST_PROVIDER_CODE).calls.createWaybill).toBe(0);
+    expect(await shipments(row.id)).toEqual([]);
+    expect(await holds(row.id)).toEqual([false]);
+
+    const list = await staff<Attention>("GET", "/admin/cod-attention");
+    expect(list.status).toBe(200);
+    expect(list.body.blockedProfiles).toEqual([
+      { orderId: row.id, orderNumber: row.number, reason: "cod_profile_unavailable" },
+    ]);
   });
 
   it("never substitutes a valid newer version for an invalid pinned version", async () => {

@@ -1,3 +1,4 @@
+import { hasPinnedCodBankProfile } from "../../integrations/cod-bank-profile-metadata.js";
 import { resolvePinnedCodBankProfile } from "../../integrations/cod-bank-profile-runtime.js";
 import { COD_BANK_PROFILE_CARRIER, CodCarrierPolicy } from "../registry/cod-carrier-policy.js";
 import { IntegrationUnavailableError } from "../../integrations/installed-integrations.js";
@@ -462,6 +463,9 @@ export class ShipmentsService {
     }
     const [snapshot] = await this.orders.listShipping(tx, [order.id]);
     if (snapshot === undefined || snapshot.providerCode === null) {
+      if (codOrder && snapshot !== undefined && order.codBankProfileVersionId !== null) {
+        throw codRefusal("cod_profile_unavailable");
+      }
       throw ruleViolation(
         "The order's shipping method has no carrier, so there is no waybill to create.",
         "no_carrier",
@@ -470,10 +474,9 @@ export class ShipmentsService {
     if (codOrder) {
       this.cod.assertCreateWindow(order, now);
       await this.requireNoActiveShipment(tx, order.id);
+      await this.requireCodProfileIdentity(tx, order, snapshot.providerCode);
+      if (this.codCarrier.isStubOnly(snapshot.providerCode)) throw codRefusal("carrier_no_cod");
     }
-    const bankProfile = codOrder
-      ? await this.pinnedProfile(tx, order, snapshot.providerCode)
-      : undefined;
     await this.changes.lockActor(tx, actor);
     await lockShippingProfile(tx, snapshot.providerCode);
     const versionId = await this.registry.admit(tx, snapshot.providerCode);
@@ -492,11 +495,16 @@ export class ShipmentsService {
       ]);
     }
     if (codOrder) {
-      this.requireCodCarrier(order, snapshot, provider, bankProfile !== undefined);
+      this.requireCodCarrier(order, snapshot, provider);
     } else {
       await this.requireNoActiveShipment(tx, order.id);
       await this.assertFulfillable(tx, order, actor, now);
     }
+    const pin = order.codBankProfileVersionId;
+    const bankProfile =
+      codOrder && pin !== null
+        ? await this.pinnedProfile(tx, order, pin, provider.code)
+        : undefined;
     const claim = codOrder ? this.cod.createClaim(order, now) : undefined;
     const prepared = await this.writePending(tx, {
       order,
@@ -519,17 +527,19 @@ export class ShipmentsService {
     if ((await this.shipments.findActive(tx, orderId)) !== undefined) throw activeShipmentExists();
   }
 
-  private async pinnedProfile(tx: Transaction, order: OrderRow, providerCode: string) {
-    if (providerCode !== COD_BANK_PROFILE_CARRIER) {
-      if (order.codBankProfileVersionId !== null) throw codRefusal("carrier_no_cod");
-      return undefined;
+  private async requireCodProfileIdentity(tx: Transaction, order: OrderRow, providerCode: string) {
+    const pin = order.codBankProfileVersionId;
+    if (
+      pin === null
+        ? providerCode === COD_BANK_PROFILE_CARRIER
+        : !(await hasPinnedCodBankProfile(tx, pin, providerCode))
+    ) {
+      throw codRefusal("cod_profile_unavailable");
     }
-    const read = await resolvePinnedCodBankProfile(
-      tx,
-      order.codBankProfileVersionId,
-      providerCode,
-      order.currency,
-    );
+  }
+
+  private async pinnedProfile(tx: Transaction, order: OrderRow, pin: string, providerCode: string) {
+    const read = await resolvePinnedCodBankProfile(tx, pin, providerCode, order.currency);
     if (read === undefined) throw codRefusal("cod_profile_unavailable");
     return read;
   }
@@ -538,13 +548,12 @@ export class ShipmentsService {
     order: OrderRow,
     snapshot: OrderShippingRow,
     provider: ShippingProviderPort,
-    hasProfile: boolean,
   ): void {
     const capability = this.codCarrier.capability(provider);
     if (
       provider.code !== snapshot.providerCode ||
       capability?.currencies.includes(order.currency) !== true ||
-      hasProfile !== (capability.requiresBankProfile === true) ||
+      (order.codBankProfileVersionId !== null) !== (capability.requiresBankProfile === true) ||
       (capability.maxAmountMinor !== undefined && order.totalAmount > capability.maxAmountMinor)
     ) {
       throw codRefusal("carrier_no_cod");

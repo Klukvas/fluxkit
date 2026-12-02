@@ -36,6 +36,29 @@ export async function lockCurrentCodBankProfileId(
   return parent === undefined ? null : currentCodBankProfileId(tx, providerCode);
 }
 
+function profileIdentity(
+  pin: string | typeof salesOrder.codBankProfileVersionId,
+  providerCode: string | typeof orderShipping.providerCode,
+) {
+  return and(
+    eq(codBankProfileVersion.id, pin),
+    eq(codBankProfileVersion.providerCode, providerCode),
+  );
+}
+
+/** Checks a stored pin against the shipping snapshot without reading the payout instructions. */
+export async function hasPinnedCodBankProfile(
+  db: DbExecutor,
+  pin: string,
+  providerCode: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: codBankProfileVersion.id })
+    .from(codBankProfileVersion)
+    .where(profileIdentity(pin, providerCode));
+  return row !== undefined;
+}
+
 export async function listBlockedCodProfiles(db: DbExecutor, providerCode: string) {
   const rows = await db
     .select({ orderId: salesOrder.id, orderNumber: salesOrder.number })
@@ -43,7 +66,7 @@ export async function listBlockedCodProfiles(db: DbExecutor, providerCode: strin
     .innerJoin(orderShipping, eq(orderShipping.orderId, salesOrder.id))
     .leftJoin(
       codBankProfileVersion,
-      eq(codBankProfileVersion.id, salesOrder.codBankProfileVersionId),
+      profileIdentity(salesOrder.codBankProfileVersionId, orderShipping.providerCode),
     )
     .where(
       and(
@@ -54,10 +77,7 @@ export async function listBlockedCodProfiles(db: DbExecutor, providerCode: strin
             eq(orderShipping.providerCode, providerCode),
             isNull(salesOrder.codBankProfileVersionId),
           ),
-          and(
-            isNotNull(salesOrder.codBankProfileVersionId),
-            sql`${codBankProfileVersion.providerCode} is distinct from ${orderShipping.providerCode}`,
-          ),
+          and(isNotNull(salesOrder.codBankProfileVersionId), isNull(codBankProfileVersion.id)),
         ),
         notExists(
           db

@@ -59,7 +59,7 @@ How to remove: delete `packages/providers/nova-post`, remove `nova_post` from `S
 
 - Ordinary env and managed clients cannot send a collection request, including in sandbox. The API blocks COD on Nova Post methods, checkout and label creation even after the owner saves a payout account. Freight and its settings are unchanged. There is no configuration bypass.
 - `src/cod-wire.spec.ts` injects an in-process protocol with a loopback-only origin, invented service ID `771001`, whole-shipment row `null`, domestic fixture branch `700005`, default freight service `null` and a 50,000-minor-unit fixture cap. Both collection amount fields use exact integer UAH minor units **in the fixture only**. This does not establish a live scale or limit.
-- The fixture maps one `COD` / `PaymentControl` service from the server total and exact pinned profile. It keeps freight payer and declared value separate. Merchant tax IDs stay strings. CREATE and FIND independently confirm only the carrier’s amount and currency. Missing or inconsistent echoes do not confirm a payout amount. Tracking never settles COD.
+- The fixture maps one `COD` / `PaymentControl` service from the server total and exact pinned profile. It keeps freight payer and declared value separate. The stub fixture fixes `commissionPayer` to `Recipient`. The payer is not configurable and changing that needs the owner's approval. Merchant tax IDs stay strings. CREATE and FIND independently confirm only the carrier’s amount and currency. Missing or inconsistent echoes do not confirm a payout amount. Tracking never settles COD.
 
 ### S1 conditions for live activation
 

@@ -315,6 +315,59 @@ const SHIPMENT_CREATE = "apps/api/src/shipping/shipments/shipments.service.ts";
 const SHIPPING_PORT = "packages/core/src/shipping/provider-port.ts";
 const COD_BUILDER = "packages/providers/nova-post/src/cod-request.ts";
 
+const METADATA_PROJECTIONS = new Set([
+  "{id:codBankProfileVersion.id}",
+  "{id:integration.id}",
+  "{orderId:salesOrder.id,orderNumber:salesOrder.number}",
+  "{id:shipment.id}",
+]);
+
+function metadataProjectionOffenders(source: string): string[] {
+  const projections = [...source.matchAll(/\.\s*select\s*\(([^)]*)\)/g)].map((match) =>
+    (match[1] ?? "").replace(/\s/g, "").replace(/,}/g, "}"),
+  );
+  return [
+    ...projections.filter((projection) => !METADATA_PROJECTIONS.has(projection)),
+    // Alternate query APIs bypass the explicit Drizzle projection allowlist.
+    ...(source.match(/\.\s*(?:selectDistinct(?:On)?|query|execute)\b|\bsql`[^`]*\bselect\b/gi) ??
+      []),
+  ];
+}
+
+describe("COD bank profile metadata selects only approved IDs and order numbers", () => {
+  it("keeps bank columns and implicit full rows out of checkout and staff queries", () => {
+    const source = text(join(ROOT, "apps/api/src/integrations/cod-bank-profile-metadata.ts"));
+    expect(source).toMatch(/\.from\(codBankProfileVersion\)/);
+    expect(metadataProjectionOffenders(source)).toEqual([]);
+  });
+
+  it.each([
+    "db.select().from(codBankProfileVersion)",
+    "db.select({ ...getTableColumns(codBankProfileVersion) }).from(codBankProfileVersion)",
+    "db.select({ id: codBankProfileVersion.id, payout: codBankProfileVersion.iban })",
+    "db.select({ payout: codBankProfileVersion.contractNumber })",
+    "db.select({ payout: codBankProfileVersion.merchantTaxId })",
+    "sql`select * from cod_bank_profile_version`",
+  ])("rejects an unsafe projection: %s", (source) => {
+    expect(metadataProjectionOffenders(source)).not.toEqual([]);
+  });
+});
+
+it("documents Recipient as the fixed fixture commission payer and defers configuration", () => {
+  for (const path of ["docs/HANDOFF.md", "packages/providers/nova-post/README.md"]) {
+    const source = text(join(ROOT, path));
+    expect(source.includes("The stub fixture fixes `commissionPayer` to `Recipient`."), path).toBe(
+      true,
+    );
+    expect(
+      source.includes(
+        "The payer is not configurable and changing that needs the owner's approval.",
+      ),
+      path,
+    ).toBe(true);
+  }
+});
+
 function bankRuntimeOffenders(files: readonly string[], read: (path: string) => string): string[] {
   return files.filter((path) => {
     const source = read(path);
