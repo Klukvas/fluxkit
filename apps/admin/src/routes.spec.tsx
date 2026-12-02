@@ -19,6 +19,20 @@ function matchedRouteId(pathname: string): string | undefined {
 }
 
 describe("route table", () => {
+  it.each(["uk", "en"] as const)("provides a localized initial loading fallback (%s)", (locale) => {
+    const Fallback = objects[0]?.HydrateFallback;
+    expect(Fallback).toBeTypeOf("function");
+    if (Fallback == null) throw new Error("Missing HydrateFallback");
+    const html = renderToStaticMarkup(
+      <I18nProvider initial={locale}>
+        <Fallback />
+      </I18nProvider>,
+    );
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('role="status"');
+    expect(html).toContain(locale === "uk" ? "Завантаження" : "Loading");
+  });
+
   it("lists the shell's routes", () => {
     expect(ROUTES.length).toBeGreaterThanOrEqual(12);
     expect(new Set(ROUTES.map((route) => route.id)).size).toBe(ROUTES.length);

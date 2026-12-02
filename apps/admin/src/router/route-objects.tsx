@@ -6,7 +6,7 @@ import type { RouteHandle } from "../layout/shell";
 import { FEATURE_ROUTES, ROUTES, type AppRoute, type FeatureAppRoute } from "../routes";
 import { SessionProvider } from "../session/session-context";
 import { RootErrorBoundary, RouteErrorBoundary } from "../views/error-boundaries";
-import { NotFoundView } from "../views/status-views";
+import { LoadingView, NotFoundView } from "../views/status-views";
 import { RouteFocus } from "./route-focus";
 
 export const NOT_FOUND_ROUTE_ID = "notFound";
@@ -25,6 +25,11 @@ function AppRoot() {
 function NotFoundPage() {
   const { t } = useI18n();
   return <NotFoundView t={t} />;
+}
+
+function InitialLoadingView() {
+  const { t } = useI18n();
+  return <LoadingView t={t} />;
 }
 
 function toRouteObject(route: AppRoute | FeatureAppRoute): RouteObject {
@@ -75,6 +80,7 @@ export function buildRouteObjects(
   return [
     {
       Component: AppRoot,
+      HydrateFallback: InitialLoadingView,
       ErrorBoundary: RootErrorBoundary,
       children: [
         ...login,

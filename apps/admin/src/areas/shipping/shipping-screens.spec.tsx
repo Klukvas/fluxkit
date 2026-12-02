@@ -135,6 +135,14 @@ describe("the delivery methods list", () => {
     expect(html).toContain("&lt;b&gt;Courier&lt;/b&gt;");
   });
 
+  it("keeps method identifiers unbroken inside the keyboard-scrollable table region", () => {
+    const html = list(page([method({ code: "demo_store_pickup" })]));
+    const codeLink = /<a\b[^>]*>demo_store_pickup<\/a>/.exec(html)?.[0];
+    expect(codeLink).toContain("whitespace-nowrap");
+    expect(codeLink).not.toContain("break-all");
+    expect(html).toMatch(/<div role="region" tabindex="0"[^>]*class="[^"]*overflow-x-auto/);
+  });
+
   it("summarises every price type in words", () => {
     const html = list(
       page([
