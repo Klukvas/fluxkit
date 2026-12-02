@@ -183,3 +183,5 @@ Run: `pnpm --filter @fluxkit/storefront dev -p 3001` (needs `pnpm build` once so
 - `src/lib/{checkout-payment,payment-methods-store,payment-method-change}.spec.ts`, `src/components/payment-method-choice.spec.tsx` — eligibility races, manual/free/one/many methods, retry/reselection, CAS conflicts and localized accessible controls.
 - `e2e/tests/payment-choice.e2e.ts` — local API-response fixtures for discovery loading/error/retry, keyboard payment radios and conflict/focus handling; real fake-provider placement/CAS coverage stays in guest/customer purchase specs.
 - `e2e/tests/cash-on-delivery.e2e.ts` — cash on delivery (ADR 0063, PR3a step 7b) through a second API with COD on (`e2e/support/extra-stack.ts`, `EXTRA_PORTS.codApi`/`codProxy`; the suite's API keeps COD off): keyboard choice, placement, the order page before and after dispatch in en and uk, the backorder and amount-cap hints (`e2e/README.md`).
+
+- `src/lib/cash-on-delivery.ts` — maps the missing-profile discovery and placement reason to the existing localized delivery hint. Shopper screens never see a profile version UUID or payout values.

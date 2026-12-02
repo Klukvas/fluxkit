@@ -2,11 +2,9 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   createMoney,
-  offersCashOnDelivery,
   PROVIDER_CODE_NOT_SENT,
   type Money,
   type ShipmentStatus,
-  type ShippingProviderPort,
 } from "@fluxkit/core";
 import { CLOCK, type Clock } from "../../auth/clock.js";
 import { retryOnDeadlock } from "../../common/deadlock-retry.js";
@@ -148,19 +146,16 @@ export class CodShipmentsService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  /**
-   * The create admission of a LOCKED COD order, before its `pending` row is written: awaiting dispatch, not past the
-   * dispatch deadline, a carrier that collects COD in the order currency, an amount to collect. Refusals are 409s and
-   * happen before any carrier call.
-   */
-  admitCreate(order: OrderRow, provider: ShippingProviderPort, now: Date): CodCreateClaim {
+  /** Before reading the carrier or profile, refuse COD orders that can no longer enter dispatch. */
+  assertCreateWindow(order: OrderRow, now: Date): void {
     assertAwaitingDispatch(order);
     if (order.expiresAt.getTime() <= now.getTime()) {
       throw codRefusal("cod_dispatch_deadline_passed");
     }
-    if (!offersCashOnDelivery(provider, order.currency)) {
-      throw codRefusal("carrier_no_cod");
-    }
+  }
+
+  /** Build a claim only after the locked order and carrier profile have passed admission. */
+  createClaim(order: OrderRow, now: Date): CodCreateClaim {
     const total = createMoney(order.totalAmount, order.currency);
     if (!total.ok) {
       throw new RangeError(`Order ${order.number} has a total core rejects: ${total.reason}`);

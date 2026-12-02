@@ -285,3 +285,7 @@ Pure rules for personal data (privacy plan step 3): no I/O; the clock and the ra
 - `src/privacy/export.ts`, `src/privacy/anonymisation.ts`, `src/orders/read-port.ts` — additive stored payment intent on exported accounting orders and the order read port.
 
 - `src/payments/provider-port.ts`, `provider-contract.ts` — optional per-call create fence `PaymentCreateFence` `{dispatch: IntegrationTransportGate, marginMs}` (a pre-`begin` refusal resolves as local `not_sent`, passed through as the result) and matching `createFence` contract scenario; absent options preserve legacy two-argument calls. WayForPay consumes the supplied complete gate and margin at synchronous transport start. `REFERENCE_ABSENT_AUTHENTICATED`: the only `not_found` code that may prove conclusive reference absence.
+
+## COD payout binding (PR3b)
+- `src/shipping/provider-port.ts` and `cash-on-delivery.ts` — optional capability route, cap and profile requirements, and the optional exact-profile accessor on a COD create request. Ordinary provider contracts still take only money.
+- `src/payments/cod-eligibility.ts` — common discovery and placement rules, including route support, provider cap and a required missing profile. `src/privacy/anonymisation.ts` — keep the internal order pin while clearing shopper data.

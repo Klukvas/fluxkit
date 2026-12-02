@@ -27,6 +27,7 @@ export const fulfilmentTables: Inventory = {
       "provider_ref",
       "integration_credential_version_id",
       "operation_token",
+      "cod_bank_profile_version_id",
     ),
     ...many(
       kept,

@@ -17,7 +17,11 @@ import {
 const folder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0028_order_discounts";
 // Run newer down scripts first so the migrator can re-apply 0028.
-const newerTags = ["0029_cash_on_delivery", "0030_cod_bank_profile_version"];
+const newerTags = [
+  "0029_cash_on_delivery",
+  "0030_cod_bank_profile_version",
+  "0031_cod_bank_profile_pins",
+];
 
 interface SchemaState {
   table: boolean;

@@ -121,6 +121,7 @@ describe("managed shipping migration 0024", () => {
     )?.when;
     expect(when).toBeTypeOf("number");
     for (let pass = 0; pass < 2; pass++) {
+      await pool.query(await readFile(`${folder}/0031_cod_bank_profile_pins.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0030_cod_bank_profile_version.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0029_cash_on_delivery.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0028_order_discounts.down.sql`, "utf8"));

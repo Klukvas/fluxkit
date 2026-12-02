@@ -5,6 +5,62 @@ import type { ShippingProviderRegistry } from "../registry/shipping-provider-reg
 import type { ShippingProviderSettingsRepository } from "./shipping-provider-settings.repository.js";
 import { ShippingProvidersService } from "./shipping-providers.service.js";
 
+describe("ShippingProvidersService COD profile readiness", () => {
+  const profileId = "00000000-0000-4000-8000-000000000001";
+
+  it.each([
+    ["nova_post", undefined, profileId, { status: "ready", versionId: profileId }],
+    ["nova_post", undefined, null, { status: "missing", versionId: null }],
+    [
+      "stub",
+      { currencies: ["UAH"], requiresBankProfile: true },
+      profileId,
+      { status: "ready", versionId: profileId },
+    ],
+    ["stub", { currencies: ["UAH"] }, null, undefined],
+  ] as const)(
+    "returns only applicable metadata for %s on GET and PUT",
+    async (code, cashOnDelivery, stored, readiness) => {
+      const row = {
+        providerCode: code,
+        settings: { senderDivisionId: 1 },
+        updatedAt: new Date(0),
+        updatedBy: null,
+      };
+      const currentCodBankProfileId = vi.fn().mockResolvedValue(stored);
+      const settings = {
+        find: vi.fn().mockResolvedValue(row),
+        upsert: vi.fn().mockResolvedValue(row),
+        currentCodBankProfileId,
+      };
+      const service = new ShippingProvidersService(
+        {
+          get: () =>
+            ({
+              code,
+              cashOnDelivery,
+              validateSettings: () => [],
+            }) as unknown as ShippingProviderPort,
+        },
+        settings as unknown as ShippingProviderSettingsRepository,
+      );
+      const expected = {
+        providerCode: code,
+        settings: row.settings,
+        updatedAt: row.updatedAt.toISOString(),
+        updatedBy: null,
+        ...(readiness === undefined ? {} : { codBankProfile: readiness }),
+      };
+      expect(await service.getSettings(code)).toEqual(expected);
+      expect(await service.putSettings(code, row.settings, "admin")).toEqual(expected);
+      expect(settings.upsert).toHaveBeenCalledWith(code, row.settings, "admin");
+      expect(currentCodBankProfileId.mock.calls).toEqual(
+        readiness === undefined ? [] : [[code], [code]],
+      );
+    },
+  );
+});
+
 /** A provider whose connection check does what the test says; everything else is unused. */
 function serviceWith(checkConnection: ShippingProviderPort["checkConnection"]) {
   const provider = { code: "stub", checkConnection } as unknown as ShippingProviderPort;

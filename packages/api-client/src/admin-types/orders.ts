@@ -191,6 +191,7 @@ export interface AdminCodAttentionList extends Paginated<
     operation: "create" | "cancel";
     claimedAt: string;
   }[];
+  blockedProfiles?: { orderId: string; orderNumber: string; reason: "cod_profile_unavailable" }[];
 }
 
 /** `POST /admin/orders/{id}/cod-settlement`. */

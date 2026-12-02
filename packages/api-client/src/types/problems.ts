@@ -47,6 +47,8 @@ export type ProblemCode =
   /** The discount code cannot be used for this cart (one generic answer; the code and the reason are never named). */
   | "discount_unavailable";
 
+export type CodProfileRule = "cod_profile_missing" | "cod_profile_unavailable";
+
 /** The `application/problem+json` body of every error answer. */
 export interface ProblemDetails {
   type: string;
@@ -57,6 +59,7 @@ export interface ProblemDetails {
   errors?: FieldError[];
   field?: string;
   constraint?: string;
+  /** Includes CodProfileRule for COD placement or shipment profile refusals. */
   rule?: string;
   /** The fresh cart of a `cart_changed` answer, and of the checkout's `discount_unavailable`. */
   cart?: Cart;

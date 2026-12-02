@@ -27,6 +27,16 @@ export const providerSettingsResponseSchema = z.object({
   settings: z.record(z.string(), z.unknown()),
   updatedAt: timestampSchema.nullable(),
   updatedBy: uuidSchema.nullable(),
+  codBankProfile: z
+    .discriminatedUnion("status", [
+      z.object({ status: z.literal("ready"), versionId: uuidSchema }),
+      z.object({ status: z.literal("missing"), versionId: z.null() }),
+    ])
+    .optional()
+    .meta({
+      description:
+        "Current COD payout profile ID only, if the carrier requires one. Readiness does not enable COD.",
+    }),
 });
 
 /** The typed answer of a connection check: carrier reason and codes only, never message text or secrets. */

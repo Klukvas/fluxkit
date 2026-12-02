@@ -28,28 +28,36 @@ interface ProfileRow {
 describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
+  let pinsDown: string;
   let when: string;
 
   beforeAll(async () => {
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
+    pinsDown = await readFile(`${migrationsFolder}/0031_cod_bank_profile_pins.down.sql`, "utf8");
     const journal = JSON.parse(
       await readFile(`${migrationsFolder}/meta/_journal.json`, "utf8"),
     ) as {
       entries: { tag: string; when: number }[];
     };
-    expect(journal.entries.at(-2)?.tag).toBe("0029_cash_on_delivery");
-    expect(journal.entries.at(-1)?.tag).toBe(tag);
-    when = String(journal.entries.at(-1)?.when);
+    const index = journal.entries.findIndex((entry) => entry.tag === tag);
+    expect(journal.entries[index - 1]?.tag).toBe("0029_cash_on_delivery");
+    when = String(journal.entries[index]?.when);
   });
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(pinsDown);
   });
 
   afterAll(async () => {
     await pool.end();
     await ensureMigrated([], { reset: true });
   });
+
+  async function migrateToProfile(executor: pg.Pool | pg.PoolClient): Promise<void> {
+    await migrate(drizzle(executor), { migrationsFolder });
+    await executor.query(pinsDown);
+  }
 
   async function journalTimes(): Promise<string[]> {
     const actual = await pool.query<{ created_at: string }>(
@@ -136,14 +144,14 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
         functions: ["append_only_refuse_truncate"],
       });
 
-      await migrate(drizzle(pool), { migrationsFolder });
+      await migrateToProfile(pool);
       expect(await journalTimes()).toEqual(applied);
       assertAppliedSchema(await schemaState());
       await pool.query(down);
     }
     expect(await journalTimes()).toEqual(previous);
     expect((await schemaState()).functions).toEqual(["append_only_refuse_truncate"]);
-    await migrate(drizzle(pool), { migrationsFolder });
+    await migrateToProfile(pool);
   });
 
   it("installs and removes its objects in public even with another schema first in search_path", async () => {
@@ -157,7 +165,7 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
       await client.query(`create schema ${shadow}`);
       createdShadow = true;
       await client.query(`set search_path = ${shadow}, public`);
-      await migrate(drizzle(client), { migrationsFolder });
+      await migrateToProfile(client);
       const placed = await client.query<{ name: string; schema: string }>(
         `select relname as name, nspname as schema from pg_class
          join pg_namespace on pg_namespace.oid = relnamespace
@@ -189,7 +197,7 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
       }
     }
     if (releaseError !== undefined) throw releaseError;
-    await migrate(drizzle(pool), { migrationsFolder });
+    await migrateToProfile(pool);
     assertAppliedSchema(await schemaState());
   });
 

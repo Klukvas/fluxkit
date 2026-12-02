@@ -286,3 +286,7 @@ Run, headers and conventions: `apps/admin/README.md`. Plan: `docs/plans/2026-10-
 - Integrations shipping controls mirror payment activation/replacement/disable/revoke and existing config refresh; uk/en Nova Post help explains environments, check without waybill and continued polling.
 
 - `src/areas/integrations/integration-versions.tsx` — accessible uk/en retention counts/oldest work with tabular numbers and existing tokens; explains candidate-only retirement until owner-approved service windows exist. `src/areas/help/content/settings.ts` explains retention service windows; `integrations-screen.spec.tsx` covers count labels and absence of a disposal action.
+
+## COD payout account (PR3b)
+- `src/areas/integrations/cod-bank-profile-{dialog,view}.tsx` and `cod-bank-profile-state.ts` — owner-only form from the lazy Nova Post integration card. Reads and one-shot writes keep bank values and the password in the dialog’s wipeable draft. The write result retains no bank data.
+- `src/areas/shipping/provider-pages.tsx` — read-only current profile status and UUID. `src/areas/orders/cod-attention-section.tsx` — profile-blocked order links and fixed reason, no payout data. All three areas use their existing lazy uk/en dictionaries.

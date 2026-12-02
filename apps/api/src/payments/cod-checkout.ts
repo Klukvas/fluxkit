@@ -79,7 +79,7 @@ export function codEligibility(
 /**
  * Placement of an explicit `paymentMethod: "cod"`, after the authoritative totals and shipping, before any reservation:
  * the same predicate as discovery, so a stale UI choice (COD switched off, a method changed, the cap lowered) is refused.
- * The two amount and stock reasons keep their own rule; every other reason is `payment_method_unavailable`.
+ * Amount, stock and missing payout profiles keep their own rules; the rest are `payment_method_unavailable`.
  */
 export function requireCodPlacement(
   config: PaymentsConfig,
@@ -94,6 +94,12 @@ export function requireCodPlacement(
     throw ruleViolation(
       "This order is above the amount that can be paid on delivery. Choose another payment method.",
       "cod_amount_limit",
+    );
+  }
+  if (decision?.reason === "cod_profile_missing") {
+    throw ruleViolation(
+      "Cash on delivery is not available for this delivery method. Choose another delivery method.",
+      "cod_profile_missing",
     );
   }
   if (decision?.reason === "backorder_lines") {

@@ -405,6 +405,21 @@ describe("the COD attention section of the order list", () => {
     ).toBe("");
   });
 
+  it("shows a blocked profile even with no other attention items", () => {
+    const list: AdminCodAttentionList = {
+      ...empty,
+      blockedProfiles: [
+        { orderId: "blocked", orderNumber: "COD-123", reason: "cod_profile_unavailable" },
+      ],
+    };
+    const html = renderInRouter(
+      <CodAttentionView t={sentinel} uiLocale="en" money={money} list={list} />,
+    );
+    expect(html).toContain("§order.codList.blockedProfilesTitle");
+    expect(html).toContain("§order.codList.profileUnavailable");
+    expect(html).toContain('href="/admin-ui/orders/blocked"');
+  });
+
   it("lists the open items, the orders past their deadline and the overdue claims, each linking to its order", () => {
     const list: AdminCodAttentionList = {
       ...empty,

@@ -25,7 +25,8 @@ export interface PaymentMethods {
       | "carrier_no_cod"
       | "store_pickup"
       | "backorder_lines"
-      | "cod_amount_limit";
+      | "cod_amount_limit"
+      | "cod_profile_missing";
   }[];
 }
 export interface PaymentMethodBody {

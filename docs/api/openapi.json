@@ -10755,7 +10755,8 @@
                               "carrier_no_cod",
                               "store_pickup",
                               "backorder_lines",
-                              "cod_amount_limit"
+                              "cod_amount_limit",
+                              "cod_profile_missing"
                             ]
                           }
                         },
@@ -10837,7 +10838,7 @@
     },
     "/store/checkout": {
       "post": {
-        "description": "One transaction, all or nothing: the stock of every line is reserved (30 minutes by default), the prices are read again, the totals are computed on the server, the order is stored with an immutable snapshot and the cart is emptied. `expectedTotal` is the total the shopper saw; if it differs, or a line became unavailable, the answer is 409 `cart_changed` with the fresh cart and nothing is reserved. A guest gets an `accessToken` once. The same `Idempotency-Key` with the same request returns the same order with 200 (a guest gets the SAME token as in the first answer); with another request it is 409 `idempotency_key_reused`. A customer or a guest email that already holds the most unpaid orders allowed (`MAX_OPEN_ORDERS`, 3 by default) gets 409 `too_many_open_orders` for a new order; a replay is answered even then.",
+        "description": "One transaction, all or nothing: the stock of every line is reserved (30 minutes by default), the prices are read again, the totals are computed on the server, the order is stored with an immutable snapshot and the cart is emptied. `expectedTotal` is the total the shopper saw; if it differs, or a line became unavailable, the answer is 409 `cart_changed` with the fresh cart and nothing is reserved. A guest gets an `accessToken` once. The same `Idempotency-Key` with the same request returns the same order with 200 (a guest gets the SAME token as in the first answer); with another request it is 409 `idempotency_key_reused`. A customer or a guest email that already holds the most unpaid orders allowed (`MAX_OPEN_ORDERS`, 3 by default) gets 409 `too_many_open_orders` for a new order; a replay is answered even then. An otherwise eligible cash-on-delivery choice without a required payout profile returns 409 `rule_violation` with `cod_profile_missing`.",
         "operationId": "CheckoutController_place",
         "parameters": [
           {
@@ -32256,6 +32257,28 @@
                         "additionalProperties": false
                       },
                       "description": "Derived, at most 100, oldest claim first: COD shipments whose carrier create or cancel claim has been open for 15 minutes or more (ADR 0063 §6). Reconcile, refresh or confirm absence; time alone never settles a claim."
+                    },
+                    "blockedProfiles": {
+                      "description": "Derived, at most 100: COD orders awaiting dispatch without an active shipment whose payout profile is missing or belongs to another carrier.",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "orderId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "orderNumber": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": ["cod_profile_unavailable"]
+                          }
+                        },
+                        "required": ["orderId", "orderNumber", "reason"],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -33809,7 +33832,7 @@
     },
     "/admin/shipping/providers/{code}/settings": {
       "get": {
-        "description": "A provider with nothing saved yet answers `{}` and `updatedAt: null`.",
+        "description": "A provider with nothing saved yet answers `{}` and `updatedAt: null`. Carriers that require a COD payout profile also return its readiness and current version ID, never bank values.",
         "operationId": "ShippingProvidersController_getSettings",
         "parameters": [
           {
@@ -33848,6 +33871,42 @@
                       "nullable": true,
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "codBankProfile": {
+                      "description": "Current COD payout profile ID only, if the carrier requires one. Readiness does not enable COD.",
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["ready"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["missing"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [null]
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        }
+                      ]
                     }
                   },
                   "required": ["providerCode", "settings", "updatedAt", "updatedBy"],
@@ -33912,7 +33971,7 @@
         "x-fluxkit-permission": "shipping.manage"
       },
       "put": {
-        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
+        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. COD payout profile readiness, when present, is response-only. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
         "operationId": "ShippingProvidersController_putSettings",
         "parameters": [
           {
@@ -33980,6 +34039,42 @@
                       "nullable": true,
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "codBankProfile": {
+                      "description": "Current COD payout profile ID only, if the carrier requires one. Readiness does not enable COD.",
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["ready"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": ["missing"]
+                            },
+                            "versionId": {
+                              "type": "string",
+                              "nullable": true,
+                              "enum": [null]
+                            }
+                          },
+                          "required": ["status", "versionId"],
+                          "additionalProperties": false
+                        }
+                      ]
                     }
                   },
                   "required": ["providerCode", "settings", "updatedAt", "updatedBy"],
@@ -34584,7 +34679,7 @@
         "x-fluxkit-permission": "orders.read"
       },
       "post": {
-        "description": "Only for a `paid` order with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only.",
+        "description": "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Cash-on-delivery orders may create a waybill while they await dispatch. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
         "operationId": "ShipmentsController_create",
         "parameters": [
           {
@@ -35070,7 +35165,7 @@
             }
           }
         },
-        "summary": "Create the carrier waybill of a paid order",
+        "summary": "Create the carrier waybill of an eligible order",
         "tags": ["admin-orders"],
         "x-fluxkit-permission": "orders.write"
       }
