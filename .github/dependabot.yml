@@ -14,6 +14,11 @@ updates:
       # version (apps/api/src/common/workspace-runtime-dependencies.spec.ts), so one-package bumps always fail.
       nestjs:
         patterns: ["@nestjs/*"]
+      # Tailwind packages must move together: a lone @tailwindcss/vite or @tailwindcss/postcss bump pulls its own
+      # tailwindcss copy, so the admin and the storefront (which share the UI library and tokens) build with different
+      # Tailwind versions.
+      tailwind:
+        patterns: ["tailwindcss", "@tailwindcss/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
