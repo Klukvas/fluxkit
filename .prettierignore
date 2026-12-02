@@ -7,3 +7,5 @@ pnpm-lock.yaml
 test-results
 playwright-report
 blob-report
+
+clients/*/design/

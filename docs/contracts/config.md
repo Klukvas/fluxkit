@@ -2,6 +2,12 @@
 
 Status: draft (first version, introduced in plan step 5). Covered by SemVer (AGENTS.md section 17).
 
+## Build-time client selection
+
+| Variable | Required | Default | Meaning |
+|---|---|---|---|
+| `FLUXKIT_CLIENT` | no | empty (template) | Folder name under `clients/`, matching `^[a-z0-9]+(-[a-z0-9]+)*$`. Read by `scripts/client-apply.mjs` (`pnpm client:apply`) and the Docker build argument only; no runtime API setting. Uses exact replacement/removal allowlists and new-only design paths, safe ASCII paths and case-folded collision checks. Validates SHA-256 and SHA-1 git blob ids against current base bytes before copying/removing files and writing `.fluxkit-client`; failures roll back original bytes and created paths. Refuses an applied or dirty checkout. Docker rejects applied contexts; deploy requires the script and selected manifest at the release SHA. `--check` writes nothing and permits unrelated dirt; `--check --all` validates every manifest and scans all client folders for secrets/PII. Plain `pnpm build` never applies it. See [ADR 0065](../adr/0065-client-design-folders.md) |
+
 ## Environment variables read by `apps/api` (validated by `@fluxkit/config` `loadEnv`)
 | Variable | Required | Default | Meaning |
 |---|---|---|---|

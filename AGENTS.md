@@ -45,7 +45,7 @@ Root scripts (always check `package.json` before using; do not invent commands):
 - Available now: `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check` (`pnpm format` to fix), `pnpm check:boundaries`,
   `pnpm test` (builds first, then runs Vitest in every package), `pnpm openapi:export` (regenerates `docs/api/openapi.json`),
   `pnpm db:migrate` (applies the pending migrations to `DATABASE_URL`, forward only; see `README.md`), `pnpm seed` (demo catalog into the migrated `DATABASE_URL` database, idempotent, refuses `NODE_ENV=production`; see `seeds/README.md`), `pnpm seed:test` (the same runner with the test fixture dataset the specs, e2e and feature matrix use), `pnpm admin:create` (creates one admin user, first owner; see `README.md`), `pnpm admin:unlock` (clears the lockout of one admin user; see `README.md`), `pnpm check:licenses`, `pnpm check:docs` (vs `origin/main`), `pnpm audit:prod`, `pnpm notices`,
-  `pnpm check:env` (code reads no variable missing from `.env.example`), `pnpm test:e2e` (builds, then storefront and admin Playwright suites; see `apps/storefront/e2e/README.md`),
+  `pnpm client:apply` (build-time client overlay; `--check --all` validates drift and scans clients for secrets/PII), `pnpm check:env` (code reads no variable missing from `.env.example`), `pnpm test:e2e` (builds, then storefront and admin Playwright suites; see `apps/storefront/e2e/README.md`),
   `pnpm integrations:rewrap [--dry-run]` (builds, rewraps stored integration envelopes for master-key rotation), `pnpm jobs:run-once` (builds, runs the scheduled jobs once), `pnpm search:reindex` (builds, rebuilds the search index),
   `pnpm feature-matrix <mode>`: `on`, `off`, `deleted`, `providers-on`, `providers-off`, `providers-deleted`, `providers-nova-post`, `providers-email-none`, `providers-email-fake`, `providers-email-resend`, `providers-email-brevo`,
   `providers-email-failover`, `providers-email-failover-exhausted`, `providers-email-failover-pinned`, `providers-email-suppression`,
@@ -55,7 +55,7 @@ Root scripts (always check `package.json` before using; do not invent commands):
 - Run the built API: `pnpm build && pnpm --filter @fluxkit/api start` (reads the root `.env`; variables already set in your shell take precedence).
 - Planned, added later: root `pnpm dev`. Until a script exists it is intentionally absent, not stubbed: a script that always passes would mask missing checks.
 - Integration tests need real services and fail (not skip) without `DATABASE_URL` (database name must end in `_test`), `REDIS_URL`, `MEILI_URL` and `MEILI_MASTER_KEY`; see the README quick start.
-- Configuration (all in `.env.example` and `docs/contracts/config.md`), besides the services: `FEATURES_ENABLED`, `ORDER_TOKEN_SECRET`, `MAX_OPEN_ORDERS`, `TRUST_PROXY`,
+- Configuration (all in `.env.example` and `docs/contracts/config.md`), besides the services: `FLUXKIT_CLIENT` (build time only, folder name under `clients/`; empty = template), `FEATURES_ENABLED`, `ORDER_TOKEN_SECRET`, `MAX_OPEN_ORDERS`, `TRUST_PROXY`,
   `SCHEDULER_ENABLED`, `SCHEDULER_INTERVAL_SECONDS`; shipping `SHIPPING_PROVIDERS_ENABLED`, `NOVA_POST_API_KEY`, `NOVA_POST_ENVIRONMENT`; email `EMAIL_PROVIDER`, `EMAIL_FALLBACK_PROVIDERS`, `EMAIL_USAGE_LIMITS`, `EMAIL_FROM`, `EMAIL_REPLY_TO`,
   `STOREFRONT_PUBLIC_URL`, `RESEND_API_KEY`, `BREVO_API_KEY`, `BREVO_WEBHOOK_SECRET`; payments `PAYMENT_PROVIDERS_ENABLED`, `MONOBANK_TOKEN`, `LIQPAY_PUBLIC_KEY`, `LIQPAY_PRIVATE_KEY`, `WAYFORPAY_MERCHANT_ACCOUNT`, `WAYFORPAY_SECRET_KEY`; cash on delivery `PAYMENT_COD_ENABLED`, `PAYMENT_COD_MAX_AMOUNT`, `ORDER_COD_DISPATCH_TTL_HOURS` (ADR 0063); privacy `ORDER_CONTACT_RETENTION_DAYS`; integration credentials `SECRETS_ENCRYPTION_KEY`, `SECRETS_ENCRYPTION_KEY_PREVIOUS` (ADR 0058); search `SEARCH_ENABLED`, `MEILI_URL` (also read by the API),
   `MEILI_API_KEY`, `MEILI_INDEX_PREFIX`; storefront `STOREFRONT_FORWARD_CLIENT_ADDRESS`, `STOREFRONT_REQUIRE_LEGAL_TEXT` (build time only); admin dev server `ADMIN_DEV_API_URL`.
@@ -174,6 +174,7 @@ until both support it and `pnpm lint` and `pnpm check:boundaries` are verified; 
   /theme             # design tokens + tests/guards
   /config            # env parsing and feature flag parsing
   /api-client        # typed client for the store and admin APIs
+/clients             # client design overlays (client.json, files/, reference-only design/); no secrets or personal data
 /docs                # api, files, adr, plans, contracts, migrations, privacy, dependencies, deployment.md
 /seeds               # @fluxkit/seeds: demo data and product type presets (pure data; runner in apps/api/src/seed)
 /infra               # docker compose for Postgres, Redis, Meilisearch; production example (docker-compose.prod.yml, proxy/ nginx and Caddy)
@@ -295,15 +296,16 @@ An agent MUST stop and get approval from the orchestrator/user before doing any 
 
 Everything else the agent decides itself and mentions in the report. Do not ask about trivia.
 
-## 15. Template cleanliness (master + forks)
+## 15. Template cleanliness and client designs
 
-- The master repository is the product. It must contain NO client data: no client names, domains, emails,
-  logos, copy, keys, real products, or orders. Only placeholders and demo seeds.
-- Client work happens in a **separate fork or private repo per client**, never in master.
-- Generic improvements made for a client are ported back to master as a separate, cleaned PR.
-- Master receives updates from forks only through reviewed PRs; client forks pull upstream releases (SemVer, section 17).
-- Before any release of master, a human confirms there are no client traces (names, secrets, assets).
-- Legal pages ship as placeholders. A client fork's release build sets `STOREFRONT_REQUIRE_LEGAL_TEXT=true` so `next build` refuses while one remains (opt-in).
+- By the owner's decision of 2026-12-02, client designs live in `clients/<name>/` in this public repository (ADR 0065), selected at build time with `FLUXKIT_CLIENT`.
+- Client folders contain design code, assets and demo placeholders only: no secrets, credentials, personal data, real customers or orders.
+- Client work goes through the overlay (`client.json` and `files/`), never by editing core files for a client. One applied client per checkout/worktree; use a fresh tree for another client or the template.
+- Apply accepts exact replaceable/removable design files and new-only design paths (exported lists in `scripts/client-apply.mjs`); safe ASCII/Docker-context paths, case-folded collisions, card module-stem protection and both SHA-256/git-blob base checks precede writing. Env/credential filenames share one pre-read deny policy in apply and scan. Failures roll back original bytes, permission bits and newly created paths. Functional specs and the fork-marker check stay.
+- Generic fixes found in client work go to core as their own reviewed PRs. Client-specific changes stay in their client folder.
+- Publishing a client's design needs that client's consent. Public-repository exposure is an explicit part of the owner's decision.
+- Without `FLUXKIT_CLIENT`, template output stays unchanged. Required `verify` checks every client's SHA-256/git-blob bases before merge and scans all client folders for secrets/PII (contextual phones with labeled barcode exclusions; strict UTF-8 text; extension-matched binary signatures; narrow manifest/provenance-hash, CSS-identifier, verified image-data-URI and reference-SVG exclusions).
+- Legal pages ship as placeholders; `STOREFRONT_REQUIRE_LEGAL_TEXT=true` makes `next build` refuse while one remains (opt-in). A client release with `STOREFRONT_REQUIRE_LEGAL_TEXT=true` needs the shop's real `legal-identity.json` and reviewed `demo-content.json` legal texts. These are not client-folder files: contact and legal data stay out of the public repository and are provisioned privately at release. TODO for the first real launch: the private provisioning mechanism is not built yet.
 
 ## 16. Dependencies
 
@@ -317,6 +319,7 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
   (Next.js image optimization and, since 2026-10-23, `sharp` in `apps/api`, ADR 0028; never copy or modify their code; keep the notices), and **CC-BY-4.0** for the `caniuse-lite` browser-data package (keep attribution).
   Any other LGPL/GPL-family or CC-BY package still needs its own approval. Third-party notices must be shipped with a client delivery.
 - Approved by the owner on 2026-11-14: **SIL OFL 1.1** for font files shipped with the template, unmodified or losslessly converted to WOFF2, font name unchanged (Rubik in `apps/storefront/src/lib/fonts/`; OFL text kept next to it and in the third-party notices); not for code packages.
+- Approved by the owner on 2026-12-01 for Montserrat and Golos Text, extended under the delegation of 2026-12-02: **SIL OFL 1.1** font files under `clients/*/files/` on Rubik's terms: unmodified or losslessly converted to WOFF2, font name unchanged, OFL text next to the files and listed in the third-party notices. Not code packages.
 - External services run as separate unmodified processes (Docker Compose) are tracked in `docs/dependencies.md` with an explicit decision.
   Approved exception: **Redis 8+ under AGPLv3** (legal sign-off given by the owner's lawyer, 2026-10-14). We run it unmodified and never
   fork or patch it. If the license choice or how we ship it changes, re-confirm with legal.
@@ -342,7 +345,8 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 
 CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jobs must pass before merge:
 
-- `verify`: lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
+- `verify`: `pnpm client:apply --check --all` (all client manifests and base hashes, plus the secrets/PII scan), lint, format check, type check, schema drift check, module boundary check, `pnpm check:env`, unit/integration tests (service containers: Postgres 17, Redis 8, Meilisearch v1.55.0).
+- `clients-list`: discovers `clients/*/client.json` as a JSON array (`[]` without clients). `client` runs one parallel **Client build (<name>)** job per client with `FLUXKIT_CLIENT`: apply, remove clients/ before build (same tree as Docker), build, lint, typecheck, boundaries, theme/storefront/admin/seeds tests, notices and both Playwright suites (same services, separate unit and `_e2e_test` databases). Skipped with zero clients. Make each client job required once green on `main`; the whole successful CI run gates deploy.
 - `feature-matrix` (`scripts/feature-matrix.sh`): `on` (`FEATURES_ENABLED=example,blog,coupons`: the blog's and the coupons' migrations run, routes exist and are guarded, `features` lists them), `off` (404, no blog or coupon tables), `deleted`
   (first the coupons' discounted-history fixture on a kept disposable database; then every feature's folders removed: the package, its app slices and the coupons' host specs; lint/types/boundaries/tests still pass and the core history check reads the kept history). Core must never depend on a feature. The other modes (section 1) check
   provider plugins (`providers-*`) and search (`search-off`: routes 404, no search table writes; `search-on`: seeds, reindexes against a real engine and finds the seeded product).

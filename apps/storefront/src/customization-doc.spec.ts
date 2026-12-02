@@ -22,6 +22,7 @@ const FORK_DELETES = new Set([
   "apps/storefront/src/components/header-footer-defaults.upstream.spec.tsx",
   "apps/storefront/src/components/header-footer-defaults/",
   "apps/storefront/src/config/slots.upstream.spec.ts",
+  "apps/storefront/src/config/brand-defaults.upstream.spec.ts",
   "apps/storefront/src/components/cards/custom.upstream.spec.ts",
   "apps/storefront/src/lib/home-template-default.upstream.spec.ts",
   "packages/theme/src/brand-overrides.upstream.spec.ts",
