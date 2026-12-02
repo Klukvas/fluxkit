@@ -52,11 +52,15 @@ const CURRENCY_OF_NUMBER: ReadonlyMap<number, SupportedCurrency> = new Map(
 export const MONOBANK_CURRENCY: SupportedCurrency = "UAH";
 
 /**
- * Hosts a `pageUrl` may name before it reaches a browser (ADR 0032 decision 14). M23 is UNKNOWN: `pay.mbnk.biz` is the
- * host of every documented example (`InvoiceCreateResponse` and the QR answers of the OpenAPI spec); S1 confirms it with
- * a live test invoice and widens the list if needed. Any other host is refused as an unreadable answer.
+ * Hosts a `pageUrl` may name before it reaches a browser (ADR 0032 decision 14). `pay.mbnk.biz` is the host of every
+ * documented example (`InvoiceCreateResponse` and the QR answers of the OpenAPI spec); `pay.monobank.ua` is the host a
+ * live invoice created with a TEST token answered on 2026-12-02 (S1, M23). A production token's host is still unseen.
+ * Any other host is refused as an unreadable answer.
  */
-export const MONOBANK_PAGE_HOSTS: readonly string[] = Object.freeze(["pay.mbnk.biz"]);
+export const MONOBANK_PAGE_HOSTS: readonly string[] = Object.freeze([
+  "pay.mbnk.biz",
+  "pay.monobank.ua",
+]);
 
 /** Monobank's maximum `validity` (M3: "longer is cut to 30 days"). Longer is refused locally instead of cut. */
 export const MONOBANK_MAX_VALIDITY_SECONDS = 30 * 24 * 60 * 60;
