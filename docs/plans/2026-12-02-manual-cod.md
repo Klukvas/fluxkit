@@ -1,7 +1,7 @@
 # Plan: manual cash on delivery (staff make the waybill in the carrier's cabinet)
 
-Status: **draft, waiting for the owner's approval** (AGENTS.md section 7; red zone: payments, checkout, schema, a public contract change).
-Nothing is implemented until the owner approves this plan.
+Status: **approved 2026-12-02 by the owner** ("Approve as recommended": all three questions at the end answered with the recommended
+option). AGENTS.md section 7; red zone: payments, checkout, schema, a public contract change.
 
 ## Goal
 
