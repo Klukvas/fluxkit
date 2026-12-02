@@ -87,7 +87,8 @@ jobs:
   feature-matrix:
     name: Feature matrix (${{ matrix.mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The `deleted` mode runs the whole test suite twice and takes 27 to 28 minutes on main (2026-12-02), so 30 left no headroom.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
