@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workflow = readFileSync(
-  new URL("../../../../.github/workflows/deploy.yml", import.meta.url),
+  new URL("../../../.github/workflows/deploy.yml", import.meta.url),
   "utf8",
 );
 const identityStep = workflow.split(

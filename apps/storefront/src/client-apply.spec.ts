@@ -1,4 +1,3 @@
-import "./test-support/client-apply-policy";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,7 +17,6 @@ import {
   unchanged,
   write,
 } from "./test-support/client-apply";
-import "./test-support/client-deploy";
 
 describe("client:apply (real script, disposable repositories)", () => {
   it.each([undefined, ""])(

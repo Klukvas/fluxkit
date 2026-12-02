@@ -15,7 +15,7 @@ import {
   runWithEnv,
   unchanged,
   write,
-} from "./client-apply";
+} from "./test-support/client-apply";
 
 describe("client:apply policy and rollback (real script)", () => {
   it.each([
