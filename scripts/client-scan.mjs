@@ -11,7 +11,7 @@ export function isSecretPath(path) {
 }
 
 export function decodeText(path, bytes) {
-  if (!isUtf8(bytes)) throw new Error(`${path}: unsupported text encoding`);
+  if (!isUtf8(bytes) || bytes.includes(0)) throw new Error(`${path}: unsupported text encoding`);
   return bytes.toString("utf8");
 }
 
@@ -55,7 +55,10 @@ function binaryAsset(path, bytes) {
 function hasPhone(line) {
   const text = line
     // A barcode label applies only to its following number, even on a "Phone case" line.
-    .replace(/(?:^|[^\p{L}\p{N}_])(?:UPC|EAN|GTIN|barcode|штрихкод)\s*[:=]?\s*["']?\d+\b/giu, " ")
+    .replace(
+      /(?:^|[^\p{L}\p{N}_])(?:UPC|EAN|GTIN|barcode|штрихкод)["']?\s*[:=]?\s*["']?\d+\b/giu,
+      " ",
+    )
     .replace(/\b[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\b/gi, "")
     .replace(/\b\d{4}-\d{2}-\d{2}\b/g, "")
     .replace(/(?:0x|#)[a-f0-9]+\b/gi, "")
@@ -64,7 +67,7 @@ function hasPhone(line) {
       "",
     );
   const context = /(?:^|[^\p{L}\p{N}_])(?:phone|tel|телефон|тел)(?=$|[^\p{L}\p{N}_])/iu.test(text);
-  return [...text.matchAll(/(?<![\w.+-])\+?\d[\d ().-]*\d(?![\w.-])/g)].some(([phone]) => {
+  return [...text.matchAll(/(?<![\w.+-])\+?\d[\d ().-]*\d(?![\w-]|\.[\w])/g)].some(([phone]) => {
     const digits = phone.replace(/\D/g, "");
     if (/^38000\d{7}$/.test(digits)) return false;
     if (digits.length < 9 || digits.length > 15) return false;
@@ -129,31 +132,74 @@ function hasLongBase64(line) {
 }
 
 function maskHashContext(line) {
-  const labeled = /\b(?:commit|sha|sha1|sha-1|sha256|sha-256|digest|checksum|integrity)\b/i.test(
-    line,
-  );
   return line.replace(/(?<![a-z0-9])[a-f0-9]{32,}(?![a-z0-9])/gi, (hash, offset) => {
     if (![40, 64].includes(hash.length)) return hash;
-    const github = /github\.com\/[^/\s]+\/[^/\s]+\/(?:tree|blob|commit)\/$/i.test(
-      line.slice(0, offset),
+    const prefix = line.slice(0, offset);
+    const labeled =
+      /\b(?:commit|sha|sha1|sha-1|sha256|sha-256|digest|checksum|integrity)\b\s*(?:[:=]\s*)?[`"']?$/i.test(
+        prefix,
+      );
+    const github = /(?<![a-z0-9.-])github\.com\/[^/\s]+\/[^/\s]+\/(?:tree|blob|commit)\/$/i.test(
+      prefix,
     );
     return labeled || github ? " ".repeat(hash.length) : hash;
   });
 }
 
-function maskImageData(line) {
-  return line.replace(
-    /data:image\/(png|webp|gif|jpeg|svg\+xml);base64,([a-z0-9+/]+={0,2})(?=$|[\s"'`,;<>)}\]])/gi,
+// Data URIs need complete containers: magic alone could conceal arbitrary encoded text.
+function completeImage(type, bytes) {
+  if (type === "png") {
+    if (!binaryAsset("image.png", bytes)) return false;
+    for (let offset = 8; offset + 12 <= bytes.length;) {
+      const length = bytes.readUInt32BE(offset);
+      const end = offset + length + 12;
+      if (end > bytes.length) return false;
+      if (bytes.subarray(offset + 4, offset + 8).toString() === "IEND")
+        return (
+          length === 0 &&
+          end === bytes.length &&
+          bytes.subarray(-4).equals(Buffer.from("ae426082", "hex"))
+        );
+      offset = end;
+    }
+    return false;
+  }
+  if (type === "webp")
+    return (
+      binaryAsset("image.webp", bytes) &&
+      bytes.length >= 12 &&
+      bytes.readUInt32LE(4) + 8 === bytes.length
+    );
+  if (type === "gif") return binaryAsset("image.gif", bytes) && bytes.at(-1) === 0x3b;
+  if (type === "jpeg")
+    return (
+      bytes.length >= 4 &&
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes.at(-2) === 0xff &&
+      bytes.at(-1) === 0xd9
+    );
+  return false;
+}
+
+function imageText(line) {
+  let invalid = false;
+  const text = line.replace(
+    /data:image\/(png|webp|gif|jpeg|svg\+xml);base64,([a-z0-9+/]*=*)(?=$|[\s"'`,;<>)}\]])/gi,
     (uri, type, payload) => {
       const bytes = Buffer.from(payload, "base64");
-      if (bytes.toString("base64").replace(/=+$/, "") !== payload.replace(/=+$/, "")) return uri;
-      const matches =
-        type.toLowerCase() === "svg+xml"
-          ? isUtf8(bytes) && /^(?:<svg|<\?xml)/.test(bytes.toString("utf8"))
-          : binaryAsset(`image.${type}`, bytes);
-      return matches ? uri.replace(payload, " ".repeat(payload.length)) : uri;
+      const canonical = bytes.toString("base64").replace(/=+$/, "") === payload.replace(/=+$/, "");
+      if (canonical && type.toLowerCase() === "svg+xml" && isUtf8(bytes) && !bytes.includes(0)) {
+        const decoded = bytes.toString("utf8");
+        if (/^(?:<svg|<\?xml)/.test(decoded)) return decoded;
+      } else if (canonical && completeImage(type.toLowerCase(), bytes)) {
+        return uri.replace(payload, " ".repeat(payload.length));
+      }
+      invalid = true;
+      return uri;
     },
   );
+  return { text, invalid };
 }
 
 export function scanClients(paths) {
@@ -183,13 +229,19 @@ export function scanClients(paths) {
     const text = maskManifestHashes(path, decodeText(path, bytes));
     const tokenLines = maskGeometry(path, text).split(/\r?\n/);
     for (const [index, line] of text.split(/\r?\n/).entries()) {
-      const kinds = patterns.filter(([, pattern]) => pattern.test(line)).map(([kind]) => kind);
-      const tokens = maskHashContext(maskImageData(tokenLines[index]));
+      const image = imageText(line);
+      const kinds = patterns
+        .filter(([, pattern]) => pattern.test(image.text))
+        .map(([kind]) => kind);
+      if (image.invalid) kinds.push("invalid image data");
+      const tokens = maskHashContext(imageText(tokenLines[index]).text);
       if (/(?<![a-z0-9])[a-f0-9]{32,}(?![a-z0-9])/i.test(tokens)) kinds.push("long hex");
       if (hasLongBase64(tokens)) kinds.push("long base64");
-      const emails = [...line.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)];
+      const emails = [
+        ...image.text.matchAll(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/gi),
+      ];
       if (emails.some(([address]) => !placeholderEmail(address))) kinds.push("email address");
-      if (hasPhone(line)) kinds.push("phone number");
+      if (hasPhone(image.text)) kinds.push("phone number");
       for (const kind of kinds) problems.push(`${path}:${index + 1}: ${kind}`);
     }
   }

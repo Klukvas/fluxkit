@@ -64,6 +64,10 @@ jobs:
             echo "::error::$sha is not on main"
             exit 1
           fi
+          if [ "$FLUXKIT_CLIENT" = template ]; then
+            echo "::error::FLUXKIT_CLIENT name template is reserved for the default build; leave the variable empty"
+            exit 1
+          fi
           if [ -n "$FLUXKIT_CLIENT" ] && ! [[ "$FLUXKIT_CLIENT" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
             echo "::error::FLUXKIT_CLIENT must be a client folder name (lowercase letters, digits and single dashes)"
             exit 1
@@ -94,6 +98,28 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Check published client identity before any push
+        env:
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          client=${FLUXKIT_CLIENT:-template}
+          for target in api storefront edge; do
+            image="${IMAGE_PREFIX}-${target}:${RELEASE_SHA}"
+            if labels=$(docker buildx imagetools inspect --format '{{ json .Image.Config.Labels }}' "$image" 2>&1); then
+              # Images published before ADR 0065 carry no label: they are template builds.
+              if ! published=$(jq -er '.["dev.fluxkit.client"] // "template"' <<< "$labels"); then
+                echo "::error::Could not read the client label of $image"
+                exit 1
+              fi
+              if [ "$published" != "$client" ]; then
+                echo "::error::$RELEASE_SHA was already published for client $published; one SHA serves one client per environment ($image)"
+                exit 1
+              fi
+            elif ! grep -Eqi 'manifest unknown|no such manifest' <<< "$labels" && [[ "$labels" != *"$image: not found"* ]]; then
+              echo "::error::Could not inspect $image; refusing to publish without checking its client identity"
+              exit 1
+            fi
+          done
       # `context: .` builds the checked-out commit (the action's default would be the workflow's own ref). The three targets
       # share the `build` stage; each writes its own cache scope and reads all three.
       - name: api image

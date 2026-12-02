@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   guardSecretReads,
@@ -29,6 +30,10 @@ describe("client secrets/PII scan (real script)", () => {
     ["phone number", ["+380", "67", "123", "45", "67"].join(" ")],
     ["phone number", ["067", "123", "45", "67"].join("-")],
     ["phone number", "tel:0671234567"],
+    ...[".", ",", ";", "!", "?"].map((punctuation) => [
+      "phone number",
+      `+380671234567${punctuation}`,
+    ]),
     ["phone number", "Телефон: 067 123 45 67"],
     ...["AKIA", "ASIA"].map((prefix) => ["AWS access key", prefix + "A1".repeat(8)]),
     ...["ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"].map((prefix) => [
@@ -191,6 +196,8 @@ describe("client secrets/PII scan (real script)", () => {
     Buffer.from([0xff, 0xfe, 0x41, 0x00]),
     Buffer.from([0xfe, 0xff, 0x00, 0x41]),
     Buffer.from([0xc3, 0x28]),
+    Buffer.from("Phone: 0671234567", "utf16le"),
+    Buffer.from("Phone: 0671234567", "utf16le").swap16(),
   ])("rejects unsupported text encoding with a path-only diagnostic (%j)", (bytes) => {
     const repo = repository();
     const path = "clients/sample/design/reference.txt";
@@ -204,6 +211,9 @@ describe("client secrets/PII scan (real script)", () => {
   it.each([
     "Phone case, UPC: 012345678905",
     "EAN: 4820000000000",
+    ...["barcode", "upc", "ean", "gtin"].map(
+      (label) => `{"title":"Phone case", "${label}": "012345678905"}`,
+    ),
     ...["UPC", "EAN", "GTIN", "barcode", "штрихкод"].map(
       (label) => `Phone case, ${label}: 012345678905`,
     ),
@@ -236,6 +246,9 @@ describe("client secrets/PII scan (real script)", () => {
       "checksum",
       "INTEGRITY",
     ].flatMap((label) => [40, 64].map((length) => `${label}: ${"a".repeat(length)}`)),
+    `commit \`${"a".repeat(40)}\``,
+    `SHA-256: \`${"a".repeat(64)}\``,
+    `sha256=${"a".repeat(64)}`,
     ...["tree", "blob", "commit"].map(
       (kind) => `https://github.com/owner/repo/${kind}/${"a".repeat(40)}/file`,
     ),
@@ -260,25 +273,99 @@ describe("client secrets/PII scan (real script)", () => {
     expect(result.output).not.toContain(line);
   });
 
+  it.each(Object.entries(imageFixtures()))(
+    "accepts complete %s image data and rejects trailing data",
+    (type, bytes) => {
+      const repo = repository();
+      const path = "clients/sample/design/reference.txt";
+      const uri = (value: Buffer) => `data:image/${type};base64,${value.toString("base64")}`;
+      write(repo, path, uri(bytes));
+      expect(run(repo, undefined, "--check", "--all").status).toBe(0);
+      for (const invalid of [
+        bytes.subarray(0, -1),
+        Buffer.concat([bytes, Buffer.from("trailing data")]),
+      ]) {
+        write(repo, path, uri(invalid));
+        expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+      }
+      write(repo, path, bytes.toString("base64"));
+      expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+    },
+  );
+
+  it.each(['<svg xmlns="http://www.w3.org/2000/svg"></svg>', '<?xml version="1.0"?><svg></svg>'])(
+    "scans decoded SVG data (%s)",
+    (svg) => {
+      const repo = repository();
+      const path = "clients/sample/design/reference.txt";
+      const uri = (text: string) =>
+        `data:image/svg+xml;base64,${Buffer.from(text).toString("base64")}`;
+      write(repo, path, uri(svg));
+      expect(run(repo, undefined, "--check", "--all").status).toBe(0);
+      for (const value of [
+        "person@private.invalid",
+        ["sk", "live", "aB9".repeat(12)].join("_"),
+        "+380671234567.",
+        "a".repeat(64),
+      ]) {
+        write(repo, path, uri(svg.replace("</svg>", `<text>${value}</text></svg>`)));
+        const result = run(repo, undefined, "--check", "--all");
+        expect(result.status).toBe(1);
+        expect(result.output).not.toContain(value);
+      }
+      write(repo, path, uri("not an svg"));
+      expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+    },
+  );
+
   it.each([
-    ["png", Buffer.from("89504e470d0a1a0a", "hex")],
-    ["webp", Buffer.from("RIFF0000WEBP")],
-    ["gif", Buffer.from("GIF89a")],
-    ["jpeg", Buffer.from("ffd8ff", "hex")],
-    ["svg+xml", Buffer.from("<svg")],
-    ["svg+xml", Buffer.from("<?xml")],
-  ] as const)("accepts only image data with matching %s magic", (type, magic) => {
+    `commit ${"a".repeat(40)} other ${"b".repeat(64)}`,
+    `SHA-256: \`${"a".repeat(64)}\` other ${"b".repeat(40)}`,
+    `sha256=${"a".repeat(64)} other ${"b".repeat(64)}`,
+    `https://github.com/owner/repo/commit/${"a".repeat(40)} other ${"b".repeat(40)}`,
+    `commit unrelated value ${"a".repeat(40)}`,
+    `https://othergithub.com/owner/repo/commit/${"a".repeat(40)}`,
+  ])("does not exempt unrelated hashes on a provenance line (%s)", (line) => {
     const repo = repository();
-    const payload = Buffer.concat([magic, Buffer.from("x".repeat(80))]).toString("base64");
-    write(repo, "clients/sample/design/reference.txt", `data:image/${type};base64,${payload}`);
-    expect(run(repo, undefined, "--check", "--all").status).toBe(0);
-    write(
-      repo,
-      "clients/sample/design/reference.txt",
-      `data:image/png;base64,${Buffer.from("GIF89a" + "x".repeat(80)).toString("base64")}`,
-    );
-    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
-    write(repo, "clients/sample/design/reference.txt", payload);
-    expect(run(repo, undefined, "--check", "--all").status).toBe(1);
+    write(repo, "clients/sample/design/reference.txt", line);
+    const result = run(repo, undefined, "--check", "--all");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain("long hex");
+    expect(result.output).not.toContain(line);
   });
 });
+
+// A real 1x1 PNG assembled from chunks (CRC included); no fixture assets or dependencies.
+function imageFixtures(): Record<string, Buffer> {
+  const chunk = (kind: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(kind), data]);
+    let crc = 0xffffffff;
+    for (const byte of body) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+    return Buffer.concat([length, body, checksum]);
+  };
+  const header = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+  return {
+    png: Buffer.concat([
+      Buffer.from("89504e470d0a1a0a", "hex"),
+      chunk("IHDR", header),
+      chunk("IDAT", deflateSync(Buffer.from([0, 0, 0, 0, 0]))),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+    gif: Buffer.from(
+      "47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b",
+      "hex",
+    ),
+    webp: Buffer.from("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "base64"),
+    jpeg: Buffer.from(
+      "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJgA/9k=",
+      "base64",
+    ),
+  };
+}

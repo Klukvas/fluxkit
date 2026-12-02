@@ -176,6 +176,11 @@ jobs:
       - run: pnpm --filter @fluxkit/admin test
       - run: pnpm --filter @fluxkit/seeds test
       - run: pnpm notices
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: third-party-notices-${{ matrix.client }}
+          path: third-party/THIRD_PARTY_NOTICES.md
       # Chromium only, the browser revision that belongs to the pinned @playwright/test (no cache: a restored browser of
       # another revision would be a silent mismatch; the download is a few seconds). The admin suite pins the same
       # version, so this one browser serves both suites.

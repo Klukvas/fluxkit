@@ -76,10 +76,14 @@ export const REMOVABLE = [
 const DOCKER_IGNORED = [
   /(?:^|\/)(?:node_modules|dist|\.next|\.turbo|coverage|test-results|playwright-report|blob-report|third-party|var|\.git|\.github|\.claude)(?:\/|$)/,
   /(?:^|\/)infra\/(?:certs|\.smoke)(?:\/|$)/,
-  /(?:^|\/)[^/]*(?:\.tsbuildinfo|\.log)$/,
-  /(?:^|\/)[^/]*-findings[^/]*\.json$/,
+  /(?:^|\/)[^/]*(?:\.tsbuildinfo|\.log)(?:\/|$)/,
+  /(?:^|\/)[^/]*-findings[^/]*\.json(?:\/|$)/,
   // Env patterns are covered by the shared, stricter isSecretPath policy (including .env.example).
 ];
+function dockerSource(path) {
+  if (DOCKER_IGNORED.some((pattern) => pattern.test(folded(path))))
+    refuse(`Refused Docker-ignored path: ${path}`);
+}
 const folded = (path) => path.normalize("NFC").toLowerCase();
 const listed = (paths, path) => paths.some((entry) => folded(entry) === folded(path));
 const root = process.cwd();
@@ -242,6 +246,9 @@ function readManifest(name, known) {
     refuse(
       `Unknown or malformed FLUXKIT_CLIENT. Use lowercase letters, digits and single dashes. Known clients: ${known.join(", ") || "(none)"}.`,
     );
+  if (name === "template")
+    refuse("FLUXKIT_CLIENT name template is reserved for the default build.");
+  dockerSource(`clients/${name}/client.json`);
   const path = `clients/${name}/client.json`;
   const text = decodeText(path, readFileSync(join(root, path)));
   let manifest;
@@ -285,10 +292,10 @@ function validateClient(name, manifest) {
   for (const target of Object.keys(manifest.replaces)) allowedPath(target, "replacement");
   for (const target of Object.keys(manifest.removes)) allowedPath(target, "removal");
   const directory = `clients/${name}/files`;
-  const overlay = filesUnder(directory).map((source) => ({
-    source,
-    target: source.slice(directory.length + 1),
-  }));
+  const overlay = filesUnder(directory).map((source) => {
+    dockerSource(source);
+    return { source, target: source.slice(directory.length + 1) };
+  });
   uniquePaths([
     ...overlay.map(({ target }) => target),
     ...Object.keys(manifest.replaces),
@@ -404,6 +411,9 @@ function applyClient(client) {
       try {
         const original = originals.get(target);
         if (original) {
+          const current = stat(target);
+          if (current && !(current.mode & 0o200))
+            chmodSync(join(root, target), (current.mode & 0o7777) | 0o200);
           writeFileSync(join(root, target), original.bytes);
           chmodSync(join(root, target), original.mode & 0o7777);
         } else if (stat(target)) unlinkSync(join(root, target));

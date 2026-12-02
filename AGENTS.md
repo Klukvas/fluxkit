@@ -305,7 +305,7 @@ Everything else the agent decides itself and mentions in the report. Do not ask 
 - Generic fixes found in client work go to core as their own reviewed PRs. Client-specific changes stay in their client folder.
 - Publishing a client's design needs that client's consent. Public-repository exposure is an explicit part of the owner's decision.
 - Without `FLUXKIT_CLIENT`, template output stays unchanged. Required `verify` checks every client's SHA-256/git-blob bases before merge and scans all client folders for secrets/PII (contextual phones with labeled barcode exclusions; strict UTF-8 text; extension-matched binary signatures; narrow manifest/provenance-hash, CSS-identifier, verified image-data-URI and reference-SVG exclusions).
-- Legal pages ship as placeholders. A client's release build sets `STOREFRONT_REQUIRE_LEGAL_TEXT=true` so `next build` refuses while one remains (opt-in).
+- Legal pages ship as placeholders; `STOREFRONT_REQUIRE_LEGAL_TEXT=true` makes `next build` refuse while one remains (opt-in). A client release with `STOREFRONT_REQUIRE_LEGAL_TEXT=true` needs the shop's real `legal-identity.json` and reviewed `demo-content.json` legal texts. These are not client-folder files: contact and legal data stay out of the public repository and are provisioned privately at release. TODO for the first real launch: the private provisioning mechanism is not built yet.
 
 ## 16. Dependencies
 
