@@ -18,6 +18,8 @@ import type { AdminShipment } from "./shipments.js";
 
 export interface AdminOrderSummary extends OrderDiscountTotals {
   paymentMethod?: string | null;
+  /** Collection mode snapshotted at checkout, or null for a non-COD order. */
+  codCollection: AdminShippingCodMode | null;
   id: string;
   number: string;
   status: OrderStatus;

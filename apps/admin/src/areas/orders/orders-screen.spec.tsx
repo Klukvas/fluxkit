@@ -186,6 +186,7 @@ const summary: AdminOrderSummary = {
   email: "guest@example.com",
   itemCount: 2,
   paymentMethod: null,
+  codCollection: null,
   discountTotal: { amount: 0, currency: "UAH" },
   discounts: [],
   merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
@@ -262,6 +263,28 @@ describe("order list screen", () => {
     expect(html).toContain("§order.list.noAccount");
     expect(html).toContain("UAH 39.98");
     expect(html).toContain('<th scope="row"');
+  });
+
+  it("labels only manual COD orders awaiting payment in both locales", async () => {
+    const pending: AdminOrderSummary = {
+      ...summary,
+      paymentMethod: "cod",
+      codCollection: "manual",
+      status: "awaiting_payment",
+    };
+    const renderRow = (t: Translator, row: AdminOrderSummary) =>
+      results(t, { status: "ready", data: { items: [row], total: 1, limit: 20, offset: 0 } });
+    for (const [locale, label] of [
+      ["en", "COD by hand"],
+      ["uk", "Накладений платіж вручну"],
+    ] as const) {
+      const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
+      expect(renderRow(t, pending)).toContain(label);
+      expect(renderRow(t, { ...pending, codCollection: "carrier" })).not.toContain(label);
+      expect(renderRow(t, { ...pending, status: "fulfilled_unpaid" })).not.toContain(label);
+      expect(renderRow(t, { ...pending, status: "expired" })).not.toContain(label);
+      expect(renderRow(t, { ...summary, status: "awaiting_payment" })).not.toContain(label);
+    }
   });
 
   it("tells an empty shop from no match, and offers the detail for an order id search", () => {

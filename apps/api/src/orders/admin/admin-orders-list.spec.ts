@@ -71,6 +71,7 @@ describe("GET /admin/orders: filters, paging, order and cost (real Postgres)", (
     const first = result.body.items[0];
     expect(Object.keys(first ?? {}).sort()).toEqual(
       [
+        "codCollection",
         "currency",
         "customerId",
         "discountTotal",
@@ -90,6 +91,7 @@ describe("GET /admin/orders: filters, paging, order and cost (real Postgres)", (
     );
     expect(first).toMatchObject({
       id: newest?.id,
+      codCollection: null,
       status: "awaiting_payment",
       total: { amount: 1000, currency: "UAH" },
       currency: "UAH",

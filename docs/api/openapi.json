@@ -18796,6 +18796,12 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "codCollection": {
+                            "nullable": true,
+                            "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                            "type": "string",
+                            "enum": ["carrier", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -19004,6 +19010,7 @@
                           "id",
                           "number",
                           "paymentMethod",
+                          "codCollection",
                           "status",
                           "placedAt",
                           "expiresAt",

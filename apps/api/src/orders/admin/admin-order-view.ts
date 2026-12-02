@@ -276,6 +276,7 @@ export function toAdminOrderSummary(
     id: order.id,
     number: order.number,
     paymentMethod: order.paymentMethod,
+    codCollection: order.codCollection,
     status: status(order.status),
     placedAt: order.placedAt.toISOString(),
     expiresAt: order.expiresAt.toISOString(),

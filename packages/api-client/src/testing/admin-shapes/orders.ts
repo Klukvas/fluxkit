@@ -70,6 +70,7 @@ export const orderList: Shape<
     id: "string",
     number: "string",
     paymentMethod: { nullable: "string" },
+    codCollection: { nullable: codMode },
     status: orderStatus,
     placedAt: "string",
     expiresAt: "string",

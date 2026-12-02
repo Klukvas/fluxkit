@@ -341,6 +341,7 @@
   "order.list.contactErased": "Contact data erased",
   "shipment.refusal.contact_erased": "The contact data of this order was erased, so a waybill can no longer be created or refreshed for it. Nothing was sent to the carrier.",
   "order.list.columnPaymentMethod": "Intended payment method",
+  "order.list.manualCod": "COD by hand",
   "order.detail.paymentMethod": "Intended payment method",
   "order.paymentMethod.monobank": "Card via monobank",
   "order.paymentMethod.liqpay": "Card via LiqPay",
