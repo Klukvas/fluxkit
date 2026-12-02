@@ -228,3 +228,8 @@ Approved by the owner on 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-p
 
 ### Nova Post COD (stub only)
 No new external service or package ships for collection. The COD request and response fixtures use invented data only. Existing Nova Post freight traffic is unchanged. Any live COD integration and its recipient/processor declarations require the owner’s S1 and legal review.
+
+## Client folder fonts (SIL OFL 1.1)
+
+- Owner approval 2026-12-01 covers Montserrat and Golos Text on Rubik's terms; the delegation of 2026-12-02 extends the approval to font files under `clients/*/files/` (ADR 0065).
+- Unmodified or losslessly converted to WOFF2 only, font name unchanged; OFL text stays next to the files and every shipped font is listed in the third-party notices. Not an approval for code packages. No client font files ship with the mechanism PR.

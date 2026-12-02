@@ -1,6 +1,8 @@
 # Changelog
 
 - Edge proxy (nginx): the resolver validity drops from 10 s to 1 s. After a full API recreate (a plain `docker compose up -d`), the edge no longer answers 502 `no live upstreams` for up to 10 s after the new replicas are healthy. The deploy smoke test now checks this case. No config or contract change; Caddy was not affected.
+- Client design folders (ADR 0065): build-time `FLUXKIT_CLIENT` overlay with exact file allowlists, SHA-256/git-blob checks, rollback of bytes and permission bits on apply failure, pre-read secret-filename/Docker-path/card-stem guards and strict UTF-8 secrets/PII scan, per-client CI builds and clean-checkout Docker selection; deploy keeps full-SHA image tags and refuses an existing different/missing `dev.fluxkit.client` label before any push (`template` is reserved). Empty selection preserves the template; mechanism only, no client design included.
+
 - Storefront header on phones (below `sm`): a long text logo wraps to at most two vertically centred lines instead of being cut, and when the header renders a menu the listed `language` control moves into the menu's panel like the theme switch (a navigation landmark named by `locale.switcher.label`); from `sm` nothing changes. Contract text in `docs/contracts/header-footer.md` (controls row). No API, schema, token or config change.
 - Schema: migration `0031_cod_bank_profile_pins` adds nullable, immutable, matching order and shipment profile pins with RESTRICT foreign keys. Rollback refuses while any pin exists.
 - Admin: owners can manage the Nova Post payout account in Integrations. Shipping staff see readiness and the current version ID only, and the order list flags COD orders blocked by an unavailable pinned account.
