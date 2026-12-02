@@ -1,6 +1,6 @@
 # Registration: email and password only, in a modal
 
-Status: APPROVED by the orchestrator 2026-12-02 (migration 0033 and ADR 0067: PR 412 takes 0032 and 0066; the contract change is MINOR, pre-1.0). Branch `feature/register-email-password`, stacked on PR 413 (close icon and password eye)
+Status: APPROVED by the orchestrator 2026-12-02 (migration 0033 and ADR 0068: PR 412 takes 0032 and 0066; the contract change is MINOR, pre-1.0). Branch `feature/register-email-password`, stacked on PR 413 (close icon and password eye)
 (the register form uses its `PasswordInput`).
 
 ## Goal
@@ -50,7 +50,7 @@ Core (customers, storefront account, admin customers/privacy). No feature flag: 
    `docs/contracts/personal-data-export.md` updated. Inventory classification (`tables-customer.ts`) is unchanged (same columns, same
    category); `docs/privacy/data-inventory.md` notes the names are optional.
 6. **ADR**: ADR 0016 says the profile is first name, last name and optional phone. ADRs are not edited: new short ADR
-   `0067-optional-customer-names.md` (supersedes that line of 0016).
+   `0068-optional-customer-names.md` (supersedes that line of 0016).
 
 ## Readers of a customer without a name
 
@@ -113,5 +113,5 @@ the migration up/down/up/down spec, `pnpm openapi:export` (fresh file), `pnpm te
 
 `docs/api/customers.md` (register, PATCH, customer shape, admin list), `docs/api/openapi.json`, `docs/contracts/api.md`,
 `docs/contracts/personal-data-export.md`, `docs/migrations/` note, `docs/privacy/data-inventory.md`, `docs/files/api.md` (migration 0033 and
-its spec), `docs/files/storefront.md` (register form, new intercepted route), `docs/adr/0067-optional-customer-names.md`, `CHANGELOG.md`,
+its spec), `docs/files/storefront.md` (register form, new intercepted route), `docs/adr/0068-optional-customer-names.md`, `CHANGELOG.md`,
 `docs/HANDOFF.md`.

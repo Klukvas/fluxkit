@@ -1,4 +1,4 @@
-# ADR 0067: Optional customer names
+# ADR 0068: Optional customer names
 
 - **Status:** Accepted, 2026-12-02
 - **Supersedes:** The required profile names in [ADR 0016](0016-customer-accounts-and-sessions.md).
