@@ -685,7 +685,7 @@ height, altKey }`, `href`, optional `tone`; pictures in `public/home/` (their ow
 
 Inside the dialog, field-error summary links focus and scroll to their field without adding a fragment history entry; reduced-motion preference uses instant scrolling. Full-page summary links retain native behaviour. Dialog links and same-document fragments never replace the recorded opener. If a dismissal traversal leaves the dialog mounted, `popstate` (including hash-only traversal) or the next route commit releases its close guard so dismissal can be retried. The `popstate` listener is removed on unmount.
 
-`/{locale}/account/login` stays the canonical full page. Client navigation to it uses the locale-level `@modal` parallel slot and `(.)account/login` interception, reusing `LoginForm` inside a native `<dialog>`. The existing session provider, validation, native POST and safe destination builders are unchanged. No feature flag, new dependency or public contract is added.
+`/{locale}/account/login` and `/{locale}/account/register` stay canonical full pages. Client navigation to either uses the locale-level `@modal` parallel slot and its account route interceptions, reusing the forms inside a native `<dialog>`. The existing session provider, validation, native POST and safe destination builders are unchanged. No feature flag, new dependency or public contract is added.
 
 | Navigation | Result |
 | --- | --- |
@@ -695,9 +695,10 @@ Inside the dialog, field-error summary links focus and scroll to their field wit
 | Escape, Close or native cancel without the Navigation API, or with `canGoBack` false | Replace with the locale home page. A direct protected visit without a same-origin predecessor therefore closes to home. |
 | Browser Back / Forward | Normal Next/browser history closes/reopens the slot; no entry or traversal bookkeeping. |
 | Successful sign-in | The existing form replaces with its safe `next`, or `/{locale}/account` by default; the slot clears and the shared header updates. |
-| Register, Forgot password or other destination | Full destination page; null slot routes clear the dialog and normal page-heading focus resumes. |
-| Header Sign in on the canonical login page | Plain anchor to the full page, avoiding duplicate form IDs. |
-| Direct visit, external link, new tab or reload | Full login page; no dialog opens during hydration. |
+| Create an account or Sign in on an account form | Inside the dialog, switches forms and replaces the modal entry so Close still returns to the underlying page. From a full-page form, pushes a modal entry so Close returns to that form. |
+| Forgot password or other non-modal destination | Full destination page; null slot routes clear the dialog and normal page-heading focus resumes. |
+| Header Sign in or Register on its own canonical page | Plain anchor to the full page; does not open a second copy of the form. |
+| Direct visit, external link, new tab or reload | Full login or registration page; no dialog opens during hydration. |
 
 The dialog uses existing theme tokens, a translated Close button, the contained form's `h1` as its accessible name, native background inertness/focus containment and a scoped scroll lock. Like the shared UI Dialog, Tab may visit browser controls in Chromium but cannot focus the inert background page. Initial focus goes to the heading; heading rebinding preserves focus on the form's error summary or other dialog controls. Backdrop clicks do nothing. After dialog teardown, returning to the latest login-link origin (pathname plus search) focuses its connected opener: the account summary for a header link, without changing its Tab order. Other destinations or disconnected openers use normal page-heading/main focus. The dialog owns this restore in its unmount cleanup, after native `dialog.close()`, with two animation frames for a separately committed destination; RouteFocus effect reruns cannot cancel it. A transition into the signed-in state hands destination-heading focus to RouteFocus exactly once instead, without a competing dialog restore.
 

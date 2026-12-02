@@ -81,8 +81,18 @@ export function ProfileFormView({
         ids={PROFILE_IDS}
         summaryRef={summaryRef}
       />
-      <TextField {...field("firstName")} autoComplete="given-name" maxLength={100} />
-      <TextField {...field("lastName")} autoComplete="family-name" maxLength={100} />
+      <TextField
+        {...field("firstName")}
+        autoComplete="given-name"
+        maxLength={100}
+        required={false}
+      />
+      <TextField
+        {...field("lastName")}
+        autoComplete="family-name"
+        maxLength={100}
+        required={false}
+      />
       <TextField
         {...field("phone")}
         type="tel"
@@ -174,8 +184,8 @@ function ProfileForm({ customer }: { customer: Customer }) {
   const [saved, setSaved] = useState(false);
   const form = useForm<Record<ProfileField, string>>({
     initial: {
-      firstName: customer.firstName,
-      lastName: customer.lastName,
+      firstName: customer.firstName ?? "",
+      lastName: customer.lastName ?? "",
       phone: customer.phone ?? "",
     },
     fieldOrder: PROFILE_FIELDS,
@@ -195,16 +205,14 @@ function ProfileForm({ customer }: { customer: Customer }) {
       summaryRef={form.summaryRef}
       onSubmit={(event) =>
         form.submit(event, {
-          required: ["firstName", "lastName"],
+          required: [],
           leaves: false,
           run: async (values) => {
             setSaved(false);
-            const phone = values.phone.trim();
             const outcome = await store.updateProfile({
-              firstName: values.firstName.trim(),
-              lastName: values.lastName.trim(),
-              // An empty phone removes it (the API: `phone: null`).
-              phone: phone === "" ? null : phone,
+              firstName: values.firstName.trim() || null,
+              lastName: values.lastName.trim() || null,
+              phone: values.phone.trim() || null,
             });
             if (outcome.status === "ok") {
               setSaved(true);

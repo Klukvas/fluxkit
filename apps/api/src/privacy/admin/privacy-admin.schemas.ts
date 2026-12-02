@@ -139,8 +139,8 @@ export const lookupResultSchema = z.object({
     .object({
       id: uuidSchema,
       email: z.string(),
-      firstName: z.string(),
-      lastName: z.string(),
+      firstName: z.string().nullable(),
+      lastName: z.string().nullable(),
       isActive: z.boolean(),
       createdAt: timestampSchema,
       orderCount: z.number().int().min(0),

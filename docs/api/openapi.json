@@ -3429,7 +3429,7 @@
                     "maxLength": 1024
                   }
                 },
-                "required": ["email", "password", "firstName", "lastName"],
+                "required": ["email", "password"],
                 "additionalProperties": false
               }
             }
@@ -3457,9 +3457,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -3623,9 +3625,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -3819,9 +3823,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -3909,10 +3915,12 @@
                 "type": "object",
                 "properties": {
                   "firstName": {
+                    "nullable": true,
                     "type": "string",
                     "maxLength": 1024
                   },
                   "lastName": {
+                    "nullable": true,
                     "type": "string",
                     "maxLength": 1024
                   },
@@ -3949,9 +3957,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -4858,9 +4868,11 @@
                             "type": "string"
                           },
                           "firstName": {
+                            "nullable": true,
                             "type": "string"
                           },
                           "lastName": {
+                            "nullable": true,
                             "type": "string"
                           },
                           "isActive": {
@@ -4989,9 +5001,11 @@
                       "type": "string"
                     },
                     "firstName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "lastName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "isActive": {
@@ -5157,9 +5171,11 @@
                       "type": "string"
                     },
                     "firstName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "lastName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "isActive": {
@@ -48221,9 +48237,11 @@
                           "type": "string"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "isActive": {

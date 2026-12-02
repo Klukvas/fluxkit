@@ -138,8 +138,8 @@ export function prefillFromCustomer(
 ): CheckoutValues {
   const fromAccount: CheckoutValues = {
     email: customer.email,
-    firstName: customer.firstName,
-    lastName: customer.lastName,
+    firstName: customer.firstName ?? "",
+    lastName: customer.lastName ?? "",
     phone: customer.phone === null ? "" : phoneForDisplay(customer.phone, phoneCountry),
   };
   const next = { ...values };

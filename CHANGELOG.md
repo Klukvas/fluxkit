@@ -1,5 +1,7 @@
 # Changelog
 
+- Registration opens in a modal and needs only email and password. Migration `0033_customer_optional_names` makes account names nullable in storefront, admin, privacy lookup and personal-data export responses (pre-1.0 minor). Names can be set or cleared in the profile. Direct registration links still open a full page.
+
 - Manual cash on delivery: checkout requires the method's provider to be enabled and snapshots `codCollection`. Staff record a cabinet waybill and re-enter the exact COD total as integer minor units via `POST /admin/orders/{id}/shipments/manual`. The ordinary create route refuses manual COD orders. Automated Nova Post collection remains stub-only.
 - Manual COD in admin: the order list tags all manual COD orders. `GET /admin/cod-attention` lists awaiting manual orders without an active waybill, oldest deadline first. The order detail hides the recording form when the dispatch deadline passes.
 - Settlement or closure stops tracking the pinned cabinet waybill without changing its status, and it no longer blocks erasure or retention. Cabinet waybills do not block sender-profile edits or activation of replacement credentials.

@@ -21,8 +21,8 @@ export const customer: Shape<Customer> = {
     id: "string",
     email: "string",
     emailVerified: "boolean",
-    firstName: "string",
-    lastName: "string",
+    firstName: { nullable: "string" },
+    lastName: { nullable: "string" },
     phone: { nullable: "string" },
     createdAt: "string",
   },
@@ -35,16 +35,16 @@ export const registerBody: Shape<RegisterBody> = {
   object: {
     email: "string",
     password: "string",
-    firstName: "string",
-    lastName: "string",
+    firstName: { optional: "string" },
+    lastName: { optional: "string" },
     phone: { optional: "string" },
   },
 };
 export const loginBody: Shape<LoginBody> = { object: { email: "string", password: "string" } };
 export const updateAccountBody: Shape<UpdateAccountBody> = {
   object: {
-    firstName: { optional: "string" },
-    lastName: { optional: "string" },
+    firstName: { optional: { nullable: "string" } },
+    lastName: { optional: { nullable: "string" } },
     phone: { optional: { nullable: "string" } },
   },
 };

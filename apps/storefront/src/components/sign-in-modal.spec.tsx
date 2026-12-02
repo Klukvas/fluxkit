@@ -76,6 +76,7 @@ describe("existing login form inside the modal shell", () => {
         <LoginFormView
           t={t}
           values={{ email: "", password: "" }}
+          fieldIds={{ email: "login-email", password: "login-password" }}
           onValueChange={vi.fn()}
           onSubmit={vi.fn()}
           pending={false}

@@ -26,16 +26,29 @@ export function focusPageHeading(doc: FocusableDocument): void {
   target.focus({ preventScroll: true });
 }
 
+interface RouteFocusState {
+  modalPathname?: string | null | undefined;
+  mainAuthPathname?: string | null | undefined;
+  takePostSignInHeading?: (() => boolean) | undefined;
+}
+
 export function createNavigationFocus(getDocument: () => FocusableDocument): {
-  onPathname(pathname: string, skip?: boolean): void;
+  onPathname(pathname: string, state?: RouteFocusState): void;
 } {
   let previous: string | null = null;
+  let lastModalPathname: string | null = null;
   return {
-    onPathname(pathname, skip = false) {
+    onPathname(pathname, { modalPathname = null, mainAuthPathname, takePostSignInHeading } = {}) {
+      const closed = lastModalPathname !== null && modalPathname === null;
+      // The slot can clear before the URL commits. Wait only on the old modal URL, unless main already owns it.
+      if (closed && pathname === lastModalPathname && pathname !== mainAuthPathname) return;
       const before = previous;
       previous = pathname;
-      if (skip || before === null || before === pathname) return;
-      focusPageHeading(getDocument());
+      lastModalPathname = modalPathname;
+      if (modalPathname !== null) return;
+      if (takePostSignInHeading?.() || (!closed && before !== null && before !== pathname)) {
+        focusPageHeading(getDocument());
+      }
     },
   };
 }
