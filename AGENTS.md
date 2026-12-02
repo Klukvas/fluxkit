@@ -364,7 +364,7 @@ CI (`.github/workflows/ci.yml`) runs on every PR and on pushes to `main`; all jo
 - `visual` (behind `visual-gate`; runs for a PR labelled `visual-check`, a PR touching the theme, the UI library, the storefront source or the harness, and on manual runs): `bash scripts/visual-compare.sh <base-ref>`
   compares computed styles (zero tolerance, per-PR `.visual/exceptions.json`) and screenshots of the storefront against the merge-base (`apps/storefront/e2e/README.md`, "Visual comparison").
 - `compose`: `infra/docker-compose.yml` starts and every service becomes healthy.
-- `deploy-smoke` (`scripts/deploy-smoke.sh`): builds the production images and checks `infra/docker-compose.prod.yml` behind the edge proxy.
+- `deploy-smoke` (`scripts/deploy-smoke.sh`): builds the production images (layers cached in the GitHub Actions cache, scopes `smoke-*`) and checks `infra/docker-compose.prod.yml` behind the edge proxy.
 - Dependabot (`.github/dependabot.yml`) updates npm, GitHub Actions and Docker images weekly; TypeScript major bumps are ignored until the linters support them.
 - Local equivalents: `pnpm lint`, `format:check`, `typecheck`, `check:boundaries`, `check:env`, `test`, `test:e2e`, `feature-matrix`, `check:licenses`, `audit:prod`, `notices`, `check:docs`.
   There is no script for the `compose` job; run `docker compose --env-file .env -f infra/docker-compose.yml up -d --wait` yourself.

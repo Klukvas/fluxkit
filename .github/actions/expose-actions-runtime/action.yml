@@ -1,0 +1,8 @@
+name: Expose the Actions runtime to later steps
+description: >-
+  Writes ACTIONS_RUNTIME_TOKEN, ACTIONS_RESULTS_URL, ACTIONS_CACHE_URL and ACTIONS_CACHE_SERVICE_V2 to GITHUB_ENV so that `docker buildx build
+  --cache-to type=gha` in a later `run` step can reach the GitHub Actions cache (JavaScript actions receive these variables,
+  `run` steps do not). In-repository replacement for a third-party action, to add no dependency.
+runs:
+  using: node24
+  main: index.mjs

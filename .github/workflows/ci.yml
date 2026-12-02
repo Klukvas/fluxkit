@@ -415,7 +415,17 @@ jobs:
       # Builds the api, storefront and edge targets of the root Dockerfile (nothing is pushed), starts
       # infra/docker-compose.prod.yml with a throwaway env file and a self-signed certificate, checks routing, headers,
       # TLS, the webhook route, an upload and the per-client rate limit through the edge, then removes everything.
+      # The image layers come from and go to the GitHub Actions cache (scopes smoke-api, smoke-storefront, smoke-edge): a
+      # docker-container builder, not made the default, so the script's other `docker build` calls keep the local image store.
+      - id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          use: false
+      - uses: ./.github/actions/expose-actions-runtime
       - run: bash scripts/deploy-smoke.sh
+        env:
+          SMOKE_BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+          SMOKE_GHA_CACHE_SCOPE: smoke
 
   # Visual comparison of the storefront (plan docs/plans/2026-11-08-design-changeability.md, section 7;
   # apps/storefront/e2e/README.md, "Visual comparison"). Two builds and two runs of the stack: too slow for every PR, so a

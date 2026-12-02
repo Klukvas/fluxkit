@@ -317,6 +317,9 @@ export async function startStubCarrier(): Promise<StubCarrier> {
           return error(422, { "countryCodes.0": "validation.country_code" });
         if (limit > 100)
           return error(422, { limit: "The limit field must not be greater than 100." });
+        // Production refused two-letter searches with `422` and the key `textSearch` (2026-12-02); the text is the stub's own.
+        if ([...(request.query.get("textSearch") ?? "")].length < 3)
+          return error(422, { textSearch: "validation.min" });
         const language = request.headers["accept-language"] === "uk" ? "uk" : "en";
         const all = [
           settlement(STUB_CITY_ID, "Тестове Місто", "Testove Misto", language),

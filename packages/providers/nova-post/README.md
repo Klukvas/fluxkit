@@ -21,7 +21,7 @@ Validated by `validateSettings` (unknown keys refused): `senderName` (1 to 100 c
 ## What each operation does
 | Port | Nova Post | Notes |
 |---|---|---|
-| `searchCities` | `GET /settlements?countryCodes[]=UA&textSearch=&limit=` | `Accept-language` `uk` or `en` (without it names are Latin); region = "district, oblast" |
+| `searchCities` | `GET /settlements?countryCodes[]=UA&textSearch=&limit=` | `Accept-language` `uk` or `en` (without it names are Latin); region = "district, oblast"; a query shorter than 3 characters (`NOVA_POST_CITY_SEARCH_MIN_LENGTH`) answers no cities without a call: production refused two-letter searches with `422 textSearch` (2026-12-02) |
 | `listPickupPoints` | `GET /divisions?settlementIds[]=&divisionCategories[]=&limit=100&page=` | `branch` = `PostBranch` + `CargoBranch`, `locker` = `Postomat`; `PUDO` not offered; points that do not issue skipped; the first branch and locker pages together, then branches first, at most 15 pages per call, 4 in flight, and a time budget: no page is started after 3.5 s from the call's start (a JWT included) and a page still in flight at 4.5 s is abandoned, both below the API's 5 s lookup limit; a cut list answers the points read and is logged (see Limits) |
 | `findPickupPoint` | `GET /divisions?ids[]=<id>` | undocumented filter (observed); anything but exactly that division throws (never another point) |
 | `estimate` | `POST /shipments/calculations` | pickup points only, UAH shops only (the answer names no currency); sum of `services[].cost` in hryvnias; never answered `200` in the spike: unverified |
