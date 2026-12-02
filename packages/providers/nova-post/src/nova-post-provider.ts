@@ -97,6 +97,13 @@ export const NOVA_POST_CATEGORIES: Readonly<Record<PickupPointKind, readonly str
 /** Largest page the plugin asks for (H15: settlements accept 100, divisions 101, shipments more). */
 export const NOVA_POST_PAGE_LIMIT = 100;
 
+/**
+ * Shortest city search the carrier accepts. Production answered `422` with the key `textSearch` for two-letter queries
+ * ("Ки", "Од") on 2026-12-02, while core lets a shopper search from two characters; a shorter query finds nothing
+ * without a call, so the storefront shows "no results" instead of "carrier unavailable, retry in 30 seconds".
+ */
+export const NOVA_POST_CITY_SEARCH_MIN_LENGTH = 3;
+
 /** Most pages one city list reads (branches first, then lockers), and how many are in flight at once. */
 export const NOVA_POST_LIST_MAX_PAGES = 15;
 export const NOVA_POST_LIST_PARALLEL_PAGES = 4;
@@ -243,10 +250,14 @@ export class NovaPostShippingProvider implements ShippingProviderPort {
     signal: AbortSignal,
   ): Promise<CityResult[]> {
     const operation = "searchCities";
+    const textSearch = input.query.trim();
+    if ([...textSearch].length < NOVA_POST_CITY_SEARCH_MIN_LENGTH) {
+      return [];
+    }
     const limit = Math.min(Math.max(Math.trunc(input.limit), 1), NOVA_POST_PAGE_LIMIT);
     const answer = await this.http.request(
       this.lookup(operation, "/settlements", NOVA_POST_SIZE_CAPS.settlements, {
-        query: { countryCodes: ["UA"], textSearch: input.query.trim(), limit },
+        query: { countryCodes: ["UA"], textSearch, limit },
         // H11: without the header the names are Latin.
         language: languageOf(input.locale),
       }),

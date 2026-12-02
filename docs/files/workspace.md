@@ -33,6 +33,7 @@
 
 ## CI and scripts
 - `.github/workflows/ci.yml` - CI jobs (verify, feature-matrix, policy, docs, compose; `visual-gate` and `visual` for the visual comparison, also on a manual run with a base branch). `.github/dependabot.yml` - weekly dependency updates.
+- `.github/actions/expose-actions-runtime/` - in-repository JavaScript action: writes the Actions runtime variables (`ACTIONS_RUNTIME_TOKEN`, cache URLs) to `GITHUB_ENV` so a later `run` step's `docker buildx build` can use `type=gha` cache (the `deploy-smoke` job). Must NOT print the token or run anything else.
 - `.github/workflows/deploy.yml` - after a green `CI` run on `main` (or by hand): builds and pushes the three production images to Docker Hub, then deploys over SSH (60-minute deploy job budget including rollback); skipped without the variable `DEPLOY_HOST` (`docs/deployment.md`, "Automatic deployment"). Must NOT contain a host, user or domain: those are repository variables and secrets.
 - `infra/deploy/fluxkit-deploy` — root-only SSH relay and worker, deploy lock, staging, pull, backup, release switch and rollback. Provides local `restage-current` and `recover` commands.
 - `infra/deploy/fluxkit-deploy-lib.sh` — host configuration parsing, Git tree staging and verification, atomic legacy directory exchange and health-gated Compose rollout. Install beside the deploy entry point.

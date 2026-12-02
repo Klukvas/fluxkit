@@ -34,6 +34,27 @@ describe("Nova Post operations", () => {
     await stub.close();
   });
 
+  describe("searchCities", () => {
+    it("answers a query shorter than the carrier's minimum with no cities and no call", async () => {
+      const { provider } = providerOn(stub);
+      for (const query of ["Те", "  Те  ", "Т"]) {
+        expect(await provider.searchCities({ query, locale: "uk", limit: 5 }, live())).toEqual([]);
+      }
+      expect(stub.requests.filter((request) => request.path === "/settlements")).toEqual([]);
+    });
+
+    it("sends a query of the minimum length to the carrier", async () => {
+      const { provider } = providerOn(stub);
+      const cities = await provider.searchCities(
+        { query: " Тес ", locale: "uk", limit: 5 },
+        live(),
+      );
+      expect(cities.map((city) => city.name)).toEqual(["Тестове Місто", "Тестове Село"]);
+      const searches = stub.requests.filter((request) => request.path === "/settlements");
+      expect(searches.map((request) => request.query.get("textSearch"))).toEqual(["Тес"]);
+    });
+  });
+
   describe("cancelWaybill", () => {
     it("treats a repeat (422 shipment_was_deleted, H29) as done and an unknown id as rejected", async () => {
       const { provider, waybill } = await created(stub);

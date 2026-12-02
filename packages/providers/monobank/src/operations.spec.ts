@@ -90,6 +90,16 @@ describe("createPayment", () => {
     });
   });
 
+  it("hands over a page on the host a live test invoice answered (S1, 2026-12-02)", async () => {
+    const { provider } = providerOn(stub);
+    const pageUrl = "https://pay.monobank.ua/p2_live00001";
+    stub.override(() => ({ status: 200, json: { invoiceId: "p2_live00001", pageUrl } }));
+    expect(valueOf(await provider.createPayment(createInput(), live()))).toEqual({
+      providerPaymentId: "p2_live00001",
+      redirectUrl: pageUrl,
+    });
+  });
+
   it("is not idempotent at Monobank (M5): the plugin never repeats a create by itself", async () => {
     const { provider } = providerOn(stub);
     await provider.createPayment(createInput(), live());
@@ -106,6 +116,8 @@ describe("createPayment", () => {
       "https://evil.example/p2_x",
       "https://pay.mbnk.biz:8443/p2_x",
       "https://user@pay.mbnk.biz/p2_x",
+      "http://pay.monobank.ua/p2_x",
+      "https://pay.monobank.ua.evil.example/p2_x",
       "javascript:alert(1)",
     ]) {
       stub.override(() => ({ status: 200, json: { invoiceId: "p2_x", pageUrl } }));
