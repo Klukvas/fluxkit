@@ -270,3 +270,11 @@ comparison and feeds failures back to the Developer.
 - Reuse the checkout account store, draft and attempt manager. Scope signed-in drafts to the opaque customer UUID and reset personal form state on observed identity loss or change. Keep the saved-address choice for an identical outstanding request even when a late book response changes capacity. No change to payment, auth, pricing or the database schema.
 - Reconcile the shared privacy projection with D27. Add sorted active courier destinations to the existing cart-independent address-book read and use the checkout config fallback only when no courier is active. Regenerate OpenAPI and verify the inventory.
 - Use default Unicode full case folding for the courier hash, with no production backfill. Verify through checkout interactions against staged HTTP, address-book CRUD and export requests, pinned comparison vectors and the contract checks. The orchestrator owns the handoff and service-backed/browser verification.
+
+## Implementation notes (2026-12-03)
+
+- `PickupPointFields` is exported from `delivery-section.tsx` in place instead of moved to its own file, to avoid conflicts with the open
+  checkout PRs 424 and 425 (approved deviation).
+- QA added: `courierCountries` in `GET /store/account/addresses` (the account editor offers countries of active courier methods); export
+  `updatedAt`; full Unicode case folding for the courier identity; signed-in checkout drafts carry an opaque owner marker and restore only after
+  a fresh `/me` confirms it; a submitted attempt keeps its `saveAddress` choice and idempotency key.
