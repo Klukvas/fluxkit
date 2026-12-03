@@ -34,6 +34,7 @@ export const REPLACEABLE = [
   "apps/admin/src/messages-overrides/uk.json",
   "apps/admin/src/messages-overrides/en.json",
   "apps/storefront/src/config/home.ts",
+  "apps/storefront/src/config/checkout-preferences.ts",
   "packages/theme/src/email-theme.ts",
   "packages/theme/src/theme-color.ts",
   "seeds/src/index.ts",

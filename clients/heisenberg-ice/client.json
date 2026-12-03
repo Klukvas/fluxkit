@@ -21,6 +21,10 @@
       "sha256": "2961be8d51fb4009a9a1932bf53a823f57f333b5841bba7acc300d42a60a2d38",
       "blob": "a747ffea9b25be58858205becf0c00182525f197"
     },
+    "apps/storefront/src/config/checkout-preferences.ts": {
+      "sha256": "ff64a76ccf460732ccda4d81457e811b275c83ac7642e7cde8506677820178e1",
+      "blob": "cbdbff6e655d78e336ad0d03d3af3a7c722126be"
+    },
     "apps/storefront/src/config/slots.tsx": {
       "sha256": "72f888d434547821737811a96a34016d89936ea648550cc1cb5b907faf43fe97",
       "blob": "2c923dda7d8b6a3bd1cb723f5ea5e59574f8b36e"
