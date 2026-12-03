@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import {
+  entryFitsMethod,
+  nextDefaultAfterDelete,
+  orderBook,
+  parseSavedAddressPayload,
+  savedAddressIdentity,
+  type SavedAddressPayload,
+} from "./saved-address.js";
+
+const address = { countryCode: "UA", city: "  Cafe\u0301  Nord ", line1: ' A|B "  C ' };
+const courier = { kind: "address", address } as const;
+const pickup = {
+  kind: "pickup_point",
+  providerCode: "carrier",
+  pickupPoint: {
+    providerRef: "P1",
+    number: "1",
+    kind: "branch",
+    cityRef: "C1",
+    cityName: "Kyiv",
+    description: "Branch 1",
+    countryCode: "UA",
+  },
+} satisfies SavedAddressPayload;
+
+describe("saved addresses", () => {
+  it("pins the normalized tuple without losing quotes or separators", () => {
+    expect(savedAddressIdentity(courier)).toBe('["address","ua","","café nord","","a|b \\" c",""]');
+    expect(
+      savedAddressIdentity({
+        kind: "address",
+        address: { ...address, city: "CAFÉ NORD", line2: "" },
+      }),
+    ).toBe(savedAddressIdentity(courier));
+    expect(
+      savedAddressIdentity({ kind: "address", address: { ...address, line2: "Suite 2" } }),
+    ).not.toBe(savedAddressIdentity(courier));
+    expect(
+      savedAddressIdentity({ kind: "address", address: { ...address, city: "A|B", line1: "C" } }),
+    ).not.toBe(
+      savedAddressIdentity({ kind: "address", address: { ...address, city: "A", line1: "B|C" } }),
+    );
+  });
+
+  it("identifies a pickup point by exact provider and reference, not its name", () => {
+    expect(savedAddressIdentity(pickup)).toBe('["pickup_point","carrier","P1"]');
+    expect(
+      savedAddressIdentity({
+        ...pickup,
+        pickupPoint: { ...pickup.pickupPoint, description: "New name" },
+      }),
+    ).toBe(savedAddressIdentity(pickup));
+    expect(
+      savedAddressIdentity({
+        ...pickup,
+        pickupPoint: { ...pickup.pickupPoint, providerRef: "p1" },
+      }),
+    ).not.toBe(savedAddressIdentity(pickup));
+  });
+
+  it("validates place fields and refuses recipients, even when null", () => {
+    expect(parseSavedAddressPayload({ ...address, recipientPhone: null, postalCode: " " })).toEqual(
+      {
+        ok: false,
+        errors: [
+          { field: "postalCode", reason: "empty" },
+          { field: "recipientPhone", reason: "unknown_field" },
+        ],
+      },
+    );
+    expect(parseSavedAddressPayload(address)).toEqual({
+      ok: true,
+      address: { countryCode: "UA", city: "Cafe\u0301  Nord", line1: 'A|B "  C' },
+    });
+  });
+
+  it("fits by shipment kind, country and provider", () => {
+    expect(entryFitsMethod(courier, { kind: "address", countryCodes: ["UA"] })).toBe(true);
+    expect(entryFitsMethod(courier, { kind: "address", countryCodes: ["PL"] })).toBe(false);
+    expect(
+      entryFitsMethod(pickup, {
+        kind: "pickup_point",
+        countryCodes: ["UA"],
+        providerCode: "carrier",
+      }),
+    ).toBe(true);
+    expect(
+      entryFitsMethod(pickup, {
+        kind: "pickup_point",
+        countryCodes: ["UA"],
+        providerCode: "other",
+      }),
+    ).toBe(false);
+    expect(
+      entryFitsMethod(pickup, {
+        kind: "pickup_point",
+        countryCodes: ["PL"],
+        providerCode: "carrier",
+      }),
+    ).toBe(false);
+    expect(entryFitsMethod(pickup, { kind: "address", countryCodes: ["UA"] })).toBe(false);
+    expect(entryFitsMethod(courier, { kind: "store_pickup", countryCodes: ["UA"] })).toBe(false);
+  });
+
+  it("orders default, last used, created and id descending, and promotes from the remaining rows", () => {
+    const entry = (id: string, last: number, created: number, isDefault = false) => ({
+      id,
+      lastUsedAt: new Date(last),
+      createdAt: new Date(created),
+      isDefault,
+    });
+    const entries = [
+      entry("a", 3, 2),
+      entry("b", 3, 2),
+      entry("c", 3, 1),
+      entry("d", 2, 1),
+      entry("e", 1, 0, true),
+    ];
+    expect(orderBook(entries).map(({ id }) => id)).toEqual(["e", "b", "a", "c", "d"]);
+    expect(entries.map(({ id }) => id)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(nextDefaultAfterDelete(entries.filter(({ isDefault }) => !isDefault))?.id).toBe("b");
+    expect(nextDefaultAfterDelete([])).toBeUndefined();
+  });
+});
