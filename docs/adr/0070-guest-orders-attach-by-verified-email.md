@@ -1,6 +1,6 @@
 # ADR 0070: Guest orders join the account of a verified email
 
-- **Status:** Accepted, 2026-12-03 (orchestrator under the owner's delegation; plan [2026-12-03-guest-orders-claim](../plans/2026-12-03-guest-orders-claim.md)). Delivered in two PRs: compatibility first (nothing attaches), then attaching.
+- **Status:** Accepted, 2026-12-03 (orchestrator under the owner's delegation; plan [2026-12-03-guest-orders-claim](../plans/2026-12-03-guest-orders-claim.md)). PR 1 (#428) delivers compatibility. PR 2 delivers attaching at verification, after a new guest checkout and at sign-in.
 - **Supersedes:** "Guest orders are never attached to an account by email" in [ADR 0016](0016-customer-accounts-and-sessions.md) (decision and rejected alternative) and the same sentence in [ADR 0017](0017-orders.md). In [ADR 0031](0031-transactional-email.md) decision 10 (the public verification flow), email verification now needs the account's session, and only such a verification authorizes attaching.
 - **Amends:** [ADR 0024](0024-open-order-limit-and-trusted-proxy.md): the two count keys, and verification as a second taker of the guest email lock. Clarifies [ADR 0019](0019-orders-schema.md): orders of a deleted customer (no token) stay unattached.
 

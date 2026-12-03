@@ -111,6 +111,7 @@
   "account.verify.confirm": "Підтвердити мою адресу",
   "account.verify.done.title": "Адресу підтверджено",
   "account.verify.done.description": "Дякуємо, вашу адресу електронної пошти підтверджено.",
+  "account.verify.done.guestOrders": "Гостьові замовлення, які ви оформили на цю адресу електронної пошти, тепер доступні в розділі «Мої замовлення».",
   "account.verify.error.title": "Не вдалося підтвердити адресу",
   "account.verify.retry": "Спробувати ще раз",
   "account.verify.invalid.title": "Посилання не працює",

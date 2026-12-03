@@ -36,6 +36,7 @@ import { CodAttentionService } from "./cod/cod-attention.service.js";
 import { CodClosureService } from "./cod/cod-closure.service.js";
 import { CodRepository } from "./cod/cod.repository.js";
 import { CodSettlementService } from "./cod/cod-settlement.service.js";
+import { GuestOrderAttach } from "./guest-order-attach.js";
 import { OrderStockEffects } from "./order-stock-effects.js";
 import { OrderViewService } from "./order-view.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
@@ -88,6 +89,7 @@ export class OrdersModule implements NestModule {
         { provide: ORDERS_CONFIG, useValue: options.config },
         OrdersRepository,
         OrdersService,
+        GuestOrderAttach,
         OrderStockEffects,
         CodRepository,
         CodAttentionRepository,
@@ -112,6 +114,7 @@ export class OrdersModule implements NestModule {
       ],
       exports: [
         OrdersService,
+        GuestOrderAttach,
         // The shipping side records carrier facts as COD attention in its result transactions (ADR 0063 §6).
         CodAttentionService,
         OrdersRepository,

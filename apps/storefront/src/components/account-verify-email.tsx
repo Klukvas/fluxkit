@@ -26,11 +26,13 @@ import { useFragmentTokenRead } from "./use-fragment-token";
 export function VerifyEmailDoneView({
   t,
   accountHref,
+  ordersHref,
   headingRef,
   children,
 }: {
   t: Translator;
   accountHref: string;
+  ordersHref: string;
   headingRef?: Ref<HTMLHeadingElement>;
   children?: ReactNode;
 }) {
@@ -38,6 +40,11 @@ export function VerifyEmailDoneView({
     <EmailPageFrame title={t("account.verify.done.title")} headingRef={headingRef}>
       <p role="status" className="text-foreground">
         {t("account.verify.done.description")}
+      </p>
+      <p className="text-foreground">
+        <Link href={ordersHref} className="underline underline-offset-2">
+          {t("account.verify.done.guestOrders")}
+        </Link>
       </p>
       <Link href={accountHref} className={`${linkButton} self-start`}>
         {t("account.verify.toAccount")}
@@ -300,6 +307,7 @@ function SignedInVerification({
       <VerifyEmailDoneView
         t={t}
         accountHref={localizedHref(locale, "/account")}
+        ordersHref={localizedHref(locale, "/account/orders")}
         headingRef={headingRef}
       >
         {session}
