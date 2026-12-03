@@ -1,10 +1,13 @@
 import {
   AsYouType,
+  getCountries,
   getCountryCallingCode,
   parsePhoneNumberFromString,
   validatePhoneNumberLength,
   type CountryCode,
 } from "libphonenumber-js/min";
+import { Metadata } from "libphonenumber-js/core";
+import metadata from "libphonenumber-js/metadata.min.json";
 import { clientFailure, type Failure } from "./failure";
 
 /**
@@ -56,21 +59,43 @@ function normalizePhoneCharacters(text: string): string {
 
 const digitsOf = (text: string): string => normalizePhoneCharacters(text).replace(/\D/g, "");
 
+function maximumNationalLength(country: CountryCode): number {
+  const plan = new Metadata(metadata);
+  plan.selectNumberingPlan(country);
+  return Math.max(...(plan.numberingPlan?.possibleLengths() ?? []));
+}
+
 function stripTrunkPrefix(digits: string, country: CountryCode): string {
+  // Slot 5 is the literal national prefix in the pinned min metadata schema. Parsing also applies
+  // transform rules that add territory area codes (JE/GG/IM, NANPA); editing must only remove digits.
   const convention = NATIONAL_PHONE_FORMATS[country];
-  if (convention !== undefined) {
-    return digits.startsWith(convention.trunkPrefix)
-      ? digits.slice(convention.trunkPrefix.length)
-      : digits;
+  const prefix = convention?.trunkPrefix ?? metadata.countries[country]?.[5];
+  if (typeof prefix !== "string" || prefix === "" || !digits.startsWith(prefix)) return digits;
+  const national = digits.slice(prefix.length);
+  if (convention === undefined && digits.length <= maximumNationalLength(country)) {
+    const callingCode = getCountryCallingCode(country);
+    const strippedNumber = `+${callingCode}${national}`;
+    const unstrippedNumber = `+${callingCode}${digits}`;
+    const stripped = checkPhone(strippedNumber, country);
+    const unstripped = checkPhone(unstrippedNumber, country);
+    // Even international parsing may remove a trunk prefix. Only an unchanged E.164 proves
+    // that these exact digits are valid; ambiguous prefixes stay until length or validity decides.
+    if (
+      !stripped.ok ||
+      stripped.e164 !== strippedNumber ||
+      (unstripped.ok && unstripped.e164 === unstrippedNumber)
+    )
+      return digits;
   }
-  // The library owns trunk rules for countries for which we have no explicit convention.
-  return parsePhoneNumberFromString(digits, country)?.nationalNumber ?? digits;
+  return digits.endsWith(national) ? national : digits;
 }
 
 function formatNationalDigits(digits: string, country: CountryCode): string {
   if (digits === "") return "";
   const convention = NATIONAL_PHONE_FORMATS[country];
   if (convention === undefined) return new AsYouType(country).input(digits);
+  // Reading stored values must never hide digits beyond a mask's capacity. Only edits cap them.
+  if (digits.length > (convention.mask.match(/#/g)?.length ?? 0)) return digits;
   let used = 0;
   let text = "";
   for (const character of convention.mask) {
@@ -86,27 +111,41 @@ function formatNationalDigits(digits: string, country: CountryCode): string {
 }
 
 /** Uncapped national digits after entry-prefix handling; null denotes another country's international entry. */
-function phoneEntryNationalDigits(raw: string, country: CountryCode): string | null {
+function phoneEntryNationalDigits(
+  raw: string,
+  country: CountryCode,
+  allowBareCallingCode = true,
+): string | null {
   raw = normalizePhoneCharacters(raw);
   const digits = digitsOf(raw);
   const callingCode = getCountryCallingCode(country);
   if (raw.trimStart().startsWith("+")) {
     if (!digits.startsWith(callingCode)) return null;
-    return stripTrunkPrefix(digits.slice(callingCode.length), country);
+    const national = digits.slice(callingCode.length);
+    // International sources already contain national significant digits.
+    return NATIONAL_PHONE_FORMATS[country] === undefined
+      ? national
+      : stripTrunkPrefix(national, country);
   }
   const convention = NATIONAL_PHONE_FORMATS[country];
   const nationalLength = convention?.mask.match(/#/g)?.length;
   const hasCallingCode =
+    allowBareCallingCode &&
     digits.startsWith(callingCode) &&
     (nationalLength === undefined
       ? validatePhoneNumberLength(`+${digits}`) === undefined
       : digits.length > nationalLength);
+  if (hasCallingCode && convention === undefined) return digits.slice(callingCode.length);
   return stripTrunkPrefix(hasCallingCode ? digits.slice(callingCode.length) : digits, country);
 }
 
 /** Full entries may include a calling code; typing `380…` digit by digit deliberately does not strip it. */
-export function normalizePhoneEntry(raw: string, country: CountryCode): string {
-  const national = phoneEntryNationalDigits(raw, country);
+export function normalizePhoneEntry(
+  raw: string,
+  country: CountryCode,
+  allowBareCallingCode = true,
+): string {
+  const national = phoneEntryNationalDigits(raw, country, allowBareCallingCode);
   if (national === null) return new AsYouType().input(`+${digitsOf(raw)}`);
   const capped = national.slice(0, NATIONAL_PHONE_FORMATS[country]?.mask.match(/#/g)?.length);
   return formatNationalDigits(capped, country);
@@ -232,7 +271,13 @@ function formatEditedDigits(
   const capped = national.slice(0, NATIONAL_PHONE_FORMATS[country]?.mask.match(/#/g)?.length);
   const text = formatNationalDigits(capped, country);
   // Length capping must not change the anchor before that cap.
-  return { text, caret: caretAfter(text, Math.max(0, anchor - (digits.length - national.length))) };
+  return {
+    text,
+    caret:
+      anchor === digits.length
+        ? text.length
+        : caretAfter(text, Math.max(0, anchor - (digits.length - national.length))),
+  };
 }
 
 function formatInternationalEdit(
@@ -247,7 +292,7 @@ function formatInternationalEdit(
       digits.slice(callingCode.length),
       anchor - callingCode.length,
       country,
-      stripTrunk,
+      NATIONAL_PHONE_FORMATS[country] !== undefined && stripTrunk,
     );
   }
   const text = new AsYouType().input(`+${digits}`);
@@ -280,7 +325,11 @@ function isFullReplacement(edit: PhoneEdit, change: PhoneChange, multiInsert: bo
 }
 
 /** Full replacements may carry prefixes; partial inserts must not reinterpret existing digits. */
-export function editPhone(edit: PhoneEdit, country: CountryCode): PhoneEditResult {
+export function editPhone(
+  edit: PhoneEdit,
+  country: CountryCode,
+  allowBareCallingCode = true,
+): PhoneEditResult {
   edit = normalizePhoneEdit(edit);
   const { previous, next, caret, inputType } = edit;
   const international = previous.startsWith("+");
@@ -291,7 +340,7 @@ export function editPhone(edit: PhoneEdit, country: CountryCode): PhoneEditResul
     return startInternationalEntry(edit, country, fullEntry, !multiInsert);
   }
   if (fullEntry) {
-    const text = normalizePhoneEntry(next, country);
+    const text = normalizePhoneEntry(next, country, allowBareCallingCode);
     return { text, caret: text.length };
   }
   if (international && !next.includes("+")) {
@@ -304,6 +353,155 @@ export function editPhone(edit: PhoneEdit, country: CountryCode): PhoneEditResul
   return international
     ? formatInternationalEdit(digits, anchor - (caret === 0 ? 1 : 0), country, !multiInsert)
     : formatEditedDigits(digits, anchor, country, !multiInsert);
+}
+
+/** Parsed territory when known, otherwise the metadata's main territory (US for +1, GB for +44). */
+export function phoneCountryOf(
+  value: string,
+  defaultCountry: CountryCode,
+): CountryCode | undefined {
+  value = normalizePhoneCharacters(value).trimStart();
+  if (!value.startsWith("+")) return defaultCountry;
+  const parsed = parsePhoneNumberFromString(value);
+  if (parsed?.country !== undefined) return parsed.country;
+  const formatter = new AsYouType();
+  formatter.input(value);
+  const code = formatter.getCallingCode();
+  // This is the numbering-plan order, NOT getCountries()' alphabetical order.
+  return code === undefined ? undefined : metadata.country_calling_codes[code]?.[0];
+}
+
+/** Remove only the calling code; reading/prefilling a value never caps or strips national digits. */
+export function phoneNationalText(
+  value: string,
+  country: CountryCode,
+  defaultCountry: CountryCode,
+): string {
+  const normalized = normalizePhoneCharacters(value);
+  if (country === defaultCountry && !normalized.startsWith("+")) return value;
+  if (!normalized.startsWith("+")) return value;
+  const digits = digitsOf(normalized);
+  const code = getCountryCallingCode(country);
+  if (!digits.startsWith(code) || digits.length <= code.length) return value;
+  return formatNationalDigits(digits.slice(code.length), country);
+}
+
+/** The forms keep one string: shop-country national text, otherwise calling code plus national text. */
+export function phoneValueOf(
+  nationalText: string,
+  country: CountryCode,
+  defaultCountry: CountryCode,
+): string {
+  if (country === defaultCountry || nationalText === "" || nationalText.startsWith("+"))
+    return nationalText;
+  return `+${getCountryCallingCode(country)} ${nationalText}`;
+}
+
+/** A deliberate country change keeps digits up to the new mask's maximum (UA: nine); no mask means no cap. */
+export function remaskPhoneNationalText(text: string, country: CountryCode): string {
+  const digits = digitsOf(text).slice(0, NATIONAL_PHONE_FORMATS[country]?.mask.match(/#/g)?.length);
+  return formatNationalDigits(digits, country);
+}
+
+/** Only an unambiguous complete shop-default number may omit its international marker. */
+function isBareDefaultCountryEntry(
+  digits: string,
+  country: CountryCode,
+  defaultCountry: CountryCode,
+): boolean {
+  if (!digits.startsWith(getCountryCallingCode(defaultCountry))) return false;
+  if (digits.length <= maximumNationalLength(defaultCountry)) return false;
+  const parsed = parsePhoneNumberFromString(`+${digits}`);
+  return (
+    parsed?.country === defaultCountry &&
+    parsed.isValid() &&
+    !checkPhone(phoneFieldNumber(digits, country), country).ok
+  );
+}
+
+/** Bare digits stay national to the selection, except the unambiguous shop-default case; 00 needs full replacement. */
+export function editPhoneEntry(
+  edit: PhoneEdit,
+  country: CountryCode,
+  defaultCountry: CountryCode,
+): { country: CountryCode; nationalText: string; caret: number } {
+  edit = normalizePhoneEdit(edit);
+  const change = changedRange(edit.previous, edit.next);
+  const full = isFullReplacement(edit, change, isMultiInsertion(edit, change));
+  const plus = edit.next.indexOf("+");
+  const digits = digitsOf(edit.next);
+  const candidate =
+    plus >= 0
+      ? `+${digitsOf(edit.next.slice(plus))}`
+      : full && digits.startsWith("00")
+        ? `+${digits.slice(2)}`
+        : isBareDefaultCountryEntry(digits, country, defaultCountry)
+          ? `+${digits}`
+          : undefined;
+  const detected = candidate === undefined ? undefined : phoneCountryOf(candidate, country);
+  if (
+    candidate !== undefined &&
+    detected !== undefined &&
+    digitsOf(candidate).length > getCountryCallingCode(detected).length
+  ) {
+    const result = editPhone(
+      plus >= 0 ? edit : { ...edit, next: candidate, caret: candidate.length },
+      detected,
+    );
+    return { country: detected, nationalText: result.text, caret: result.caret };
+  }
+  if (plus >= 0 || (candidate !== undefined && detected !== undefined)) {
+    const text = new AsYouType().input(candidate ?? "+");
+    return {
+      country,
+      nationalText: text,
+      caret:
+        plus < 0
+          ? text.length
+          : caretAfter(
+              text,
+              digitsOf(edit.next.slice(plus, edit.caret)).length + (edit.caret > plus ? 1 : 0),
+            ),
+    };
+  }
+  const result = editPhone(edit, country, false);
+  return { country, nationalText: result.text, caret: result.caret };
+}
+
+export interface PhoneCountryOption {
+  country: CountryCode;
+  name: string;
+  dial: string;
+  flag: string;
+}
+
+/** Configured head first, then localized alphabetical order; names and flags are data, never template copy. */
+export function phoneCountryOptions(
+  locale: string,
+  defaultCountry: CountryCode,
+  preferred: readonly CountryCode[],
+): PhoneCountryOption[] {
+  const countries = getCountries();
+  const names = new Intl.DisplayNames([locale], { type: "region" });
+  const collator = new Intl.Collator(locale);
+  const head = [
+    ...new Set([defaultCountry, ...preferred.filter((country) => countries.includes(country))]),
+  ];
+  const option = (country: CountryCode): PhoneCountryOption => ({
+    country,
+    name: names.of(country) ?? country,
+    dial: `+${getCountryCallingCode(country)}`,
+    flag: [...country]
+      .map((letter) => String.fromCodePoint(0x1f1e6 + letter.charCodeAt(0) - 65))
+      .join(""),
+  });
+  return [
+    ...head.map(option),
+    ...countries
+      .filter((country) => !head.includes(country))
+      .map(option)
+      .sort((a, b) => collator.compare(a.name, b.name) || a.country.localeCompare(b.country, "en")),
+  ];
 }
 
 /** Validation and submission always include the adornment's calling code. */

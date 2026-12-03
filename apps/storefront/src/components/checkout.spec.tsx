@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
 import { messagesByLocale } from "../messages";
+import { pickClientMessages } from "../lib/client-messages";
 import { checkoutPaymentContext } from "../lib/checkout-payment";
 import { initialPaymentMethodsState, type PaymentMethodsState } from "../lib/payment-methods-store";
 import { initialCartState, type CartState } from "../lib/cart-store";
@@ -123,7 +124,10 @@ function props(overrides: Partial<CheckoutPageViewProps> = {}): CheckoutPageView
 
 /** Data in the markup (amounts formatted by Intl, the country name from Intl.DisplayNames), not text of the template. */
 function withoutData(html: string): string {
-  let rest = html;
+  // Phone picker labels/flags/dial codes are library/Intl data; exclude only that control and its display.
+  let rest = html
+    .replace(/<select[^>]*id="[^"]*phone-country"[\s\S]*?<\/select>/g, "")
+    .replace(/<span aria-hidden="true">[\p{Regional_Indicator} ]+\+\d+<\/span>/gu, "");
   for (const amount of [1000, 2000, 4321]) {
     rest = rest.split(formatMoney({ amount, currency: "UAH" }, 2, "uk")).join(" ");
   }
@@ -215,10 +219,11 @@ describe("checkout page: the form", () => {
     expect(tagOf(html, "checkout-email")).toContain('type="email"');
     expect(tagOf(html, "checkout-phone")).toContain('type="tel"');
     expect(tagOf(html, "checkout-phone")).toContain('placeholder="(__) ___-__-__"');
-    expect(tagOf(html, "checkout-phone")).toContain(
-      'aria-describedby="checkout-phone-prefix checkout-phone-hint"',
+    expect(tagOf(html, "checkout-phone")).not.toContain("aria-describedby=");
+    expect(tagOf(html, "checkout-phone-country")).toContain(
+      'aria-label="§checkout.field.phone.country"',
     );
-    expect(html).toMatch(/id="checkout-phone-prefix"[^>]*>\+380<\/span>/);
+    expect(html).toContain("🇺🇦 +380</span>");
 
     expect(html).toContain("<form");
     expect(html).toContain("noValidate");
@@ -611,12 +616,18 @@ describe("checkout page: money and text", () => {
       ["en", en],
     ] as const) {
       const html = renderToStaticMarkup(
-        <CheckoutPageView {...props({ t: createTranslator(messages, locale), locale })} />,
+        <CheckoutPageView
+          {...props({ t: createTranslator(pickClientMessages(messages), locale), locale })}
+        />,
       );
       expect(html).toContain(messages["checkout.submit"]);
       const stock = renderToStaticMarkup(
         <CheckoutPageView
-          {...props({ t: createTranslator(messages, locale), locale, cartState: ready(stockCart) })}
+          {...props({
+            t: createTranslator(pickClientMessages(messages), locale),
+            locale,
+            cartState: ready(stockCart),
+          })}
         />,
       );
       expect(stock).toContain(messages["checkout.stock.title"]);
@@ -754,6 +765,8 @@ describe("checkout phone controller", () => {
   it.each([
     ["(50) 123-45-67", "+380501234567"],
     ["+48 512 345 678", "+48512345678"],
+    ["+49 151 12345678", "+4915112345678"],
+    ["+1 (202) 555-0100", "+12025550100"],
   ])("validates and sends the field entry %s as E.164", async (phone, e164) => {
     const submit = vi.fn<ReturnType<typeof formModule.useForm>["submit"]>();
     const setValue = vi.fn();
@@ -778,7 +791,7 @@ describe("checkout phone controller", () => {
       return null;
     }
     renderToStaticMarkup(
-      <I18nProvider locale="en" messages={en}>
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
         <SessionProvider locale="en" children={<Probe />} />
       </I18nProvider>,
     );

@@ -36,15 +36,17 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   const field = (label: string) => page.getByLabel(label, { exact: true });
   // Contact, then Delivery: each Continue moves focus to the newly opened header.
   await tabTo(page, field("Email"));
+  // The phone's country picker comes before the number (reading order); the shop's country is already chosen.
   for (const [index, [label, text]] of [
     ["Email", uniqueEmail(testInfo, "keyboard")],
+    ["Phone country", null],
     ["Phone", "+380501234567"],
     ["First name", "Olena"],
     ["Last name", "Shevchenko"],
   ].entries()) {
     if (index > 0) await page.keyboard.press("Tab");
     await expect(field(label as string)).toBeFocused();
-    await page.keyboard.type(text as string);
+    if (text !== null) await page.keyboard.type(text as string);
   }
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: /^Continue to / })).toBeFocused();

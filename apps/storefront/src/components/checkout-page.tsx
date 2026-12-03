@@ -380,7 +380,8 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
               <PhoneField
                 {...field("phone")}
                 country={checkoutConfig.phoneDefaultCountry}
-                hint={t("checkout.field.phone.hint")}
+                locale={locale}
+                preferredCountries={checkoutConfig.phonePreferredCountries}
               />
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField {...field("firstName")} autoComplete="given-name" maxLength={100} />

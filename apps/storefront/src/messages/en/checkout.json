@@ -11,7 +11,7 @@
   "checkout.field.email": "Email",
   "checkout.field.email.hintCustomer": "If you leave it empty, the email of your account is used.",
   "checkout.field.phone": "Phone",
-  "checkout.field.phone.hint": "For example (50) 123-45-67. A number from another country: start with + and its country code.",
+  "checkout.field.phone.country": "Phone country",
   "checkout.field.phone.error.too_short": "The number is too short: check that every digit is there.",
   "checkout.field.phone.error.too_long": "The number is too long: check for extra digits (for example an old prefix before the 0). Example: (50) 123-45-67.",
   "checkout.field.phone.error.invalid": "This does not look like a phone number. Enter, for example, (50) 123-45-67, or another country's number with + and its code.",

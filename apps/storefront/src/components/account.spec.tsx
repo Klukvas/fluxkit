@@ -7,6 +7,7 @@ import { formatDate } from "../lib/date";
 import { clientFailure, failureFromResult, missingRequired, type Failure } from "../lib/failure";
 import { customer } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
+import { pickClientMessages } from "../lib/client-messages";
 import { currentAccountLink } from "../layout/navigation";
 import { AccountGateView } from "./account-gate";
 import { AccountNavView } from "./account-nav";
@@ -274,7 +275,7 @@ it.each([
   accountState.isGuest = true;
   try {
     const markup = renderToStaticMarkup(
-      <I18nProvider locale="en" messages={en}>
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
         <main>{form}</main>
         <dialog>{form}</dialog>
       </I18nProvider>,
@@ -314,7 +315,7 @@ it("falls back to the email in the already-signed-in view when there is no first
 describe("ProfileFormView and PasswordFormView", () => {
   it("renders a nameless customer's profile with blank, optional name fields", () => {
     const html = renderToStaticMarkup(
-      <I18nProvider locale="en" messages={en}>
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
         <ProfilePage />
       </I18nProvider>,
     );
@@ -328,6 +329,7 @@ describe("ProfileFormView and PasswordFormView", () => {
   it("edit the profile with the names and phone autocomplete tokens", () => {
     const html = renderToStaticMarkup(
       <ProfileFormView
+        locale="uk"
         {...formBase}
         values={{ firstName: "Ada", lastName: "S", phone: "" }}
         onValueChange={vi.fn()}
@@ -340,6 +342,7 @@ describe("ProfileFormView and PasswordFormView", () => {
     expect(html).not.toContain("§account.profile.saved");
     const saved = renderToStaticMarkup(
       <ProfileFormView
+        locale="uk"
         {...formBase}
         saved
         values={{ firstName: "A", lastName: "S", phone: "" }}
@@ -567,6 +570,7 @@ describe("account views: language and text", () => {
     register: <RegisterFormView {...registerProps({ t: translator })} />,
     profile: (
       <ProfileFormView
+        locale={locale}
         {...formBase}
         t={translator}
         saved
@@ -604,7 +608,14 @@ describe("account views: language and text", () => {
       // The member-since date is formatted data, like a price.
       const html = renderToStaticMarkup(element).replaceAll(formatDate(createdAt, "uk"), "");
       // Calling codes are formatted phone data, like dates and prices.
-      expect(leftoverText(html.replace(/\+\d+/g, "")), name).toBe("");
+      expect(
+        leftoverText(
+          html
+            .replace(/<select[^>]*id="[^"]*phone-country"[\s\S]*?<\/select>/g, "")
+            .replace(/<span aria-hidden="true">[\p{Regional_Indicator} ]+\+\d+<\/span>/gu, ""),
+        ),
+        name,
+      ).toBe("");
       for (const value of textAttributes(html))
         expect(
           value.startsWith("§") ||
@@ -619,7 +630,9 @@ describe("account views: language and text", () => {
       [uk, "uk"],
       [en, "en"],
     ] as const) {
-      for (const element of Object.values(views(createTranslator(messages, locale), locale))) {
+      for (const element of Object.values(
+        views(createTranslator(pickClientMessages(messages), locale), locale),
+      )) {
         expect(() => renderToStaticMarkup(element)).not.toThrow();
       }
     }
@@ -704,7 +717,7 @@ function profileHarness(phone: string | null, firstName = "Ada") {
   }
   const render = () =>
     renderToStaticMarkup(
-      <I18nProvider locale="en" messages={en}>
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
         <AccountStoreContext.Provider value={store}>
           <Probe />
         </AccountStoreContext.Provider>
@@ -775,9 +788,8 @@ describe("profile phone submission with real useForm/account store", () => {
   it("shows stored E.164 as national text and sends E.164", async () => {
     const profile = profileHarness("+380501234567");
     expect(inputOf(profile.html, "profile-phone")).toContain('value="(50) 123-45-67"');
-    expect(profile.html).toContain(
-      "A number from another country: start with + and its country code.",
-    );
+    expect(profile.html).toContain('aria-label="Phone country"');
+    expect(profile.html).not.toContain('id="profile-phone-hint"');
     await profile.submit();
     expect(profile.calls).toHaveLength(1);
     expect(profile.calls[0]).toMatchObject({
@@ -787,9 +799,21 @@ describe("profile phone submission with real useForm/account store", () => {
     });
   });
 
+  it.each([
+    ["+48512345678", "512 345 678"],
+    ["+4915112345678", "15112345678"],
+    ["+12025550100", "(202) 555-0100"],
+  ])("submits a selected foreign country as E.164: %s", async (e164, text) => {
+    const profile = profileHarness(null);
+    profile.change("phone", e164);
+    expect(inputOf(profile.render(), "profile-phone")).toContain(`value="${text}"`);
+    await profile.submit();
+    expect(profile.calls[0]?.body).toMatchObject({ phone: e164 });
+  });
+
   it("keeps a foreign country code in the request", async () => {
     const profile = profileHarness("+12025550100");
-    expect(inputOf(profile.html, "profile-phone")).toContain('value="+1 202 555 0100"');
+    expect(inputOf(profile.html, "profile-phone")).toContain('value="(202) 555-0100"');
     await profile.submit();
     expect(profile.calls[0]?.body).toMatchObject({ phone: "+12025550100" });
   });
@@ -800,6 +824,7 @@ describe("profile phone submission with real useForm/account store", () => {
     expect(profile.calls).toHaveLength(0);
     const html = renderToStaticMarkup(
       <ProfileFormView
+        locale="uk"
         {...formBase}
         failure={phoneFailure("phone", "too_short")}
         values={{ firstName: "Ada", lastName: "S", phone: "(12)" }}
