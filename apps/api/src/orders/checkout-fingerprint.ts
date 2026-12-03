@@ -11,6 +11,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 export interface FingerprintInput {
   readonly cartId: string;
   readonly paymentMethod?: string;
+  /** Already gated on the signed-in owner by checkout. */
+  readonly saveAddress?: boolean;
   /** The values after normalization (trimmed, lower-cased email, `+digits` phone), never the raw request text. */
   readonly email: string;
   readonly phone: string;
@@ -31,7 +33,7 @@ export interface FingerprintInput {
 }
 
 /**
- * A request without any optional member (paymentMethod, discountCode, expectedDiscountTotal) keeps the deployed
+ * A request without any optional member (paymentMethod, discountCode, expectedDiscountTotal, saveAddress) keeps the deployed
  * version-2 layout byte for byte. Any optional member sent makes it version 3, which carries exactly the optional members
  * that were sent (payment choice #372 and discounts share this one layout). Never add absent members as null/defaults.
  */
@@ -64,8 +66,9 @@ export function canonicalJson(value: unknown): string {
 }
 
 export function requestFingerprint(input: FingerprintInput): string {
-  const { paymentMethod, discountCode, expectedDiscountTotal, ...legacy } = input;
+  const { paymentMethod, discountCode, expectedDiscountTotal, saveAddress, ...legacy } = input;
   const optional = {
+    ...(saveAddress === true ? { saveAddress } : {}),
     ...(paymentMethod === undefined ? {} : { paymentMethod }),
     ...(discountCode === undefined ? {} : { discountCode }),
     ...(expectedDiscountTotal === undefined

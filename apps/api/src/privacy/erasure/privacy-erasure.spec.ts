@@ -292,6 +292,11 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       // A guest order with the same email before the account existed, closed.
       const guestOrder = await cancelled(await addressOrder(email));
       const { shopper, id } = await register(email);
+      const saved = await shopper.post("/store/account/addresses", {
+        kind: "address",
+        address: { countryCode: "UA", city: "Kyiv", line1: "Saved place" },
+      });
+      expect(saved.status).toBe(201);
       // Only a verified address reaches the guest orders of the address (ADR 0035; `subject-scope.spec.ts`).
       await world.pool.query("update customer set email_verified_at = now() where id = $1", [id]);
       const own = await fulfilled(await addressOrder(email, shopper));
@@ -323,6 +328,7 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
 
       expect(await count("customer where id = $1", [id])).toBe(0);
       expect(await count("customer_session where customer_id = $1", [id])).toBe(0);
+      expect(await count("customer_address where customer_id = $1", [id])).toBe(0);
       expect(await count("cart where customer_id = $1", [id])).toBe(0);
       expect(await count("customer_auth_token where customer_id = $1", [id])).toBe(0);
       expect(await count("email_message where id = any($1)", [mails])).toBe(0);
@@ -373,6 +379,7 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       expect(request.rows[0]?.result).toMatchObject({
         ordersAnonymised: 3,
         mailDeleted: 2,
+        savedAddressesDeleted: 1,
         customerDeleted: true,
         customerId: id,
       });
@@ -565,7 +572,12 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       expect(erased.status, JSON.stringify(erased.body)).toBe(200);
       expect(erased.body).toMatchObject({
         status: "completed",
-        result: { ordersAnonymised: 2, mailDeleted: 1, customerDeleted: false },
+        result: {
+          ordersAnonymised: 2,
+          mailDeleted: 1,
+          customerDeleted: false,
+          savedAddressesDeleted: 0,
+        },
       });
       for (const order of [orderA, orderB]) {
         expect(await orderRow(order.id)).toMatchObject({ email: null, phone: null });

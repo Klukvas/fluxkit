@@ -63,6 +63,10 @@ describe("customer route walk (default for the store is public; customer routes 
       [
         "DELETE /store/probe-customer-class/two",
         "GET /store/account/data-export",
+        "GET /store/account/addresses",
+        "POST /store/account/addresses",
+        "PATCH /store/account/addresses/:id",
+        "DELETE /store/account/addresses/:id",
         "GET /store/account/me",
         "GET /store/account/orders",
         "GET /store/account/orders/:number",

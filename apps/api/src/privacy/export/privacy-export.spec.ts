@@ -1,10 +1,15 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { findForbiddenExportKeys, PERSONAL_DATA_EXPORT_FORMAT } from "@fluxkit/core";
+import {
+  findForbiddenExportKeys,
+  PERSONAL_DATA_EXPORT_FORMAT,
+  type PersonalDataExport,
+} from "@fluxkit/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ProblemBody } from "../../common/problem.filter.js";
 import { http } from "../../test/http.js";
 import { Shopper } from "../../test/shopper.js";
 import { ShipmentWorld, TEST_POINT_REF } from "../../test/shipment-world.js";
+import { ADDRESS } from "../../test/order-http.js";
 import type { PlacedForAdmin } from "../../test/admin-orders-world.js";
 
 const PASSWORD = "privacy-export-pass-phrase-1";
@@ -14,6 +19,7 @@ interface ExportDoc {
   generatedAt: string;
   subject: { kind: string };
   account: Record<string, unknown> | null;
+  addresses: PersonalDataExport["addresses"];
   orders: {
     number: string;
     contact: Record<string, unknown>;
@@ -56,6 +62,8 @@ describe("personal data export and the admin privacy requests (privacy plan step
   let memberOrder: PlacedForAdmin;
   let loneOrder: PlacedForAdmin;
   let strangerOrder: PlacedForAdmin;
+  let savedAddressId: string;
+  let savedPointId: string;
 
   const owner = () => world.orders.owner;
   const admin = (path: string, body?: unknown, running = owner()) =>
@@ -73,6 +81,43 @@ describe("personal data export and the admin privacy requests (privacy plan step
       },
       who,
     );
+  }
+
+  function expectAddresses(doc: ExportDoc): void {
+    expect(doc.addresses).toEqual([
+      {
+        kind: "address",
+        isDefault: true,
+        address: ADDRESS,
+        createdAt: expect.any(String),
+        lastUsedAt: expect.any(String),
+      },
+      {
+        kind: "pickup_point",
+        isDefault: false,
+        createdAt: expect.any(String),
+        lastUsedAt: expect.any(String),
+        pickupPoint: {
+          providerCode: "fake",
+          number: "1",
+          kind: "branch",
+          cityName: "Київ",
+          description: "Відділення №1, вул. Тестова, 1",
+        },
+      },
+    ]);
+    const rendered = JSON.stringify(doc.addresses);
+    for (const omitted of [
+      savedAddressId,
+      savedPointId,
+      "dedupKey",
+      "providerRef",
+      "cityRef",
+      TEST_POINT_REF,
+    ]) {
+      expect(rendered).not.toContain(omitted);
+    }
+    expect(findForbiddenExportKeys(doc)).toEqual([]);
   }
 
   async function auditActions(targetId: string): Promise<string[]> {
@@ -108,6 +153,19 @@ describe("personal data export and the admin privacy requests (privacy plan step
       memberId,
     ]);
     memberOrder = await pickupOrder(memberEmail, member);
+    const courier = await member.post<{ id: string }>("/store/account/addresses", {
+      kind: "address",
+      address: ADDRESS,
+    });
+    const pickup = await member.post<{ id: string }>("/store/account/addresses", {
+      kind: "pickup_point",
+      providerCode: "fake",
+      pickupPointRef: TEST_POINT_REF,
+    });
+    expect(courier.status).toBe(201);
+    expect(pickup.status).toBe(201);
+    savedAddressId = courier.body.id;
+    savedPointId = pickup.body.id;
     // A guest who never had an account, and a stranger.
     loneOrder = await pickupOrder(loneEmail);
     strangerOrder = await pickupOrder(`privacy-stranger-${runId}@example.test`);
@@ -136,6 +194,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
         "generatedAt",
         "subject",
         "account",
+        "addresses",
         "orders",
         "mail",
         "emailSuppressions",
@@ -145,6 +204,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
       ]);
       expect(doc.format).toBe(PERSONAL_DATA_EXPORT_FORMAT);
       expect(doc.emailSuppressions).toEqual([]);
+      expectAddresses(doc);
       expect(doc.subject).toEqual({ kind: "customer" });
       expect(doc.account).toMatchObject({
         email: memberEmail,
@@ -374,6 +434,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
       );
       expect(done.body.subject).toEqual({ kind: "email" });
       expect(done.body.account).toBeNull();
+      expect(done.body.addresses).toEqual([]);
       expect(done.body.orders.map((order) => order.number)).toEqual([loneOrder.number]);
       expect(findForbiddenExportKeys(done.body)).toEqual([]);
       const after = await http<RequestView>(
@@ -409,6 +470,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
       expect(exported.status, JSON.stringify(exported.body)).toBe(200);
       expect(exported.body.subject).toEqual({ kind: "customer" });
       expect(exported.body.orders).toHaveLength(2);
+      expectAddresses(exported.body);
       const after = await http<RequestView>(
         owner().baseUrl,
         "GET",

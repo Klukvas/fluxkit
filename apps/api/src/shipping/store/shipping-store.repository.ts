@@ -33,6 +33,29 @@ export class ShippingStoreRepository {
       .limit(limit);
   }
 
+  async listActivePickupMethods(): Promise<StoreShippingMethodRow[]> {
+    return this.db
+      .select()
+      .from(shippingMethod)
+      .where(and(eq(shippingMethod.isActive, true), eq(shippingMethod.kind, "pickup_point")))
+      .orderBy(asc(shippingMethod.position), asc(shippingMethod.code), asc(shippingMethod.id));
+  }
+
+  async hasActivePickupMethod(code: string, db: DbExecutor = this.db): Promise<boolean> {
+    const rows = await db
+      .select({ id: shippingMethod.id })
+      .from(shippingMethod)
+      .where(
+        and(
+          eq(shippingMethod.isActive, true),
+          eq(shippingMethod.kind, "pickup_point"),
+          eq(shippingMethod.providerCode, code),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
   async findByCode(
     code: string,
     db: DbExecutor = this.db,

@@ -2,6 +2,7 @@ import { Module, RequestMethod, type MiddlewareConsumer, type NestModule } from 
 import type { NextFunction, Request, Response } from "express";
 import { StoreModule } from "../../catalog/store/store.module.js";
 import { markStoreShippingResponseUncacheable } from "../../common/store-path.js";
+import { PickupPointResolver } from "./pickup-point-resolver.js";
 import { ShippingCheckoutService } from "./shipping-checkout.service.js";
 import { ShippingDirectoryService } from "./shipping-directory.service.js";
 import { ShippingLookupService } from "./shipping-lookup.service.js";
@@ -36,8 +37,9 @@ function storeShippingNoStore(request: Request, response: Response, next: NextFu
     ShippingLookupService,
     ShippingCheckoutService,
     ShippingStartupCheck,
+    PickupPointResolver,
   ],
-  exports: [ShippingCheckoutService],
+  exports: [ShippingCheckoutService, PickupPointResolver],
 })
 export class ShippingStoreModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
