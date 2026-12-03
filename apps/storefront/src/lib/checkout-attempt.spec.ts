@@ -346,6 +346,7 @@ describe("checkoutOutcome", () => {
       attempt: "clear",
       refreshCart: true,
       replay: false,
+      orderNumber: "7K3M-9QX2",
       href: `/uk/order/7K3M-9QX2#t=${TOKEN}`,
     });
     if (outcome.kind !== "placed") throw new Error("unreachable");
@@ -362,6 +363,7 @@ describe("checkoutOutcome", () => {
     expect(outcome).toMatchObject({
       kind: "placed",
       replay: true,
+      orderNumber: "7K3M-9QX2",
       href: `/uk/order/7K3M-9QX2#t=${TOKEN}`,
     });
   });
@@ -369,7 +371,12 @@ describe("checkoutOutcome", () => {
   it("201 for a customer (no token): the account order page", () => {
     expect(
       checkoutOutcome({ ok: true, status: 201, data: { order } }, { locale: "en", signedIn: true }),
-    ).toMatchObject({ kind: "placed", attempt: "clear", href: "/en/account/orders/7K3M-9QX2" });
+    ).toMatchObject({
+      kind: "placed",
+      attempt: "clear",
+      orderNumber: "7K3M-9QX2",
+      href: "/en/account/orders/7K3M-9QX2",
+    });
   });
 
   it("a network failure, an unreadable answer, a 5xx and a 503 keep the key and ask to try again", () => {

@@ -79,7 +79,8 @@ import {
   methodToChoose,
   type ShippingState,
 } from "../lib/shipping-model";
-import { checkoutPaymentContext } from "../lib/checkout-payment";
+import { checkoutPaymentContext, isOnlineCheckoutChoice } from "../lib/checkout-payment";
+import { rememberOnlineOrder } from "../lib/payment-autostart";
 import {
   createPaymentMethodsStore,
   initialPaymentMethodsState,
@@ -767,6 +768,7 @@ export function CheckoutPage({
               checkoutConfig.phoneDefaultCountry,
             );
             if (!phone.ok) return phoneFailure("phone", phone.problem);
+            const onlineChoice = isOnlineCheckoutChoice(paymentMethods.getState());
             const result = await checkout.submit(
               { ...submitted, phone: phone.e164, [SHIPPING_METHOD_FIELD]: methodCode },
               { signedIn },
@@ -774,6 +776,7 @@ export function CheckoutPage({
             if (result.kind === "placed" || result.kind === "cartEmpty") {
               // The order exists (or there is nothing to order): the typed contact and address are not kept any longer.
               clearCheckoutDraft(draftStorage);
+              if (onlineChoice && result.kind === "placed") rememberOnlineOrder(result.orderNumber);
               router.replace(result.href);
               return null;
             }
