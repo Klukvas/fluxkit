@@ -44,8 +44,11 @@ function escapeHtml(text: string): string {
 }
 
 /** The markup with the given data texts (as React escapes them) removed, so only words for people are left. */
-function withoutData(html: string, data: readonly string[]): string {
-  return data.reduce((rest, text) => rest.split(escapeHtml(text)).join(" "), html);
+function withoutData(html: string, data: readonly (string | null)[]): string {
+  return data.reduce<string>(
+    (rest, text) => (text ? rest.split(escapeHtml(text)).join(" ") : rest),
+    html,
+  );
 }
 
 const summary: AdminCustomerSummary = {
@@ -163,7 +166,9 @@ describe("customer list screen", () => {
     const html = results(sentinel, {
       status: "ready",
       data: {
-        items: [{ ...summary, isActive: false, firstName: "", lastName: "", lastLoginAt: null }],
+        items: [
+          { ...summary, isActive: false, firstName: null, lastName: null, lastLoginAt: null },
+        ],
         total: 1,
         limit: 50,
         offset: 0,
@@ -259,7 +264,7 @@ describe("customer detail screen", () => {
   it("says a missing name, phone and sign-in in words", () => {
     const html = detail(
       sentinel,
-      customer({ firstName: "", lastName: "", phone: null, lastLoginAt: null }),
+      customer({ firstName: null, lastName: null, phone: null, lastLoginAt: null }),
       owner,
     );
     expect(html).toContain("§customer.detail.noName");

@@ -118,3 +118,11 @@ export function formatDateTime(
 ): string {
   return format(value, locale, { dateStyle: "long", timeStyle: "short" }, zone);
 }
+
+/** The first and last name joined, a missing part skipped; `""` when the customer gave neither. */
+export function fullName(firstName: string | null, lastName: string | null): string {
+  return [firstName, lastName]
+    .map((part) => part?.trim() ?? "")
+    .filter((part) => part !== "")
+    .join(" ");
+}

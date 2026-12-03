@@ -2954,13 +2954,13 @@
     "page": "checkout",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-payment-choice, PR1: the checkout form gains the payment method section (a radio group of the enabled methods, or a loading/none notice) above the submit, so the page grows (390: about 120 px, 1280: about 70 px) and only a whole-page mask can declare it; the section's controls are token-styled UI components and the other checkout selectors' computed styles are unchanged"
+    "reason": "Phone country picker PR (replaces the checkout-sections PR's reason for the same frame, which already masked the page for the one-open sections): the phone hint line (\"start with + and its country code\") is removed and the +380 prefix becomes the flag-and-code picker, so everything below the phone moves up one line and the page gets shorter; a height change can only be declared on page.body (e2e README, Visual comparison); computed styles stay guarded"
   },
   {
     "page": "en-register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "Registration now omits three fields, shifting the consent line, submit button and footer upward. The first textbox and primary button still have computed-style coverage"
   },
   {
     "page": "legal-privacy",
@@ -2998,7 +2998,7 @@
     "page": "register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "Registration now omits three fields, shifting the consent line, submit button and footer upward. The first textbox and primary button still have computed-style coverage"
   },
   {
     "page": "home",
@@ -3083,5 +3083,53 @@
     "selector": "header.first-link",
     "property": "letter-spacing",
     "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "checkout",
+    "selector": "main.button",
+    "property": "*",
+    "reason": "docs/plans/2026-12-02-checkout-sections.md section 7: the first visible main button is now the Contact accordion header instead of Place the order; token-styled heading control with min-h-11 and focusRing."
+  },
+  {
+    "page": "checkout",
+    "selector": "form.select",
+    "property": "presence",
+    "reason": "Phone country picker PR (replaces the checkout-sections PR's reason for the same key, which declared the select gone while Delivery starts closed): the phone field's native country select (transparent over its flag and dial-code box) is now the first visible select of the checkout's main content, so form.select is present again on first render; every other computed style of the page is unchanged"
+  },
+  {
+    "page": "login",
+    "selector": "main.button",
+    "property": "*",
+    "reason": "close-icon/password-eye PR: the password field's show/hide toggle is now the first visible button of the form, so `main.button` samples the ghost toggle instead of the submit button; the submit button itself is still guarded by `button.primary`"
+  },
+  {
+    "page": "login",
+    "selector": "form.password",
+    "property": "screenshot",
+    "reason": "close-icon/password-eye PR: the show/hide eye toggle is drawn inside the password field; only that field is masked, the rest of the form stays pixel-compared"
+  },
+  {
+    "page": "register",
+    "selector": "main.button",
+    "property": "*",
+    "reason": "close-icon/password-eye PR: the password field's show/hide toggle is now the first visible button of the form, so `main.button` samples the ghost toggle instead of the submit button; the submit button itself is still guarded by `button.primary`"
+  },
+  {
+    "page": "register",
+    "selector": "form.password",
+    "property": "screenshot",
+    "reason": "close-icon/password-eye PR: the show/hide eye toggle is drawn inside the password field; only that field is masked, the rest of the form stays pixel-compared"
+  },
+  {
+    "page": "login",
+    "selector": "form.password",
+    "property": "padding-right",
+    "reason": "close-icon/password-eye PR: the password field gains end padding (12px to 48px) so typed text never runs under the show/hide toggle drawn inside it; its height and every other style are unchanged"
+  },
+  {
+    "page": "register",
+    "selector": "form.password",
+    "property": "padding-right",
+    "reason": "close-icon/password-eye PR: the password field gains end padding (12px to 48px) so typed text never runs under the show/hide toggle drawn inside it; its height and every other style are unchanged"
   }
 ]

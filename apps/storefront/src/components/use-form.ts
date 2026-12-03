@@ -4,6 +4,7 @@ import {
   focusAfterFailure,
   mergeFieldFailures,
   missingRequired,
+  withoutFieldErrors,
   type Failure,
 } from "../lib/failure";
 
@@ -27,15 +28,24 @@ export function useForm<V extends Record<string, string>>(options: {
   const [pending, setPending] = useState(false);
   const submitting = useRef(false);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const [dismissedFailure, setDismissedFailure] = useState<Failure | null>(null);
 
   useEffect(() => {
-    if (failure !== null) {
+    if (failure !== dismissedFailure && failure !== null) {
       focusAfterFailure(failure, fieldOrder, fieldIds, summaryRef.current, document);
     }
-  }, [failure, fieldOrder, fieldIds]);
+  }, [failure, dismissedFailure, fieldOrder, fieldIds]);
 
   function setValue(name: keyof V & string, value: string): void {
     setValues((current) => ({ ...current, [name]: value }));
+  }
+
+  function dismissFieldError(path: string): void {
+    const next = withoutFieldErrors(failure, path);
+    if (next === failure) return;
+    // Both focus and checkout navigation acknowledge this exact update; a later submit creates a new failure object.
+    setDismissedFailure(next);
+    setFailure(next);
   }
 
   /**
@@ -81,5 +91,16 @@ export function useForm<V extends Record<string, string>>(options: {
     }
   }
 
-  return { values, setValue, setValues, failure, setFailure, pending, summaryRef, submit };
+  return {
+    values,
+    setValue,
+    setValues,
+    failure,
+    dismissedFailure,
+    setFailure,
+    dismissFieldError,
+    pending,
+    summaryRef,
+    submit,
+  };
 }

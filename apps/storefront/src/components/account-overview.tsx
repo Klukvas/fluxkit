@@ -43,11 +43,11 @@ export function AccountOverviewView({
       <dl className="flex max-w-md flex-col gap-2 text-foreground">
         <div className="flex flex-wrap gap-x-6">
           <dt className="w-40 text-muted-foreground">{t("account.field.firstName")}</dt>
-          <dd className="min-w-0">{customer.firstName}</dd>
+          <dd className="min-w-0">{customer.firstName ?? t("account.overview.noName")}</dd>
         </div>
         <div className="flex flex-wrap gap-x-6">
           <dt className="w-40 text-muted-foreground">{t("account.field.lastName")}</dt>
-          <dd className="min-w-0">{customer.lastName}</dd>
+          <dd className="min-w-0">{customer.lastName ?? t("account.overview.noName")}</dd>
         </div>
         <div className="flex flex-wrap gap-x-6">
           <dt className="w-40 text-muted-foreground">{t("account.field.email")}</dt>

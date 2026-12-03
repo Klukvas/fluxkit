@@ -11,11 +11,14 @@ import {
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import {
   fillCheckoutForm,
+  fillContactDetails,
+  openCheckoutSection,
   orderNumberOnPage,
   rowValue,
   uah,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The coupons feature's storefront slice (discounts plan 4.1 and 11, PR 4): the promo code control at the cart and the
@@ -173,6 +176,8 @@ test("delivery states: pending in the cart, applied with a courier, no benefit w
 
   await page.goto("/en/checkout");
   await waitForHydration(page);
+  await fillContactDetails(page, { email: uniqueEmail(testInfo, "freeship") });
+  await openCheckoutSection(page, "Delivery");
   const summary = page.getByRole("region", { name: "Your order" });
   const delivery = page.getByRole("group", { name: "Delivery" });
   await delivery.getByRole("radio", { name: /^Courier/ }).check();
@@ -194,6 +199,7 @@ test("delivery states: pending in the cart, applied with a courier, no benefit w
   });
   await page.reload();
   await waitForHydration(page);
+  await openCheckoutSection(page, "Delivery");
   await page
     .getByRole("group", { name: "Delivery" })
     .getByRole("radio", { name: /^Courier/ })
@@ -360,8 +366,10 @@ test("checkout: Enter applies without sending the order; a code changed behind t
   await expect(page.getByText("Your cart has changed", { exact: true })).toBeVisible();
   await expect(page.getByText(`New total: ${uah(SCREWDRIVER.price - 2835)}`)).toBeVisible();
   await page.getByRole("button", { name: "Confirm the new total" }).click();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
 
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
   expect(posts).toHaveLength(2);

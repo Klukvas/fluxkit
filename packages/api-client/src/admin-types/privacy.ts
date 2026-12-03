@@ -33,8 +33,8 @@ export interface AdminPrivacyLookup {
   customer: {
     id: string;
     email: string;
-    firstName: string;
-    lastName: string;
+    firstName: string | null;
+    lastName: string | null;
     isActive: boolean;
     createdAt: string;
     orderCount: number;

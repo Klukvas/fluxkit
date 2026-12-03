@@ -15,7 +15,7 @@ import {
 } from "@fluxkit/ui";
 import type { FormEvent, Ref } from "react";
 import { Link } from "react-router";
-import { formatDateTime } from "../../lib/format";
+import { formatDateTime, fullName } from "../../lib/format";
 import { buildPath, PATHS } from "../../router/paths";
 import { DescriptorText, ErrorBox } from "./privacy-frame";
 import type { MessageDescriptor } from "../../lib/problem-messages";
@@ -122,10 +122,7 @@ export function LookupResultView({
                 to={buildPath(PATHS.customerDetail, { id: account.id })}
                 className={standaloneLinkClass}
               >
-                {t("personal.lookup.fullName", {
-                  first: account.firstName,
-                  last: account.lastName,
-                })}
+                {fullName(account.firstName, account.lastName) || t("personal.lookup.noName")}
               </Link>
             ),
           },

@@ -1,6 +1,14 @@
 import type { Request } from "@playwright/test";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { fillCheckoutForm, openAccountMenu, uah, waitForHydration } from "../support/flows.ts";
+import {
+  fillCheckoutForm,
+  openCheckoutSection,
+  openAccountMenu,
+  uah,
+  waitForCheckoutSections,
+  waitForHydration,
+} from "../support/flows.ts";
+import { stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The storefront UI polish of 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-polish.md`): the header's icons and
@@ -119,7 +127,7 @@ test("changing a filter shows an Apply button next to it; it applies the filters
   await expect(page).toHaveURL(/\/en\/catalog\?f=brand%3Ademo-brand$/);
 });
 
-test("the checkout phone is shown in the national format, checked, and sent as E.164", async ({
+test("the checkout phone uses the shared mask, is checked, and is sent as E.164", async ({
   page,
   shopper,
 }, testInfo) => {
@@ -127,21 +135,27 @@ test("the checkout phone is shown in the national format, checked, and sent as E
   await shopper.addToCart(book.id, 1);
   await page.goto("/en/checkout");
   await waitForHydration(page);
+  await waitForCheckoutSections(page);
   const phone = page.getByLabel("Phone", { exact: true });
   await phone.pressSequentially("0501234567");
-  await expect(phone).toHaveValue("050 123 4567");
+  await expect(phone).toHaveValue("(50) 123-45-67");
 
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "phone") });
+  await openCheckoutSection(page, "Contact details");
   await phone.fill("050 12");
+  await expect(phone).toHaveValue("(50) 12");
   await page.getByRole("button", { name: "Place the order" }).click();
   await expect(phone).toBeFocused();
   await expect(page.getByText(/The number is too short/).first()).toBeVisible();
   await expect(phone).toHaveAttribute("aria-invalid", "true");
 
   await phone.fill("050 123 4567");
+  await expect(phone).toHaveValue("(50) 123-45-67");
   const sent = page.waitForRequest((request) => request.url().includes("/store/checkout"));
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
   expect((await sent).postDataJSON()).toMatchObject({ phone: "+380501234567" });
+  await expect(page.getByRole("heading", { name: "Stub provider page" })).toBeVisible();
 });
 
 test("the account pages have a side menu that marks the current section; 'Your data' is 'Privacy and data'", async ({

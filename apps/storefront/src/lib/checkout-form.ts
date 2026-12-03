@@ -7,7 +7,7 @@ import type {
 } from "@fluxkit/api-client";
 import type { AddressFieldName, CheckoutConfig } from "../config/checkout";
 import type { CountryCode } from "libphonenumber-js/min";
-import { phoneForDisplay } from "./phone";
+import { phoneFieldText } from "./phone";
 import type { DeliveryMode } from "./shipping-model";
 
 /**
@@ -138,9 +138,9 @@ export function prefillFromCustomer(
 ): CheckoutValues {
   const fromAccount: CheckoutValues = {
     email: customer.email,
-    firstName: customer.firstName,
-    lastName: customer.lastName,
-    phone: customer.phone === null ? "" : phoneForDisplay(customer.phone, phoneCountry),
+    firstName: customer.firstName ?? "",
+    lastName: customer.lastName ?? "",
+    phone: customer.phone === null ? "" : phoneFieldText(customer.phone, phoneCountry),
   };
   const next = { ...values };
   for (const [path, value] of Object.entries(fromAccount)) {

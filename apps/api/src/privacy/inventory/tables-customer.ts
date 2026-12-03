@@ -6,7 +6,13 @@ export const customerTables: Inventory = {
   customer: {
     id: classified("pseudonymous", "D1", "included", "delete_row"),
     ...many(
-      classified("personal", "D1", "included", "delete_row"),
+      classified(
+        "personal",
+        "D1",
+        "included",
+        "delete_row",
+        "Email is required; names and phone are optional and stored as NULL when not given.",
+      ),
       "email",
       "first_name",
       "last_name",

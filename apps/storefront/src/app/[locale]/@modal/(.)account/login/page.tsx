@@ -29,6 +29,7 @@ export default async function LoginRoute({ params, searchParams }: LoginRoutePro
   return (
     <SignInModal>
       <LoginForm
+        inModal
         next={typeof next === "string" ? next : undefined}
         emailDelivery={await getEmailDelivery()}
       />

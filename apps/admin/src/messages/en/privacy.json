@@ -50,7 +50,7 @@
   "personal.lookup.accountTitle": "Account",
   "personal.lookup.noAccount": "No account has this address.",
   "personal.lookup.accountName": "Name",
-  "personal.lookup.fullName": "{first} {last}",
+  "personal.lookup.noName": "No name given",
   "personal.lookup.accountEmail": "Email",
   "personal.lookup.accountActive": "Active",
   "personal.lookup.accountCreated": "Created",

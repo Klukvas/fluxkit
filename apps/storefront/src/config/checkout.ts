@@ -16,6 +16,11 @@ export interface AddressFieldConfig {
   required: boolean;
 }
 
+export interface PopularCitiesConfig {
+  cities: readonly string[];
+  nameFormat: "cityKindPrefix" | "plain";
+}
+
 export interface CheckoutConfig {
   /**
    * ISO 3166-1 alpha-2 codes the country select lists ONLY when the shop has no active shipping method (the checkout
@@ -32,12 +37,25 @@ export interface CheckoutConfig {
    * `lib/phone.ts`; 2026-11-02). ISO 3166-1 alpha-2.
    */
   phoneDefaultCountry: CountryCode;
+  /** Countries shown after the shop default, before the localized alphabetical list; duplicates are skipped. */
+  phonePreferredCountries: readonly CountryCode[];
+  /** Ordered city ids and the result name format by pickup carrier. Labels are in `checkout.shipping.city.popular.<id>`. */
+  popularCities: Readonly<Record<string, PopularCitiesConfig>>;
 }
 
 export const checkoutConfig: CheckoutConfig = {
   allowedShippingCountries: ["UA"],
   defaultCountry: "UA",
   phoneDefaultCountry: "UA",
+  phonePreferredCountries: ["UA", "PL", "DE", "MD", "RO", "SK", "HU", "CZ", "GB", "US"],
+  popularCities: {
+    nova_post: {
+      cities: ["kyiv", "kharkiv", "odesa", "dnipro", "lviv"],
+      nameFormat: "cityKindPrefix",
+    },
+    // Test-only carrier used by the storefront e2e suite.
+    fake: { cities: ["kyiv", "lviv", "odesa"], nameFormat: "plain" },
+  },
   addressFields: [
     { name: "region", required: false },
     { name: "city", required: true },

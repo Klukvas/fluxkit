@@ -1,5 +1,11 @@
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { orderNumberOnPage, tabTo, waitForHydration } from "../support/flows.ts";
+import {
+  orderNumberOnPage,
+  tabTo,
+  waitForCheckoutSections,
+  waitForHydration,
+} from "../support/flows.ts";
+import { stubUnavailablePayment } from "../support/payment-pages.ts";
 
 test("the whole purchase works with the keyboard alone (Tab, Enter, Space and typing; no mouse)", async ({
   page,
@@ -26,19 +32,28 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   await tabTo(page, page.getByRole("link", { name: "Checkout" }));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
+  await waitForCheckoutSections(page);
 
   const field = (label: string) => page.getByLabel(label, { exact: true });
-  // Address fields replace the loading placeholder once delivery options answer;
-  // tabbing earlier tests a form that is still being built.
-  await expect(field("Country")).toBeVisible();
-
-  // Checkout form: the focus order is the reading order, every field takes typed text, the select needs no action.
+  // Contact, then Delivery: each Continue moves focus to the newly opened header.
   await tabTo(page, field("Email"));
-  const steps: [string, string | null][] = [
+  // The phone's country picker comes before the number (reading order); the shop's country is already chosen.
+  for (const [index, [label, text]] of [
     ["Email", uniqueEmail(testInfo, "keyboard")],
+    ["Phone country", null],
     ["Phone", "+380501234567"],
     ["First name", "Olena"],
     ["Last name", "Shevchenko"],
+  ].entries()) {
+    if (index > 0) await page.keyboard.press("Tab");
+    await expect(field(label as string)).toBeFocused();
+    if (text !== null) await page.keyboard.type(text as string);
+  }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /^Continue to / })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#checkout-section-delivery-header")).toBeFocused();
+  const addressSteps: [string, string | null][] = [
     ["Country", null],
     ["Region (optional)", null],
     ["City", "Kyiv"],
@@ -46,11 +61,15 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
     ["Street and house number", "1 Example Street"],
     ["Apartment, floor, entrance (optional)", null],
   ];
-  for (const [index, [label, text]] of steps.entries()) {
-    if (index > 0) await page.keyboard.press("Tab");
+  for (const [label, text] of addressSteps) {
+    await page.keyboard.press("Tab");
     await expect(field(label), `Tab reaches "${label}" in reading order`).toBeFocused();
     if (text !== null) await page.keyboard.type(text);
   }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /^Continue to / })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#checkout-section-payment-header")).toBeFocused();
   // The information sentence above the button has two links (terms of sale, privacy policy): two more stops, in reading order.
   await page.keyboard.press("Tab");
   await expect(
@@ -66,12 +85,15 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   // Discovery must not remove this Tab stop; activate only once the current payment context is ready.
   await expect(submit).toBeEnabled();
   await expect(submit).toBeFocused();
+  // Browser-level refusal exercises the keyboard-only order-page fallback without leaving the shop.
+  await stubUnavailablePayment(page);
   await page.keyboard.press("Space");
 
   // The order page, and the cancel with its confirmation, also by keyboard. Focus must follow the shopper: the button that
   // was pressed disappears, and a keyboard user must not be dropped back at the top of the page.
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
+  await expect(page.locator("#order-payment-message")).toBeFocused();
   const ask = page.getByRole("button", { name: "Cancel the order" });
   const keep = page.getByRole("button", { name: "Keep the order" });
   await tabTo(page, ask);

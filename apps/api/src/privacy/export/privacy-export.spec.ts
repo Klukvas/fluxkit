@@ -99,8 +99,6 @@ describe("personal data export and the admin privacy requests (privacy plan step
     const registered = await member.post<{ customer: { id: string } }>("/store/account/register", {
       email: memberEmail,
       password: PASSWORD,
-      firstName: "Privacy",
-      lastName: "Member",
     });
     expect(registered.status, JSON.stringify(registered.body)).toBe(201);
     memberId = registered.body.customer.id;
@@ -150,8 +148,8 @@ describe("personal data export and the admin privacy requests (privacy plan step
       expect(doc.subject).toEqual({ kind: "customer" });
       expect(doc.account).toMatchObject({
         email: memberEmail,
-        firstName: "Privacy",
-        lastName: "Member",
+        firstName: null,
+        lastName: null,
       });
       expect(doc.orders.map((order) => order.number).sort()).toEqual(
         [guestOrderOfMember.number, memberOrder.number].sort(),
@@ -225,6 +223,8 @@ describe("personal data export and the admin privacy requests (privacy plan step
       expect(result.body.customer).toMatchObject({
         id: memberId,
         email: memberEmail,
+        firstName: null,
+        lastName: null,
         orderCount: 1,
       });
       expect(

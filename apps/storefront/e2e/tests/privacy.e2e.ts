@@ -56,8 +56,6 @@ test("a shopper downloads their data and deletes the account; the admin sees the
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("First name", { exact: true }).fill("Olena");
-  await page.getByLabel("Last name", { exact: true }).fill("Shevchenko");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/en\/account$/);
 
@@ -88,12 +86,12 @@ test("a shopper downloads their data and deletes the account; the admin sees the
   const document = JSON.parse(await readFile(path, "utf8")) as {
     format: string;
     subject: { kind: string };
-    account: { email: string } | null;
+    account: { email: string; firstName: string | null; lastName: string | null } | null;
     orders: { number: string }[];
   };
   expect(document.format).toBe("fluxkit.personal-data-export/v1");
   expect(document.subject.kind).toBe("customer");
-  expect(document.account?.email).toBe(email);
+  expect(document.account).toMatchObject({ email, firstName: null, lastName: null });
   expect(document.orders.map((entry) => entry.number)).toEqual([order.number]);
   // No hash or token anywhere in the file.
   expect(JSON.stringify(document)).not.toMatch(/passwordHash|tokenHash|requestFingerprint/i);

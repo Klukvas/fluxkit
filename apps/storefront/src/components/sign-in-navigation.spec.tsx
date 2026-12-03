@@ -11,8 +11,10 @@ import {
 
 const origin = "/en/catalog?sort=price_asc";
 
-describe("login-link opener filter", () => {
+describe("account-modal opener filter", () => {
   const loginPath = "/en/account/login";
+  const registerPath = "/en/account/register";
+  const authPaths = [loginPath, registerPath];
   const currentHref = `https://shop.test${loginPath}?next=%2Fen%2Fcheckout`;
 
   it.each([
@@ -21,42 +23,47 @@ describe("login-link opener filter", () => {
     "/en/account/login?next=%2Fen%2Fcheckout#login-password",
     "#",
   ])("ignores same-document fragment activation %s", (href) => {
-    expect(isSignInOpenerLink({ href, currentHref, loginPath, insideDialog: false })).toBe(false);
+    expect(isSignInOpenerLink({ href, currentHref, authPaths, insideDialog: false })).toBe(false);
   });
 
   it("ignores login links inside a dialog even when they change the query", () => {
     expect(
-      isSignInOpenerLink({ href: loginPath, currentHref, loginPath, insideDialog: true }),
+      isSignInOpenerLink({ href: loginPath, currentHref, authPaths, insideDialog: true }),
     ).toBe(false);
   });
 
-  it.each([loginPath, `${loginPath}?next=%2Fen%2Fcheckout`, `${loginPath}#login-email`])(
-    "records real login navigation %s from a different document",
-    (href) => {
-      expect(
-        isSignInOpenerLink({
-          href,
-          currentHref: `https://shop.test${origin}`,
-          loginPath,
-          insideDialog: false,
-        }),
-      ).toBe(true);
-    },
-  );
+  it.each([
+    loginPath,
+    registerPath,
+    `${loginPath}?next=%2Fen%2Fcheckout`,
+    `${loginPath}#login-email`,
+  ])("records real account-form navigation %s from a different document", (href) => {
+    expect(
+      isSignInOpenerLink({
+        href,
+        currentHref: `https://shop.test${origin}`,
+        authPaths,
+        insideDialog: false,
+      }),
+    ).toBe(true);
+  });
 
-  it.each(["https://other.test/en/account/login", "/en/account/register", "/uk/account/login"])(
-    "ignores non-login or off-origin links %s",
-    (href) => {
-      expect(isSignInOpenerLink({ href, currentHref, loginPath, insideDialog: false })).toBe(false);
-    },
-  );
+  it.each([
+    "https://other.test/en/account/login",
+    "/en/account/forgot-password",
+    "/uk/account/login",
+  ])("ignores non-modal or off-origin links %s", (href) => {
+    expect(isSignInOpenerLink({ href, currentHref, authPaths, insideDialog: false })).toBe(false);
+  });
 });
 
 describe("sign-in navigation decisions", () => {
   it("recognizes the actual Next 16 modal segments, keeping the gate's original next", () => {
-    const active = isSignInModalActive(["(.)account", "login"]);
-    expect(active).toBe(true);
-    expect(shouldRedirectAccountGuest("guest", active)).toBe(false);
+    for (const form of ["login", "register"]) {
+      const active = isSignInModalActive(["(.)account", form]);
+      expect(active).toBe(true);
+      expect(shouldRedirectAccountGuest("guest", active)).toBe(false);
+    }
     for (const segments of [null, [], ["__DEFAULT__"], ["catalog"], ["account/login"], ["login"]]) {
       expect(isSignInModalActive(segments)).toBe(false);
     }
@@ -101,16 +108,16 @@ describe("sign-in navigation decisions", () => {
     expect(navigation.openerFor(origin)).toBeNull();
   });
 
-  it("treats a gate as the modal's background as soon as the login pathname is committed", () => {
-    const loginPath = "/en/account/login";
-    expect(isAccountGateBehindSignIn({ pathname: loginPath, loginPath, modalActive: false })).toBe(
-      true,
-    );
+  it("treats a gate as the modal's background as soon as either auth pathname is committed", () => {
+    const authPaths = ["/en/account/login", "/en/account/register"];
+    for (const pathname of authPaths) {
+      expect(isAccountGateBehindSignIn({ pathname, authPaths, modalActive: false })).toBe(true);
+    }
     expect(
-      isAccountGateBehindSignIn({ pathname: "/en/account/orders", loginPath, modalActive: true }),
+      isAccountGateBehindSignIn({ pathname: "/en/account/orders", authPaths, modalActive: true }),
     ).toBe(true);
     expect(
-      isAccountGateBehindSignIn({ pathname: "/en/account/orders", loginPath, modalActive: false }),
+      isAccountGateBehindSignIn({ pathname: "/en/account/orders", authPaths, modalActive: false }),
     ).toBe(false);
   });
 

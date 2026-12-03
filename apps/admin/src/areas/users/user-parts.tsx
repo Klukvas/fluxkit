@@ -3,7 +3,7 @@ import {
   Button,
   Dialog,
   Field,
-  Input,
+  PasswordInput,
   LiveRegion,
   StatusBadge,
   type Translator,
@@ -195,10 +195,13 @@ export function NewPasswordField({
         required
       >
         {(control) => (
-          <Input
+          <PasswordInput
             {...control}
             aria-describedby={[control["aria-describedby"], policyId].filter(Boolean).join(" ")}
-            type={visible ? "text" : "password"}
+            visible={visible}
+            onVisibleChange={onToggleVisible}
+            showLabel={t("common.password.show")}
+            hideLabel={t("common.password.hide")}
             name={name}
             autoComplete="new-password"
             autoCapitalize="off"
@@ -228,15 +231,6 @@ export function NewPasswordField({
         ))}
       </ul>
       <div className="flex flex-wrap gap-3">
-        <Button
-          variant="secondary"
-          aria-pressed={visible}
-          aria-controls={id}
-          disabled={disabled}
-          onClick={onToggleVisible}
-        >
-          {t(visible ? "user.password.hide" : "user.password.show")}
-        </Button>
         <Button variant="secondary" disabled={disabled} onClick={onGenerate}>
           {t("user.password.generate")}
         </Button>
@@ -348,9 +342,12 @@ export function UserConfirmDialog({
             required
           >
             {(control) => (
-              <Input
+              <PasswordInput
+                // A new field per opening: a password revealed before Cancel must start masked next time.
+                key={open ? "open" : "closed"}
                 {...control}
-                type="password"
+                showLabel={t("common.password.show")}
+                hideLabel={t("common.password.hide")}
                 name="currentPassword"
                 autoComplete="current-password"
                 autoCapitalize="off"

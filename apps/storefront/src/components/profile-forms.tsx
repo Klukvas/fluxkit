@@ -5,6 +5,9 @@ import { Alert, Button, textStyles, type Translator } from "@fluxkit/ui";
 import Link from "next/link";
 import type { FormEvent, Ref } from "react";
 import { useState } from "react";
+import { checkoutConfig } from "../config/checkout";
+import { checkPhone, phoneFailure, phoneFieldNumber, phoneFieldText } from "../lib/phone";
+import { PhoneField } from "./phone-field";
 import type { Failure } from "../lib/failure";
 import { localizedHref } from "../lib/locale-path";
 import { AccountGate } from "./account-gate";
@@ -40,6 +43,7 @@ interface FormViewBase {
 
 export function ProfileFormView({
   t,
+  locale,
   values,
   onValueChange,
   onSubmit,
@@ -48,6 +52,7 @@ export function ProfileFormView({
   saved,
   summaryRef,
 }: FormViewBase & {
+  locale: string;
   values: Record<ProfileField, string>;
   onValueChange: (name: ProfileField, value: string) => void;
 }) {
@@ -81,13 +86,23 @@ export function ProfileFormView({
         ids={PROFILE_IDS}
         summaryRef={summaryRef}
       />
-      <TextField {...field("firstName")} autoComplete="given-name" maxLength={100} />
-      <TextField {...field("lastName")} autoComplete="family-name" maxLength={100} />
       <TextField
+        {...field("firstName")}
+        autoComplete="given-name"
+        maxLength={100}
+        required={false}
+      />
+      <TextField
+        {...field("lastName")}
+        autoComplete="family-name"
+        maxLength={100}
+        required={false}
+      />
+      <PhoneField
         {...field("phone")}
-        type="tel"
-        inputMode="tel"
-        autoComplete="tel"
+        country={checkoutConfig.phoneDefaultCountry}
+        locale={locale}
+        preferredCountries={checkoutConfig.phonePreferredCountries}
         required={false}
       />
       <Button type="submit" disabled={pending}>
@@ -168,15 +183,15 @@ export function PasswordFormView({
   );
 }
 
-function ProfileForm({ customer }: { customer: Customer }) {
-  const { t } = useI18n();
+export function ProfileForm({ customer }: { customer: Customer }) {
+  const { locale, t } = useI18n();
   const { store } = useAccount();
   const [saved, setSaved] = useState(false);
   const form = useForm<Record<ProfileField, string>>({
     initial: {
-      firstName: customer.firstName,
-      lastName: customer.lastName,
-      phone: customer.phone ?? "",
+      firstName: customer.firstName ?? "",
+      lastName: customer.lastName ?? "",
+      phone: phoneFieldText(customer.phone ?? "", checkoutConfig.phoneDefaultCountry),
     },
     fieldOrder: PROFILE_FIELDS,
     fieldIds: PROFILE_IDS,
@@ -184,10 +199,14 @@ function ProfileForm({ customer }: { customer: Customer }) {
   return (
     <ProfileFormView
       t={t}
+      locale={locale}
       values={form.values}
       onValueChange={(name, value) => {
         setSaved(false);
         form.setValue(name, value);
+        if (name === "phone" && form.failure?.fieldErrors.some((error) => error.path === "phone")) {
+          form.dismissFieldError("phone");
+        }
       }}
       pending={form.pending}
       failure={form.failure}
@@ -195,16 +214,32 @@ function ProfileForm({ customer }: { customer: Customer }) {
       summaryRef={form.summaryRef}
       onSubmit={(event) =>
         form.submit(event, {
-          required: ["firstName", "lastName"],
+          required: [],
           leaves: false,
+          check: (values) => {
+            if (values.phone === "") return null;
+            const phone = checkPhone(
+              phoneFieldNumber(values.phone, checkoutConfig.phoneDefaultCountry),
+              checkoutConfig.phoneDefaultCountry,
+            );
+            return phone.ok ? null : phoneFailure("phone", phone.problem);
+          },
           run: async (values) => {
             setSaved(false);
-            const phone = values.phone.trim();
+            const phone =
+              values.phone === ""
+                ? null
+                : checkPhone(
+                    phoneFieldNumber(values.phone, checkoutConfig.phoneDefaultCountry),
+                    checkoutConfig.phoneDefaultCountry,
+                  );
+            // Recheck at the request boundary so a refused value can never be sent as raw field text.
+            if (phone !== null && !phone.ok) return phoneFailure("phone", phone.problem);
             const outcome = await store.updateProfile({
-              firstName: values.firstName.trim(),
-              lastName: values.lastName.trim(),
+              firstName: values.firstName.trim() || null,
+              lastName: values.lastName.trim() || null,
               // An empty phone removes it (the API: `phone: null`).
-              phone: phone === "" ? null : phone,
+              phone: phone === null ? null : phone.e164,
             });
             if (outcome.status === "ok") {
               setSaved(true);

@@ -211,6 +211,26 @@ describe("the signed-in customer account: logout, me, profile, change-password",
       expect(empty.body.customer).toMatchObject({ lastName: "Bondar", phone: null });
     });
 
+    it("clears names with null and allows a nameless customer to update only the phone", async () => {
+      const { shopper, cookie } = await signedIn();
+      const cleared = await call("PATCH", "/store/account/me", cookie, {
+        firstName: null,
+        lastName: null,
+      });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.customer).toMatchObject({ firstName: null, lastName: null });
+
+      const updated = await call("PATCH", "/store/account/me", cookie, { phone: "0501234567" });
+      expect(updated.status).toBe(200);
+      expect(updated.body.customer).toMatchObject({
+        firstName: null,
+        lastName: null,
+        phone: "0501234567",
+      });
+      const [row] = await db.select().from(customer).where(eq(customer.id, shopper.id));
+      expect(row).toMatchObject({ firstName: null, lastName: null, phone: "0501234567" });
+    });
+
     it("is strict: email, id, activity, lockout, hash and every unknown field are 400 and change nothing", async () => {
       const { shopper, cookie } = await signedIn();
       const before = (await db.select().from(customer).where(eq(customer.id, shopper.id)))[0];
@@ -254,7 +274,7 @@ describe("the signed-in customer account: logout, me, profile, change-password",
           expect.objectContaining({ path: "phone", code: "invalid_format" }),
         ]),
       );
-      for (const bad of [{ firstName: null }, { lastName: 5 }, { phone: 5 }]) {
+      for (const bad of [{ firstName: 5 }, { lastName: 5 }, { phone: 5 }]) {
         expect((await call("PATCH", "/store/account/me", cookie, bad)).status).toBe(400);
       }
     });

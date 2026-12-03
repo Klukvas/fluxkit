@@ -15,19 +15,19 @@ const boundedText = z.string().max(MAX_CREDENTIAL_LENGTH);
 export const registerSchema = z.strictObject({
   email: boundedText,
   password: boundedText,
-  firstName: boundedText,
-  lastName: boundedText,
+  firstName: boundedText.optional(),
+  lastName: boundedText.optional(),
   phone: boundedText.optional(),
 });
 
 /**
  * `PATCH /store/account/me`. Names and phone only: the email is the identity (not editable in v1), the password
  * goes through `change-password`, and activity, lockout and ids are not a customer's to send (strict: 400).
- * `phone: null` removes the phone.
+ * Set a name or phone to null to clear it.
  */
 export const updateProfileSchema = z.strictObject({
-  firstName: boundedText.optional(),
-  lastName: boundedText.optional(),
+  firstName: boundedText.nullable().optional(),
+  lastName: boundedText.nullable().optional(),
   phone: boundedText.nullable().optional(),
 });
 
@@ -37,8 +37,8 @@ export const customerResponseSchema = z.object({
   email: z.string(),
   /** Whether the address was confirmed with a verification link (ADR 0031). Unlocks nothing in v1. */
   emailVerified: z.boolean(),
-  firstName: z.string(),
-  lastName: z.string(),
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
   phone: z.string().nullable(),
   createdAt: timestampSchema,
 });

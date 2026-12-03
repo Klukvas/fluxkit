@@ -219,7 +219,14 @@ export interface LineError {
  */
 export type CheckoutOutcome =
   | { kind: "paymentRejected"; attempt: "clear"; failure: Failure }
-  | { kind: "placed"; attempt: "clear"; refreshCart: true; replay: boolean; href: string }
+  | {
+      kind: "placed";
+      attempt: "clear";
+      refreshCart: true;
+      replay: boolean;
+      href: string;
+      orderNumber: string;
+    }
   | { kind: "retry"; attempt: "keep"; failure: Failure }
   | { kind: "rateLimited"; attempt: "keep"; failure: Failure }
   | { kind: "cartChanged"; attempt: "keep"; cart: Cart; failure: Failure }
@@ -368,5 +375,6 @@ export function checkoutOutcome(answer: CheckoutAnswer, context: OutcomeContext)
     refreshCart: true,
     replay: answer.status === 200,
     href,
+    orderNumber: order.number,
   };
 }

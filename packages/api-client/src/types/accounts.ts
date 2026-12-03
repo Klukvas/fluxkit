@@ -7,8 +7,8 @@ export interface Customer {
   email: string;
   /** Whether the address was confirmed with a verification link (ADR 0031). Unlocks nothing in v1. */
   emailVerified: boolean;
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   phone: string | null;
   createdAt: string;
 }
@@ -16,8 +16,8 @@ export interface Customer {
 export interface RegisterBody {
   email: string;
   password: string;
-  firstName: string;
-  lastName: string;
+  firstName?: string;
+  lastName?: string;
   phone?: string;
 }
 
@@ -27,8 +27,8 @@ export interface LoginBody {
 }
 
 export interface UpdateAccountBody {
-  firstName?: string;
-  lastName?: string;
+  firstName?: string | null;
+  lastName?: string | null;
   phone?: string | null;
 }
 

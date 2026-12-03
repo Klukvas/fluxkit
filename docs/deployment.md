@@ -50,7 +50,9 @@ volumes: postgres-data, meili-data, media (MEDIA_DIR), acme-webroot
 
 ## Configuration
 
-`cp infra/production.env.example infra/production.env`, fill it in, `chmod 600 infra/production.env`; likewise `cp infra/meilisearch.env.example infra/meilisearch.env` for the engine's master key (`FLUXKIT_MEILI_ENV_FILE` points elsewhere). The file is git-ignored. Compose uses it for interpolation and as the base environment of `api` and `migrate`. The API service overrides `POSTGRES_USER` and `POSTGRES_PASSWORD` with empty values. The storefront and edge receive only their own variables. Nothing secret is built into an image.
+For a host with `DEPLOY_ENV_SOURCE=github`, edit runtime secrets and variables in the repository's **production** GitHub Environment and redeploy. The manifest lists each setting's source and whether it is required. The host keeps a root-owned, mode-600 copy for Compose. See [Automatic deployment](#automatic-deployment-github-actions-and-docker-hub) for setup and migration.
+
+For a manually configured host, `cp infra/production.env.example infra/production.env`, fill it in, `chmod 600 infra/production.env`; likewise `cp infra/meilisearch.env.example infra/meilisearch.env` for the engine's master key (`FLUXKIT_MEILI_ENV_FILE` points elsewhere). The file is git-ignored. Compose uses it for interpolation and as the base environment of `api` and `migrate`. The API service overrides `POSTGRES_USER` and `POSTGRES_PASSWORD` with empty values. The storefront and edge receive only their own variables. Nothing secret is built into an image.
 
 Docker excludes env files and their backups at any depth in the checkout, while keeping `.env.example` and `*.env.example` templates in the build context.
 
@@ -149,6 +151,8 @@ $C up -d --no-deps --force-recreate --wait api
 - **Engine upgrades.** A newer Meilisearch refuses the data directory of an older one, so both Compose files set `MEILI_UPGRADE_DB=true`: the engine upgrades `meili-data` in place on its first start (checked from v1.55.0 to v1.58.0, documents kept; a fresh volume starts as before). The upgrade is one-way. To go back to an older image, remove the `meili-data` volume and rebuild the index (above).
 
 ## Optional features
+
+On a rendered host, set the `FEATURES_ENABLED` variable in the **production** environment, then deploy the running SHA. The deploy runs migrations before replacing API replicas. Its rollback restores the previous feature selection. The manual env-file procedure follows below.
 
 Feature packages (ADR 0049; the blog, `packages/features/blog/README.md`) are in every image and off until `FEATURES_ENABLED` names
 them: the API image holds each feature's package, its `drizzle/` migrations and their hand-written `.down.sql` files; the storefront image
@@ -270,7 +274,9 @@ C=(env -u POSTGRES_APP_USER -u POSTGRES_APP_PASSWORD
 "${C[@]}" run --rm --no-deps -T migrate
 ```
 
-Keep a root-only copy of the current production env for rollback. Pause other deployments and env edits during the cutover. The helper uses the candidate env to provision and check the login on the running database. The serving API keeps its current credentials throughout this step. Use the same Compose project name as the running release.
+**Rendered host cutover.** Pause deployments. Generate a distinct hex password in your password manager and use that same value in a root-only candidate file and the GitHub environment secret. Provision the login with `FLUXKIT_ENV_FILE="$candidate" fluxkit-db-app-role` and run the same command with `--check`. After both succeed, set the environment variable `POSTGRES_APP_USER` and secret `POSTGRES_APP_PASSWORD`, removing both names from `DEPLOY_ENV_BLANK`. Delete the private provisioning candidate, preview the running SHA with `env_check`, then deploy that SHA. The worker snapshots the previous login. Verify the serving replicas' sessions as below.
+
+**Manual host cutover.** Keep a root-only copy of the current production env for rollback. Pause other deployments and env edits during the cutover. The helper uses the candidate env to provision and check the login on the running database. The serving API keeps its current credentials throughout this step. Use the same Compose project name as the running release.
 
 ```bash
 (
@@ -288,6 +294,7 @@ Keep a root-only copy of the current production env for rollback. Pause other de
   helper="$FLUXKIT_ROOT/current/infra/deploy/fluxkit-db-app-role"
   FLUXKIT_ENV_FILE="$candidate" "$helper"
   FLUXKIT_ENV_FILE="$candidate" "$helper" --check
+  # Manual host only. On a rendered host use the GitHub cutover described below.
   mv -- "$candidate" "$FLUXKIT_ENV_FILE"
 )
 ```
@@ -343,19 +350,18 @@ Local verification covers shell syntax, ShellCheck, diff whitespace and daemon-f
 3. A plain `compose up` recreates changed containers and can interrupt traffic. For rolling replacement use the installed host script (next section): it waits for healthy Postgres, Meilisearch and Redis, runs `migrate` with a 600 s timeout, rolls API then storefront, and finally starts the edge/rest. Additive migrations must keep the serving old code working while they run. Email routing-state cutovers are an exception: stop every sender (all API replicas included) first, as described under "Ordered email fallback and usage".
 4. A failed or timed-out migrate fails the release before API replacement. On timeout (Linux coreutils `timeout`, SIGKILL escalation after another 10 s), the script kills/removes the migrate container, tolerating cleanup errors; Postgres rolls back the interrupted transaction. A non-transactional migration file needs the backup. A replacement that never becomes healthy fails the release; new containers are removed newest stage first, with DNS refresh waits between removals, while old replicas keep serving. The script restores the env file and `current`; rollback recomputes the previous release digest from its release directory and the byte-identical restored `.pre-deploy` env file, so matching old replicas are kept. Services already replaced earlier in the release roll back with healthy previous-version replacements. A migration is never undone automatically: incompatible schema changes can prevent rollback and require the backup.
 5. Rollback: stop the API, run the newest `apps/api/drizzle/NNNN_name.down.sql` against the database (`docker compose ... exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 < apps/api/drizzle/NNNN_name.down.sql`), one migration at a time from the newest, then start the previous image tag. The migrator refuses to run code older than the database. An enabled feature's migrations roll back first, before any core one (section "Optional features").
+   For a rollback to a SHA that predates `infra/deploy/runtime-env.list` or `infra/deploy/render-runtime-env.sh`, unset `DEPLOY_ENV_SOURCE` and leave **env_check** off. The image job refuses GitHub-managed deploys and previews for those releases before building or pushing. Host-managed deployment uses the live env file.
 6. Old images stay on the host after an update (each release built there adds about 1.5 GB of images plus build cache). Keep the running tag and the previous one for rollback, remove older `fluxkit-*` tags (section "Disk space").
 
 ## Automatic deployment (GitHub Actions and Docker Hub)
 
 `.github/workflows/deploy.yml` (plan `docs/plans/2026-11-12-deploy-workflow.md`) requires a successful `CI` run from a push to `main`
-for the exact commit, including when run by hand (Actions -> Deploy -> Run workflow). A manual run of an older workflow file
-(another branch picked in "Use workflow from") skips that check while the deploy secrets are repository-wide; keep `DEPLOY_SSH_KEY` and
-`DOCKERHUB_TOKEN` in the `production` environment, restricted to `main` (deploy review D10, `docs/plans/2026-11-27-deploy-review.md`).
+for the exact commit, including manual runs from Actions → Deploy → Run workflow. Restrict the `production` environment to the `main` branch before storing its SSH key or runtime credentials. The images job uses the repository-level Docker Hub token.
 It is skipped while the repository variable `DEPLOY_HOST` is empty.
 
 1. **Images** (GitHub runner, `linux/amd64`): the `api`, `storefront` and `edge` targets, pushed as
    `<DOCKERHUB_USERNAME>/fluxkit-{api,storefront,edge}:<full 40-character SHA>`. The host builds nothing.
-2. **Host**: SSH sends `deploy <full 40-character commit sha>`. A detached worker holds the deploy lock and ignores SSH input.
+2. **Host**: SSH sends `deploy <full 40-character commit sha>` for manual configuration or `deploy-env <full sha>` with a rendered payload for GitHub configuration. The relay takes the deploy lock, receives any payload, then hands the lock to a detached worker.
    It first checks that `FLUXKIT_IMAGE_TAG` and `current` agree and that no interrupted switch needs recovery. It fetches
    the configured branch from the bare source with a 120 s timeout and verifies both commits against that branch. The
    active rollback target needs a valid `.source-sha`, and its files and executable modes must match Git before pull or
@@ -399,15 +405,37 @@ Set up once:
 | Repository secret | `DOCKERHUB_TOKEN` | Docker Hub access token, read and write |
 | Repository variable | `DEPLOY_HOST`, optional `DEPLOY_USER` (root), `DEPLOY_PORT` (22) | The host |
 | Repository variable | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <host>` output (port other than 22: `[host]:port`); checked strictly |
-| Repository secret | `DEPLOY_SSH_KEY` | Private half of a key made only for this (`ssh-keygen -t ed25519 -N '' -C fluxkit-deploy`) |
+| Production environment secret | `DEPLOY_SSH_KEY` | Private half of a key made only for this (`ssh-keygen -t ed25519 -N '' -C fluxkit-deploy`) |
 | Repository variable | `DEPLOY_PUBLIC_URL` | `https://<domain>`, checked after the deployment |
 | Repository variable | `STOREFRONT_IMAGE_HOSTS`, `STOREFRONT_REQUIRE_LEGAL_TEXT` | Storefront build arguments (Configuration, TLS) |
+| Production environment variable | `DEPLOY_ENV_SOURCE` | `github` enables rendered deploys. Unset selects the host-managed file |
+| Production environment variable | `DEPLOY_ENV_BLANK` | Comma-separated names to write as present with empty values. Unset settings otherwise stay absent |
+| Production environment secrets and variables | [Runtime manifest](../infra/deploy/runtime-env.list) | Use the indicated kind for each name. Actions displays variable values in the step log. Store credentials, including credential-bearing URLs, as secrets |
 | Host | `/usr/local/sbin/fluxkit-deploy` and `fluxkit-deploy-lib.sh` | Install both files from the same checkout in `/usr/local/sbin/` as shown below |
 | Host | `/etc/fluxkit/deploy.conf` | Optional root-owned overrides. See the allowed keys below |
 | Host | `/var/lib/fluxkit/source.git` | Root-owned bare clone (mode `700`) of the repository that is allowed to deploy |
 | Host | `/usr/local/sbin/fluxkit-backup` | Install an executable backup command (see "Backups"). Set `FLUXKIT_DEPLOY_BACKUP` in `deploy.conf` to use another path |
 | Host | `~/.ssh/authorized_keys` of `DEPLOY_USER` | `command="/usr/local/sbin/fluxkit-deploy",restrict <public key> fluxkit-deploy`: the key can deploy any commit on `main` |
-| Host | `FLUXKIT_IMAGE_PREFIX` in the env file | `<DOCKERHUB_USERNAME>/fluxkit`; `FLUXKIT_IMAGE_TAG` present (the running tag) |
+| Host env file | `FLUXKIT_IMAGE_PREFIX`, `FLUXKIT_CERTS_DIR`, optional `COMPOSE_PROJECT_NAME` | Pin the image prefix to `<DOCKERHUB_USERNAME>/fluxkit`, the TLS bind mount to the certificate directory, and the project name if the host overrides it. Keep the running tag in `FLUXKIT_IMAGE_TAG`. |
+
+### GitHub-managed runtime configuration
+
+- The runner renders the selected release’s env file in memory. Only a successful render opens SSH. The host copies its image prefix, certificate directory and optional Compose project name from the live file, then appends the verified SHA as the image tag. The payload cannot supply any of these four settings.
+- Keep GitHub-managed runtime secrets and variables exclusively in the **production** environment. GitHub falls back to repository and organization settings when an environment setting is absent. The importer refuses collisions with repository secrets or variables before writing anything. Check organization settings shared with this repository separately. `STOREFRONT_IMAGE_HOSTS` stays a repository variable because the image build reads it. Workflow controls use the scopes in the setup table above.
+- `deploy-env` accepts up to 64 KiB in 30 seconds. The host checks the framing, assignment count, hashes and required names against the manifest staged from its own verified commit. Values support UTF-8. Control characters, dollar signs, initial quotes, leading/trailing whitespace and whitespace followed by a hash are refused.
+- The worker compares the GitHub-managed assignments against the rendered hash marker. Host-pinned names are excluded. If someone edits a GitHub-managed setting on the host, copy the intended change into GitHub and reconcile the live file. Removing the marker explicitly accepts replacement on the next deploy. An existing unmarked file is adopted on the first rendered deploy.
+- Compose validates and pulls with the candidate. Backup uses the running credentials. The live file must be regular, root-owned, mode 600 and free of symlinks at the file and parent directory entries. Its parent must be root-owned with group and world write disabled. The worker snapshots the live bytes, atomically installs the candidate as root with mode 600, and rolls the applications. The first render changes the release digest once. An identical render of the same SHA keeps matching replicas. Rollback and recovery restore the previous bytes.
+- For example, omitting `SHIPPING_PROVIDERS_ENABLED` selects admin-managed shipping. Listing it in `DEPLOY_ENV_BLANK` selects env mode with no providers. Setting it to `nova_post` selects env mode with Nova Post. The same presence rule applies to `PAYMENT_PROVIDERS_ENABLED`.
+- For a preview, select **env_check** on a manual Deploy run. CI and ancestry checks still run. The job skips registry operations and public-site checks and calls `diff-env <full sha>` under the lock. The first three lines list added, removed and changed names from the release manifest, excluding host settings. The fourth line, `unlisted: <count>`, counts other live lines without printing their text. This includes comments and blanks, so the three framing comments in an installed rendered file contribute three. For an existing host, preview the running full SHA after it contains the manifest.
+
+**Adopting an existing host**
+
+1. Restrict the environment to `main`. Use required reviewers for client production where appropriate. The test target has none. Keep the Meilisearch master key in `meilisearch.env`, off-host backup credentials in `backup.env`, and host overrides in `deploy.conf`.
+2. From the operator's machine run `infra/deploy/import-host-env.sh --host HOST --identity PATH` using an administrative key with read access to the live env. Optional switches are `--user` (root), `--port` (22), `--repo` (current repository), `--env` (production) and `--env-file` (/etc/fluxkit/production.env). The default inventory checks names, duplicates, values, repository scope and build settings. It compares the live image prefix to `<DOCKERHUB_USERNAME>/fluxkit` by hash and reports host settings as `skip (host)`. Confirm all provider names and blanks. Pause host edits while importing.
+3. Repeat with `--apply` to stream each setting to GitHub. Start with an empty set of runtime settings in the target environment. After an interrupted import, rerun it and preview before deploying. Install the deploy-only key with `gh secret set DEPLOY_SSH_KEY --env production < ~/.ssh/fluxkit_deploy`.
+4. Save a root-only byte copy of the hand-written file. Install the matched host script and library under the maintenance procedure below. Set `DEPLOY_ENV_SOURCE=github`, preview the running SHA, and resolve differences until all three lists are empty and you have accounted for the unlisted lines locally.
+5. Deploy the running SHA, check the public site, active providers, file mode and marker, and confirm the worker cleared `.pre-deploy`. Remove the repository copy of the SSH key. Retain the protected hand-written copy through two confirmed rendered deploys.
+6. To resume host-managed configuration, remove `DEPLOY_ENV_SOURCE`. The legacy deploy uses the last installed env. To restore the original settings, copy the protected hand-written file back and redeploy the running SHA.
 
 Run the production deploy as root on Linux with Docker, Git, Python 3, util-linux `flock` and `setsid`, GNU `sed`
 and GNU coreutils (`tail`, `timeout`, `sha256sum`). The releases filesystem must support atomic directory exchange.
@@ -537,7 +565,7 @@ The owner can enter provider keys in the admin (Settings, Integrations). They ar
 - Deploys keep a detailed log under `/var/log/fluxkit-deploy` (`FLUXKIT_DEPLOY_LOG_DIR` to override for manual runs), named
   `fluxkit-deploy-<UTC timestamp>-<tag>-<suffix>.log`. As root, follow the path reported by SSH with `tail -f <log-path>`, or list that
   directory to find the latest run after a disconnect. The directory is root-owned with mode `0700` and its deploy files are `0600`.
-  Compose output, migration details that may contain customer data, and failure diagnostics stay in the detailed host log. The worker keeps
+  Both modes retain raw Compose, backup and prune diagnostics in the private detailed log, including the last 50 migration and API log lines on rollback. Treat this log as sensitive. SSH streams only the worker’s summary lines to Actions. The worker keeps
   a `.summary` file and an exit code in `.status` next to each log. The newest 20 deploy logs and their sidecars are kept, including old seven-character names.
 - Every container logs to stdout/stderr; the Compose file rotates them (`json-file`, 5 files of 20 MB per container). Read them with `docker compose ... logs -f api`.
 - The API logs errors and job summaries, never passwords, tokens, payment bodies or mail contents (ADR 0031, 0032). nginx access logs contain client IP addresses and URLs (personal data under GDPR): keep the rotation short or ship them to a store with a retention policy. Guest order links keep their token in the URL fragment, which never reaches the server.
