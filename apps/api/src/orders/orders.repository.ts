@@ -15,6 +15,7 @@ import {
   shipment,
   shipmentStatusChange,
 } from "../database/schema/index.js";
+import { hasGuestAccessSql } from "./guest-access.js";
 
 export type OrderRow = typeof salesOrder.$inferSelect;
 export type NewOrder = typeof salesOrder.$inferInsert;
@@ -200,7 +201,7 @@ export class OrdersRepository {
   }
 
   /**
-   * How many unpaid orders the customer holds (`MAX_OPEN_ORDERS`, ADR 0024). Served by
+   * How many unpaid orders the customer placed while signed in (`MAX_OPEN_ORDERS`, ADR 0024 and 0070). Served by
    * `sales_order_customer_id_placed_at_idx` (its first key is `customer_id`); a customer has a handful of orders in
    * practice and at most `MAX_OPEN_ORDERS` unpaid ones, so filtering the status on those rows is cheap.
    */
@@ -208,12 +209,18 @@ export class OrdersRepository {
     const [row] = await tx
       .select({ total: sql<number>`count(*)::int` })
       .from(salesOrder)
-      .where(and(eq(salesOrder.customerId, customerId), eq(salesOrder.status, "awaiting_payment")));
+      .where(
+        and(
+          eq(salesOrder.customerId, customerId),
+          isNull(salesOrder.customerAttachedAt),
+          eq(salesOrder.status, "awaiting_payment"),
+        ),
+      );
     return row?.total ?? 0;
   }
 
   /**
-   * How many unpaid GUEST orders (no customer) carry the normalized email. Served by `sales_order_email_idx`: the
+   * How many unpaid orders without a customer or attached after placement carry the normalized email. Served by `sales_order_email_idx`: the
    * column is stored lower-cased and trimmed (CHECK), so an equality on the normalized address is an index lookup.
    */
   async countOpenOfGuestEmail(tx: Transaction, email: string): Promise<number> {
@@ -223,7 +230,7 @@ export class OrdersRepository {
       .where(
         and(
           eq(salesOrder.email, email),
-          isNull(salesOrder.customerId),
+          or(isNull(salesOrder.customerId), sql`${salesOrder.customerAttachedAt} IS NOT NULL`),
           eq(salesOrder.status, "awaiting_payment"),
         ),
       );
@@ -539,17 +546,21 @@ export class OrdersRepository {
   async renewGuestAccess(
     tx: Transaction,
     orderId: string,
+    fingerprint: string,
     hash: string,
     expiresAt: Date,
-  ): Promise<OrderRow> {
+  ): Promise<OrderRow | undefined> {
     const [row] = await tx
       .update(salesOrder)
       .set({ accessTokenHash: hash, accessExpiresAt: expiresAt })
-      .where(eq(salesOrder.id, orderId))
+      .where(
+        and(
+          eq(salesOrder.id, orderId),
+          eq(salesOrder.requestFingerprint, fingerprint),
+          hasGuestAccessSql,
+        ),
+      )
       .returning();
-    if (row === undefined) {
-      throw new Error("A renewed order was not returned.");
-    }
     return row;
   }
 }

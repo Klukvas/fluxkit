@@ -1,0 +1,7 @@
+# Migration 0035: email verification in a customer session
+
+- Apply `0035_guest_order_attach` before starting the updated API. It adds two nullable timestamps and changes checks without updating existing rows.
+- Before calling `POST /store/account/verify-email`, sign in to the account that received the link. Include the customer session cookie and the usual store CSRF header. Keep the token in the request body and out of any sign-in return URL. An anonymous request gets `401` and a token paired with another account gets `400 invalid_or_expired`. Success is still `204`. This is a pre-1.0 minor contract change.
+- A legacy verification timestamp remains valid for privacy scope. The account reports `emailVerified: false` until the customer confirms a fresh link while signed in. Use `POST /store/account/verify-email/resend` if the old link was used.
+- This is the compatibility release of [ADR 0070](../adr/0070-guest-orders-attach-by-verified-email.md). Nothing attaches in this release. Deploy and verify it before any release starts attaching orders, so a rollback of the attaching release lands on compatible code.
+- For a schema rollback, stop new writers and run [the down script](../../apps/api/drizzle/0035_guest_order_attach.down.sql). If a later release attached orders, the script returns them to guest ownership and keeps existing guest tokens. Account links previously mailed for those orders no longer open them. Rolling back only the app to a release older than compatibility would fail to serve guest links of already attached orders.

@@ -50,7 +50,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `customer` | `id` | pseudonymous (Q) | D1 | included | delete_row |  |
 | `customer` | `email`, `first_name`, `last_name`, `phone` | personal (P) | D1 | included | delete_row | Email is required; names and phone are optional and stored as NULL when not given. |
 | `customer` | `password_hash` | secret hash (H) | D2 | excluded | delete_row | A hash is never exported. |
-| `customer` | `is_active`, `email_verified_at`, `last_login_at`, `password_changed_at`, `created_at`, `updated_at` | pseudonymous (Q) | D2 | included | delete_row |  |
+| `customer` | `is_active`, `email_verified_at`, `email_confirmed_in_session_at`, `last_login_at`, `password_changed_at`, `created_at`, `updated_at` | pseudonymous (Q) | D2 | included | delete_row |  |
 | `customer` | `failed_login_count`, `locked_until` | pseudonymous (Q) | D2 | excluded | delete_row | Operational login-protection state, not data the person supplied. |
 | `customer_auth_token` | `id`, `purpose`, `created_at`, `expires_at`, `used_at` | none | D4 | not_applicable | not_applicable |  |
 | `customer_auth_token` | `customer_id` | pseudonymous (Q) | D4 | excluded | cascade | Operational record; the account email is exported from the customer row. |
@@ -140,7 +140,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `sales_order` | `cod_collection` | none | D8 | not_applicable | not_applicable |  |
 | `sales_order` | `email`, `phone`, `first_name`, `last_name` | personal (P) | D6 | included | anonymise |  |
 | `sales_order` | `shipping_address`, `billing_address` | personal (P) | D7 | included | anonymise |  |
-| `sales_order` | `number`, `status`, `locale`, `currency`, `payment_method`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `sales_order` | `number`, `status`, `locale`, `currency`, `payment_method`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `customer_attached_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `sales_order` | `id`, `cod_shipment_id`, `cod_bank_profile_version_id` | pseudonymous (Q) | D8 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `sales_order` | `cod_closure_disposition` | pseudonymous (Q) | D8 | excluded | keep | Internal operational data of a COD closure (`returned` or `lost`, ADR 0063 §3); admin only, the export shows the status. |
 | `sales_order` | `cod_closure_evidence`, `cancellation_reason` | free text (F) | D10 | included | anonymise |  |

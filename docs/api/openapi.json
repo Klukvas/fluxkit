@@ -4336,7 +4336,7 @@
     },
     "/store/account/verify-email": {
       "post": {
-        "description": "Sets `emailVerified`. Every token problem is the same 400 `validation_failed` at `token` with code `invalid_or_expired`; a link of a customer who is already verified answers 204 again. Shares the per-address limit with the reset confirmation. Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
+        "description": "Requires the session of the account the token was issued to, and sets `emailVerified`. Signed-out callers get 401 before the delivery and rate-limit checks. A token of another account or any other token problem is 400 `validation_failed` at `token` with code `invalid_or_expired`. A used token for the same account answers 204 again only after session-bound verification. Shares the per-address limit with reset confirmation. Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
         "operationId": "AccountEmailController_verifyEmail",
         "parameters": [
           {
@@ -4374,6 +4374,16 @@
           },
           "400": {
             "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4429,7 +4439,7 @@
     },
     "/store/account/verify-email/resend": {
       "post": {
-        "description": "The mail is in `DEFAULT_LOCALE`; the link is valid 48 hours and the older link stops working. 409 `rule_violation` `already_verified` for a verified address; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
+        "description": "The mail is in `DEFAULT_LOCALE`; the link is valid 48 hours and the older link stops working. 409 `rule_violation` `already_verified` after confirmation in a session; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
         "operationId": "AccountEmailController_resendVerification",
         "parameters": [
           {
@@ -13742,7 +13752,7 @@
     },
     "/store/orders/lookup": {
       "post": {
-        "description": "404 for an unknown number, a wrong or expired token and an order of a signed-in customer alike.",
+        "description": "A valid guest token still works after attachment to an account. Unknown numbers, invalid or expired tokens and orders placed while signed in all answer 404.",
         "operationId": "StoreOrdersController_lookup",
         "parameters": [
           {
@@ -18706,14 +18716,14 @@
     },
     "/admin/orders": {
       "get": {
-        "description": "Summaries only (no addresses). `placedFrom` is inclusive, `placedTo` exclusive. `q` is an order number (the way a person types it) or an exact email; nothing matches by prefix. `customerId` is the exact id of the customer account that placed the order; every filter combines (AND).",
+        "description": "Summaries only (no addresses). `placedFrom` is inclusive, `placedTo` exclusive. `q` is an order number (the way a person types it) or an exact email; nothing matches by prefix. `customerId` is the exact id of the current owner, including attached guest orders. Every filter combines (AND).",
         "operationId": "AdminOrdersController_list",
         "parameters": [
           {
             "name": "customerId",
             "required": false,
             "in": "query",
-            "description": "Only the orders placed by this customer account (guest orders never match).",
+            "description": "Only orders currently owned by this customer account, including attached guest orders.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18860,7 +18870,7 @@
                           },
                           "customerId": {
                             "nullable": true,
-                            "description": "Null for a guest order and for an order whose customer account was deleted.",
+                            "description": "Null when the order has no current customer account.",
                             "type": "string",
                             "format": "uuid"
                           },
@@ -19168,9 +19178,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -21026,9 +21042,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -22910,9 +22932,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -24760,9 +24788,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -26660,9 +26694,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -28537,9 +28577,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -30415,9 +30461,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",

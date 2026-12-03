@@ -245,6 +245,7 @@ describe("integration credentials migration 0019 (real disposable Postgres)", ()
     // 0021 is not part of this released down script. Its journal row would block the re-apply below.
     const routeDown = await readFile(`${folder}/0021_email_route_mode.down.sql`, "utf8");
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(await readFile(`${folder}/0035_guest_order_attach.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0033_customer_optional_names.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0032_manual_cod.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0031_cod_bank_profile_pins.down.sql`, "utf8"));

@@ -23,6 +23,7 @@ export type CustomerChanges = Partial<
     | "lockedUntil"
     | "lastLoginAt"
     | "emailVerifiedAt"
+    | "emailConfirmedInSessionAt"
   >
 >;
 

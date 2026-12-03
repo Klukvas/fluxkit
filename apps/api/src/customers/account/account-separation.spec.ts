@@ -95,6 +95,7 @@ describe("customer and admin principals are separate on the real routes", () => 
       "POST /store/account/orders/:number/payment-method",
       "POST /store/account/orders/:number/payments",
       "POST /store/account/orders/:number/payments/:paymentId/handoff",
+      "POST /store/account/verify-email",
       "POST /store/account/verify-email/resend",
     ]);
     for (const { method, path } of routes) {

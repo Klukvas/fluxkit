@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { startApp, type RunningApp } from "../app.js";
+import { attachOrderForTest } from "../attach-order-for-test.js";
 import { CartCatalog } from "../cart-fixtures.js";
 import type { CartResult } from "../cart-helpers.js";
+import { createTestCustomer, deleteTestCustomers } from "../customer-fixtures.js";
 import { cleanupOrders, money } from "../discount-checkout.js";
 import { requireTestDatabaseUrl } from "../env.js";
 import { FakeClock } from "../fake-clock.js";
@@ -41,6 +44,7 @@ describe("coupon admin edits against placements, uses and the report (real Postg
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   const catalog = new CartCatalog(pool);
   const orderIds: string[] = [];
+  const customerIds: string[] = [];
   const held: (() => Promise<void>)[] = [];
   let running: RunningApp;
 
@@ -69,8 +73,7 @@ describe("coupon admin edits against placements, uses and the report (real Postg
     return activated.body;
   }
 
-  async function shopperWith(code: string): Promise<Shopper> {
-    const who = new Shopper(running.baseUrl);
+  async function shopperWith(code: string, who = new Shopper(running.baseUrl)): Promise<Shopper> {
     const { variantId } = await catalog.simple({ price: 1000, digital: true });
     expect(
       (await who.post<CartResult>("/store/cart/items", { variantId, quantity: 1 })).status,
@@ -148,6 +151,7 @@ describe("coupon admin edits against placements, uses and the report (real Postg
   afterEach(async () => {
     for (const release of held.splice(0)) await release();
     await cleanupOrders(pool, orderIds.splice(0));
+    await deleteTestCustomers(running.app.get<Database>(DRIZZLE), customerIds.splice(0));
   });
   afterAll(async () => {
     await running.app.close();
@@ -277,6 +281,58 @@ describe("coupon admin edits against placements, uses and the report (real Postg
   });
 
   describe("uses and report", () => {
+    it("counts attached guest redemptions in the total, but not against a new per-customer limit", async () => {
+      const { id, code, revision } = await activeCoupon();
+      const password = "coupon attachment test password";
+      const account = await createTestCustomer(running.app.get<Database>(DRIZZLE), { password });
+      customerIds.push(account.id);
+      const body = { ...digitalBody(900, code, -100), email: account.email };
+      for (let use = 0; use < 2; use += 1) {
+        const placed = await place(await shopperWith(code), body);
+        expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+        if (placed.body.order === undefined) throw new Error("Missing guest order");
+        const order = await orderRow(pool, placed.body.order.number);
+        await attachOrderForTest(pool, order.id, account.id);
+      }
+
+      const changed = await admin("PATCH", `${BASE}/${id}`, { revision, perCustomerLimit: 1 });
+      expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+      expect(changed.body).toMatchObject({ perCustomerLimit: 1 });
+
+      const signedIn = new Shopper(running.baseUrl);
+      expect(
+        (await signedIn.post("/store/account/login", { email: account.email, password })).status,
+      ).toBe(200);
+      const signedInOrder = await place(await shopperWith(code, signedIn), body);
+      expect(signedInOrder.status, JSON.stringify(signedInOrder.body)).toBe(201);
+      const uses = await admin<{ total: number; items: { state: string }[] }>(
+        "GET",
+        `${BASE}/${id}/uses`,
+      );
+      expect(uses.status).toBe(200);
+      expect(uses.body.total).toBe(3);
+      expect(uses.body.items.map((use) => use.state)).toEqual(["held", "held", "held"]);
+
+      const next = await catalog.simple({ price: 1000, digital: true });
+      expect(
+        (await signedIn.post("/store/cart/items", { variantId: next.variantId, quantity: 1 }))
+          .status,
+      ).toBe(200);
+      const refused = await signedIn.request("PUT", ROUTE, { body: { code } });
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ code: "discount_unavailable" });
+
+      const belowUses = await admin("PATCH", `${BASE}/${id}`, {
+        revision: changed.body.revision,
+        totalLimit: 2,
+      });
+      expect(belowUses.status).toBe(409);
+      expect(belowUses.body).toMatchObject({
+        rule: "coupon_limit_below_uses",
+        errors: [{ path: "totalLimit", code: "below_uses" }],
+      });
+    });
+
     it("lists the coupon's orders with state and savings only, and reports them as exact strings", async () => {
       const coupon = await activeCoupon();
       const from = new Date(clock.now().getTime() - 60_000).toISOString();

@@ -27,6 +27,7 @@ import { CheckoutDiscounts } from "./checkout-discount.js";
 import { fingerprintsEqual } from "./checkout-fingerprint.js";
 import type { CheckoutInput } from "./checkout-input.js";
 import type { OrderPricing } from "./checkout-pricing.js";
+import { hasGuestAccess } from "./guest-access.js";
 import { OrderViewService } from "./order-view.js";
 import { ORDERS_CONFIG, type OrdersConfig } from "./orders-config.js";
 import { OrdersRepository, type NewOrder, type OrderRow } from "./orders.repository.js";
@@ -322,8 +323,8 @@ export class CheckoutOrderWriter {
     const { existing, owner, cart } = request;
     const samePrincipal =
       owner.kind === "customer"
-        ? existing.customerId === owner.customerId
-        : existing.customerId === null;
+        ? existing.customerId === owner.customerId && existing.customerAttachedAt === null
+        : hasGuestAccess(existing);
     // Both comparisons always run, so the answer does not depend on which one fails.
     const sameRequest = fingerprintsEqual(existing.requestFingerprint, request.fingerprint);
     if (cart === undefined || !samePrincipal || !sameRequest) {
@@ -331,14 +332,19 @@ export class CheckoutOrderWriter {
     }
     let order = existing;
     let accessToken: string | undefined;
-    if (existing.customerId === null) {
+    if (owner.kind === "guest") {
       const derived = this.guestToken(existing.id, existing.idempotencyKey);
-      order = await this.orders.renewGuestAccess(
+      const renewed = await this.orders.renewGuestAccess(
         tx,
         existing.id,
+        request.fingerprint,
         derived.hash,
         guestAccessExpiresAt(request.now, this.config.guestAccessDays),
       );
+      if (renewed === undefined) {
+        throw idempotencyKeyReused();
+      }
+      order = renewed;
       accessToken = derived.token;
     }
     const view = await this.views.view(tx, order, request.locale);

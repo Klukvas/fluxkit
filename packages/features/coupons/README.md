@@ -202,7 +202,7 @@ to a role with `orders.read` (owner, manager); the viewer has no entry.
   a changed percentage: `cart_changed`; no order), last-use contention serialized by the host's use lock, the per-customer limit for
   guests and the release of a use; the admin routes for owner, manager and viewer through the real guard, CSRF, validation, targets and
   removed targets, revision, limits below uses, soft delete, the edit-vs-placement wait, the fair coupon key (a stream of placements cannot
-  starve an edit), a use committed while a limit edit waits, the use list and the report (`coupons-admin*.spec.ts`); clock and TTL after
+  starve an edit), a use committed while a limit edit waits, attached guest redemptions counted in the total but not a per-customer limit, the use list and the report (`coupons-admin*.spec.ts`); clock and TTL after
   the coupon-lock wait, rollback, paid cancellation, a category move holding the tree lock (`coupons-lifecycle.spec.ts`); same-customer
   contention on a per-customer limit (`coupons-limits.spec.ts`); a deferred expiry with a late success and a late refund keep the use, a
   LiqPay-shaped single partial refund capped by the discounted total and a 100 % code's zero total (`coupons-payments.spec.ts`); removing

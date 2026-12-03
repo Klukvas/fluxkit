@@ -76,6 +76,7 @@ describe("email routing migration 0018 (real disposable Postgres)", () => {
     const routeDown = await readFile(`${folder}/0021_email_route_mode.down.sql`, "utf8");
     for (let pass = 0; pass < 2; pass += 1) {
       // The newer migration goes first: the migrator re-applies only what follows the newest journal row.
+      await pool.query(await readFile(`${folder}/0035_guest_order_attach.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0033_customer_optional_names.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0032_manual_cod.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0031_cod_bank_profile_pins.down.sql`, "utf8"));

@@ -2,6 +2,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { findForbiddenExportKeys, PERSONAL_DATA_EXPORT_FORMAT } from "@fluxkit/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ProblemBody } from "../../common/problem.filter.js";
+import { attachOrderForTest } from "../../test/attach-order-for-test.js";
+import { customerCookieOf } from "../../test/customer-http.js";
+import { createTestCustomer, deleteTestCustomers } from "../../test/customer-fixtures.js";
 import { http } from "../../test/http.js";
 import { Shopper } from "../../test/shopper.js";
 import { ShipmentWorld, TEST_POINT_REF } from "../../test/shipment-world.js";
@@ -121,6 +124,45 @@ describe("personal data export and the admin privacy requests (privacy plan step
     it("needs a customer session", async () => {
       const anonymous = new Shopper(owner().baseUrl);
       expect((await anonymous.get("/store/account/data-export")).status).toBe(401);
+    });
+
+    it("exports an attached order once without changing legacy verified-address scope", async () => {
+      const email = `privacy-attached-${runId}@example.test`;
+      const account = await createTestCustomer(world.orders.db, { email, password: PASSWORD });
+      try {
+        const now = world.clock.now();
+        await world.pool.query("update customer set email_verified_at = $2 where id = $1", [
+          account.id,
+          now,
+        ]);
+        const attached = await pickupOrder(email);
+        const unattached = await pickupOrder(email);
+        await attachOrderForTest(world.pool, attached.id, account.id, now);
+        const login = await http(owner().baseUrl, "POST", "/store/account/login", {
+          body: { email, password: PASSWORD },
+        });
+        expect(login.status).toBe(200);
+        const result = await http<ExportDoc>(owner().baseUrl, "GET", "/store/account/data-export", {
+          headers: { cookie: customerCookieOf(login) ?? "" },
+        });
+        expect(result.status).toBe(200);
+        expect(result.body.account).toMatchObject({
+          emailVerifiedAt: now.toISOString(),
+          emailConfirmedInSessionAt: null,
+        });
+        expect(result.body.orders).toHaveLength(2);
+        expect(result.body.orders).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              number: attached.number,
+              customerAttachedAt: now.toISOString(),
+            }),
+            expect.objectContaining({ number: unattached.number, customerAttachedAt: null }),
+          ]),
+        );
+      } finally {
+        await deleteTestCustomers(world.orders.db, [account.id]);
+      }
     });
 
     it("downloads the member's account, own orders and guest orders with the same email, never a stranger's", async () => {

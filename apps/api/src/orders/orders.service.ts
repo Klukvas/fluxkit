@@ -31,6 +31,7 @@ import { accessTokenMatches } from "./access-token.js";
 import { CodAttentionService } from "./cod/cod-attention.service.js";
 import { decideCodDispatch, type CodDispatchRefusal } from "./cod/cod-dispatch.js";
 import { CodRepository } from "./cod/cod.repository.js";
+import { hasGuestAccess } from "./guest-access.js";
 import {
   OrderStockEffects,
   TransitionRefused,
@@ -564,7 +565,7 @@ export class OrdersService implements OrderPaymentsPort {
     return (
       order !== undefined &&
       matches &&
-      order.customerId === null &&
+      hasGuestAccess(order) &&
       order.accessExpiresAt !== null &&
       isGuestAccessCurrent(order.accessExpiresAt, now)
     );

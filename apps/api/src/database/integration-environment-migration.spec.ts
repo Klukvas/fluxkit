@@ -163,6 +163,7 @@ describe("credential environment and immutable lifecycle migration 0022 (real Po
     }
     await pool.query("delete from integration_credential_version where id=$1", [id]);
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(await readFile(`${folder}/0035_guest_order_attach.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0033_customer_optional_names.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0032_manual_cod.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0031_cod_bank_profile_pins.down.sql`, "utf8"));
