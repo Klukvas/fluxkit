@@ -11,6 +11,8 @@ import { ensureMigrated } from "../test/migrate.js";
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0032_manual_cod";
+const optionalNamesTag = "0033_customer_optional_names";
+const addressTag = "0034_customer_address";
 const parcelColumns = [
   "declared_value_amount",
   "weight_grams",
@@ -28,7 +30,7 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
   beforeAll(async () => {
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
     const journal = await readJournal(migrationsFolder);
-    expect(journal.at(-2)?.tag).toBe(tag);
+    expect(journal.slice(-3).map(({ tag }) => tag)).toEqual([tag, optionalNamesTag, addressTag]);
     times = journal.map(({ when }) => String(when));
   });
 
@@ -107,17 +109,19 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
   }
 
   it("runs up/down/up/down, backfills COD only, and preserves API parcels and its journal neighbors", async () => {
+    const addressDown = await readFile(`${migrationsFolder}/${addressTag}.down.sql`, "utf8");
     const optionalNamesDown = await readFile(
-      `${migrationsFolder}/0033_customer_optional_names.down.sql`,
+      `${migrationsFolder}/${optionalNamesTag}.down.sql`,
       "utf8",
     );
+    await pool.query(addressDown);
     await pool.query(optionalNamesDown);
     await pool.query(down);
     const cod = await order("cod");
     const other = await order(null);
     await method();
     await apiShipment(cod);
-    const previous = times.slice(0, -2);
+    const previous = times.slice(0, -3);
 
     for (let pass = 0; pass < 2; pass += 1) {
       expect(await journalTimes()).toEqual(previous);
@@ -139,6 +143,7 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
       expect((await pool.query("select origin, weight_grams from public.shipment")).rows).toEqual([
         { origin: "api", weight_grams: 1 },
       ]);
+      await pool.query(addressDown);
       await pool.query(optionalNamesDown);
       await pool.query(down);
     }

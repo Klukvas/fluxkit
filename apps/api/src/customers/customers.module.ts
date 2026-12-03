@@ -1,5 +1,10 @@
 import { Module, RequestMethod, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
 import type { NextFunction, Request, Response } from "express";
+import { StoreModule } from "../catalog/store/store.module.js";
+import { ShippingStoreModule } from "../shipping/store/shipping-store.module.js";
+import { SavedAddressController } from "./addresses/saved-address.controller.js";
+import { SavedAddressService } from "./addresses/saved-address.service.js";
+import { SavedAddressPersistenceModule } from "./addresses/saved-address.persistence.module.js";
 import { markStoreAccountResponseUncacheable } from "../common/store-path.js";
 import { EmailAuthModule } from "../email/auth/index.js";
 import { AccountDataController } from "./account/account-data.controller.js";
@@ -26,15 +31,17 @@ function storeAccountNoStore(request: Request, response: Response, next: NextFun
  * `RateLimitModule`, `EmailOutboxModule` (outbox, sender), `CommonModule` (locales) and the database.
  */
 @Module({
-  imports: [EmailAuthModule],
+  imports: [EmailAuthModule, StoreModule, ShippingStoreModule, SavedAddressPersistenceModule],
   controllers: [
     AccountController,
+    SavedAddressController,
     AccountEmailController,
     AccountDataController,
     AdminCustomersController,
   ],
   providers: [
     CustomerRepository,
+    SavedAddressService,
     CustomerAccountService,
     AccountEmailService,
     EmailDeliveryGuard,

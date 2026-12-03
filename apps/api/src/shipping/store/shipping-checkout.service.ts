@@ -37,6 +37,7 @@ import {
   offeredMethods,
   toShippingOption,
 } from "./shipping-options.service.js";
+import { pickupDestination, type PickupDestination } from "./pickup-point-resolver.js";
 import { SHIPPING_STORE_LIMITS } from "./shipping-store-limits.js";
 import type { ShippingChanged, ShippingOption } from "./shipping-store.schemas.js";
 import {
@@ -276,8 +277,9 @@ export class ShippingCheckoutService {
     decision: Extract<ShippingDecision, { kind: "priced" }>,
     discountAmount = 0,
     cod = false,
-  ): Promise<void> {
+  ): Promise<PickupDestination | null> {
     const { method, point, adjustment } = decision;
+    const destination = point === null ? null : pickupDestination(point);
     if (cod) {
       await this.recheckCodMethod(
         tx,
@@ -299,17 +301,7 @@ export class ShippingCheckoutService {
         currency: decision.price.currency,
         payer: decision.payer,
         estimatedCarrierAmount: decision.estimate?.amount ?? null,
-        destination:
-          point === null
-            ? null
-            : {
-                providerRef: point.ref,
-                number: point.number,
-                kind: point.kind,
-                cityRef: point.cityRef,
-                cityName: point.cityName,
-                description: point.description,
-              },
+        destination,
       });
     } catch (error) {
       // The method was deleted after it was read (an admin delete never waits for a checkout that has not inserted yet).
@@ -327,6 +319,7 @@ export class ShippingCheckoutService {
       includedInPrice: adjustment.includedInPrice,
       source: adjustment.source,
     });
+    return destination;
   }
 
   private async recheckCodMethod(

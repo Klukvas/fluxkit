@@ -19,6 +19,7 @@ export type { CheckoutBody } from "./orders.schemas.js";
 export interface CheckoutInput {
   readonly email: string;
   readonly paymentMethod?: string;
+  readonly saveAddress?: boolean;
   readonly phone: string;
   readonly firstName: string;
   readonly lastName: string;
@@ -190,6 +191,7 @@ export function parseCheckoutInput(
   }
   return {
     email,
+    ...(body.saveAddress === true ? { saveAddress: true } : {}),
     ...(body.paymentMethod === undefined ? {} : { paymentMethod: body.paymentMethod }),
     phone,
     firstName,

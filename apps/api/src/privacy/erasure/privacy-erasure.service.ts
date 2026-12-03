@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, count, eq, inArray } from "drizzle-orm";
 import {
   decideErasure,
   planOrderAnonymisation,
@@ -15,6 +15,7 @@ import { ProblemException } from "../../common/problem.js";
 import type { Transaction } from "../../common/transaction.js";
 import {
   customer,
+  customerAddress,
   emailMessage,
   emailSuppression,
   emailWebhookReceipt,
@@ -37,6 +38,7 @@ export interface ErasureResult {
   readonly ordersAnonymised: number;
   readonly mailDeleted: number;
   readonly customerDeleted: boolean;
+  readonly savedAddressesDeleted: number;
   readonly orderNumbers: readonly string[];
   readonly customerId?: string;
 }
@@ -86,7 +88,7 @@ interface Gathered {
  * order: the customer row, then the subject's orders by id, then the subject's mail rows. Under the locks it re-reads
  * every status, asks core `decideErasure` and either refuses with every blocker (nothing changed) or anonymises the
  * contact fields of each order with core `planOrderAnonymisation`, deletes the mail rows and deletes the customer row
- * (sessions, cart and tokens cascade; `sales_order.customer_id` becomes NULL). Orders, lines, totals, payments, refunds,
+ * (sessions, cart, tokens and saved addresses cascade; `sales_order.customer_id` becomes NULL). Orders, lines, totals, payments, refunds,
  * shipments and journals are never deleted or changed beyond the contact fields.
  */
 @Injectable()
@@ -295,7 +297,13 @@ export class PrivacyErasureService {
         .where(eq(emailSuppression.toAddress, subject.scope.guestEmail));
     }
     let customerDeleted = false;
+    let savedAddressesDeleted = 0;
     if (subject.customer !== undefined) {
+      const [addresses] = await tx
+        .select({ value: count() })
+        .from(customerAddress)
+        .where(eq(customerAddress.customerId, subject.customer.id));
+      savedAddressesDeleted = addresses?.value ?? 0;
       const deleted = await tx
         .delete(customer)
         .where(eq(customer.id, subject.customer.id))
@@ -306,6 +314,7 @@ export class PrivacyErasureService {
       ordersAnonymised: anonymised.length,
       mailDeleted: gathered.mailIds.length,
       customerDeleted,
+      savedAddressesDeleted,
       orderNumbers: anonymised.sort(),
       ...(subject.customer === undefined ? {} : { customerId: subject.customer.id }),
     };

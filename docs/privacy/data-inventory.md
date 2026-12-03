@@ -52,6 +52,10 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `customer` | `password_hash` | secret hash (H) | D2 | excluded | delete_row | A hash is never exported. |
 | `customer` | `is_active`, `email_verified_at`, `last_login_at`, `password_changed_at`, `created_at`, `updated_at` | pseudonymous (Q) | D2 | included | delete_row |  |
 | `customer` | `failed_login_count`, `locked_until` | pseudonymous (Q) | D2 | excluded | delete_row | Operational login-protection state, not data the person supplied. |
+| `customer_address` | `address` | personal (P) | D27 | included | cascade | A saved delivery place, without recipient details. |
+| `customer_address` | `pickup_point` | personal (P) | D27 | included | cascade | A habitual branch can locate a person. Carrier refs are not exported. |
+| `customer_address` | `id`, `customer_id`, `dedup_key` | pseudonymous (Q) | D27 | excluded | cascade | Internal identifiers and the deduplication digest are never exported. |
+| `customer_address` | `kind`, `provider_code`, `is_default`, `last_used_at`, `created_at`, `updated_at` | pseudonymous (Q) | D27 | included | cascade |  |
 | `customer_auth_token` | `id`, `purpose`, `created_at`, `expires_at`, `used_at` | none | D4 | not_applicable | not_applicable |  |
 | `customer_auth_token` | `customer_id` | pseudonymous (Q) | D4 | excluded | cascade | Operational record; the account email is exported from the customer row. |
 | `customer_auth_token` | `token_hash` | secret hash (H) | D4 | excluded | cascade | A hash is never exported. |
@@ -203,3 +207,4 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | D24 | No personal data (catalog, pricing, inventory, shipping methods, search, health) | Not applicable |
 | D25 | Accountability (L, LI) | Requests 1095 days after completion, audit events 365 days; only when `ORDER_CONTACT_RETENTION_DAYS` is set (job 12) |
 | D26 | Provider credentials of the shop (C, LI) | Credential envelopes until eligible candidate retirement (unused candidates strictly older than 90 days: bounded system cleanup); version tombstones and permanent encrypted merchant baselines stay. Rewrap preserves identities; dependency counts expose no shopper data (ADR 0058, ADR 0060) |
+| D27 | Saved delivery addresses: address book for future orders (basis documented by the shop) | Until the customer deletes the entry or the account |

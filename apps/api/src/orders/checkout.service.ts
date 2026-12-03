@@ -96,7 +96,11 @@ export class CheckoutService {
       throw validationFailed([{ path: "Idempotency-Key", code: "invalid_idempotency_key" }]);
     }
     const idempotencyKey = request.idempotencyKey.toLowerCase();
-    const input = parseCheckoutInput(request.body, request.accountEmail);
+    const { saveAddress, ...body } = request.body;
+    const input = parseCheckoutInput(
+      request.owner.kind === "customer" && saveAddress === true ? { ...body, saveAddress } : body,
+      request.accountEmail,
+    );
     const locale = this.store.resolveLocale(input.requestedLocale);
     const prepared = await this.prepareShipping(idempotencyKey, input);
     return retryOnDeadlock(
@@ -170,7 +174,7 @@ export class CheckoutService {
     prepared: PreparedShipping,
   ): Promise<CheckoutOutcome> {
     const now = this.clock.now();
-    const cart = await this.lockCart(tx, owner);
+    const cart = await this.lockCart(tx, owner, input.saveAddress === true);
     const fingerprint = this.fingerprintOf(cart, input, locale);
 
     // Before any live definition lookup, clock check or use count (discounts plan 6.1 step 1).
@@ -245,6 +249,7 @@ export class CheckoutService {
   ): string {
     return requestFingerprint({
       cartId: cart?.id ?? "",
+      ...(input.saveAddress === true ? { saveAddress: true } : {}),
       ...(input.paymentMethod === undefined ? {} : { paymentMethod: input.paymentMethod }),
       email: input.email,
       phone: input.phone,
@@ -346,9 +351,13 @@ export class CheckoutService {
   }
 
   /** The cart row of the owner, locked, expired or not (an expired cart only has no lines for ordering). */
-  private async lockCart(tx: Transaction, owner: CartOwner): Promise<CartRow | undefined> {
+  private async lockCart(
+    tx: Transaction,
+    owner: CartOwner,
+    maySaveAddress: boolean,
+  ): Promise<CartRow | undefined> {
     if (owner.kind === "customer") {
-      if (!(await this.carts.keyShareCustomer(owner.customerId, tx))) {
+      if (!(await this.carts.lockCustomerForCheckout(owner.customerId, tx, maySaveAddress))) {
         return undefined;
       }
       return this.carts.lockByCustomerId(owner.customerId, tx);

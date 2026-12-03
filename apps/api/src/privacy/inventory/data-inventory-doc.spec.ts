@@ -80,6 +80,11 @@ const ROW_FACTS: Readonly<Record<string, { purpose: string; retention: string }>
     retention:
       "Credential envelopes until eligible candidate retirement (unused candidates strictly older than 90 days: bounded system cleanup); version tombstones and permanent encrypted merchant baselines stay. Rewrap preserves identities; dependency counts expose no shopper data (ADR 0058, ADR 0060)",
   },
+  D27: {
+    purpose:
+      "Saved delivery addresses: address book for future orders (basis documented by the shop)",
+    retention: "Until the customer deletes the entry or the account",
+  },
 };
 
 const CLASS_LABELS: Readonly<Record<ColumnEntry["class"], string>> = {

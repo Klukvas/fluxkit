@@ -1,7 +1,8 @@
-# Contract: storefront checkout config (phone keys, popular cities)
+# Contract: storefront checkout config (phone keys, popular cities, address-book preference)
 
-Status: draft (added 2026-12-03 with the phone country picker; `popularCities` added the same day with the city chips; the orchestrator approved both config
-additions on the owner's behalf). Only the keys below are contract. The rest of `CheckoutConfig` (`allowedShippingCountries`, `defaultCountry`, `addressFields`) stays internal until it is listed here.
+Status: draft (added 2026-12-03 with the phone country picker; `popularCities` added the same day with the city chips, and the
+address-book preference with saved addresses; the orchestrator approved these config additions on the owner's behalf). Only the keys
+below are contract. The rest of `CheckoutConfig` (`allowedShippingCountries`, `defaultCountry`, `addressFields`) stays internal until it is listed here.
 Covered by SemVer: a new key is minor, renaming or removing a key is major with a note in `docs/migrations/`. Default values are NOT contract.
 
 ## File
@@ -39,3 +40,14 @@ clearing or editing the chosen city shows them again.
 - The national input mask: `NATIONAL_PHONE_FORMATS` in `lib/phone.ts` (a country convention, not shop config; UA only, other countries format with `AsYouType`).
 - The server rule for a phone (`normalizePhone` in core): unchanged by these keys.
 - Which settlements a carrier knows and how it names them: the provider plugin's city search (unchanged by `popularCities`).
+
+
+## Saving an address at checkout
+
+`apps/storefront/src/config/checkout-preferences.ts` exports data-only `checkoutPreferences`.
+
+| Key | Type | Template default | Meaning |
+|---|---|---|---|
+| `saveAddressDefaultChecked` | `boolean` | `false` | Initial save-address checkbox for signed-in shoppers placing an order for delivery. A restored draft choice takes precedence. The box is hidden for digital orders and store pickup, and disabled when the loaded book is full. A new request includes `saveAddress: true` only when the box is eligible, checked and the book is not known to be full. An unchanged retry keeps the original request and idempotency key even if capacity changes. |
+
+A client overlay may replace this file. Remembering a place for later orders is a separate purpose from fulfilling the current order. Before preselecting the option, document the shop's basis, retention and how shoppers can remove their saved addresses. See [ADR 0069](../adr/0069-saved-customer-addresses.md).

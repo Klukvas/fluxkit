@@ -21,6 +21,12 @@ import {
   updateAccountBody,
   verifyEmailBody,
 } from "./testing/store-shapes/accounts.js";
+import {
+  createSavedAddressBody,
+  patchSavedAddressBody,
+  savedAddress,
+  savedAddressBook,
+} from "./testing/store-shapes/addresses.js";
 import { addCartItemBody, cart, setQuantityBody } from "./testing/store-shapes/cart.js";
 import {
   categoryList,
@@ -85,10 +91,11 @@ type CurrentIntent<T> = T extends Order
       ? Omit<T, "order"> & { order: Order & { paymentMethod: string | null } }
       : T;
 
-type CurrentResponse<N extends OperationName> =
-  DataOf<N> extends {
-    items: readonly { listingKey?: string; listingOption?: unknown }[];
-  }
+type CurrentResponse<N extends OperationName> = N extends "getDataExport"
+  ? DataOf<N> & Required<Pick<DataOf<"getDataExport">, "addresses">>
+  : DataOf<N> extends {
+        items: readonly { listingKey?: string; listingOption?: unknown }[];
+      }
     ? CurrentListingPage<DataOf<N>>
     : CurrentIntent<DataOf<N>>;
 const RESPONSE_SHAPES: { [N in OperationName]: Shape<CurrentResponse<N>> } = {
@@ -96,6 +103,10 @@ const RESPONSE_SHAPES: { [N in OperationName]: Shape<CurrentResponse<N>> } = {
   login: authResult,
   logout: "none",
   getAccount: accountResult,
+  listSavedAddresses: savedAddressBook,
+  createSavedAddress: savedAddress,
+  patchSavedAddress: savedAddress,
+  deleteSavedAddress: "none",
   updateAccount: accountResult,
   changePassword: "none",
   getDataExport: personalDataExport,
@@ -143,6 +154,10 @@ const REQUEST_SHAPES: { [N in OperationName]: ShapeNode | null } = {
   login: loginBody,
   logout: null,
   getAccount: null,
+  listSavedAddresses: null,
+  createSavedAddress: createSavedAddressBody,
+  patchSavedAddress: patchSavedAddressBody,
+  deleteSavedAddress: null,
   updateAccount: updateAccountBody,
   changePassword: changePasswordBody,
   getDataExport: null,
