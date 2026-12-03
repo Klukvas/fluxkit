@@ -106,7 +106,11 @@ import {
 import { CheckoutSection } from "./checkout-section";
 import { CheckoutAddressFields } from "./checkout-address-fields";
 import { useCheckoutSections } from "./use-checkout-sections";
-import { initialSaveAddressValue, SAVE_ADDRESS_FIELD } from "../lib/checkout-save-address";
+import {
+  initialSaveAddressValue,
+  SAVE_ADDRESS_FIELD,
+  wantsToSaveAddress,
+} from "../lib/checkout-save-address";
 import { SaveAddressCheckbox } from "./save-address-checkbox";
 import { SavedAddressChoice } from "./saved-address-choice";
 import { useSavedAddresses } from "./use-saved-addresses";
@@ -437,7 +441,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   deliveryActive={deliveryActive}
                 />
               ) : null}
-              {deliveryUnknown ? null : props.saveAddressCheckbox}
+              {props.saveAddressCheckbox}
             </CheckoutSection>
           ) : null}
 
@@ -741,6 +745,13 @@ export function CheckoutPage({
     methodCode,
     onIdentityLost: clearOwnedValues,
   });
+  const saveAddressContext = {
+    signedIn: signedIn && draftRestored,
+    requiresShipping: wantsDelivery && (answer !== null || shippingState.failure !== null),
+    deliveryMode: mode,
+    addressBookFull: savedAddresses.addressBookFull,
+  };
+  const saveAddressChecked = wantsToSaveAddress(saveAddressContext, values[SAVE_ADDRESS_FIELD]);
   const { canWriteDraft } = savedAddresses;
   useEffect(() => {
     if (!draftRestored || !canWriteDraft()) return;
@@ -840,13 +851,8 @@ export function CheckoutPage({
       }
       saveAddressCheckbox={
         <SaveAddressCheckbox
-          context={{
-            signedIn,
-            requiresShipping,
-            deliveryMode: mode,
-            addressBookFull: savedAddresses.addressBookFull,
-          }}
-          checked={values[SAVE_ADDRESS_FIELD] === "true"}
+          context={saveAddressContext}
+          checked={saveAddressChecked}
           onChange={(checked) => changeValue(SAVE_ADDRESS_FIELD, String(checked))}
           t={t}
         />
@@ -922,9 +928,14 @@ export function CheckoutPage({
             );
             if (!phone.ok) return phoneFailure("phone", phone.problem);
             const result = await checkout.submit(
-              { ...submitted, phone: phone.e164, [SHIPPING_METHOD_FIELD]: methodCode },
               {
-                signedIn: accountStore.getState().session.status === "signedIn",
+                ...submitted,
+                phone: phone.e164,
+                [SHIPPING_METHOD_FIELD]: methodCode,
+                [SAVE_ADDRESS_FIELD]: String(saveAddressChecked),
+              },
+              {
+                signedIn,
                 ...(savedAddresses.addressBookFull ? { addressBookFull: true } : {}),
               },
             );

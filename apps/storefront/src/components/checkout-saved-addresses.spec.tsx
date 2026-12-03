@@ -1,6 +1,7 @@
 import type { SavedAddress } from "@fluxkit/api-client";
 import { createTranslator, type Locale } from "@fluxkit/ui";
 import type { EffectCallback, FormEvent, ReactElement, SetStateAction } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAccountStore, type AccountStore } from "../lib/account-store";
 import { createCartStore, type CartStore } from "../lib/cart-store";
@@ -22,11 +23,12 @@ import {
 } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
 import { CheckoutPage, type CheckoutPageViewProps } from "./checkout-page";
+import type { SaveAddressCheckbox } from "./save-address-checkbox";
 import { SavedAddressChoice } from "./saved-address-choice";
 import { findElements } from "./test-helpers";
 
 // Like the checkout-sections specs, drive the real component callbacks and effect lifetimes
-// without a DOM. Fetch and the tab's storage are the only application boundaries substituted.
+// without a DOM. Fetch, tab storage and the shop's preference are the substituted boundaries.
 const hooks = vi.hoisted(() => ({
   slots: [] as unknown[],
   cursor: 0,
@@ -77,6 +79,18 @@ vi.mock("react", async (original) => {
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+const preferences = vi.hoisted(() => ({ defaultChecked: undefined as boolean | undefined }));
+vi.mock("../config/checkout-preferences", async (original) => {
+  const { checkoutPreferences } = await original<typeof import("../config/checkout-preferences")>();
+  return {
+    checkoutPreferences: {
+      get saveAddressDefaultChecked() {
+        return preferences.defaultChecked ?? checkoutPreferences.saveAddressDefaultChecked;
+      },
+    },
+  };
+});
 
 let locale: Locale;
 let cart: CartStore;
@@ -138,6 +152,7 @@ afterEach(() => {
   unmount();
   vi.unstubAllGlobals();
   router.replace.mockReset();
+  preferences.defaultChecked = undefined;
 });
 
 function draw() {
@@ -168,6 +183,10 @@ function selectNew(view: ReturnType<typeof draw>) {
   );
   expect(radio).toBeDefined();
   (radio?.props.onChange as () => void)();
+}
+
+function saveCheckbox(view: ReturnType<typeof draw>) {
+  return view.saveAddressCheckbox as ReactElement<Parameters<typeof SaveAddressCheckbox>[0]>;
 }
 
 function setup() {
@@ -239,6 +258,51 @@ function setup() {
 }
 
 describe("checkout saved-address interactions", () => {
+  it("does not send the shop's opt-in default while revalidating an opted-out account", async () => {
+    preferences.defaultChecked = true;
+    const { mount, pump, accountReads, checkouts, tab } = setup();
+    const { view } = await mount(ada);
+    expect(saveCheckbox(view).props.checked).toBe(true);
+    saveCheckbox(view).props.onChange(false);
+    await pump();
+    expect(tab.get(CHECKOUT_DRAFT_KEY)).toContain('"saveAddress":"false"');
+
+    unmount(); // The checkout remounts while the layout still holds Ada's cached account.
+    const pending = await pump();
+    expect(accountReads().at(-1)?.init.cache).toBe("no-store");
+    expect(renderToStaticMarkup(pending.saveAddressCheckbox)).toBe("");
+    for (const [field, value] of Object.entries({
+      email: ada.email,
+      phone: "+380501234567",
+      firstName: "Ada",
+      lastName: "Example",
+      "shippingAddress.city": "Kyiv",
+      [LINE1]: STREET,
+    })) {
+      pending.onValueChange(field, value);
+    }
+    await pump(); // Let the changed delivery values schedule payment discovery.
+    const ready = await pump();
+    const submit = ready.onSubmit({
+      preventDefault: vi.fn(),
+    } as unknown as FormEvent<HTMLFormElement>);
+    await vi.waitFor(() => {
+      expect(draw().failure).toBeNull();
+      expect(checkouts()).toHaveLength(1);
+    });
+    const request = checkouts()[0];
+    request?.fail(new TypeError("Failed to fetch"));
+    await submit;
+    expect(request?.body).toMatchObject({ email: ada.email });
+    expect(request?.body).not.toHaveProperty("saveAddress");
+
+    accountReads()
+      .at(-1)
+      ?.answer(json({ customer: ada }));
+    await settle();
+    expect(saveCheckbox(await pump()).props.checked).toBe(false);
+  });
+
   it("revalidates before restoring an owned draft when navigation keeps the cached account", async () => {
     const { mount, books, pump, accountReads, tab } = setup();
     await mount(ada);
@@ -474,14 +538,18 @@ describe("checkout saved-address interactions", () => {
     expect(router.replace).toHaveBeenCalledWith("/en/account/orders/7K3M-9QX2");
   });
 
-  it("reuses the unchecked wire body after a checked submit at capacity and a reload", async () => {
+  it.each([true, false])("reuses the unchecked retry body (default %s)", async (defaultChecked) => {
+    preferences.defaultChecked = defaultChecked;
     const { mount, books, checkouts, pump } = setup();
     const { view } = await mount(ada);
     view.onValueChange("shippingAddress.city", "Kyiv");
     view.onValueChange(LINE1, STREET);
     await pump();
     unmount();
-    const ready = (await mount(ada)).view;
+    const restored = (await mount(ada)).view;
+    expect(saveCheckbox(restored).props.checked).toBe(defaultChecked);
+    saveCheckbox(restored).props.onChange(false);
+    const ready = await pump();
     const submit = (page: typeof view) =>
       page.onSubmit({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>);
     const first = submit(ready);
@@ -492,7 +560,7 @@ describe("checkout saved-address interactions", () => {
     checkouts()[0]?.fail(new TypeError("Failed to fetch"));
     await first;
 
-    (await pump()).onValueChange("saveAddress", "true");
+    saveCheckbox(await pump()).props.onChange(true);
     books()[1]?.answer(book([saved], 1));
     await settle();
     const full = await pump();

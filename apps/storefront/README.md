@@ -488,6 +488,7 @@ The storefront side of `docs/adr/0032-online-payments.md` (decision 6), ADR 0059
 - `/{locale}/account/addresses` (My addresses) is a private account section. Add a courier address or a pickup point from an offered carrier, edit it, set one entry as default or delete it after confirmation.
 - Signed-in checkout offers addresses that fit the chosen delivery. It prefills the fitting default or first fitting entry only when saved draft values or shopper edits have not taken precedence. The book stays in memory. Applied delivery values and the checkbox use the bounded checkout draft. My addresses uses the active courier countries from the book regardless of cart contents, with the configured country list as fallback when no courier is active.
 - Saving is off by default in the template. See [checkout preferences](../../docs/contracts/checkout-config.md#saving-an-address-at-checkout) for client overlays.
+- Checkout offers and submits the save preference only after the account is confirmed and the draft is restored. The shop default never opts in a shopper while that check is pending.
 
 ## Your data, legal pages and cookies (privacy plan step 10)
 
