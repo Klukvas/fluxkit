@@ -288,7 +288,7 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
 
   it("uses sessionStorage only for checkout/payment attempts, hand-off and draft; localStorage only for the demo seen key; no other cookies", () => {
     const storage = sources.filter((file) => /\bsessionStorage\b/.test(code(file.text)));
-    // Each of these three islands makes its storage once, through the probing helper, in the browser; the checkout draft
+    // The islands obtain storage through the probing helper in the browser; the checkout draft
     // (review SQ-05) is reached only through `browserCheckoutDraftStorage` of `lib/checkout-draft.ts`.
     expect(storage.map((file) => file.path).sort()).toEqual(
       [
@@ -552,6 +552,7 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
         join("components", "payment-return-page.tsx"),
         join("components", "payment-section.tsx"),
         join("lib", "payment-attempt.ts"),
+        join("lib", "payment-autostart.ts"),
         join("lib", "payment-handoff.ts"),
         join("lib", "payment-method-change.ts"),
         join("lib", "payment-method-name.ts"),
@@ -626,9 +627,11 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
     expect(callers.map((file) => file.path).sort()).toEqual(
       [join("components", "order-payment.tsx"), join("lib", "payment-redirect.ts")].sort(),
     );
-    // The island passes the url the store hands it (the store got it from the API's answer or the order view).
+    // While active, the island passes the URL the store hands it unchanged (from the API's answer or the order view).
     const island = sources.find((file) => file.path === join("components", "order-payment.tsx"));
-    expect(code(island?.text ?? "")).toMatch(/navigate: \(url\) => goToProvider\(window, url\)/);
+    expect(code(island?.text ?? "")).toMatch(
+      /navigate: \(url\) => active && goToProvider\(window, url\)/,
+    );
     expect(code(island?.text ?? "")).not.toMatch(
       /location\.(search|hash)|URLSearchParams|useSearchParams/,
     );
