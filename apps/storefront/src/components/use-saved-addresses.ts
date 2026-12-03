@@ -11,7 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 import { checkoutConfig } from "../config/checkout";
-import type { AccountStore } from "../lib/account-store";
+import { isConfirmedSession, type AccountStore } from "../lib/account-store";
 import { checkoutDraftOwner } from "../lib/checkout-draft";
 import { COUNTRY_FIELD, type CheckoutValues } from "../lib/checkout-form";
 import { failureFromThrown } from "../lib/failure";
@@ -112,7 +112,7 @@ export function useSavedAddresses({
   // The initial automatic choice is not a switch. Later changes, including a different carrier for the
   // same method code, invalidate a pending read even if the shopper did not click a method radio.
   useEffect(() => {
-    if (methodKey === null) return;
+    if (!draftRestored || methodKey === null) return;
     if (previousMethod.current !== null && previousMethod.current !== methodKey) {
       revision.current++;
       prefillTried.current = true;
@@ -120,7 +120,7 @@ export function useSavedAddresses({
       if (accountId !== null) setValues((current) => blankDelivery(current, "pickup_point"));
     }
     previousMethod.current = methodKey;
-  }, [accountId, methodKey, setValues]);
+  }, [accountId, draftRestored, methodKey, setValues]);
 
   useEffect(() => {
     if (accountId === null) return;
@@ -128,7 +128,13 @@ export function useSavedAddresses({
     const controller = new AbortController();
     const stamp = { accountId, revision: revision.current };
     const stop = account.subscribe(() => {
-      if (accountIdOf(account) === accountId || controller.signal.aborted) return;
+      const { session } = account.getState();
+      if (
+        !isConfirmedSession(session) ||
+        checkoutDraftOwner(session) === accountId ||
+        controller.signal.aborted
+      )
+        return;
       controller.abort();
       revision.current++;
       prefillTried.current = false;

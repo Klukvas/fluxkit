@@ -28,6 +28,12 @@ export type SessionState =
   | { status: "signedIn"; customer: Customer }
   | { status: "error" };
 
+export type ConfirmedSession = Extract<SessionState, { status: "guest" | "signedIn" }>;
+
+export function isConfirmedSession(session: SessionState): session is ConfirmedSession {
+  return session.status === "guest" || session.status === "signedIn";
+}
+
 export interface AccountState {
   session: SessionState;
   /** From the last sign-in or registration, shown once as a dismissible notice. */
@@ -153,10 +159,10 @@ export function createAccountStore(options: AccountStoreOptions): AccountStore {
     },
     start() {
       if (started) return;
-      started = true;
       void store.refresh();
     },
     async refresh() {
+      started = true;
       const mine = (seq += 1);
       const answer = await send(() => client.getAccount(NO_STORE));
       if (isFailure(answer)) {

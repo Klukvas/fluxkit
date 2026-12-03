@@ -136,6 +136,7 @@ export function prefillFromCustomer(
   customer: Customer,
   /** `checkoutConfig.phoneDefaultCountry`: the shop's config decides, never a default here. */
   phoneCountry: CountryCode,
+  editedFields?: ReadonlySet<string>,
 ): CheckoutValues {
   const fromAccount: CheckoutValues = {
     email: customer.email,
@@ -145,7 +146,7 @@ export function prefillFromCustomer(
   };
   const next = { ...values };
   for (const [path, value] of Object.entries(fromAccount)) {
-    if ((next[path] ?? "") === "") next[path] = value;
+    if (!editedFields?.has(path) && (next[path] ?? "") === "") next[path] = value;
   }
   return next;
 }

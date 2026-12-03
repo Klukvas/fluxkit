@@ -210,8 +210,12 @@ export function createAttemptManager(options: {
       kept !== null &&
       (suppressed || kept.saveAddressSuppressed === true) &&
       (await matches(kept, withoutSave))
-    )
+    ) {
+      if (suppressed && kept.saveAddressSuppressed !== true) {
+        write({ ...kept, saveAddressSuppressed: true });
+      }
       return { key: kept.key, body: withoutSave };
+    }
 
     const salt = crypto.randomUUID();
     const submitted = suppressed ? withoutSave : body;

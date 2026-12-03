@@ -1,5 +1,5 @@
 import type { CountryCode } from "libphonenumber-js/min";
-import type { AccountStore, SessionState } from "./account-store";
+import { isConfirmedSession, type AccountStore, type SessionState } from "./account-store";
 import { restorePhoneFieldText } from "./phone";
 
 /**
@@ -69,7 +69,9 @@ export function clearDraftWhenSessionEnds(
 ): () => void {
   let owner = checkoutDraftOwner(account.getState().session);
   return account.subscribe(() => {
-    const now = checkoutDraftOwner(account.getState().session);
+    const { session } = account.getState();
+    if (!isConfirmedSession(session)) return;
+    const now = checkoutDraftOwner(session);
     if (owner !== null && owner !== now) clear();
     owner = now;
   });

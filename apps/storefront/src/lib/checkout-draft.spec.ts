@@ -158,6 +158,8 @@ describe("checkout draft (review SQ-05: the language switch must not wipe the fo
     set(signedIn);
     set(signedIn);
     expect(cleared).toBe(0);
+    set({ status: "error" });
+    expect(cleared).toBe(0);
     set({ status: "signedIn", customer: customer({ id: "another" }) });
     expect(cleared).toBe(1);
     set(guest);

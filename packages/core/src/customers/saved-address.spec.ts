@@ -67,6 +67,28 @@ describe("saved addresses", () => {
     expect(new Set(keys)).toHaveProperty("size", 3);
   });
 
+  it.each([
+    ["ß", "ss"],
+    ["ẞ", "ss"],
+    ["İ", "i\u0307"],
+    ["ı", "ı"],
+    ["ς", "σ"],
+    ["ﬁ", "fi"],
+    ["Ґ", "ґ"],
+    ["ґ", "ґ"],
+    ["Ё", "ё"],
+    ["ё", "ё"],
+    ["Е\u0308", "ё"],
+    ["A\u0301\u0327", "á\u0327"],
+    ["Á\u0327", "á\u0327"],
+  ])("pins the persisted courier identity for %s", (line1, folded) => {
+    const tuple = savedAddressIdentity({
+      kind: "address",
+      address: { countryCode: "UA", city: "Kyiv", line1 },
+    });
+    expect(tuple).toBe(JSON.stringify(["address", "ua", "", "kyiv", "", folded, ""]));
+  });
+
   it("identifies a pickup point by exact provider and reference, not its name", () => {
     expect(savedAddressIdentity(pickup)).toBe('["pickup_point","carrier","P1"]');
     expect(
