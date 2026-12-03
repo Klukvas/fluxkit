@@ -11,6 +11,21 @@ import {
   uah,
   waitForHydration,
 } from "../support/flows.ts";
+import { stubProviderPages } from "../support/payment-pages.ts";
+
+async function observeOnlinePayment(page: Page) {
+  const providerVisits = await stubProviderPages(page);
+  const creates: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/store/orders/payments"
+    ) {
+      creates.push(request.url());
+    }
+  });
+  return { creates, providerVisits };
+}
 
 /*
  * Cash on delivery in the storefront (ADR 0063, PR3a step 7b) against the real stack. The suite's own API keeps the template's
@@ -145,6 +160,7 @@ test("a COD order: Pay on delivery with its fee note chosen by keyboard, placed,
         posts.push(request);
       }
     });
+    const onlineTraffic = await observeOnlinePayment(page);
     await place.click();
     await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
     const number = await orderNumberOnPage(page);
@@ -168,6 +184,7 @@ test("a COD order: Pay on delivery with its fee note chosen by keyboard, placed,
       main.getByRole("button", { name: /^(Pay now|Pay again|Continue payment)$/ }),
     ).toHaveCount(0);
     await expect(main.getByText(/If the order is not paid by/)).toHaveCount(0);
+    expect(onlineTraffic).toEqual({ creates: [], providerVisits: [] });
 
     const stored = await admin.orderByNumber(number);
     expect(stored.paymentMethod).toBe("cod");
@@ -294,6 +311,7 @@ test("manual COD: place the order and see the usual pay-on-delivery wording", as
     const cod = paymentRegion(page).getByRole("radio", { name: COD_LABEL, exact: true });
     await expect(cod).toHaveAccessibleDescription(COD_FEE_NOTE);
     await cod.check();
+    const onlineTraffic = await observeOnlinePayment(page);
     await page.getByRole("button", { name: "Place the order", exact: true }).click();
     await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
 
@@ -307,6 +325,7 @@ test("manual COD: place the order and see the usual pay-on-delivery wording", as
       ),
     ).toBeVisible();
     await expect(main.getByText(COD_FEE_NOTE)).toBeVisible();
+    expect(onlineTraffic).toEqual({ creates: [], providerVisits: [] });
     await expect(await admin.orderByNumber(await orderNumberOnPage(page))).toMatchObject({
       paymentMethod: "cod",
       codCollection: "manual",
