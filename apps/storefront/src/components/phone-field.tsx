@@ -292,7 +292,9 @@ function phonePicker(
         aria-invalid={error === undefined ? undefined : true}
         value={editing.country}
         onChange={editing.chooseCountry}
-        className={`absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-s-control bg-transparent text-transparent ${focusRing}`}
+        // Zero-width border in the input token: the visible border is the wrapper's, and a transparent
+        // currentColor border would read as a contrast failure to the dark-theme guard.
+        className={`absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-s-control border-0 border-border-input bg-transparent text-transparent ${focusRing}`}
       >
         {options.map((option) => (
           // ICU names and ordering can differ. Suppression keeps the server's option text and value
