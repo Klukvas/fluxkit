@@ -641,3 +641,12 @@ Core, no flag. Self-contained: no other module imports it; it must NOT import th
 
 - `drizzle/0033_customer_optional_names{,.down}.sql` — nullable customer names without relaxing length checks. Down refuses while any name is NULL.
 - `src/database/customer-optional-names-migration.spec.ts` — PostgreSQL migration round trip, preserved names and journal, and rollback refusal.
+
+## Saved customer delivery addresses (ADR 0069)
+
+- `src/customers/addresses/` — customer-authenticated address-book routes, strict bodies, place mapper, pickup resolution and duplicate/default/limit rules.
+- `src/customers/addresses/saved-address.repository.ts` — owner-scoped address queries and checkout persistence in the caller's transaction; no carrier I/O.
+- `src/shipping/store/pickup-point-resolver.ts` — cart-independent pickup-provider availability, ordinary-priority point resolution and the shared destination projection.
+- `src/database/schema/customers.ts`, `drizzle/0034_customer_address*.sql` — address-book shape, dedup and single-default constraints, cascade and guarded rollback.
+- `src/orders/checkout-order-writer.ts`, `src/orders/checkout-saved-address.ts` — persist the validated, opted-in delivery place after shipping; never adds an entry on replay.
+- `src/privacy/export/`, `src/privacy/erasure/`, `src/privacy/inventory/tables-customer.ts` — allowlisted saved-address export, cascade accounting and D27 classification.

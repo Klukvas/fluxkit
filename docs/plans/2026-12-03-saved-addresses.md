@@ -25,6 +25,9 @@ Guests keep today's checkout draft. Out of scope: guest address memory, address 
    documents its basis (purpose, retention, objection by deleting the entry) sets it to `true` in its overlay. The box text names the purpose
    ("Зберегти адресу в акаунті для наступних замовлень"), and the privacy notice placeholder gains a paragraph. If you and the owner prefer
    `true` as the template default, it is the same code with the other value; say which.
+   **Outcome (2026-12-03)**: template default `false`. Owner for Heisenberg Ice: "Yes, tick it". The value lives in its own file
+   `apps/storefront/src/config/checkout-preferences.ts` (`checkoutPreferences.saveAddressDefaultChecked`), added to the overlay's replaceable
+   list in `scripts/client-apply.mjs` (one new allow-list entry); `clients/heisenberg-ice/` replaces it with `true` and records the decision in its README.
 2. **Core, no flag (decision 8 confirmed by the Architect).** See "Scope".
 
 ## Existing functionality found
