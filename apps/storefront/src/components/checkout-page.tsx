@@ -82,7 +82,8 @@ import {
   methodToChoose,
   type ShippingState,
 } from "../lib/shipping-model";
-import { checkoutPaymentContext } from "../lib/checkout-payment";
+import { checkoutPaymentContext, isOnlineCheckoutChoice } from "../lib/checkout-payment";
+import { rememberOnlineOrder } from "../lib/payment-autostart";
 import {
   createPaymentMethodsStore,
   initialPaymentMethodsState,
@@ -860,7 +861,8 @@ export function CheckoutPage({
       pickup={
         chosen?.providerCode == null ? null : (
           <PickupPointFields
-            // A new method (maybe another carrier) starts its pickers over.
+            // A new method, or the same method moved to another carrier, starts its pickers over: their lookups and the
+            // chips' name format are bound to one carrier when they mount. Applying a saved entry also remounts them.
             key={`${chosen.methodCode}:${chosen.providerCode}:${savedAddresses.pickerReset}`}
             t={t}
             locale={locale}
@@ -927,6 +929,7 @@ export function CheckoutPage({
               checkoutConfig.phoneDefaultCountry,
             );
             if (!phone.ok) return phoneFailure("phone", phone.problem);
+            const onlineChoice = isOnlineCheckoutChoice(paymentMethods.getState());
             const result = await checkout.submit(
               {
                 ...submitted,
@@ -944,6 +947,7 @@ export function CheckoutPage({
               // A shipping refresh while navigation settles must not recreate this draft.
               savedAddresses.stopDraftWrites();
               clearCheckoutDraft(draftStorage);
+              if (onlineChoice && result.kind === "placed") rememberOnlineOrder(result.orderNumber);
               router.replace(result.href);
               return null;
             }
