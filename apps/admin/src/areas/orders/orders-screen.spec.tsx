@@ -387,14 +387,29 @@ describe("order detail screen", () => {
       new RegExp(`<a[^>]*href="/admin-ui/customers/${CUSTOMER}"[^>]*>shopper@example.com</a>`),
     );
     expect(html).toContain(`href="/admin-ui/orders?customerId=${CUSTOMER}"`);
-    // The link never carries the email, and a guest order or a deleted account has no customer link at all.
+    // The link never carries the email. An unattached guest order or a deleted account has no customer link.
     expect(html).not.toContain("customers/shopper");
     const guest = detail(sentinel, order({ customerId: null, isGuest: true }), null);
     expect(guest).toContain("§order.detail.guestOrder");
+    expect(guest).not.toContain("§order.detail.customerAttachedAt");
     expect(guest).not.toContain("customerId=");
     expect(guest).not.toContain('href="/admin-ui/customers');
     const deleted = detail(sentinel, order({ customerId: null, isGuest: false }), null);
     expect(deleted).not.toContain('href="/admin-ui/customers');
+  });
+
+  it("keeps the guest placement label and shows the localized attachment date for an attached order", async () => {
+    const t = createTranslator(await messagesForArea("en", MESSAGE_FILES), "en");
+    const attachedAt = "2026-12-03T19:24:00.000Z";
+    const html = detail(t, order({ isGuest: true, customerAttachedAt: attachedAt }), null);
+    expect(html).toContain("Placed as a guest");
+    expect(html).toContain(
+      `Added to the customer’s account on ${formatDateTime(attachedAt, "en")}`,
+    );
+    expect(html).toContain(`href="/admin-ui/customers/${CUSTOMER}"`);
+    expect(detail(t, order({ isGuest: true, customerAttachedAt: null }), null)).not.toContain(
+      "Added to the customer’s account",
+    );
   });
 
   it("shows a line image only for a plain https address, lazily and without a referrer", () => {
