@@ -151,6 +151,8 @@ export interface CheckoutStoreOptions {
   attempts: () => AttemptManager;
 }
 
+type CheckoutSubmitContext = { signedIn: boolean; addressBookFull?: boolean };
+
 export interface CheckoutStore {
   getState(): CheckoutState;
   subscribe(listener: () => void): () => void;
@@ -165,7 +167,7 @@ export interface CheckoutStore {
   prepare(): void;
   /** Stops following the cart (the page left). */
   dispose(): void;
-  submit(values: CheckoutValues, context: { signedIn: boolean }): Promise<SubmitResult>;
+  submit(values: CheckoutValues, context: CheckoutSubmitContext): Promise<SubmitResult>;
   /** The shopper accepts the cart and total shown after a `cart_changed`. */
   confirmTotal(): void;
   /** The shopper accepts the delivery price shown after a `shipping_changed`. */
@@ -326,7 +328,11 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
     };
   }
 
-  async function run(values: CheckoutValues, signedIn: boolean): Promise<SubmitResult> {
+  async function run(
+    values: CheckoutValues,
+    context: CheckoutSubmitContext,
+  ): Promise<SubmitResult> {
+    const { signedIn } = context;
     const current = cart.getState().cart;
     const methodCode = (values[SHIPPING_METHOD_FIELD] ?? "").trim();
     const plan: DeliveryPlan =
@@ -355,7 +361,7 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
       const body = buildCheckoutBody(
         values,
         {
-          signedIn,
+          ...context,
           requiresShipping: current.requiresShipping,
           locale,
           // The server's total of the chosen option; the cart's total only when there is no delivery to choose.
@@ -415,7 +421,7 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
     },
     submit(values, context) {
       if (inFlight !== null) return inFlight;
-      const promise = run(values, context.signedIn).finally(() => {
+      const promise = run(values, context).finally(() => {
         inFlight = null;
       });
       inFlight = promise;

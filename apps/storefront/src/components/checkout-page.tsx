@@ -103,6 +103,10 @@ import {
 import { CheckoutSection } from "./checkout-section";
 import { CheckoutAddressFields } from "./checkout-address-fields";
 import { useCheckoutSections } from "./use-checkout-sections";
+import { initialSaveAddressValue, SAVE_ADDRESS_FIELD } from "../lib/checkout-save-address";
+import { SaveAddressCheckbox } from "./save-address-checkbox";
+import { SavedAddressChoice } from "./saved-address-choice";
+import { useSavedAddresses } from "./use-saved-addresses";
 
 export { StockWarningsView } from "./checkout-summary";
 
@@ -174,6 +178,8 @@ export interface CheckoutPageViewProps {
   onRetryCart: () => void;
   /** The city and pickup point pickers of a pickup point method (they own the carrier lookups). */
   pickup: ReactNode;
+  savedAddressChoice?: ReactNode;
+  saveAddressCheckbox?: ReactNode;
   /**
    * Below `lg` the summary sits above the form, collapsed to one line until opened (mobile batch, review D-03). Absent: the
    * page decides (open while the server refused a line); a choice of the shopper wins, also after a refusal (review m2 of
@@ -415,8 +421,10 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   onSelectMethod={props.onSelectMethod}
                   onRetry={props.onRetryShipping}
                   pickup={props.pickup}
+                  pickupAddressChoice={mode === "pickup_point" ? props.savedAddressChoice : null}
                 />
               ) : null}
+              {mode === "none" || mode === "address" ? props.savedAddressChoice : null}
               {requiresShipping && !deliveryUnknown && (mode === "none" || mode === "address") ? (
                 <CheckoutAddressFields
                   {...props}
@@ -425,6 +433,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   deliveryActive={deliveryActive}
                 />
               ) : null}
+              {deliveryUnknown ? null : props.saveAddressCheckbox}
             </CheckoutSection>
           ) : null}
 
@@ -499,7 +508,7 @@ export function CheckoutPage({
   const { locale, t } = useI18n();
   const client = useStoreClient();
   const { state: cartState, store: cartStore } = useCart();
-  const { state: account } = useAccount();
+  const { state: account, store: accountStore } = useAccount();
   const router = useRouter();
   const [shipping] = useState(() => createShippingStore({ client, cart: cartStore, locale }));
   // `undefined` until the shopper toggles it: then the page decides (open for a refused line).
@@ -555,11 +564,14 @@ export function CheckoutPage({
     [requiresShipping, mode],
   );
   const form = useForm<CheckoutValues>({
-    initial: initialCheckoutValues(checkoutConfig),
+    initial: {
+      ...initialCheckoutValues(checkoutConfig),
+      [SAVE_ADDRESS_FIELD]: initialSaveAddressValue(),
+    },
     fieldOrder,
     fieldIds,
   });
-  const values = useMemo(
+  const values = useMemo<CheckoutValues>(
     () => ({ ...form.values, [SHIPPING_METHOD_FIELD]: methodCode }),
     [form.values, methodCode],
   );
@@ -578,18 +590,16 @@ export function CheckoutPage({
   // account prefill, which fills only the fields that are still empty.
   const [draftStorage] = useState(() => browserCheckoutDraftStorage());
   const [draftRestored, setDraftRestored] = useState(false);
+  const restoredValues = useRef<Readonly<CheckoutValues> | null>(null);
   useEffect(() => {
     const draft = loadCheckoutDraft(draftStorage, Date.now(), checkoutConfig.phoneDefaultCountry);
     if (draft !== null) {
+      restoredValues.current = draft.values;
       setValues((current) => ({ ...current, ...draft.values }));
       setMethodCode(draft.methodCode);
     }
     setDraftRestored(true);
   }, [draftStorage, setValues]);
-  useEffect(() => {
-    if (!draftRestored) return;
-    saveCheckoutDraft(draftStorage, { values: form.values, methodCode }, Date.now());
-  }, [draftRestored, draftStorage, form.values, methodCode]);
 
   useEffect(() => {
     checkout.prepare();
@@ -636,6 +646,29 @@ export function CheckoutPage({
   }, [draftRestored, account.session, setValues]);
 
   const chosen = answer?.options.find((option) => option.methodCode === methodCode);
+  const savedAddresses = useSavedAddresses({
+    client,
+    account: accountStore,
+    accountId: account.session.status === "signedIn" ? account.session.customer.id : null,
+    locale,
+    t,
+    values: form.values,
+    setValues,
+    draftRestored,
+    restoredValues: restoredValues.current,
+    wantsDelivery,
+    shipping: shippingState,
+    methodCode,
+  });
+  const { canWriteDraft } = savedAddresses;
+  useEffect(() => {
+    if (!draftRestored || !canWriteDraft()) return;
+    saveCheckoutDraft(draftStorage, { values: form.values, methodCode }, Date.now());
+  }, [draftRestored, draftStorage, form.values, methodCode, canWriteDraft]);
+  const changeValue = (path: string, value: string) => {
+    savedAddresses.noteChange(path);
+    form.setValue(path, value);
+  };
   const sections =
     cart === null
       ? []
@@ -703,29 +736,53 @@ export function CheckoutPage({
       summaryRef={form.summaryRef}
       ordersHref={ordersHref}
       signInHref={loginHref(locale, `/${locale}/checkout`)}
+      savedAddressChoice={
+        <SavedAddressChoice
+          entries={savedAddresses.entries}
+          selectedId={savedAddresses.selectedId}
+          onSelect={savedAddresses.select}
+          t={t}
+          locale={locale}
+        />
+      }
+      saveAddressCheckbox={
+        <SaveAddressCheckbox
+          context={{
+            signedIn,
+            requiresShipping,
+            deliveryMode: mode,
+            addressBookFull: savedAddresses.addressBookFull,
+          }}
+          checked={values[SAVE_ADDRESS_FIELD] === "true"}
+          onChange={(checked) => changeValue(SAVE_ADDRESS_FIELD, String(checked))}
+          t={t}
+        />
+      }
       pickup={
         chosen?.providerCode == null ? null : (
           <PickupPointFields
             // A new method (maybe another carrier) starts its pickers over.
-            key={chosen.methodCode}
+            key={`${chosen.methodCode}:${chosen.providerCode}:${savedAddresses.pickerReset}`}
             t={t}
             locale={locale}
             providerCode={chosen.providerCode}
             values={values}
             failure={form.failure}
             ids={fieldIds}
-            onValueChange={form.setValue}
+            onValueChange={changeValue}
+            onEdit={() => savedAddresses.noteChange(SHIPPING_CITY_FIELD)}
           />
         )
       }
       onValueChange={(path, value) => {
-        form.setValue(path, value);
+        changeValue(path, value);
         if (path === "phone" && form.failure?.fieldErrors.some((error) => error.path === "phone")) {
           form.dismissFieldError("phone");
         }
       }}
       onSelectMethod={(code) => {
         if (code === methodCode) return;
+        savedAddresses.noteMethodChange();
         checkout.forgetShippingConsent();
         // The city and the point belong to the method (and its carrier): a new method starts without them.
         setMethodCode(code);
@@ -768,10 +825,15 @@ export function CheckoutPage({
             if (!phone.ok) return phoneFailure("phone", phone.problem);
             const result = await checkout.submit(
               { ...submitted, phone: phone.e164, [SHIPPING_METHOD_FIELD]: methodCode },
-              { signedIn },
+              {
+                signedIn: accountStore.getState().session.status === "signedIn",
+                ...(savedAddresses.addressBookFull ? { addressBookFull: true } : {}),
+              },
             );
             if (result.kind === "placed" || result.kind === "cartEmpty") {
               // The order exists (or there is nothing to order): the typed contact and address are not kept any longer.
+              // A shipping refresh while navigation settles must not recreate this draft.
+              savedAddresses.stopDraftWrites();
               clearCheckoutDraft(draftStorage);
               router.replace(result.href);
               return null;

@@ -188,3 +188,20 @@ Run: `pnpm --filter @fluxkit/storefront dev -p 3001` (needs `pnpm build` once so
 - `e2e/tests/cash-on-delivery.e2e.ts` — cash on delivery (ADR 0063, PR3a step 7b) through a second API with COD on (`e2e/support/extra-stack.ts`, `EXTRA_PORTS.codApi`/`codProxy`; the suite's API keeps COD off): keyboard choice, placement, the order page before and after dispatch in en and uk, the backorder and amount-cap hints (`e2e/README.md`).
 
 - `src/lib/cash-on-delivery.ts` — maps the missing-profile discovery and placement reason to the existing localized delivery hint. Shopper screens never see a profile version UUID or payout values.
+
+
+## Saved addresses (ADR 0069)
+
+- `src/app/[locale]/(site)/account/addresses/page.tsx` — private route and localized metadata.
+- `src/components/account-addresses.tsx` — account-gated list, default badge, add/edit entry points and delete confirmation.
+- `src/components/address-book-editor.tsx` — courier or offered pickup-provider form. Reuses `CheckoutAddressFields` and `PickupPointFields`; the latter stays in `delivery-section.tsx`.
+- `src/components/use-address-book.ts` — typed account reads and writes, refresh after success or a missing entry, session expiry and error state.
+- `src/components/use-saved-addresses.ts` — checkout book read, fitting selection, draft precedence and late-read invalidation.
+- `src/components/saved-address-choice.tsx` — labelled native radio group for fitting entries and New address.
+- `src/components/save-address-checkbox.tsx` — eligible signed-in checkout checkbox with an accessible full-book hint.
+- `src/config/checkout-preferences.ts` — overlay-replaceable save-address checkbox default, unticked in the template.
+- `src/lib/saved-addresses.ts` — pure fit, default selection, untouched-field and request guards, atomic place-field projection and display text. `saved-addresses.spec.ts` tests these rules.
+- `src/lib/checkout-save-address.ts` — checkout draft key, default and eligibility shared by the checkbox and order body. `src/components/saved-address-controls.spec.tsx` checks the controls, draft and body.
+- `src/lib/address-book-form.ts` — place-only request bodies and mapping account validation errors to the shared fields. Covered by `address-book-form.spec.ts`.
+- `src/messages/{uk,en}/saved-addresses.json` — saved-address checkout and account copy.
+- `e2e/tests/saved-addresses.e2e.ts` — courier and pickup save/reuse, account editing and default/delete, keyboard radio navigation.

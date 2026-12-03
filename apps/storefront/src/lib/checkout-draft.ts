@@ -6,7 +6,7 @@ import { restorePhoneFieldText } from "./phone";
  * load on purpose (`locale-switcher.tsx`), which used to wipe the phone, the city and the street the shopper had typed.
  *
  * What is kept, and for how long (privacy, AGENTS.md section 11 and `docs/privacy/README.md` section 5):
- * - exactly the values of the checkout form (contact, address, the chosen delivery method and pickup point), nothing else:
+ * - exactly the values of the checkout form (contact, address, the chosen delivery method and pickup point, and the save-address checkbox), nothing else:
  *   no token, password, card data, order or cart data;
  * - in `sessionStorage` only (this tab; gone when the tab closes), never `localStorage`, a cookie, a URL or a log;
  * - removed when the order is placed and on sign-out, and ignored (and removed) when older than one hour.

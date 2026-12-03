@@ -7,6 +7,7 @@ import type {
 } from "@fluxkit/api-client";
 import type { AddressFieldName, CheckoutConfig } from "../config/checkout";
 import type { CountryCode } from "libphonenumber-js/min";
+import { SAVE_ADDRESS_FIELD, shouldSaveAddress } from "./checkout-save-address";
 import { phoneFieldText } from "./phone";
 import type { DeliveryMode } from "./shipping-model";
 
@@ -172,6 +173,7 @@ export interface CheckoutBodyContext {
   expectedTotal: Money;
   /** The chosen delivery, `null` when the form has none (no shipping method in the shop, or a cart that ships nothing). */
   delivery?: DeliverySelection | null;
+  addressBookFull?: boolean;
   /**
    * The cart's discount code as the shopper saw it (`cart.discount.code`) and the signed discount total they agreed to: the
    * chosen option's `discountTotal`, or the cart's without options. Both copied, never computed; absent without a code, so
@@ -211,6 +213,13 @@ export function buildCheckoutBody(
         }),
   };
   const delivery = context.requiresShipping ? (context.delivery ?? null) : null;
+  if (
+    shouldSaveAddress(
+      { ...context, deliveryMode: delivery?.kind ?? "none" },
+      values[SAVE_ADDRESS_FIELD],
+    )
+  )
+    body.saveAddress = true;
   // The API refuses an address together with a pickup point (the point is the address) and takes none for a store pickup.
   if (context.requiresShipping && (delivery === null || delivery.kind === "address")) {
     const address: AddressInput = { countryCode: value(values, COUNTRY_FIELD) };
