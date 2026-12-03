@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
-import type { Page, Route, TestInfo } from "@playwright/test";
+import type { Page, Request, Route, TestInfo } from "@playwright/test";
 import type { StoreApi } from "../support/api.ts";
 import { E2E_ORIGIN } from "../support/env.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { orderNumberOnPage, tabTo, tokenOf, waitForHydration } from "../support/flows.ts";
+import {
+  fillCheckoutForm,
+  orderNumberOnPage,
+  tabTo,
+  tokenOf,
+  waitForHydration,
+} from "../support/flows.ts";
 import { PROVIDER_HOST, captureCreate, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
@@ -56,6 +62,17 @@ async function openGuestOrder(page: Page, order: PlacedGuestOrder): Promise<void
 
 const paymentSection = (page: Page) => page.getByRole("region", { name: "Payment", exact: true });
 const payNow = (page: Page) => paymentSection(page).getByRole("button", { name: "Pay now" });
+const placeOrder = (page: Page) =>
+  page.getByRole("button", { name: "Place the order", exact: true });
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+async function openCardCheckout(page: Page, details: { email?: string }): Promise<void> {
+  await page.goto("/en/checkout");
+  await fillCheckoutForm(page, details);
+  // The only available payment method is selected automatically, with no radio group.
+  await expect(page.getByText("Test payment provider (test only)", { exact: true })).toBeVisible();
+  await expect(placeOrder(page)).toBeEnabled();
+}
 
 const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -81,6 +98,99 @@ function fulfillProblem(
     body: problem(status, code, extra),
   });
 }
+
+for (const kind of ["guest", "account"] as const) {
+  test(`card checkout automatically sends a ${kind} to the provider and Back does not create again`, async ({
+    page,
+    shopper,
+  }, testInfo) => {
+    const email = uniqueEmail(testInfo, `autostart-${kind}`);
+    if (kind === "account") await shopper.register(email, "a long e2e password 123");
+    await shopper.addToCart(await digitalVariantId(shopper), 1);
+    const visited = await stubProviderPages(page);
+    const guestPath = "/store/orders/payments";
+    const accountPath = /\/store\/account\/orders\/[^/]+\/payments$/;
+    const creates: Request[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "POST" && (path === guestPath || accountPath.test(path))) {
+        creates.push(request);
+      }
+    });
+    const createdAnswer = await captureCreate(page, kind === "guest" ? guestPath : accountPath);
+    await openCardCheckout(page, kind === "guest" ? { email } : {});
+    const placement = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" && new URL(request.url()).pathname === "/store/checkout",
+    );
+    await placeOrder(page).click();
+    expect((await placement).postDataJSON()).toMatchObject({ paymentMethod: "fake" });
+
+    // Nothing clicks Pay now. The real create response sends the browser to the test-only provider.
+    await expect(page.getByRole("heading", { name: "Stub provider page" })).toBeVisible();
+    const body = await createdAnswer();
+    expect(body.status).toBe("waiting");
+    await expect(page).toHaveURL(body.redirectUrl);
+    await page.goBack();
+    const number = await orderNumberOnPage(page);
+    if (kind === "guest") {
+      await expect(page).toHaveURL(new RegExp(`/en/order/${number}#t=[A-Za-z0-9_-]+$`));
+    } else {
+      await expect(page).toHaveURL(new RegExp(`/en/account/orders/${number}$`));
+    }
+    await expect(
+      paymentSection(page).getByRole("button", { name: "Continue payment" }),
+    ).toBeEnabled();
+    await page.reload();
+    await expect(
+      paymentSection(page).getByRole("button", { name: "Continue payment" }),
+    ).toBeEnabled();
+    expect(visited).toEqual([body.redirectUrl]);
+    expect(creates).toHaveLength(1);
+    const created = creates[0];
+    if (created === undefined) throw new Error("Expected a single payment create request.");
+    expect(new URL(created.url()).pathname).toBe(
+      kind === "guest" ? guestPath : `/store/account/orders/${number}/payments`,
+    );
+    expect(created.headers()["idempotency-key"]).toMatch(UUID_V4);
+  });
+}
+
+test("card checkout stays on the order with Pay again when automatic create is refused (BROWSER-LEVEL STUB)", async ({
+  page,
+  shopper,
+}, testInfo) => {
+  await shopper.addToCart(await digitalVariantId(shopper), 1);
+  const visited = await stubProviderPages(page);
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let creates = 0;
+  await page.route("**/store/orders/payments", async (route) => {
+    creates += 1;
+    await pending;
+    await fulfillProblem(
+      route,
+      503,
+      "payment_provider_unavailable",
+      { payment: { paymentId: randomUUID(), status: "failed", canRetry: true } },
+      { "Retry-After": "1" },
+    );
+  });
+  await openCardCheckout(page, { email: uniqueEmail(testInfo, "autostart-refused") });
+  try {
+    await placeOrder(page).click();
+    await expect(paymentSection(page).getByRole("status")).toHaveText("Opening the payment page");
+  } finally {
+    release();
+  }
+  await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
+  await expect(page.locator("#order-payment-message")).toContainText("You can try again");
+  await expect(paymentSection(page).getByRole("button", { name: "Pay again" })).toBeEnabled();
+  expect(creates).toBe(1);
+  expect(visited).toEqual([]);
+});
 
 test("a guest pays online: the pay step, the redirect, the return page, and 'Continue payment' without a second attempt", async ({
   page,

@@ -8,6 +8,7 @@ import {
   waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
+import { stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The storefront UI polish of 2026-11-02 (plan `docs/plans/2026-11-02-storefront-ui-polish.md`): the header's icons and
@@ -151,8 +152,10 @@ test("the checkout phone uses the shared mask, is checked, and is sent as E.164"
   await phone.fill("050 123 4567");
   await expect(phone).toHaveValue("(50) 123-45-67");
   const sent = page.waitForRequest((request) => request.url().includes("/store/checkout"));
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
   expect((await sent).postDataJSON()).toMatchObject({ phone: "+380501234567" });
+  await expect(page.getByRole("heading", { name: "Stub provider page" })).toBeVisible();
 });
 
 test("the account pages have a side menu that marks the current section; 'Your data' is 'Privacy and data'", async ({

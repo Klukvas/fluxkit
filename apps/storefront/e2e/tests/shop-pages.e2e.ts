@@ -164,8 +164,8 @@ test("the delivery page names only what the demo checkout offers: the courier an
   page,
 }) => {
   const expected = {
-    en: { method: "By courier to your address", payment: "by card online on the order page" },
-    uk: { method: "Кур’єром за адресою", payment: "карткою онлайн на сторінці замовлення" },
+    en: { method: "By courier to your address", payment: "to the payment page to pay by card" },
+    uk: { method: "Кур’єром за адресою", payment: "на сторінку оплати карткою" },
   } as const;
   for (const locale of ["en", "uk"] as const) {
     await page.goto(`/${locale}/delivery-and-payment`);
