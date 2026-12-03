@@ -82,10 +82,14 @@ export function CheckoutSection({
             )}
           </span>
           <span className="sr-only">{t("checkout.section.number", { number })} </span>
-          <span className="flex-1">{t(titleKey)}</span>
-          {!open && reachable ? (
-            <span className="text-sm font-normal">{t("checkout.section.edit")}</span>
-          ) : null}
+          {/* One wrapping box for the title and "Edit": on a 320 px phone a long title ("Контактні дані") and "Змінити"
+              do not fit on one line, so "Edit" moves under the title instead of widening the whole checkout column. */}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+            <span>{t(titleKey)}</span>
+            {!open && reachable ? (
+              <span className="text-sm font-normal">{t("checkout.section.edit")}</span>
+            ) : null}
+          </span>
           <ChevronDownIcon
             className={`shrink-0 motion-safe:transition-transform ${open ? "rotate-180" : ""}`}
           />
