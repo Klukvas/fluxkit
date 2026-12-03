@@ -765,9 +765,12 @@ describe("email schema (migration 0007, real Postgres)", () => {
         Object.values(columns),
       );
       expect(again.rowCount).toBe(0);
-      await createMessage();
-      await createMessage();
-      expect(await count("email_message", "dedupe_key is null")).toBe(2);
+      // Count only this test's rows: other spec files commit mails without a dedupe key to the same worker database.
+      const first = await createMessage();
+      const second = await createMessage();
+      expect(
+        await count("email_message", `dedupe_key is null and id in ('${first}', '${second}')`),
+      ).toBe(2);
     });
 
     it("links a recipient kind only to the records it may have", async () => {
