@@ -2954,7 +2954,7 @@
     "page": "checkout",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "docs/plans/2026-12-02-checkout-sections.md section 7: one-open checkout sections intentionally change form layout and page height; browser screenshots for every panel, error and sticky bar remain with the orchestrator (390/1280, light/dark, template/Heisenberg Ice). The page.body mask removes automated checkout layout coverage; other pages remain guarded."
+    "reason": "Phone country picker PR (replaces the checkout-sections PR's reason for the same frame, which already masked the page for the one-open sections): the phone hint line (\"start with + and its country code\") is removed and the +380 prefix becomes the flag-and-code picker, so everything below the phone moves up one line and the page gets shorter; a height change can only be declared on page.body (e2e README, Visual comparison); computed styles stay guarded"
   },
   {
     "page": "en-register",
@@ -3094,7 +3094,7 @@
     "page": "checkout",
     "selector": "form.select",
     "property": "presence",
-    "reason": "docs/plans/2026-12-02-checkout-sections.md section 7: Delivery starts closed for the blank checkout, so its mounted country select is hidden until Contact is complete."
+    "reason": "Phone country picker PR (replaces the checkout-sections PR's reason for the same key, which declared the select gone while Delivery starts closed): the phone field's native country select (transparent over its flag and dial-code box) is now the first visible select of the checkout's main content, so form.select is present again on first render; every other computed style of the page is unchanged"
   },
   {
     "page": "login",

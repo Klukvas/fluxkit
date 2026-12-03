@@ -14,12 +14,19 @@ import type { Failure } from "../lib/failure";
 import {
   checkPhone,
   editPhone,
+  editPhoneEntry,
+  phoneCountryOf,
+  phoneCountryOptions,
+  phoneNationalText,
+  phoneValueOf,
+  remaskPhoneNationalText,
   phoneFieldNumber,
   phonePlaceholder,
   type PhoneProblem,
   type PhoneEdit,
 } from "../lib/phone";
 import { fieldMessage } from "./form-parts";
+import { focusRing } from "./styles";
 
 export interface PhoneFieldProps {
   id: string;
@@ -32,6 +39,8 @@ export interface PhoneFieldProps {
   onValueChange: (value: string) => void;
   required?: boolean;
   country: CountryCode;
+  locale: string;
+  preferredCountries: readonly CountryCode[];
 }
 
 function usePhoneSelection(value: string) {
@@ -58,7 +67,7 @@ function usePhoneSelection(value: string) {
   }, []);
   useLayoutEffect(() => {
     const input = inputRef.current;
-    if (pendingCaret.current !== null && input !== null && input === document.activeElement) {
+    if (pendingCaret.current !== null && input !== null) {
       input.setSelectionRange(pendingCaret.current, pendingCaret.current);
     }
     pendingCaret.current = null;
@@ -92,11 +101,35 @@ function usePhoneSelection(value: string) {
   };
 }
 
-function usePhoneEditing({ value, country, onValueChange }: PhoneFieldProps, onEdit: () => void) {
-  const control = usePhoneSelection(value);
+function usePhoneEditing(props: PhoneFieldProps, onEdit: () => void) {
+  const { value, country: defaultCountry, onValueChange } = props;
+  const [selected, setSelected] = useState({
+    value,
+    country: phoneCountryOf(value, defaultCountry) ?? defaultCountry,
+  });
+  let country = selected.country;
+  if (value !== selected.value) {
+    const detected = phoneCountryOf(value, defaultCountry);
+    // External prefill/draft changes reselect only across calling codes. Keep explicit CA/US or GB/JE choices.
+    if (
+      detected !== undefined &&
+      getCountryCallingCode(detected) !== getCountryCallingCode(country)
+    )
+      country = detected;
+    setSelected({ value, country });
+  }
   const composition = useRef<string | null>(null);
+  const composingText = useRef<string | null>(null);
+  const text = composingText.current ?? phoneNationalText(value, country, defaultCountry);
+  const control = usePhoneSelection(text);
+  function emit(nationalText: string, nextCountry: CountryCode): void {
+    const next = phoneValueOf(nationalText, nextCountry, defaultCountry);
+    setSelected({ value: next, country: nextCountry });
+    onEdit();
+    onValueChange(next);
+  }
   function apply(input: HTMLInputElement, previous: string, inputType?: string): void {
-    const result = editPhone(
+    const result = editPhoneEntry(
       {
         previous,
         next: input.value,
@@ -107,34 +140,46 @@ function usePhoneEditing({ value, country, onValueChange }: PhoneFieldProps, onE
           : { selection: control.selection.current }),
       },
       country,
+      defaultCountry,
     );
-    control.commit(result);
-    onEdit();
-    onValueChange(result.text);
+    control.commit({ text: result.nationalText, caret: result.caret });
+    emit(result.nationalText, result.country);
   }
   function change(event: ChangeEvent<HTMLInputElement>): void {
     const native = event.nativeEvent;
     if ("isComposing" in native && native.isComposing === true) {
-      composition.current ??= value;
+      composition.current ??= text;
+      composingText.current = event.currentTarget.value;
       control.pendingCaret.current = null;
-      onEdit();
-      onValueChange(event.currentTarget.value);
+      emit(event.currentTarget.value, country);
       return;
     }
     const inputType =
       "inputType" in native && typeof native.inputType === "string" ? native.inputType : undefined;
-    apply(event.currentTarget, value, inputType);
+    apply(event.currentTarget, text, inputType);
   }
   return {
-    ref: control.inputRef,
-    ...control.events,
-    onChange: change,
-    onCompositionStart: () => {
-      composition.current = value;
+    country,
+    text,
+    chooseCountry: (event: ChangeEvent<HTMLSelectElement>): void => {
+      const nextCountry = event.currentTarget.value as CountryCode;
+      const nationalText = remaskPhoneNationalText(text, nextCountry);
+      control.commit({ text: nationalText, caret: nationalText.length });
+      // Set the input's next caret without moving focus from the native select.
+      emit(nationalText, nextCountry);
     },
-    onCompositionEnd: (event: SyntheticEvent<HTMLInputElement>) => {
-      apply(event.currentTarget, composition.current ?? value, "insertFromComposition");
-      composition.current = null;
+    input: {
+      ref: control.inputRef,
+      ...control.events,
+      onChange: change,
+      onCompositionStart: () => {
+        composition.current = text;
+      },
+      onCompositionEnd: (event: SyntheticEvent<HTMLInputElement>) => {
+        composingText.current = null;
+        apply(event.currentTarget, composition.current ?? text, "insertFromComposition");
+        composition.current = null;
+      },
     },
   };
 }
@@ -219,20 +264,49 @@ function usePhoneProblem({ value, country, failure, name, t }: PhoneFieldProps) 
   };
 }
 
-function phonePrefix(
+function phonePicker(
   props: PhoneFieldProps,
   editing: ReturnType<typeof usePhoneEditing>,
   error?: string,
 ) {
+  const options = phoneCountryOptions(props.locale, props.country, props.preferredCountries);
+  const selected = options.find((option) => option.country === editing.country);
   return (
-    // Overlay the full Input box so its border/radius/focus ring enclose the entire group.
     <span
-      id={`${props.id}-prefix`}
       dir="ltr"
-      onClick={() => editing.ref.current?.focus()}
-      className={`absolute inset-y-0 start-0 flex w-20 cursor-text items-center justify-center rounded-s-control border-2 border-e-0 bg-muted text-muted-foreground ${error === undefined ? "border-border-input" : "border-danger"}`}
+      className={`absolute inset-y-0 start-0 flex w-28 items-center justify-center gap-1 rounded-s-control border-2 border-e-0 bg-muted text-muted-foreground ${error === undefined ? "border-border-input" : "border-danger"}`}
     >
-      {`+${getCountryCallingCode(props.country)}`}
+      <span aria-hidden="true">{`${selected?.flag ?? ""} ${selected?.dial ?? ""}`}</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        className="h-4 w-4"
+      >
+        <path d="m4 6 4 4 4-4" />
+      </svg>
+      <select
+        id={`${props.id}-country`}
+        aria-label={props.t("checkout.field.phone.country")}
+        aria-invalid={error === undefined ? undefined : true}
+        value={editing.country}
+        onChange={editing.chooseCountry}
+        className={`absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-s-control bg-transparent text-transparent ${focusRing}`}
+      >
+        {options.map((option) => (
+          // ICU names and ordering can differ. Suppression keeps the server's option text and value
+          // together during hydration, so each visible country still selects its own value.
+          <option
+            key={option.country}
+            value={option.country}
+            suppressHydrationWarning
+            className="bg-background text-foreground"
+          >
+            {`${option.flag} ${option.name} ${option.dial}`}
+          </option>
+        ))}
+      </select>
     </span>
   );
 }
@@ -243,34 +317,28 @@ function phoneInput(
   editing: ReturnType<typeof usePhoneEditing>,
   problem: ReturnType<typeof usePhoneProblem>,
 ) {
-  const national = !props.value.startsWith("+");
-  const placeholder = phonePlaceholder(props.country);
-  const describedBy =
-    [national ? `${props.id}-prefix` : undefined, control["aria-describedby"]]
-      .filter(Boolean)
-      .join(" ") || undefined;
+  const placeholder = phonePlaceholder(editing.country);
   return (
     <div className="relative">
+      {phonePicker(props, editing, problem.error)}
       <Input
         {...control}
-        {...editing}
+        {...editing.input}
         name={props.name}
         type="tel"
         inputMode="tel"
         autoComplete="tel"
         dir="ltr"
-        value={props.value}
+        value={editing.text}
         {...(placeholder === "" ? {} : { placeholder })}
-        aria-describedby={describedBy}
-        {...(national ? { className: "ps-24" } : {})}
+        className="ps-32"
         onBlur={problem.onBlur}
       />
-      {national ? phonePrefix(props, editing, problem.error) : null}
     </div>
   );
 }
 
-/** One editable number; the calling-code adornment is also part of its accessible description. */
+/** One form value, a native country picker, and a nationally edited input. */
 export function PhoneField(props: PhoneFieldProps) {
   const problem = usePhoneProblem(props);
   const editing = usePhoneEditing(props, problem.onEdit);

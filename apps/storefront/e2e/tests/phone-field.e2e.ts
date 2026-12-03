@@ -5,7 +5,7 @@ import { waitForHydration } from "../support/flows.ts";
 /**
  * The shared phone field (2026-12-02) on the account profile, in a real browser: the caret, Backspace over a separator,
  * paste normalization and the switch to international entry are browser behaviour a unit test cannot see.
- * Only the repo's obviously fake numbers (+380 50 123 45 67, the UK drama range +44 7700 900xxx).
+ * Only obviously fake numbers (+380 50 123 45 67 and +48 512 345 678).
  */
 
 const PASSWORD = "a long e2e password 123";
@@ -41,13 +41,15 @@ test("the profile phone field masks, keeps the caret and normalizes pasted numbe
 }, testInfo) => {
   await openProfile(page, otherShopper, uniqueEmail(testInfo, "phone-mask"));
   const field = page.getByLabel("Phone (optional)", { exact: true });
-  const prefix = page.locator("#profile-phone-prefix");
+  const country = page.getByLabel("Phone country", { exact: true });
+  // The closed picker shows only the flag and the dial code; the select itself is transparent over that box.
+  const pickerBox = page.locator("#profile-phone-country").locator("..");
 
-  await expect(prefix).toHaveText("+380");
+  await expect(country).toHaveValue("UA");
+  await expect(pickerBox).toContainText("+380");
   await expect(field).toHaveAttribute("placeholder", "(__) ___-__-__");
   await expect(field).toHaveAttribute("autocomplete", "tel");
   await expect(field).toHaveAttribute("inputmode", "tel");
-  await expect(field).toHaveAttribute("aria-describedby", /profile-phone-prefix/);
 
   // Typed key by key with the trunk 0: dropped, the rest masked.
   await field.focus();
@@ -83,19 +85,63 @@ test("the profile phone field masks, keeps the caret and normalizes pasted numbe
   await page.keyboard.press("ControlOrMeta+V");
   await expect(field).toHaveValue("(50) 000-00-00");
 
-  // A + switches to international entry and hides the prefix; deleting it all brings the prefix back.
+  // A number with another country code, typed key by key, selects that country and keeps the national part.
   await field.fill("");
-  await expect(prefix).toBeVisible();
-  await page.keyboard.type("+447700900123");
-  await expect(field).toHaveValue(/^\+44 7700 900123$/);
-  await expect(prefix).toHaveCount(0);
-  await field.fill("");
-  await expect(prefix).toBeVisible();
+  await page.keyboard.type("+48512345678");
+  await expect(country).toHaveValue("PL");
+  await expect(pickerBox).toContainText("+48");
+  await expect(field).toHaveValue("512 345 678");
 
-  // +380 typed key by key returns to the national form.
+  // +380 typed key by key returns to Ukraine and its mask.
+  await field.fill("");
   await page.keyboard.type("+380501234567");
+  await expect(country).toHaveValue("UA");
   await expect(field).toHaveValue("(50) 123-45-67");
-  await expect(prefix).toBeVisible();
+});
+
+test("the profile phone's country picker re-masks, detects pasted codes and saves E.164", async ({
+  page,
+  otherShopper,
+}, testInfo) => {
+  await openProfile(page, otherShopper, uniqueEmail(testInfo, "phone-country"));
+  const field = page.getByLabel("Phone (optional)", { exact: true });
+  const country = page.getByLabel("Phone country", { exact: true });
+
+  // The shop's country first, then the preferred list; the options name the country and its code.
+  const firstOptions = await country
+    .locator("option")
+    .evaluateAll((options) =>
+      options.slice(0, 3).map((option) => (option as HTMLOptionElement).value),
+    );
+  expect(firstOptions).toEqual(["UA", "PL", "DE"]);
+  await expect(country.locator('option[value="PL"]')).toHaveText(/Poland \+48$/);
+
+  // Choosing a country by keyboard keeps the focus on the picker; the digits typed next follow that country's format.
+  await country.focus();
+  await country.selectOption("PL");
+  await expect(country).toBeFocused();
+  await field.focus();
+  await page.keyboard.type("512345678");
+  await expect(field).toHaveValue("512 345 678");
+
+  // A full number with the international 00 prefix, pasted over a Ukrainian entry, selects its country.
+  await country.selectOption("UA");
+  await field.fill("0048 512 345 678");
+  await expect(country).toHaveValue("PL");
+  await expect(field).toHaveValue("512 345 678");
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Your details were saved.")).toBeVisible();
+  const me = await page.request.get("/store/account/me");
+  expect(((await me.json()) as { customer: { phone: string | null } }).customer.phone).toBe(
+    "+48512345678",
+  );
+
+  // The stored number comes back with its own country selected.
+  await page.reload();
+  await waitForHydration(page);
+  await expect(page.getByLabel("Phone country", { exact: true })).toHaveValue("PL");
+  await expect(page.getByLabel("Phone (optional)", { exact: true })).toHaveValue("512 345 678");
 });
 
 test("the profile phone is checked on blur, not while typing, and saved as E.164", async ({

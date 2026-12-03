@@ -11,7 +11,7 @@
   "checkout.field.email": "Електронна пошта",
   "checkout.field.email.hintCustomer": "Якщо залишити поле порожнім, використаємо пошту вашого акаунта.",
   "checkout.field.phone": "Телефон",
-  "checkout.field.phone.hint": "Наприклад, (50) 123-45-67. Номер іншої країни: почніть з + і коду країни.",
+  "checkout.field.phone.country": "Країна телефону",
   "checkout.field.phone.error.too_short": "Номер закороткий: перевірте, чи всі цифри введено.",
   "checkout.field.phone.error.too_long": "Номер задовгий: перевірте, чи немає зайвих цифр (наприклад, «8» перед 0). Приклад: (50) 123-45-67.",
   "checkout.field.phone.error.invalid": "Це не схоже на номер телефону. Введіть, наприклад, (50) 123-45-67 або номер іншої країни з + і кодом.",

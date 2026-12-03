@@ -9,7 +9,6 @@
   "account.field.firstName": "Ім’я",
   "account.field.lastName": "Прізвище",
   "account.field.phone": "Телефон",
-  "account.field.phone.hint": "Номер іншої країни: почніть з + і коду країни.",
   "account.field.phoneOptional": "Телефон (необов’язково)",
   "account.field.currentPassword": "Поточний пароль",
   "account.field.newPassword": "Новий пароль",

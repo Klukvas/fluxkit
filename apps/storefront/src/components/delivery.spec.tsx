@@ -640,7 +640,11 @@ describe("checkout page with shipping methods", () => {
     });
     expect(html).toContain('<option value="PL" selected="">');
     expect(html).toContain('<option value="DE">');
-    expect(html).not.toContain('<option value="UA"');
+    const addressSelect = html.match(
+      /<select[^>]*id="checkout-shippingAddress-countryCode"[\s\S]*?<\/select>/,
+    )?.[0];
+    expect(addressSelect).toBeDefined();
+    expect(addressSelect).not.toContain('<option value="UA"');
   });
 
   it("has no hardcoded text in any delivery state, one h1 and no heading level skipped", () => {
@@ -673,6 +677,8 @@ describe("checkout page with shipping methods", () => {
       const html = renderPage(overrides);
       // The phone field's calling-code prefix is data from the config, not language text.
       let rest = html
+        .replace(/<select[^>]*id="[^"]*phone-country"[\s\S]*?<\/select>/g, "")
+        .replace(/<span aria-hidden="true">[\p{Regional_Indicator} ]+\+\d+<\/span>/gu, "")
         .split("Україна")
         .join(" ")
         .split(`+${getCountryCallingCode(checkoutConfig.phoneDefaultCountry)}`)

@@ -43,6 +43,7 @@ interface FormViewBase {
 
 export function ProfileFormView({
   t,
+  locale,
   values,
   onValueChange,
   onSubmit,
@@ -51,6 +52,7 @@ export function ProfileFormView({
   saved,
   summaryRef,
 }: FormViewBase & {
+  locale: string;
   values: Record<ProfileField, string>;
   onValueChange: (name: ProfileField, value: string) => void;
 }) {
@@ -99,7 +101,8 @@ export function ProfileFormView({
       <PhoneField
         {...field("phone")}
         country={checkoutConfig.phoneDefaultCountry}
-        hint={t("account.field.phone.hint")}
+        locale={locale}
+        preferredCountries={checkoutConfig.phonePreferredCountries}
         required={false}
       />
       <Button type="submit" disabled={pending}>
@@ -181,7 +184,7 @@ export function PasswordFormView({
 }
 
 export function ProfileForm({ customer }: { customer: Customer }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { store } = useAccount();
   const [saved, setSaved] = useState(false);
   const form = useForm<Record<ProfileField, string>>({
@@ -196,6 +199,7 @@ export function ProfileForm({ customer }: { customer: Customer }) {
   return (
     <ProfileFormView
       t={t}
+      locale={locale}
       values={form.values}
       onValueChange={(name, value) => {
         setSaved(false);

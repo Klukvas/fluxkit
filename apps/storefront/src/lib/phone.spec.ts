@@ -1,7 +1,14 @@
+import type { CountryCode } from "libphonenumber-js/min";
 import { describe, expect, it } from "vitest";
 import { messagesByLocale } from "../messages";
 import {
   editPhone,
+  editPhoneEntry,
+  phoneCountryOf,
+  phoneNationalText,
+  phoneValueOf,
+  phoneCountryOptions,
+  remaskPhoneNationalText,
   normalizePhoneEntry,
   restorePhoneFieldText,
   phoneFieldNumber,
@@ -575,5 +582,317 @@ describe("phone field summary", () => {
     ["7700 900123", "GB", "+44 7700 900123"],
   ] as const)("shows %s with its calling code", (text, country, expected) => {
     expect(phoneFieldDisplay(text, country)).toBe(expected);
+  });
+});
+
+describe("phone country picker", () => {
+  it("keeps the significant leading 8 when pasting an international RU number", () => {
+    const result = editPhoneEntry(
+      { previous: "", next: "+78005553535", caret: 12, inputType: "insertFromPaste" },
+      "RU",
+      "UA",
+    );
+    expect(result.country).toBe("RU");
+    expect(result.nationalText.replace(/\D/g, "")).toBe("8005553535");
+    expect(result.caret).toBe(result.nationalText.length);
+    expect(checkPhone(phoneFieldNumber(result.nationalText, "RU"), "RU")).toEqual({
+      ok: true,
+      e164: "+78005553535",
+    });
+  });
+
+  it("keeps the significant leading 8 when editing the last digit of a stored RU number", () => {
+    const stored = "+78005553535";
+    const previous = phoneNationalText(stored, "RU", "UA");
+    expect(previous.replace(/\D/g, "")).toBe("8005553535");
+    const next = previous.slice(0, -1) + "6";
+    const result = editPhoneEntry(
+      {
+        previous,
+        next,
+        caret: next.length,
+        inputType: "insertText",
+        selection: { value: previous, start: previous.length - 1, end: previous.length },
+      },
+      "RU",
+      "UA",
+    );
+    expect(result.nationalText.replace(/\D/g, "")).toBe("8005553536");
+    expect(checkPhone(phoneFieldNumber(result.nationalText, "RU"), "RU")).toEqual({
+      ok: true,
+      e164: "+78005553536",
+    });
+  });
+
+  it.each(["+78005553535", "0078005553535"])(
+    "keeps significant RU digits from international source %s through restoration and re-masking",
+    (next) => {
+      const result = editPhoneEntry(
+        { previous: "", next, caret: next.length, inputType: "insertFromPaste" },
+        "RU",
+        "UA",
+      );
+      const text = result.nationalText;
+      expect(result.country).toBe("RU");
+      expect(text.replace(/\D/g, "")).toBe("8005553535");
+      expect(restorePhoneFieldText(text, "RU")).toBe(text);
+      expect(remaskPhoneNationalText(text, "RU")).toBe(text);
+      expect(phoneNationalText(phoneValueOf(text, "RU", "UA"), "RU", "UA")).toBe(text);
+      expect(phoneFieldText("+78005553535", "RU")).toBe(text);
+    },
+  );
+
+  it.each([
+    ["RU", "88005553535", "8005553535", "+78005553535"],
+    ["RU", "89161234567", "9161234567", "+79161234567"],
+    ["KZ", "87011234567", "7011234567", "+77011234567"],
+    ["HU", "06201234567", "201234567", "+36201234567"],
+    ["DE", "015112345678", "15112345678", "+4915112345678"],
+    ["GB", "07400123456", "7400123456", "+447400123456"],
+    ["US", "12025550100", "2025550100", "+12025550100"],
+  ] as const)(
+    "strips one decided trunk prefix while typing %s %s without adding digits or losing the end caret",
+    (country, entry, national, e164) => {
+      expect(checkPhone(e164, country)).toEqual({ ok: true, e164 });
+      let previous = "";
+      for (let index = 0; index < entry.length; index += 1) {
+        const next = previous + entry[index];
+        const result = editPhoneEntry(
+          {
+            previous,
+            next,
+            caret: next.length,
+            inputType: "insertText",
+            selection: { value: previous, start: previous.length, end: previous.length },
+          },
+          country,
+          "UA",
+        );
+        const digits = result.nationalText.replace(/\D/g, "");
+        expect(result.country).toBe(country);
+        expect(entry.slice(0, index + 1).endsWith(digits)).toBe(true);
+        if (country === "RU" && index < 10) expect(digits).toBe(entry.slice(0, index + 1));
+        expect(result.caret).toBe(result.nationalText.length);
+        previous = result.nationalText;
+      }
+      expect(previous.replace(/\D/g, "")).toBe(national);
+      expect(checkPhone(phoneFieldNumber(previous, country), country)).toEqual({ ok: true, e164 });
+    },
+  );
+
+  it("keeps international national digits literal even when a trunk removal would make them valid", () => {
+    const previous = "+78800555353";
+    const next = "+788005553535";
+    const result = editPhone({ previous, next, caret: next.length, inputType: "insertText" }, "RU");
+    expect(result.text.replace(/\D/g, "")).toBe("88005553535");
+  });
+
+  it("anchors a middle insertion to the same digit when the decided RU trunk prefix disappears", () => {
+    expect(
+      editPhoneEntry(
+        {
+          previous: "8800555353",
+          next: "88005553553",
+          caret: 10,
+          inputType: "insertText",
+          selection: { value: "8800555353", start: 9, end: 9 },
+        },
+        "RU",
+        "UA",
+      ),
+    ).toEqual({ country: "RU", nationalText: "8005553553", caret: 9 });
+  });
+
+  it.each([
+    ["CA", "6135550100", "+16135550100"],
+    ["CA", "4315550100", "+14315550100"],
+    ["DE", "15125550100", "+4915125550100"],
+    ["PL", "48512345678", "+4848512345678"],
+  ] as const)("keeps bare national %s %s in the selected country", (country, next, e164) => {
+    for (const inputType of ["insertText", "insertFromPaste", "insertReplacementText", undefined]) {
+      const result = editPhoneEntry(
+        { previous: "", next, caret: next.length, inputType },
+        country,
+        "UA",
+      );
+      expect(result.country).toBe(country);
+      expect(result.nationalText.replace(/\D/g, "")).toBe(next);
+      expect(phoneFieldNumber(result.nationalText, country)).toBe(e164);
+      expect(checkPhone(e164, country).ok).toBe(country !== "PL");
+    }
+  });
+
+  it.each([
+    ["PL", "UA", "380501234567", "UA", "501234567"],
+    ["UA", "UA", "380501234567", "UA", "501234567"],
+    ["UA", "PL", "48512345678", "PL", "512345678"],
+    ["DE", "UA", "380501234567", "DE", "380501234567"],
+    ["PL", "UA", "38050123456", "PL", "38050123456"],
+    ["PL", "DE", "4915125550100", "PL", "4915125550100"],
+  ] as const)(
+    "limits bare-code detection in %s to shop default %s: %s",
+    (country, shop, next, expected, digits) => {
+      const result = editPhoneEntry(
+        { previous: "", next, caret: next.length, inputType: "insertFromPaste" },
+        country,
+        shop,
+      );
+      expect(result.country).toBe(expected);
+      expect(result.nationalText.replace(/\D/g, "")).toBe(digits);
+      if (expected === "UA") expect(result.nationalText).toBe("(50) 123-45-67");
+    },
+  );
+
+  it.each([
+    ["", "UA"],
+    ["(50) 123-45-67", "UA"],
+    ["+380501234567", "UA"],
+    ["+48512345678", "PL"],
+    ["+4915112345678", "DE"],
+    ["+12025550100", "US"],
+    ["+14165550100", "CA"],
+    ["+1", "US"],
+    ["+44", "GB"],
+    ["+447700900123", "GB"],
+    ["+4", undefined],
+  ] as const)("detects %s using parsed territory or metadata main country", (value, country) => {
+    expect(phoneCountryOf(value, "UA")).toBe(country);
+  });
+
+  it.each([
+    ["+48512345678", "PL", "512 345 678"],
+    ["+380501234567", "UA", "(50) 123-45-67"],
+    ["+38050123456789", "UA", "50123456789"],
+  ] as const)("decodes stored %s without dropping digits", (value, country, text) => {
+    expect(phoneNationalText(value, country, "UA")).toBe(text);
+    expect(phoneCountryOf(value, "UA")).toBe(country);
+  });
+
+  it("re-masks UA -> PL -> UA, capping only to the new mask's maximum", () => {
+    const polish = remaskPhoneNationalText("(50) 123-45-67", "PL");
+    expect(polish).toBe("501 234 567");
+    expect(remaskPhoneNationalText(polish, "UA")).toBe("(50) 123-45-67");
+    expect(remaskPhoneNationalText("15112345678", "UA")).toBe("(15) 112-34-56");
+    expect(remaskPhoneNationalText("15112345678", "DE")).toBe("15112345678");
+  });
+
+  it.each([
+    ["+48 512 345 678", "PL", "512 345 678"],
+    ["0048512345678", "PL", "512 345 678"],
+    ["380501234567", "UA", "(50) 123-45-67"],
+    ["050 123 45 67", "PL", "0501234567"],
+    ["＋４８５１２３４５６７８", "PL", "512 345 678"],
+  ] as const)("detects a full replacement of a PL field: %s", (next, country, nationalText) => {
+    expect(
+      editPhoneEntry(
+        {
+          previous: "512 345",
+          next,
+          caret: next.length,
+          inputType: "insertFromPaste",
+          selection: { value: "512 345", start: 0, end: 7 },
+        },
+        "PL",
+        "UA",
+      ),
+    ).toEqual({ country, nationalText, caret: nationalText.length });
+  });
+
+  it("strips a national trunk only for the selected country", () => {
+    expect(
+      editPhoneEntry(
+        { previous: "", next: "015112345678", caret: 12, inputType: "insertFromPaste" },
+        "DE",
+        "UA",
+      ).nationalText,
+    ).toBe("15112345678");
+  });
+
+  it("keeps a full-replacement 00 calling code as unfinished international entry", () => {
+    expect(
+      editPhoneEntry(
+        { previous: "", next: "0048", caret: 4, inputType: "insertFromPaste" },
+        "UA",
+        "UA",
+      ),
+    ).toEqual({ country: "UA", nationalText: "+48", caret: 3 });
+  });
+
+  it("keeps partial 00 paste literal and switches only after a calling code plus a national digit", () => {
+    expect(
+      editPhoneEntry(
+        {
+          previous: "512 345",
+          next: "512 00345",
+          caret: 6,
+          inputType: "insertFromPaste",
+          selection: { value: "512 345", start: 4, end: 4 },
+        },
+        "PL",
+        "UA",
+      ),
+    ).toEqual({ country: "PL", nationalText: "512 003 45", caret: 6 });
+    expect(
+      editPhoneEntry(
+        { previous: "+4", next: "+48", caret: 3, inputType: "insertText" },
+        "UA",
+        "UA",
+      ),
+    ).toEqual({ country: "UA", nationalText: "+48", caret: 3 });
+    expect(
+      editPhoneEntry(
+        { previous: "+48", next: "+485", caret: 4, inputType: "insertText" },
+        "UA",
+        "UA",
+      ),
+    ).toEqual({ country: "PL", nationalText: "5", caret: 1 });
+  });
+
+  it.each([
+    ["512 345 67", "512 9345 67", 5, "insertText", "512 934 567", 5],
+    ["512 345 678", "512345 678", 3, "deleteContentBackward", "513 456 78", 2],
+    ["512 345 678", "512345 678", 3, "deleteContentForward", "512 456 78", 3],
+  ] as const)(
+    "anchors PL edits to digits: %s -> %s",
+    (previous, next, caret, inputType, nationalText, expectedCaret) => {
+      expect(editPhoneEntry({ previous, next, caret, inputType }, "PL", "UA")).toEqual({
+        country: "PL",
+        nationalText,
+        caret: expectedCaret,
+      });
+    },
+  );
+
+  it.each(["uk", "en"])("orders options in %s with a stable preferred head", (locale) => {
+    const options = phoneCountryOptions(locale, "UA", [
+      "UA",
+      "PL",
+      "DE",
+      "US",
+      "PL",
+      "ZZ" as CountryCode,
+    ]);
+    expect(options.slice(0, 4).map((option) => option.country)).toEqual(["UA", "PL", "DE", "US"]);
+    expect(new Set(options.map((option) => option.country)).size).toBe(options.length);
+    expect(options.find((option) => option.country === "PL")).toMatchObject({
+      dial: "+48",
+      flag: "🇵🇱",
+      name: locale === "uk" ? "Польща" : "Poland",
+    });
+    const tail = options.slice(4).map((option) => option.name);
+    expect(tail).toEqual([...tail].sort(new Intl.Collator(locale).compare));
+  });
+
+  it.each([
+    ["PL", "512 345 678", "+48512345678"],
+    ["DE", "151 12345678", "+4915112345678"],
+    ["US", "(202) 555-0100", "+12025550100"],
+  ] as const)("submits selected %s as validated E.164", (country, text, e164) => {
+    expect(checkPhone(e164, "UA")).toEqual({ ok: true, e164 });
+    expect(checkPhone(phoneFieldNumber(phoneValueOf(text, country, "UA"), "UA"), "UA")).toEqual({
+      ok: true,
+      e164,
+    });
+    expect(phoneValueOf("", country, "UA")).toBe("");
   });
 });

@@ -32,12 +32,15 @@ export interface CheckoutConfig {
    * `lib/phone.ts`; 2026-11-02). ISO 3166-1 alpha-2.
    */
   phoneDefaultCountry: CountryCode;
+  /** Countries shown after the shop default, before the localized alphabetical list; duplicates are skipped. */
+  phonePreferredCountries: readonly CountryCode[];
 }
 
 export const checkoutConfig: CheckoutConfig = {
   allowedShippingCountries: ["UA"],
   defaultCountry: "UA",
   phoneDefaultCountry: "UA",
+  phonePreferredCountries: ["UA", "PL", "DE", "MD", "RO", "SK", "HU", "CZ", "GB", "US"],
   addressFields: [
     { name: "region", required: false },
     { name: "city", required: true },
