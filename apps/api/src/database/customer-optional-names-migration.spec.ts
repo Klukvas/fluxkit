@@ -15,18 +15,22 @@ const email = "optional-names@example.test";
 describe("optional customer names migration 0033 (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
+  let addressDown: string;
   let times: string[];
 
   beforeAll(async () => {
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
     const journal = await readJournal(migrationsFolder);
-    expect(journal.at(-1)?.tag).toBe(tag);
-    expect(journal.at(-2)?.tag).toBe("0032_manual_cod");
-    times = journal.map(({ when }) => String(when));
+    addressDown = await readFile(`${migrationsFolder}/0034_customer_address.down.sql`, "utf8");
+    expect(journal.at(-1)?.tag).toBe("0034_customer_address");
+    expect(journal.at(-2)?.tag).toBe(tag);
+    expect(journal.at(-3)?.tag).toBe("0032_manual_cod");
+    times = journal.slice(0, -1).map(({ when }) => String(when));
   });
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(addressDown);
   });
 
   afterAll(async () => {
@@ -67,6 +71,7 @@ describe("optional customer names migration 0033 (real Postgres)", () => {
 
     for (let pass = 0; pass < 2; pass += 1) {
       await migrate(drizzle(pool), { migrationsFolder });
+      await pool.query(addressDown);
       expect(await journalTimes()).toEqual(times);
       expect(await nameNullability()).toEqual(["YES", "YES"]);
       await expect(

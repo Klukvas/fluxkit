@@ -239,6 +239,13 @@
       "when": 1796245405922,
       "tag": "0033_customer_optional_names",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796296671070,
+      "tag": "0034_customer_address",
+      "breakpoints": true
     }
   ]
 }
