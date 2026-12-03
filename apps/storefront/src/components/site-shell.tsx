@@ -1,4 +1,3 @@
-import type { ThemeMode } from "@fluxkit/theme";
 import { SkipLink, type Locale, type Messages, type Translator } from "@fluxkit/ui";
 import type { ReactNode } from "react";
 import { CartDrawerProvider } from "./cart-drawer-provider";
@@ -36,7 +35,6 @@ export function SiteShell({
   searchEnabled,
   demoNotice = false,
   year,
-  themeMode,
   featureLinks = NO_FEATURE_LINKS,
   children,
   modal,
@@ -50,8 +48,6 @@ export function SiteShell({
   /** Runtime deployment mode; off for client shops. */
   demoNotice?: boolean;
   year: number;
-  /** The theme `<html data-theme>` was rendered with; the header's and the footer's switches start from it. */
-  themeMode: ThemeMode;
   /** The header and footer links of the enabled feature slices (`features/registry.ts`); none by default. */
   featureLinks?: FeatureLinks;
   children: ReactNode;
@@ -71,7 +67,6 @@ export function SiteShell({
                 t={t}
                 categories={categories}
                 searchEnabled={searchEnabled}
-                themeMode={themeMode}
                 featureLinks={featureLinks.header}
               />
               <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 focus:outline-none">
@@ -80,13 +75,7 @@ export function SiteShell({
               </main>
               {modal}
               {demoNotice ? <DemoNoticeDialog /> : null}
-              <SiteFooter
-                locale={locale}
-                t={t}
-                year={year}
-                themeMode={themeMode}
-                featureLinks={featureLinks.footer}
-              />
+              <SiteFooter locale={locale} t={t} year={year} featureLinks={featureLinks.footer} />
             </SignInNavigation>
           </CartDrawerProvider>
         </ToastProvider>

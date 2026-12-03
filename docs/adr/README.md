@@ -72,3 +72,4 @@
 | [0066](0066-manual-cash-on-delivery.md) | Manual cash on delivery | accepted (owner approval, 2026-12-02); supersedes in part ADR 0063 §6 and §7 |
 | [0067](0067-runtime-config-from-github-environment.md) | Runtime configuration from a GitHub Environment | accepted (owner, 2026-12-02), supplements ADR 0061 |
 | [0068](0068-optional-customer-names.md) | Optional customer names | accepted (2026-12-02); supersedes the profile rule of ADR 0016 |
+| [0069](0069-theme-toggle-light-dark.md) | Theme toggle with two choices, light and dark | accepted (owner, 2026-12-03); supersedes in part ADR 0045 decisions 1 and 3 |

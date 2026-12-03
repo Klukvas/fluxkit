@@ -70,7 +70,7 @@
   "legal.cookies.row.session.purpose": "Keeps you signed in to your account.",
   "legal.cookies.row.session.when": "You sign in or create an account.",
   "legal.cookies.row.session.kept": "Until you sign out or the sign-in expires.",
-  "legal.cookies.row.theme.purpose": "Remembers the theme you chose (light, dark or as on your device). Holds no personal data.",
+  "legal.cookies.row.theme.purpose": "Remembers the theme you chose (light or dark). Holds no personal data.",
   "legal.cookies.row.theme.when": "You choose a theme at the bottom of the page.",
   "legal.cookies.row.theme.kept": "One year, or until you choose another theme.",
   "legal.cookies.staff": "Staff who sign in to the shop's back office receive one more session cookie of the same kind. Visitors never receive it.",

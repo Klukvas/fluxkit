@@ -50,7 +50,7 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
       expect(code, file.path).not.toMatch(/\bcookieStore\b|\.cookies\s*\.\s*set\b/);
     }
     const builder = readFileSync(join(root, "lib", "theme-mode.ts"), "utf8");
-    expect(builder).toMatch(/`\$\{THEME_COOKIE\}=\$\{mode\}`/);
+    expect(builder).toMatch(/`\$\{THEME_COOKIE\}=\$\{choice\}`/);
   });
 
   it('gives every <form> method="post", so a submit before hydration never puts a password or personal data into a URL', () => {

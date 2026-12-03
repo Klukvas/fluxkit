@@ -26,7 +26,12 @@ import { COMPUTED_PROPERTIES, type ElementStyles } from "./snapshot.ts";
 /** Every state-changing store request carries this header (docs/api/customers.md). */
 const CSRF = { "X-Fluxkit-CSRF": "1" } as const;
 
+/**
+ * `system` is the page state of a first visit (nothing stored, the page follows the device), no stored choice since 2026-12-03
+ * (plan 2026-12-03-theme-toggle.md): no cookie then. A base tree from before renders the same state without the cookie.
+ */
 export async function setTheme(context: BrowserContext, theme: Theme): Promise<void> {
+  if (theme === "system") return;
   await context.addCookies([{ name: THEME_COOKIE, value: theme, url: E2E_ORIGIN }]);
 }
 

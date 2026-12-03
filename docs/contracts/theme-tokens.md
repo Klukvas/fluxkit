@@ -255,7 +255,7 @@ there (see "Admin").
 |---|---|---|---|
 | none or `light` | `:root, [data-theme="light"]` (every token) | `light` | the admin (`index.html`, fixed); the storefront when the shopper or the config chose light |
 | `dark` | `[data-theme="dark"]` (colours and shadows only, the same names as light's; everything else is inherited from `:root`) | `dark` | the storefront |
-| `system` | light, plus `@media (prefers-color-scheme: dark) { [data-theme="system"] { ... } }` on a dark device | `dark` there | the storefront (default) |
+| `system` | light, plus `@media (prefers-color-scheme: dark) { [data-theme="system"] { ... } }` on a dark device | `dark` there | the storefront while the shopper has chosen nothing (default): a page state, not a choice since 2026-12-03 |
 
 - Fonts, radii, motion, the type scale and the spacing unit are defined once, in the light block (single definition since 2026-11-08, plan
   `docs/plans/2026-11-08-design-changeability.md` T4): the dark block holds only `--fk-color-*` and `--fk-shadow-*`, exactly the names of
@@ -268,7 +268,8 @@ there (see "Admin").
 - Mail stays light (`emailTheme` holds the storefront's effective light values; mail templates set `color-scheme: light`).
 - `@fluxkit/theme` exports `themeModes` (`light`, `dark`, `system`) and the type `ThemeMode` (additive).
 - The storefront's choice of mode: `apps/storefront/src/config/theme.ts` (`defaultMode`, `showToggle`) and the `fluxkit_theme` cookie
-  (ADR 0045); the server renders `data-theme`, so the first paint is right without a script.
+  (ADR 0045, ADR 0069: `light` or `dark` only; the toggle never stores `system`, a stored `system` reads as nothing stored); the server
+  renders `data-theme`, so the first paint is right without a script.
 
 **How a fork rebrands both themes:** in `packages/theme/src/brand-overrides.css` (see "Storefront overrides"), set the light values in the
 `:root, [data-theme="light"]` rule (fonts, radii and sizes only there) and the dark colours and shadows in the `[data-theme="dark"]` rule (the

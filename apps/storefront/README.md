@@ -616,9 +616,9 @@ Plan `docs/plans/2026-11-03-storefront-design-b.md` (before/after measurements a
   description; `plain` keeps the old header.
 - **Dark theme (ADR 0045, proposed):** `config/theme.ts` (`defaultMode: "system"`, `showToggle: true`). The root layout renders
   `<html data-theme>` from the `fluxkit_theme` cookie (or the default), so the first paint has the right theme with no script; `system`
-  follows the device through the CSS media query (works without a script). The footer's switch (`theme-switch.tsx`): Light / Dark / System
-  buttons with `aria-pressed` in a group named "Theme"; with a script it writes the cookie and the attribute in place, without one it posts
-  to `/theme` (`303` back to the same path). The route refuses a form posted from another site with `403` (`Sec-Fetch-Site`
+  follows the device through the CSS media query (works without a script). The theme toggle (`theme-switch.tsx`, the header's `theme` control since round 4,
+  one button since 2026-12-03, ADR 0069): a sun in light, a moon in dark, named by what a click does; with a script it writes the cookie
+  (`light` or `dark`) and the attribute in place, without one it posts to `/theme` (`303` back to the same path). The route refuses a form posted from another site with `403` (`Sec-Fetch-Site`
   `cross-site` or `same-site`, or an `Origin` other than `STOREFRONT_PUBLIC_URL`; a request with neither header passes), so a storefront
   reached under another origin than that variable cannot use the script-less switch. A body that is not a form or has no known mode
   is a `400`; every refusal is a status without a body (no untranslated text). `showToggle: false` hides it, ignores the cookie and makes `/theme` a 404. Colours come from the
