@@ -28,13 +28,13 @@ export interface CreatedAnswer {
  */
 export async function captureCreate(
   page: Page,
-  pathEnd: string,
+  pathEnd: string | RegExp,
 ): Promise<() => Promise<CreatedAnswer>> {
   let answer: ((value: CreatedAnswer) => void) | null = null;
   const captured = new Promise<CreatedAnswer>((resolve) => {
     answer = resolve;
   });
-  await page.route(`**${pathEnd}`, async (route) => {
+  await page.route(typeof pathEnd === "string" ? `**${pathEnd}` : pathEnd, async (route) => {
     if (route.request().method() !== "POST") {
       await route.fallback();
       return;
@@ -44,4 +44,31 @@ export async function captureCreate(
     await route.fulfill({ response });
   });
   return () => captured;
+}
+
+/** Use after registering stubProviderPages, when the test needs the order details after a successful card checkout. */
+export async function returnFromProvider(page: Page): Promise<void> {
+  await page.getByRole("heading", { name: "Stub provider page" }).waitFor();
+  await page.goBack();
+}
+
+/** Browser-level API stub for specs that need the placed order without a live invoice (e.g. method changes). */
+export async function stubUnavailablePayment(
+  page: Page,
+  path: string | RegExp = "**/store/orders/payments",
+): Promise<void> {
+  await page.route(path, (route) =>
+    route.fulfill({
+      status: 409,
+      contentType: "application/problem+json",
+      json: {
+        type: "about:blank",
+        title: "Problem",
+        status: 409,
+        code: "rule_violation",
+        rule: "payment_not_available",
+        detail: "Stub: payment not available",
+      },
+    }),
+  );
 }
