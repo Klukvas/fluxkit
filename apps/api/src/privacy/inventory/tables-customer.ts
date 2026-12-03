@@ -48,6 +48,44 @@ export const customerTables: Inventory = {
     ),
   },
 
+  customer_address: {
+    address: classified(
+      "personal",
+      "D27",
+      "included",
+      "cascade",
+      "A saved delivery place, without recipient details.",
+    ),
+    pickup_point: classified(
+      "personal",
+      "D27",
+      "included",
+      "cascade",
+      "A habitual branch can locate a person. Carrier refs are not exported.",
+    ),
+    ...many(
+      classified(
+        "pseudonymous",
+        "D27",
+        "excluded",
+        "cascade",
+        "Internal identifiers and the deduplication digest are never exported.",
+      ),
+      "id",
+      "customer_id",
+      "dedup_key",
+    ),
+    ...many(
+      classified("pseudonymous", "D27", "included", "cascade"),
+      "kind",
+      "provider_code",
+      "is_default",
+      "last_used_at",
+      "created_at",
+      "updated_at",
+    ),
+  },
+
   customer_session: {
     ...none("D3", "id"),
     customer_id: classified(

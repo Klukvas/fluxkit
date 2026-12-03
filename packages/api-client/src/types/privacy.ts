@@ -1,3 +1,5 @@
+import type { ExportSavedAddress } from "./addresses.js";
+
 // ---- personal data export (ADR 0033 decision 7; docs/contracts/personal-data-export.md)
 
 export type ExportJsonValue =
@@ -11,6 +13,8 @@ export interface PersonalDataExport {
   generatedAt: string;
   subject: { kind: "customer" | "email" };
   account: ExportJsonObject | null;
+  /** Always present from ADR 0069 onward. Older v1 servers omit it. */
+  addresses?: ExportSavedAddress[];
   orders: ExportJsonObject[];
   mail: ExportJsonObject[];
   /** Shared email blocks in verified address scope; internal IDs, event keys and repeated addresses are excluded. */

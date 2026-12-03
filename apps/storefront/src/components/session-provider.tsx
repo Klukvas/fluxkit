@@ -23,7 +23,7 @@ import { createSessionStores, type SessionStores } from "../lib/session-stores";
  * The browser stores of the page (`lib/cart-store.ts`, `lib/account-store.ts`) for every client island: the header badge
  * and account link, the cart page, the account pages and the add-to-cart button share ONE cart read and ONE session read
  * per page load. They live in the locale layout, so they survive navigation between pages and start over on a locale
- * switch (a full page load).
+ * switch (a full page load). Checkout revalidates the session on entry before it restores tab data.
  *
  * The stores talk to the API from the browser, same origin (`baseUrl ""`): the cookies have `Path=/store`.
  */

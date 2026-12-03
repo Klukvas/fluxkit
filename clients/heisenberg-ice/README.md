@@ -81,6 +81,7 @@ token rules, not on a documented contract (see candidate core improvements).
 These replaced template files are outside the fork-owned set and need reconciliation when their template bases change:
 
 - `apps/storefront/src/config/home.ts` — home sections and order.
+- `apps/storefront/src/config/checkout-preferences.ts` — address-book checkbox default.
 - `packages/theme/src/email-theme.ts` — literal mail colours and font fallbacks.
 - `packages/theme/src/theme-color.ts` — literal browser theme colour.
 - `seeds/src/index.ts` — dataset registration.
@@ -89,6 +90,8 @@ These replaced template files are outside the fork-owned set and need reconcilia
 
 `client.json` records the current template SHA-256 and git blob for every replaced or removed file.
 On drift, reconcile the client copy against the recorded base and current template before updating the manifest.
+
+Owner's decision for this shop (2026-12-03): the save-address box is ticked by default ('Yes, tick it'); the template default stays unticked (ADR 0069, lawful basis documented by the shop).
 
 ## Use the design
 

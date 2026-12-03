@@ -11,6 +11,8 @@ import { ensureMigrated } from "../test/migrate.js";
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0032_manual_cod";
+const optionalNamesTag = "0033_customer_optional_names";
+const addressTag = "0034_customer_address";
 const parcelColumns = [
   "declared_value_amount",
   "weight_grams",
@@ -32,7 +34,8 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
     const position = journal.findIndex((entry) => entry.tag === tag);
     expect(journal[position - 1]?.tag).toBe("0031_cod_bank_profile_pins");
     expect(journal.slice(position + 1).map((entry) => entry.tag)).toEqual([
-      "0033_customer_optional_names",
+      optionalNamesTag,
+      addressTag,
       "0035_guest_order_attach",
     ]);
     times = journal.map(({ when }) => String(when));
@@ -118,11 +121,13 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
       `${migrationsFolder}/0035_guest_order_attach.down.sql`,
       "utf8",
     );
+    const addressDown = await readFile(`${migrationsFolder}/${addressTag}.down.sql`, "utf8");
     const optionalNamesDown = await readFile(
-      `${migrationsFolder}/0033_customer_optional_names.down.sql`,
+      `${migrationsFolder}/${optionalNamesTag}.down.sql`,
       "utf8",
     );
     await pool.query(guestOrderAttachDown);
+    await pool.query(addressDown);
     await pool.query(optionalNamesDown);
     await pool.query(down);
     const cod = await order("cod");
@@ -151,6 +156,7 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
         { origin: "api", weight_grams: 1 },
       ]);
       await pool.query(guestOrderAttachDown);
+      await pool.query(addressDown);
       await pool.query(optionalNamesDown);
       await pool.query(down);
     }

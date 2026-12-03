@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   codDispatchDeadline,
   COD_PAYMENT_METHOD,
@@ -18,11 +18,13 @@ import { CartRepository, type CartRow } from "../cart/cart.repository.js";
 import { isUniqueViolation } from "../common/postgres-errors.js";
 import { checkoutRefused, idempotencyKeyReused } from "../common/problem.js";
 import type { Transaction } from "../common/transaction.js";
+import { SavedAddressesRepository } from "../customers/addresses/saved-address.repository.js";
 import { ReservationsService } from "../inventory/reservations/reservations.service.js";
 import type { ReservedLine } from "../inventory/reservations/reservations.types.js";
 import { codBackorderRefusal } from "../payments/cod-checkout.js";
 import { ShippingCheckoutService } from "../shipping/store/shipping-checkout.service.js";
 import { deriveAccessToken, type IssuedAccessToken } from "./access-token.js";
+import { savedPlaceOf } from "./checkout-saved-address.js";
 import { CheckoutDiscounts } from "./checkout-discount.js";
 import { fingerprintsEqual } from "./checkout-fingerprint.js";
 import type { CheckoutInput } from "./checkout-input.js";
@@ -81,6 +83,8 @@ export interface ReplayRequest {
  */
 @Injectable()
 export class CheckoutOrderWriter {
+  private readonly logger = new Logger("CheckoutOrderWriter");
+
   constructor(
     @Inject(CartRepository) private readonly carts: CartRepository,
     @Inject(ReservationsService) private readonly reservations: ReservationsService,
@@ -91,6 +95,7 @@ export class CheckoutOrderWriter {
     @Inject(ORDERS_CONFIG) private readonly config: OrdersConfig,
     @Inject(ShippingCheckoutService) private readonly shipping: ShippingCheckoutService,
     @Inject(CheckoutDiscounts) private readonly discounts: CheckoutDiscounts,
+    @Inject(SavedAddressesRepository) private readonly addresses: SavedAddressesRepository,
   ) {}
 
   /**
@@ -116,15 +121,29 @@ export class CheckoutOrderWriter {
       numberBytes,
     );
     await this.writeLines(tx, order, placement, expiresAt);
-    if (priced.shipping !== undefined) {
-      // The method is locked after inventory. A mode change since pricing rolls back the order and its COD snapshot.
-      await this.shipping.write(
-        tx,
-        order.id,
-        priced.shipping,
-        this.discounts.shippingAllocation(priced.discount),
-        order.codCollection !== null,
-      );
+    // The method is locked after inventory. A mode change since pricing rolls back the order and its COD snapshot.
+    const destination =
+      priced.shipping === undefined
+        ? null
+        : await this.shipping.write(
+            tx,
+            order.id,
+            priced.shipping,
+            this.discounts.shippingAllocation(priced.discount),
+            order.codCollection !== null,
+          );
+    if (owner.kind === "customer") {
+      const payload = savedPlaceOf(placement.input, placement.lines, priced, destination);
+      if (
+        payload !== undefined &&
+        (await this.addresses.rememberInTransaction(tx, owner.customerId, payload)) === "full"
+      ) {
+        this.logger.log({
+          code: "saved_address_limit",
+          customerId: owner.customerId,
+          orderId: order.id,
+        });
+      }
     }
     await this.orderService.recordPlacement(tx, order, {
       type: owner.kind === "customer" ? "customer" : "guest",

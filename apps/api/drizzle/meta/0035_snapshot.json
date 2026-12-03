@@ -1,6 +1,6 @@
 {
   "id": "2c02f118-da10-4c3c-af7c-498e2a563fce",
-  "prevId": "19d19e5f-2e0f-42de-bd5b-9e2a36ae1e06",
+  "prevId": "3604db87-15ff-4c06-97a8-3d7085e4d81a",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2800,6 +2800,155 @@
         "customer_email_confirmed_in_session_check": {
           "name": "customer_email_confirmed_in_session_check",
           "value": "\"customer\".\"email_confirmed_in_session_at\" IS NULL OR \"customer\".\"email_verified_at\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.customer_address": {
+      "name": "customer_address",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_default": {
+          "name": "is_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "dedup_key": {
+          "name": "dedup_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_code": {
+          "name": "provider_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pickup_point": {
+          "name": "pickup_point",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "customer_address_customer_dedup_key": {
+          "name": "customer_address_customer_dedup_key",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "dedup_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "customer_address_one_default": {
+          "name": "customer_address_one_default",
+          "columns": [
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"customer_address\".\"is_default\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "customer_address_customer_id_fkey": {
+          "name": "customer_address_customer_id_fkey",
+          "tableFrom": "customer_address",
+          "tableTo": "customer",
+          "columnsFrom": ["customer_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "customer_address_kind_check": {
+          "name": "customer_address_kind_check",
+          "value": "\"customer_address\".\"kind\" IN ('address', 'pickup_point')"
+        },
+        "customer_address_dedup_key_check": {
+          "name": "customer_address_dedup_key_check",
+          "value": "\"customer_address\".\"dedup_key\" ~ '^[0-9a-f]{64}$'"
+        },
+        "customer_address_provider_code_check": {
+          "name": "customer_address_provider_code_check",
+          "value": "\"customer_address\".\"provider_code\" IS NULL OR \"customer_address\".\"provider_code\" ~ '^[a-z][a-z0-9_]{0,63}$'"
+        },
+        "customer_address_payload_check": {
+          "name": "customer_address_payload_check",
+          "value": "((\n      \"customer_address\".\"kind\" = 'address' AND \"customer_address\".\"provider_code\" IS NULL AND \"customer_address\".\"pickup_point\" IS NULL\n      AND jsonb_typeof(\"customer_address\".\"address\") = 'object'\n      AND jsonb_typeof(\"customer_address\".\"address\"->'countryCode') = 'string'\n      AND jsonb_typeof(\"customer_address\".\"address\"->'city') = 'string'\n      AND jsonb_typeof(\"customer_address\".\"address\"->'line1') = 'string'\n    ) OR (\n      \"customer_address\".\"kind\" = 'pickup_point' AND \"customer_address\".\"address\" IS NULL AND \"customer_address\".\"provider_code\" IS NOT NULL\n      AND jsonb_typeof(\"customer_address\".\"pickup_point\") = 'object'\n      AND jsonb_typeof(\"customer_address\".\"pickup_point\"->'providerRef') = 'string'\n      AND jsonb_typeof(\"customer_address\".\"pickup_point\"->'cityRef') = 'string'\n      AND jsonb_typeof(\"customer_address\".\"pickup_point\"->'cityName') = 'string'\n      AND jsonb_typeof(\"customer_address\".\"pickup_point\"->'description') = 'string'\n    )) IS TRUE"
         }
       },
       "isRLSEnabled": false

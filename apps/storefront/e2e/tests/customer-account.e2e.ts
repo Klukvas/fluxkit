@@ -5,6 +5,7 @@ import {
   orderNumberOnPage,
   waitForHydration,
 } from "../support/flows.ts";
+import { stubUnavailablePayment } from "../support/payment-pages.ts";
 
 const PASSWORD = "a long e2e password 123";
 
@@ -82,11 +83,16 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
   await expect(page.getByLabel("First name", { exact: true })).toHaveValue("Olena");
   await expect(page.getByLabel("Last name", { exact: true })).toHaveValue("Shevchenko");
   await fillCheckoutForm(page, {});
+  // Browser-level refusal keeps the order eligible for the real method-change assertions below.
+  await stubUnavailablePayment(page, /\/store\/account\/orders\/[^/]+\/payments$/);
   await page.getByRole("button", { name: "Place the order" }).click();
 
   // A customer's order lives in the account: no token, no fragment.
   await expect(page).toHaveURL(/\/en\/account\/orders\/[^#?/]+$/);
   const number = await orderNumberOnPage(page);
+  await expect(page.locator("#order-payment-message")).toContainText(
+    "Online payment is not available",
+  );
   await expect(page.getByText("Awaiting payment", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Cart.*0 items in the cart/ })).toBeVisible();
 

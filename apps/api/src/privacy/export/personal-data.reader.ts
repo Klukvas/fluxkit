@@ -1,8 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import {
   normalizeEmail,
   resolveTextWithFallback,
+  savedAddressPlace,
+  type ExportSavedAddressFacts,
   type ExportAddressFacts,
   type ExportCartFacts,
   type ExportMailFacts,
@@ -19,6 +21,7 @@ import {
   cartItem,
   codPayout,
   customer,
+  customerAddress,
   customerSession,
   emailMessage,
   emailSuppression,
@@ -128,6 +131,54 @@ export class PersonalDataReader {
     const normalized = normalizeEmail(email);
     const [row] = await db.select().from(customer).where(eq(customer.email, normalized));
     return emailSubject(normalized, row);
+  }
+
+  async addressFacts(db: DbExecutor, subject: ResolvedSubject): Promise<ExportSavedAddressFacts[]> {
+    if (subject.customer === undefined) return [];
+    const rows = await db
+      .select({
+        kind: customerAddress.kind,
+        address: customerAddress.address,
+        pickupPoint: customerAddress.pickupPoint,
+        providerCode: customerAddress.providerCode,
+        isDefault: customerAddress.isDefault,
+        lastUsedAt: customerAddress.lastUsedAt,
+        createdAt: customerAddress.createdAt,
+        updatedAt: customerAddress.updatedAt,
+      })
+      .from(customerAddress)
+      .where(eq(customerAddress.customerId, subject.customer.id))
+      .orderBy(
+        desc(customerAddress.isDefault),
+        desc(customerAddress.lastUsedAt),
+        desc(customerAddress.createdAt),
+        desc(customerAddress.id),
+      );
+    return rows.map(
+      ({
+        kind,
+        address,
+        pickupPoint,
+        providerCode,
+        isDefault,
+        lastUsedAt,
+        createdAt,
+        updatedAt,
+      }) => {
+        const metadata = { isDefault, lastUsedAt, createdAt, updatedAt };
+        if (kind === "address" && address !== null)
+          return { ...metadata, kind, address: savedAddressPlace(address) };
+        if (kind === "pickup_point" && pickupPoint !== null && providerCode !== null) {
+          const { number, kind: pointKind, cityName, description } = pickupPoint;
+          return {
+            ...metadata,
+            kind,
+            pickupPoint: { providerCode, number, kind: pointKind, cityName, description },
+          };
+        }
+        throw new Error("Invalid saved address row in export");
+      },
+    );
   }
 
   async countOrders(db: DbExecutor, subject: ResolvedSubject): Promise<number> {

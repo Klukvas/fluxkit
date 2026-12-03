@@ -77,6 +77,7 @@ export class PersonalDataExportService {
               createdAt: account.createdAt,
               updatedAt: account.updatedAt,
             },
+      addresses: await this.reader.addressFacts(db, subject),
       orders: orderFacts,
       mail,
       emailSuppressions: await this.reader.suppressionFacts(db, subject),

@@ -124,6 +124,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       "cart_item",
       "cart",
       "customer_session",
+      "customer_address",
       "customer",
       "reservation",
       "stock_movement",
@@ -2251,6 +2252,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       const tables: PgTable[] = [
         customersSchema.customer,
         customersSchema.customerSession,
+        customersSchema.customerAddress,
         cartsSchema.cart,
         cartsSchema.cartItem,
         ordersSchema.salesOrder,

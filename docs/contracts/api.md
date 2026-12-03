@@ -103,6 +103,12 @@ Plan steps 3a and 3b. Endpoints: `POST /store/account/register`, `POST /store/ac
 
 Not contract (internal): the cookie name, the token format and how sessions are stored, the rate-limit numbers.
 
+### Saved delivery addresses (ADR 0069, additive)
+
+- Customer session and `Cache-Control: no-store` on all address routes. `GET` and `POST /store/account/addresses`, `PATCH` and `DELETE /store/account/addresses/{id}`. Mutations use store CSRF. Foreign UUIDs and unknown UUIDs are indistinguishable (`404 not_found`).
+- The list includes ordered entries, a cap of 20 and localized pickup providers. Writes use strict, place-only payloads. Address problems include `saved_address_duplicate` with `existingId`, `saved_address_limit` and `shipping_provider_not_offered`. See [the customer API](../api/customers.md).
+- Checkout accepts optional `saveAddress`. A signed-in opt-in is a v3 fingerprint member and saves only a physical delivery place. Guests and false or omitted values preserve existing fingerprints. Privacy export v1 adds `addresses` and the erasure result adds `savedAddressesDeleted`.
+
 ## Cart (ADR 0015, `docs/api/cart.md`)
 
 Plan step 4. The rules every cart route follows:

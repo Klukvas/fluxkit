@@ -10,6 +10,7 @@ import type { NextFunction, Request, Response } from "express";
 import { ORDER_PAYMENTS_PORT, ORDER_READ_PORT } from "@fluxkit/core";
 import { StoreModule } from "../catalog/store/store.module.js";
 import { markStoreOrderResponseUncacheable } from "../common/store-path.js";
+import { SavedAddressPersistenceModule } from "../customers/addresses/saved-address.persistence.module.js";
 import { InventoryModule } from "../inventory/inventory.module.js";
 import { PaymentAttemptsModule } from "../payments/attempts/payment-attempts.module.js";
 import { ShippingStoreModule } from "../shipping/store/shipping-store.module.js";
@@ -68,7 +69,13 @@ export class OrdersModule implements NestModule {
     return {
       module: OrdersModule,
       // The payment tables: the cancel, mark-paid and expiry guards of ADR 0032 decisions 8 and 10.
-      imports: [StoreModule, InventoryModule, ShippingStoreModule, PaymentAttemptsModule],
+      imports: [
+        StoreModule,
+        InventoryModule,
+        ShippingStoreModule,
+        PaymentAttemptsModule,
+        SavedAddressPersistenceModule,
+      ],
       controllers: [
         CheckoutController,
         StoreOrdersController,

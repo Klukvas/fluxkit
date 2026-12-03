@@ -175,6 +175,7 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
       "generatedAt",
       "subject",
       "account",
+      "addresses",
       "orders",
       "mail",
       "emailSuppressions",
@@ -185,6 +186,52 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
     expect(document.format).toBe("fluxkit.personal-data-export/v1");
     expect(document.generatedAt).toBe("2026-11-01T10:00:00.000Z");
     expect(document.subject).toEqual({ kind: "customer" });
+  });
+
+  it("projects a saved pickup point to display information only and has no addresses without an account", () => {
+    const when = new Date("2026-11-01T10:00:00.000Z");
+    const editedAt = new Date("2026-11-02T10:00:00.000Z");
+    const point = {
+      providerCode: "carrier",
+      number: "1",
+      kind: "branch",
+      cityName: "Kyiv",
+      description: "Test branch",
+      providerRef: "internal-point",
+      cityRef: "internal-city",
+    } as const;
+    const input = {
+      ...facts(),
+      addresses: [
+        {
+          kind: "pickup_point",
+          isDefault: true,
+          pickupPoint: point,
+          lastUsedAt: when,
+          createdAt: when,
+          updatedAt: editedAt,
+        },
+      ],
+    } satisfies PersonalDataExportFacts;
+    const document = buildPersonalDataExport(input);
+    expect(document.addresses).toEqual([
+      {
+        kind: "pickup_point",
+        isDefault: true,
+        pickupPoint: {
+          providerCode: "carrier",
+          number: "1",
+          kind: "branch",
+          cityName: "Kyiv",
+          description: "Test branch",
+        },
+        lastUsedAt: "2026-11-01T10:00:00.000Z",
+        createdAt: "2026-11-01T10:00:00.000Z",
+        updatedAt: "2026-11-02T10:00:00.000Z",
+      },
+    ]);
+    expect(findForbiddenExportKeys(document)).toEqual([]);
+    expect(buildPersonalDataExport({ ...input, account: null }).addresses).toEqual([]);
   });
 
   it("writes times as ISO strings and keeps money as minor-unit integers with a currency", () => {

@@ -26,6 +26,7 @@ describe("guest order compatibility migration 0035 (real Postgres)", () => {
     await ensureMigrated([], { reset: true });
     const journal = await readJournal(migrationsFolder);
     expect(journal.at(-1)?.tag).toBe(tag);
+    expect(journal.at(-2)?.tag).toBe("0034_customer_address");
     const times = journal.map(({ when }) => when);
     const previous = times.slice(0, -1);
     const down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
@@ -43,6 +44,13 @@ describe("guest order compatibility migration 0035 (real Postgres)", () => {
     await pool.query(down);
     expect(await applied()).toEqual(previous);
     const customerId = await insertCustomerRow(pool, email);
+    const savedAddress = (
+      await pool.query<{ id: string; address: unknown }>(
+        `insert into customer_address (customer_id, kind, dedup_key, address)
+         values ($1, 'address', $2, $3) returning id, address`,
+        [customerId, "a".repeat(64), { countryCode: "UA", city: "Kyiv", line1: "Example street" }],
+      )
+    ).rows;
     const orderId = await insertOrderRow(pool, {
       ...guest,
       email,
@@ -143,6 +151,13 @@ describe("guest order compatibility migration 0035 (real Postgres)", () => {
       await pool.query(down);
       expect(await applied()).toEqual(previous);
       expect(await order()).toEqual(original);
+      expect(
+        (
+          await pool.query("select id, address from customer_address where customer_id = $1", [
+            customerId,
+          ])
+        ).rows,
+      ).toEqual(savedAddress);
       const { rows } = await pool.query<Record<string, unknown>>(
         "select * from customer where id = $1",
         [customerId],

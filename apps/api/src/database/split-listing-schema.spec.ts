@@ -48,6 +48,7 @@ describe("0014 split listing migration (real Postgres, _test database only)", ()
     await pool.query(
       await readFile(`${migrationsFolder}/0035_guest_order_attach.down.sql`, "utf8"),
     );
+    await pool.query(await readFile(`${migrationsFolder}/0034_customer_address.down.sql`, "utf8"));
     await pool.query(
       await readFile(`${migrationsFolder}/0033_customer_optional_names.down.sql`, "utf8"),
     );

@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -24,6 +25,7 @@ import {
   type Ref,
 } from "react";
 import { checkoutConfig, type CheckoutConfig } from "../config/checkout";
+import { isConfirmedSession, type AccountStore, type ConfirmedSession } from "../lib/account-store";
 import { CheckoutSteps } from "./checkout-steps";
 import { CheckoutSummary, StockWarningsView, STOCK_WARNING_ID } from "./checkout-summary";
 import { stockProblemLines } from "../lib/cart-model";
@@ -57,6 +59,7 @@ import {
   type CheckoutState,
 } from "../lib/checkout-store";
 import {
+  checkoutDraftOwner,
   clearCheckoutDraft,
   loadCheckoutDraft,
   saveCheckoutDraft,
@@ -79,7 +82,8 @@ import {
   methodToChoose,
   type ShippingState,
 } from "../lib/shipping-model";
-import { checkoutPaymentContext } from "../lib/checkout-payment";
+import { checkoutPaymentContext, isOnlineCheckoutChoice } from "../lib/checkout-payment";
+import { rememberOnlineOrder } from "../lib/payment-autostart";
 import {
   createPaymentMethodsStore,
   initialPaymentMethodsState,
@@ -103,6 +107,15 @@ import {
 import { CheckoutSection } from "./checkout-section";
 import { CheckoutAddressFields } from "./checkout-address-fields";
 import { useCheckoutSections } from "./use-checkout-sections";
+import {
+  initialSaveAddressValue,
+  SAVE_ADDRESS_FIELD,
+  wantsToSaveAddress,
+} from "../lib/checkout-save-address";
+import { SaveAddressCheckbox } from "./save-address-checkbox";
+import { SavedAddressChoice } from "./saved-address-choice";
+import { useSavedAddresses } from "./use-saved-addresses";
+import { PICKUP_FIELDS } from "../lib/saved-addresses";
 
 export { StockWarningsView } from "./checkout-summary";
 
@@ -174,6 +187,8 @@ export interface CheckoutPageViewProps {
   onRetryCart: () => void;
   /** The city and pickup point pickers of a pickup point method (they own the carrier lookups). */
   pickup: ReactNode;
+  savedAddressChoice?: ReactNode;
+  saveAddressCheckbox?: ReactNode;
   /**
    * Below `lg` the summary sits above the form, collapsed to one line until opened (mobile batch, review D-03). Absent: the
    * page decides (open while the server refused a line); a choice of the shopper wins, also after a refusal (review m2 of
@@ -415,8 +430,10 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   onSelectMethod={props.onSelectMethod}
                   onRetry={props.onRetryShipping}
                   pickup={props.pickup}
+                  pickupAddressChoice={mode === "pickup_point" ? props.savedAddressChoice : null}
                 />
               ) : null}
+              {mode === "none" || mode === "address" ? props.savedAddressChoice : null}
               {requiresShipping && !deliveryUnknown && (mode === "none" || mode === "address") ? (
                 <CheckoutAddressFields
                   {...props}
@@ -425,6 +442,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                   deliveryActive={deliveryActive}
                 />
               ) : null}
+              {props.saveAddressCheckbox}
             </CheckoutSection>
           ) : null}
 
@@ -479,6 +497,30 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   );
 }
 
+/** A layout-cached account is not proof of who is using this tab on a new checkout visit. */
+function useCheckoutSession(account: AccountStore): ConfirmedSession | null {
+  const [verified, setVerified] = useState<ConfirmedSession | null>(null);
+  useEffect(() => {
+    let active = true;
+    let entryReadFinished = false;
+    function acceptConfirmedSession() {
+      if (!active || !entryReadFinished) return;
+      const { session } = account.getState();
+      if (isConfirmedSession(session)) setVerified(session);
+    }
+    const unsubscribe = account.subscribe(acceptConfirmedSession);
+    void account.refresh().then(() => {
+      entryReadFinished = true;
+      acceptConfirmedSession();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [account]);
+  return verified;
+}
+
 /**
  * The island of `/{locale}/checkout`. The cart is the page's shared cart store; the checkout store sends the order. The
  * form values live in component state and, as a draft of this tab, in `sessionStorage` (`lib/checkout-draft.ts`: one hour,
@@ -499,7 +541,7 @@ export function CheckoutPage({
   const { locale, t } = useI18n();
   const client = useStoreClient();
   const { state: cartState, store: cartStore } = useCart();
-  const { state: account } = useAccount();
+  const { state: account, store: accountStore } = useAccount();
   const router = useRouter();
   const [shipping] = useState(() => createShippingStore({ client, cart: cartStore, locale }));
   // `undefined` until the shopper toggles it: then the page decides (open for a refused line).
@@ -536,7 +578,9 @@ export function CheckoutPage({
     () => initialCheckoutState,
   );
   const [ordersHref, setOrdersHref] = useState<string | null>(null);
-  const signedIn = account.session.status === "signedIn";
+  const verifiedSession = useCheckoutSession(accountStore);
+  const signedIn = verifiedSession?.status === "signedIn";
+  const draftOwner = signedIn ? verifiedSession.customer.id : null;
   const lineErrors = checkoutState.lineErrors;
   useEffect(() => {
     if (lineErrors !== null) setSummaryOpen(undefined);
@@ -555,11 +599,14 @@ export function CheckoutPage({
     [requiresShipping, mode],
   );
   const form = useForm<CheckoutValues>({
-    initial: initialCheckoutValues(checkoutConfig),
+    initial: {
+      ...initialCheckoutValues(checkoutConfig),
+      [SAVE_ADDRESS_FIELD]: initialSaveAddressValue(),
+    },
     fieldOrder,
     fieldIds,
   });
-  const values = useMemo(
+  const values = useMemo<CheckoutValues>(
     () => ({ ...form.values, [SHIPPING_METHOD_FIELD]: methodCode }),
     [form.values, methodCode],
   );
@@ -574,22 +621,65 @@ export function CheckoutPage({
   const { setValues } = form;
 
   // The draft of this tab (review SQ-05): restored once after hydration (the server never sees it), then kept up to date,
-  // so the language switch (a full page load) and a reload do not wipe what the shopper typed. Restored BEFORE the
-  // account prefill, which fills only the fields that are still empty.
+  // so the language switch and a reload do not wipe what the shopper typed. Wait for the account read before
+  // exposing a draft, then apply it BEFORE account prefill, which fills only fields that are still empty.
   const [draftStorage] = useState(() => browserCheckoutDraftStorage());
   const [draftRestored, setDraftRestored] = useState(false);
+  const restoredValues = useRef<Readonly<CheckoutValues> | null>(null);
+  // Value comparisons cannot tell an untouched blank from a field the shopper deliberately cleared.
+  const editedFields = useRef(new Set<string>());
   useEffect(() => {
-    const draft = loadCheckoutDraft(draftStorage, Date.now(), checkoutConfig.phoneDefaultCountry);
+    if (draftRestored || verifiedSession === null) return;
+    const { session } = accountStore.getState();
+    if (!isConfirmedSession(session) || checkoutDraftOwner(session) !== draftOwner) return;
+    const draft = loadCheckoutDraft(
+      draftStorage,
+      Date.now(),
+      checkoutConfig.phoneDefaultCountry,
+      draftOwner,
+    );
     if (draft !== null) {
-      setValues((current) => ({ ...current, ...draft.values }));
-      setMethodCode(draft.methodCode);
+      restoredValues.current = draft.values;
+      setValues((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          Object.entries(draft.values).filter(([path]) => !editedFields.current.has(path)),
+        ),
+      }));
+      setMethodCode((current) => {
+        if (editedFields.current.has(SHIPPING_METHOD_FIELD)) return current;
+        const options = shipping.getState().answer?.options ?? [];
+        return methodToChoose(options, draft.methodCode) ?? (draft.methodCode || current);
+      });
     }
     setDraftRestored(true);
-  }, [draftStorage, setValues]);
-  useEffect(() => {
-    if (!draftRestored) return;
-    saveCheckoutDraft(draftStorage, { values: form.values, methodCode }, Date.now());
-  }, [draftRestored, draftStorage, form.values, methodCode]);
+  }, [
+    account.session,
+    accountStore,
+    draftOwner,
+    draftRestored,
+    draftStorage,
+    setValues,
+    shipping,
+    verifiedSession,
+  ]);
+
+  const clearOwnedValues = useCallback(() => {
+    clearCheckoutDraft(draftStorage);
+    restoredValues.current = null;
+    editedFields.current.clear();
+    prefilled.current = false;
+    setPrefillDone(false);
+    const options = shipping.getState().answer?.options ?? [];
+    setMethodCode(methodToChoose(options, "") ?? "");
+    setValues({
+      ...initialCheckoutValues(checkoutConfig),
+      [COUNTRY_FIELD]:
+        countryToChoose(options, checkoutConfig.defaultCountry, checkoutConfig.defaultCountry) ??
+        checkoutConfig.defaultCountry,
+      [SAVE_ADDRESS_FIELD]: initialSaveAddressValue(),
+    });
+  }, [draftStorage, setValues, shipping]);
 
   useEffect(() => {
     checkout.prepare();
@@ -626,16 +716,64 @@ export function CheckoutPage({
   }, [answer, setValues]);
 
   useEffect(() => {
-    if (!draftRestored || account.session.status !== "signedIn" || prefilled.current) return;
+    if (!draftRestored || verifiedSession?.status !== "signedIn" || prefilled.current) return;
     prefilled.current = true;
-    const { customer } = account.session;
+    const { customer } = verifiedSession;
     setValues((current) =>
-      prefillFromCustomer(current, customer, checkoutConfig.phoneDefaultCountry),
+      prefillFromCustomer(
+        current,
+        customer,
+        checkoutConfig.phoneDefaultCountry,
+        editedFields.current,
+      ),
     );
     setPrefillDone(true);
-  }, [draftRestored, account.session, setValues]);
+  }, [draftRestored, verifiedSession, setValues]);
 
   const chosen = answer?.options.find((option) => option.methodCode === methodCode);
+  const savedAddresses = useSavedAddresses({
+    client,
+    account: accountStore,
+    accountId: draftOwner,
+    locale,
+    t,
+    values: form.values,
+    setValues,
+    draftRestored,
+    restoredValues: restoredValues.current,
+    wantsDelivery,
+    shipping: shippingState,
+    methodCode,
+    onIdentityLost: clearOwnedValues,
+  });
+  const saveAddressContext = {
+    signedIn: signedIn && draftRestored,
+    requiresShipping: wantsDelivery && (answer !== null || shippingState.failure !== null),
+    deliveryMode: mode,
+    addressBookFull: savedAddresses.addressBookFull,
+  };
+  const saveAddressChecked = wantsToSaveAddress(saveAddressContext, values[SAVE_ADDRESS_FIELD]);
+  const { canWriteDraft } = savedAddresses;
+  useEffect(() => {
+    if (!draftRestored || !canWriteDraft()) return;
+    const { session } = accountStore.getState();
+    if (!isConfirmedSession(session) || checkoutDraftOwner(session) !== draftOwner) return;
+    saveCheckoutDraft(draftStorage, { values: form.values, methodCode }, Date.now(), draftOwner);
+  }, [
+    account.session,
+    accountStore,
+    draftOwner,
+    draftRestored,
+    draftStorage,
+    form.values,
+    methodCode,
+    canWriteDraft,
+  ]);
+  const changeValue = (path: string, value: string) => {
+    editedFields.current.add(path);
+    savedAddresses.noteChange(path);
+    form.setValue(path, value);
+  };
   const sections =
     cart === null
       ? []
@@ -703,29 +841,54 @@ export function CheckoutPage({
       summaryRef={form.summaryRef}
       ordersHref={ordersHref}
       signInHref={loginHref(locale, `/${locale}/checkout`)}
+      savedAddressChoice={
+        <SavedAddressChoice
+          entries={savedAddresses.entries}
+          selectedId={savedAddresses.selectedId}
+          onSelect={savedAddresses.select}
+          t={t}
+          locale={locale}
+        />
+      }
+      saveAddressCheckbox={
+        <SaveAddressCheckbox
+          context={saveAddressContext}
+          checked={saveAddressChecked}
+          onChange={(checked) => changeValue(SAVE_ADDRESS_FIELD, String(checked))}
+          t={t}
+        />
+      }
       pickup={
         chosen?.providerCode == null ? null : (
           <PickupPointFields
-            // A new method (maybe another carrier) starts its pickers over.
-            key={chosen.methodCode}
+            // A new method, or the same method moved to another carrier, starts its pickers over: their lookups and the
+            // chips' name format are bound to one carrier when they mount. Applying a saved entry also remounts them.
+            key={`${chosen.methodCode}:${chosen.providerCode}:${savedAddresses.pickerReset}`}
             t={t}
             locale={locale}
             providerCode={chosen.providerCode}
             values={values}
             failure={form.failure}
             ids={fieldIds}
-            onValueChange={form.setValue}
+            onValueChange={changeValue}
+            onEdit={() => {
+              for (const field of PICKUP_FIELDS) editedFields.current.add(field);
+              savedAddresses.noteChange(SHIPPING_CITY_FIELD);
+            }}
           />
         )
       }
       onValueChange={(path, value) => {
-        form.setValue(path, value);
+        changeValue(path, value);
         if (path === "phone" && form.failure?.fieldErrors.some((error) => error.path === "phone")) {
           form.dismissFieldError("phone");
         }
       }}
       onSelectMethod={(code) => {
         if (code === methodCode) return;
+        editedFields.current.add(SHIPPING_METHOD_FIELD);
+        for (const field of PICKUP_FIELDS) editedFields.current.add(field);
+        savedAddresses.noteMethodChange();
         checkout.forgetShippingConsent();
         // The city and the point belong to the method (and its carrier): a new method starts without them.
         setMethodCode(code);
@@ -766,13 +929,25 @@ export function CheckoutPage({
               checkoutConfig.phoneDefaultCountry,
             );
             if (!phone.ok) return phoneFailure("phone", phone.problem);
+            const onlineChoice = isOnlineCheckoutChoice(paymentMethods.getState());
             const result = await checkout.submit(
-              { ...submitted, phone: phone.e164, [SHIPPING_METHOD_FIELD]: methodCode },
-              { signedIn },
+              {
+                ...submitted,
+                phone: phone.e164,
+                [SHIPPING_METHOD_FIELD]: methodCode,
+                [SAVE_ADDRESS_FIELD]: String(saveAddressChecked),
+              },
+              {
+                signedIn,
+                ...(savedAddresses.addressBookFull ? { addressBookFull: true } : {}),
+              },
             );
             if (result.kind === "placed" || result.kind === "cartEmpty") {
               // The order exists (or there is nothing to order): the typed contact and address are not kept any longer.
+              // A shipping refresh while navigation settles must not recreate this draft.
+              savedAddresses.stopDraftWrites();
               clearCheckoutDraft(draftStorage);
+              if (onlineChoice && result.kind === "placed") rememberOnlineOrder(result.orderNumber);
               router.replace(result.href);
               return null;
             }
