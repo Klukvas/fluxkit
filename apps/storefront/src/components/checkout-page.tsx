@@ -706,8 +706,9 @@ export function CheckoutPage({
       pickup={
         chosen?.providerCode == null ? null : (
           <PickupPointFields
-            // A new method (maybe another carrier) starts its pickers over.
-            key={chosen.methodCode}
+            // A new method, or the same method moved to another carrier, starts its pickers over: their lookups and the
+            // chips' name format are bound to one carrier when they mount.
+            key={`${chosen.methodCode}:${chosen.providerCode}`}
             t={t}
             locale={locale}
             providerCode={chosen.providerCode}
