@@ -18,6 +18,7 @@ import {
   uah,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The coupons feature's storefront slice (discounts plan 4.1 and 11, PR 4): the promo code control at the cart and the
@@ -365,8 +366,10 @@ test("checkout: Enter applies without sending the order; a code changed behind t
   await expect(page.getByText("Your cart has changed", { exact: true })).toBeVisible();
   await expect(page.getByText(`New total: ${uah(SCREWDRIVER.price - 2835)}`)).toBeVisible();
   await page.getByRole("button", { name: "Confirm the new total" }).click();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
 
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
   expect(posts).toHaveLength(2);

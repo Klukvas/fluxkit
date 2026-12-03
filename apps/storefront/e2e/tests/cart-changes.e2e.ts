@@ -7,6 +7,7 @@ import {
   storedAttempt,
   uah,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 test("a price changed by the admin between the cart and the checkout blocks the order until it is acknowledged, then the order is placed at the new total", async ({
   page,
@@ -53,9 +54,11 @@ test("a price changed by the admin between the cart and the checkout blocks the 
   ).toHaveText(uah(newPrice));
   await expect(page.getByRole("button", { name: "Confirm the new total" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Place the order" })).toBeEnabled();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
 
-  // The order is placed at the NEW price, which the order page shows as its total.
+  // Back from the payment provider, the order page shows the NEW price as its total.
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
   const totals = page.getByRole("region", { name: "Totals" });
