@@ -24,6 +24,8 @@ import { withTransaction, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
 import { CustomerAuthTokens, type IssueAuthTokenResult } from "../../email/auth/index.js";
 import { EmailOutbox, EmailSender } from "../../email/outbox/index.js";
+import { GuestOrderAttach } from "../../orders/guest-order-attach.js";
+import { OrdersRepository } from "../../orders/orders.repository.js";
 import { RateLimiter } from "../../rate-limit/rate-limiter.js";
 import type { CustomerPrincipal } from "../auth/customer-authenticator.js";
 import { CustomerSessionService } from "../auth/customer-session.service.js";
@@ -85,6 +87,8 @@ export class AccountEmailService {
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(LOCALE_CONFIG) private readonly locales: LocaleConfig,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(OrdersRepository) private readonly orders: OrdersRepository,
+    @Inject(GuestOrderAttach) private readonly guestOrders: GuestOrderAttach,
   ) {}
 
   /**
@@ -229,6 +233,9 @@ export class AccountEmailService {
           { emailVerifiedAt: locked.emailVerifiedAt ?? now, emailConfirmedInSessionAt: now },
           tx,
         );
+        // A fresh statement after the advisory lock sees any guest order that committed while verification waited.
+        await this.orders.lockGuestEmail(tx, locked.email);
+        await this.guestOrders.attachGuestOrders(tx, locked.id, "verification");
       },
       { isolationLevel: "read committed" },
     );

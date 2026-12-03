@@ -59,7 +59,7 @@ export interface AdminOrderFilter {
   readonly number?: string;
   /** Normalized (trimmed, lower case) email. */
   readonly email?: string;
-  /** Exactly this customer account (`sales_order_customer_id_placed_at_idx`); guest orders never match. */
+  /** Exactly this current owner, including attached guest orders (`sales_order_customer_id_placed_at_idx`). */
   readonly customerId?: string;
 }
 
@@ -114,7 +114,7 @@ const GUEST_EMAIL_LOCK_NAMESPACE = "fluxkit:open-orders:guest-email:";
  * an order by a request value (number, key) is keyed by that value alone; ownership (customer id, access token) is
  * decided by the caller's WHERE clause or hash comparison, never after loading someone else's order into a response.
  *
- * Lock order of the order module (ADR 0015, 0024): cart -> guest email advisory lock (guests only) -> product -> variant
+ * Lock order for placement (ADR 0015, 0024): cart -> guest email advisory lock (guest placement only) -> product -> variant
  * -> level for placement; `sales_order`
  * (`FOR UPDATE`) -> level rows (sorted) -> reservation rows for every later change.
  */
@@ -238,9 +238,9 @@ export class OrdersRepository {
   }
 
   /**
-   * Serializes the checkouts of one guest email until the transaction ends (`pg_advisory_xact_lock` on a 64-bit hash of
-   * the normalized address with a fixed prefix, so it cannot meet the constant keys of the other advisory locks). A hash collision of two different emails only makes them wait for
-   * each other. Taken after the cart row and before the catalog rows (lock order, ADR 0024); no other code takes it.
+   * Serializes guest checkouts of an address after the cart lock (ADR 0024). Verification also takes it after the
+   * customer row, before selecting orders in a fresh statement, so neither side misses a concurrent commit (ADR 0070).
+   * A collision of the namespaced hash only makes unrelated transactions wait for each other.
    */
   async lockGuestEmail(tx: Transaction, email: string): Promise<void> {
     await tx.execute(

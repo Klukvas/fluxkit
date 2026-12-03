@@ -301,10 +301,15 @@ describe("the states of the verify page", () => {
     expect(html).not.toContain("<form");
   });
 
-  it("verified: heading, status message, link to the account", () => {
-    const html = render(<VerifyEmailDoneView t={t} accountHref="/en/account" />);
+  it("verified: explains where guest orders appear and links to them", () => {
+    const html = render(
+      <VerifyEmailDoneView t={t} accountHref="/en/account" ordersHref="/en/account/orders" />,
+    );
     expect(html).toMatch(/<h1[^>]*tabindex="-1"[^>]*>§account\.verify\.done\.title/);
     expect(html).toContain('href="/en/account"');
+    expect(html).toMatch(
+      /<a[^>]*href="\/en\/account\/orders"[^>]*>§account\.verify\.done\.guestOrders<\/a>/,
+    );
   });
 
   it("invalid: one heading, one message, and whatever the caller adds for this visitor", () => {
@@ -466,7 +471,7 @@ describe("translation and theming of the emailed-link views", () => {
     <ResetPasswordFormView key="3" {...resetProps()} />,
     <ResetPasswordDoneView key="4" t={t} signInHref="/uk" />,
     <ResetPasswordInvalidView key="5" t={t} requestHref="/uk" />,
-    <VerifyEmailDoneView key="6" t={t} accountHref="/uk" />,
+    <VerifyEmailDoneView key="6" t={t} accountHref="/uk/account" ordersHref="/uk/account/orders" />,
     <VerifyEmailInvalidView key="7" t={t} />,
     <VerifyEmailErrorView
       key="8"

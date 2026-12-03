@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { StoreApi } from "../support/api.ts";
+import { E2E_ORIGIN, clientMarker } from "../support/env.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import { waitForHydration } from "../support/flows.ts";
 import { inLocale, linksTo, mailCount, newestLink } from "../support/mailbox.ts";
@@ -22,6 +25,61 @@ async function confirmVerificationLink(page: Page, url: string): Promise<void> {
 async function mainText(page: Page): Promise<string> {
   return (await page.locator("main").innerText()).replace(/\s+/g, " ").trim();
 }
+
+test("verification brings past and later guest orders into the account without breaking the guest link", async ({
+  browser,
+  page,
+  shopper,
+}, testInfo) => {
+  const email = uniqueEmail(testInfo, "attach");
+  async function placeGuest(api: StoreApi) {
+    const item = await api.variantBySku("demo-screwdriver", "DEMO-SCREWDRIVER");
+    await api.addToCart(item.id, 1);
+    return api.checkout({ email, idempotencyKey: randomUUID(), shipping: true });
+  }
+
+  const first = await placeGuest(shopper);
+  if (first.accessToken === undefined) throw new Error("Missing guest access token");
+  const guestLink = `/en/order/${first.number}#t=${first.accessToken}`;
+  await shopper.register(email, OLD_PASSWORD);
+  await confirmVerificationLink(page, inLocale(await newestLink(email, "verify-email"), "en"));
+  const orders = page.getByRole("link", {
+    name: "Orders you placed as a guest with this email now appear in your orders.",
+  });
+  await expect(orders).toBeVisible();
+  await orders.click();
+  await expect(page).toHaveURL(/\/en\/account\/orders$/);
+  const orderLink = (number: string) =>
+    page.getByRole("link", { name: `Order ${number}`, exact: true });
+  await expect(orderLink(first.number)).toBeVisible();
+
+  const guestContext = await browser.newContext({
+    baseURL: E2E_ORIGIN,
+    extraHTTPHeaders: {
+      "x-e2e-client": clientMarker(testInfo.testId, testInfo.retry, "guest-link"),
+    },
+  });
+  try {
+    const guestPage = await guestContext.newPage();
+    await guestPage.goto(guestLink);
+    await expect(
+      guestPage.getByRole("heading", {
+        level: 1,
+        name: `Order ${first.number}`,
+      }),
+    ).toBeVisible();
+
+    const later = await placeGuest(new StoreApi(guestPage.request));
+    expect(later.accessToken).toBeDefined();
+    // Keep the account session open so only the post-checkout task can attach this order.
+    await expect(async () => {
+      await page.reload();
+      await expect(orderLink(later.number)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+  } finally {
+    await guestContext.close();
+  }
+});
 
 test("forgot password, reset link, new password, sign in: the old password stops working and the link works once", async ({
   page,

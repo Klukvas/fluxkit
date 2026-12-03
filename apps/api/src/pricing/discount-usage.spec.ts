@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "../common/transaction.js";
-import { attachOrderForTest } from "../test/attach-order-for-test.js";
+import * as schema from "../database/schema/index.js";
+import { GuestOrderAttach } from "../orders/guest-order-attach.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
+import { FakeClock } from "../test/fake-clock.js";
 import { ensureMigrated } from "../test/migrate.js";
 import { insertCustomerRow, insertDiscountedOrder } from "../test/order-discount-rows.js";
 import { inRolledBackConnection } from "../test/rolled-back-db.js";
@@ -116,13 +119,19 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       const definitionId = randomUUID();
       const guestEmail = `discount-usage-${randomUUID()}@example.test`;
       const customerId = await insertCustomerRow(client, guestEmail);
+      const clock = new FakeClock();
+      const attach = new GuestOrderAttach(drizzle(pool, { schema }), clock);
       for (let index = 0; index < 2; index += 1) {
-        const { orderId } = await insertDiscountedOrder(client, {
+        await insertDiscountedOrder(client, {
           sourceId: definitionId,
           guestEmail,
         });
-        await attachOrderForTest(client, orderId, customerId);
       }
+      await client.query(
+        "update customer set email_verified_at = $2, email_confirmed_in_session_at = $2 where id = $1",
+        [customerId, clock.now()],
+      );
+      expect(await attach.attachGuestOrders(db, customerId, "verification")).toBe(2);
 
       const usage = createDiscountUsagePort(db).port;
       const canPlace = (totalUses: number) =>

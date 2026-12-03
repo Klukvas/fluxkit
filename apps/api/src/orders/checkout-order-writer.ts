@@ -60,11 +60,14 @@ export interface Placement {
   readonly now: Date;
 }
 
-export interface CheckoutOutcome {
-  /** 201 for a new order, 200 for the replay of a checkout that already happened. */
-  readonly status: 200 | 201;
-  readonly response: CheckoutResponse;
-}
+export type CheckoutOutcome =
+  | { readonly status: 200; readonly response: CheckoutResponse }
+  | {
+      readonly status: 201;
+      readonly response: CheckoutResponse;
+      /** Internal only. Lets the response finish before a guest order starts attachment (ADR 0070). */
+      readonly guestOrderId?: string;
+    };
 
 /** What the replay of a key compares: the order found, who asks now, from which cart, with which request. */
 export interface ReplayRequest {
@@ -155,8 +158,9 @@ export class CheckoutOrderWriter {
     const view = await this.views.view(tx, order, placement.locale);
     return {
       status: 201,
-      response:
-        guestToken === undefined ? { order: view } : { order: view, accessToken: guestToken.token },
+      ...(guestToken === undefined
+        ? { response: { order: view } }
+        : { response: { order: view, accessToken: guestToken.token }, guestOrderId: order.id }),
     };
   }
 

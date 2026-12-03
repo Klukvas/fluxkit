@@ -20,7 +20,7 @@ import { requireTestDatabaseUrl } from "../../test/env.js";
 import { Shopper } from "../../test/shopper.js";
 import type { PlaceLine, PlacedForAdmin } from "../../test/admin-orders-world.js";
 import { ShipmentWorld } from "../../test/shipment-world.js";
-import { attachOrderForTest } from "../../test/attach-order-for-test.js";
+import { GuestOrderAttach } from "../../orders/guest-order-attach.js";
 import { captureLogs } from "../../test/shipping-fixtures.js";
 import { testEmailProviders, type TestEmailProvider } from "../../test/test-email-provider.js";
 import { startApp } from "../../test/app.js";
@@ -243,8 +243,9 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
     });
 
     it("keeps the first mail's guest link and routes later mail to the attached order's account", async () => {
-      const { id, email } = await signedInShopper();
+      const { id, email, shopper } = await signedInShopper();
       const placed = await placeOrder([{ quantity: 1 }], { email });
+      await owner().app.get(GuestOrderAttach).settled();
       await tick();
       const [original] = await mails(placed.id);
       if (original === undefined) throw new Error("Missing placement mail");
@@ -257,7 +258,13 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
       expect(sentMessage(original.id)?.text).toContain(guestLink);
 
       world.clock.advanceMinutes(1);
-      await attachOrderForTest(pool(), placed.id, id, world.clock.now());
+      await pool().query(
+        "update customer set email_verified_at = $2, email_confirmed_in_session_at = $2 where id = $1",
+        [id, world.clock.now()],
+      );
+      expect(
+        (await shopper.post("/store/account/login", { email, password: PASSWORD })).status,
+      ).toBe(200);
       const [event] = await eventsOf(placed.id, "order.placed");
       if (event === undefined) throw new Error("Missing placement event");
       await owner()
@@ -302,6 +309,16 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
           customer_id: null,
         });
       expect(sentMessage(resent.body.messageId)?.text).toContain(guestLink);
+
+      const exported = await shopper.get("/store/account/data-export");
+      expect(exported.status).toBe(200);
+      expect(exported.body).toMatchObject({
+        orders: [expect.objectContaining({ number: placed.number })],
+        mail: expect.arrayContaining([
+          expect.objectContaining({ templateKey: "order.placed", status: "sent" }),
+          expect.objectContaining({ templateKey: "order.paid", status: "sent" }),
+        ]),
+      });
     });
 
     it("prints the pickup point and the shipping method of the snapshot, and the payment deadline while it applies", async () => {
