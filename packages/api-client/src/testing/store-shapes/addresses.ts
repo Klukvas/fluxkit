@@ -70,11 +70,19 @@ export const savedAddressBook: Shape<SavedAddressBook> = {
     items: { array: savedAddress },
     limit: "integer",
     pickupProviders: { array: { object: { code: "string", title: "string" } } },
+    courierCountries: { array: "string" },
   },
 };
 export const exportSavedAddress: Shape<ExportSavedAddress> = {
   oneOf: [
-    { object: { ...metadata, kind: asAddress, address } },
-    { object: { ...metadata, kind: asPickupPoint, pickupPoint: { object: publicPoint } } },
+    { object: { ...metadata, updatedAt: "string", kind: asAddress, address } },
+    {
+      object: {
+        ...metadata,
+        updatedAt: "string",
+        kind: asPickupPoint,
+        pickupPoint: { object: publicPoint },
+      },
+    },
   ],
 };

@@ -30,6 +30,6 @@ No component hardcodes a country.
 
 | Key | Type | Template default | Meaning |
 |---|---|---|---|
-| `saveAddressDefaultChecked` | `boolean` | `false` | Initial save-address checkbox for signed-in shoppers placing an order for delivery. A restored draft choice takes precedence. The box is hidden for digital orders and store pickup, and disabled when the loaded book is full. Only an eligible checked box adds `saveAddress: true` to the order request. |
+| `saveAddressDefaultChecked` | `boolean` | `false` | Initial save-address checkbox for signed-in shoppers placing an order for delivery. A restored draft choice takes precedence. The box is hidden for digital orders and store pickup, and disabled when the loaded book is full. A new request includes `saveAddress: true` only when the box is eligible, checked and the book is not known to be full. An unchanged retry keeps the original request and idempotency key even if capacity changes. |
 
 A client overlay may replace this file. Remembering a place for later orders is a separate purpose from fulfilling the current order. Before preselecting the option, document the shop's basis, retention and how shoppers can remove their saved addresses. See [ADR 0069](../adr/0069-saved-customer-addresses.md).

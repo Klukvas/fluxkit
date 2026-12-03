@@ -66,14 +66,14 @@ export class SavedAddressService {
 
   async list(customerId: string, requestedLocale: string | undefined): Promise<SavedAddressBook> {
     const locale = this.store.resolveLocale(requestedLocale);
-    const [rows, pickupProviders] = await Promise.all([
+    const [rows, deliveryOptions] = await Promise.all([
       this.addresses.list(customerId),
-      this.resolver.offered(locale),
+      this.resolver.addressBookOptions(locale),
     ]);
     return {
       items: orderBook(rows).map(toSavedAddress),
       limit: MAX_SAVED_ADDRESSES,
-      pickupProviders,
+      ...deliveryOptions,
     };
   }
 

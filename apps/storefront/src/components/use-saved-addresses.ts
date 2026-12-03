@@ -12,8 +12,8 @@ import {
 } from "react";
 import { checkoutConfig } from "../config/checkout";
 import type { AccountStore } from "../lib/account-store";
+import { checkoutDraftOwner } from "../lib/checkout-draft";
 import { COUNTRY_FIELD, type CheckoutValues } from "../lib/checkout-form";
-import { initialSaveAddressValue, SAVE_ADDRESS_FIELD } from "../lib/checkout-save-address";
 import { failureFromThrown } from "../lib/failure";
 import { countryToChoose, isOrderable, type ShippingState } from "../lib/shipping-model";
 import {
@@ -32,19 +32,16 @@ import {
 type AddressRead = { stamp: AddressReadStamp; book: SavedAddressBook };
 
 function accountIdOf(store: AccountStore): string | null {
-  const { session } = store.getState();
-  return session.status === "signedIn" ? session.customer.id : null;
+  return checkoutDraftOwner(store.getState().session);
 }
 
-function blankDelivery(values: CheckoutValues, kind?: SavedAddress["kind"]): CheckoutValues {
+function blankDelivery(values: CheckoutValues, kind: SavedAddress["kind"]): CheckoutValues {
   return Object.fromEntries(
     Object.entries(values).map(([path, value]) => {
       const delivery =
         kind === "pickup_point"
           ? PICKUP_FIELDS.some((field) => field === path)
-          : kind === "address"
-            ? path.startsWith("shippingAddress.")
-            : isDeliveryField(path);
+          : path.startsWith("shippingAddress.");
       return [
         path,
         delivery ? (path === COUNTRY_FIELD ? checkoutConfig.defaultCountry : "") : value,
@@ -66,6 +63,7 @@ export function useSavedAddresses({
   wantsDelivery,
   shipping,
   methodCode,
+  onIdentityLost,
 }: {
   client: StoreClient;
   account: AccountStore;
@@ -79,6 +77,7 @@ export function useSavedAddresses({
   wantsDelivery: boolean;
   shipping: ShippingState;
   methodCode: string;
+  onIdentityLost: () => void;
 }) {
   const options = shipping.answer?.options;
   const chosen = options?.find((option) => option.methodCode === methodCode);
@@ -116,6 +115,7 @@ export function useSavedAddresses({
     if (methodKey === null) return;
     if (previousMethod.current !== null && previousMethod.current !== methodKey) {
       revision.current++;
+      prefillTried.current = true;
       setSelection(null);
       if (accountId !== null) setValues((current) => blankDelivery(current, "pickup_point"));
     }
@@ -124,20 +124,20 @@ export function useSavedAddresses({
 
   useEffect(() => {
     if (accountId === null) return;
+    draftWritesAllowed.current = true;
     const controller = new AbortController();
     const stamp = { accountId, revision: revision.current };
     const stop = account.subscribe(() => {
       if (accountIdOf(account) === accountId || controller.signal.aborted) return;
       controller.abort();
       revision.current++;
+      prefillTried.current = false;
+      previousMethod.current = null;
       draftWritesAllowed.current = false;
       setRead(null);
       setSelection(null);
       setPickerReset((current) => current + 1);
-      setValues((current) => ({
-        ...blankDelivery(current),
-        [SAVE_ADDRESS_FIELD]: initialSaveAddressValue(),
-      }));
+      onIdentityLost();
     });
     void client
       .listSavedAddresses({
@@ -162,7 +162,7 @@ export function useSavedAddresses({
       stop();
       controller.abort();
     };
-  }, [account, accountId, client, locale, setValues]);
+  }, [account, accountId, client, locale, onIdentityLost]);
 
   const book = accountId !== null && read?.stamp.accountId === accountId ? read.book : null;
   const entries =
@@ -174,7 +174,6 @@ export function useSavedAddresses({
       return;
     prefillTried.current = true;
     if (
-      revision.current !== 0 ||
       !isCurrentAddressRead(read.stamp, {
         accountId: accountIdOf(account),
         revision: revision.current,
@@ -208,6 +207,7 @@ export function useSavedAddresses({
   function noteMethodChange(): void {
     draftWritesAllowed.current = true;
     revision.current++;
+    prefillTried.current = true;
     setSelection(null);
   }
 

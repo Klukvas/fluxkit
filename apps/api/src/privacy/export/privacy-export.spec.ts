@@ -13,6 +13,7 @@ import { ADDRESS } from "../../test/order-http.js";
 import type { PlacedForAdmin } from "../../test/admin-orders-world.js";
 
 const PASSWORD = "privacy-export-pass-phrase-1";
+const EDITED_ADDRESS = { ...ADDRESS, line1: "Edited privacy export street" };
 
 interface ExportDoc {
   format: string;
@@ -64,6 +65,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
   let strangerOrder: PlacedForAdmin;
   let savedAddressId: string;
   let savedPointId: string;
+  let editedAddressTime: string;
 
   const owner = () => world.orders.owner;
   const admin = (path: string, body?: unknown, running = owner()) =>
@@ -88,15 +90,17 @@ describe("personal data export and the admin privacy requests (privacy plan step
       {
         kind: "address",
         isDefault: true,
-        address: ADDRESS,
+        address: EDITED_ADDRESS,
         createdAt: expect.any(String),
         lastUsedAt: expect.any(String),
+        updatedAt: editedAddressTime,
       },
       {
         kind: "pickup_point",
         isDefault: false,
         createdAt: expect.any(String),
         lastUsedAt: expect.any(String),
+        updatedAt: expect.any(String),
         pickupPoint: {
           providerCode: "fake",
           number: "1",
@@ -153,10 +157,13 @@ describe("personal data export and the admin privacy requests (privacy plan step
       memberId,
     ]);
     memberOrder = await pickupOrder(memberEmail, member);
-    const courier = await member.post<{ id: string }>("/store/account/addresses", {
-      kind: "address",
-      address: ADDRESS,
-    });
+    const courier = await member.post<{ id: string; createdAt: string }>(
+      "/store/account/addresses",
+      {
+        kind: "address",
+        address: ADDRESS,
+      },
+    );
     const pickup = await member.post<{ id: string }>("/store/account/addresses", {
       kind: "pickup_point",
       providerCode: "fake",
@@ -166,6 +173,18 @@ describe("personal data export and the admin privacy requests (privacy plan step
     expect(pickup.status).toBe(201);
     savedAddressId = courier.body.id;
     savedPointId = pickup.body.id;
+    const edited = await member.patch(`/store/account/addresses/${savedAddressId}`, {
+      address: EDITED_ADDRESS,
+    });
+    expect(edited.status).toBe(200);
+    const times = await world.pool.query<{ updated_at: Date }>(
+      "select updated_at from customer_address where id = $1",
+      [savedAddressId],
+    );
+    const stored = times.rows[0]?.updated_at;
+    if (stored === undefined) throw new Error("The edited address was not stored");
+    editedAddressTime = stored.toISOString();
+    expect(stored.getTime()).toBeGreaterThan(Date.parse(courier.body.createdAt));
     // A guest who never had an account, and a stranger.
     loneOrder = await pickupOrder(loneEmail);
     strangerOrder = await pickupOrder(`privacy-stranger-${runId}@example.test`);

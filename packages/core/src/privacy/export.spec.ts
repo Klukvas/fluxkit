@@ -188,6 +188,7 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
 
   it("projects a saved pickup point to display information only and has no addresses without an account", () => {
     const when = new Date("2026-11-01T10:00:00.000Z");
+    const editedAt = new Date("2026-11-02T10:00:00.000Z");
     const point = {
       providerCode: "carrier",
       number: "1",
@@ -206,6 +207,7 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
           pickupPoint: point,
           lastUsedAt: when,
           createdAt: when,
+          updatedAt: editedAt,
         },
       ],
     } satisfies PersonalDataExportFacts;
@@ -223,6 +225,7 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
         },
         lastUsedAt: "2026-11-01T10:00:00.000Z",
         createdAt: "2026-11-01T10:00:00.000Z",
+        updatedAt: "2026-11-02T10:00:00.000Z",
       },
     ]);
     expect(findForbiddenExportKeys(document)).toEqual([]);

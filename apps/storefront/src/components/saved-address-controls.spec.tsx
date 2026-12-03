@@ -19,6 +19,8 @@ import {
 import { messagesByLocale } from "../messages";
 import { SaveAddressCheckbox } from "./save-address-checkbox";
 import { SavedAddressChoice } from "./saved-address-choice";
+import { AddressBookEditor } from "./address-book-editor";
+import { I18nProvider } from "./i18n-provider";
 
 const t = createTranslator(messagesByLocale.en, "en");
 const context: SaveAddressContext = {
@@ -35,6 +37,27 @@ const entry: SavedAddress = {
   address: { countryCode: "UA", city: "Kyiv", line1: "2 Example Street" },
   pickupPoint: null,
 };
+
+it("offers the account editor active courier countries independently of the no-method fallback", () => {
+  const editor = (courierCountries: string[]) =>
+    renderToStaticMarkup(
+      <I18nProvider locale="en" messages={messagesByLocale.en}>
+        <AddressBookEditor
+          entry={null}
+          providers={[]}
+          courierCountries={courierCountries}
+          busy={false}
+          onClose={() => {}}
+          onSave={async () => null}
+        />
+      </I18nProvider>,
+    );
+  const served = ["IS", "JP"];
+  expect(editor(served)).toContain('<option value="IS" selected="">');
+  expect(editor(served)).toContain('<option value="JP">');
+  expect(editor(served)).not.toContain(`<option value="${checkoutConfig.defaultCountry}"`);
+  expect(editor([])).toContain(`<option value="${checkoutConfig.defaultCountry}" selected="">`);
+});
 
 function checkbox(override: Partial<SaveAddressContext>, checked = true) {
   return renderToStaticMarkup(
@@ -150,7 +173,6 @@ describe("checkout saved-address controls", () => {
     ).toHaveProperty("saveAddress", true);
     expect(body({ signedIn: false }, "true")).not.toHaveProperty("saveAddress");
     expect(body({ requiresShipping: false }, "true")).not.toHaveProperty("saveAddress");
-    expect(body({ addressBookFull: true }, "true")).not.toHaveProperty("saveAddress");
     expect(
       body({ delivery: { kind: "store_pickup", methodCode: "store", pickupPointRef: "" } }, "true"),
     ).not.toHaveProperty("saveAddress");

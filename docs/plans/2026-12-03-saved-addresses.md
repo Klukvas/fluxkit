@@ -264,3 +264,9 @@ comparison and feeds failures back to the Developer.
 10. Minor, CRUD contract → ownership before I/O, default-only PATCH, UUID params, per-customer limit, 429/403/no-store documented.
 11. Minor, cost statement → replaced the estimate with concrete costs.
 12. Minor, checklist → refusing down migration, 18 pinned specs, drift/docs/OpenAPI/api-client/inventory docs, `PickupPointFields`, `accountLinks`.
+
+## QA fix pass (2026-12-03)
+
+- Reuse the checkout account store, draft and attempt manager. Scope signed-in drafts to the opaque customer UUID and reset personal form state on observed identity loss or change. Keep the saved-address choice for an identical outstanding request even when a late book response changes capacity. No change to payment, auth, pricing or the database schema.
+- Reconcile the shared privacy projection with D27. Add sorted active courier destinations to the existing cart-independent address-book read and use the checkout config fallback only when no courier is active. Regenerate OpenAPI and verify the inventory.
+- Use default Unicode full case folding for the courier hash, with no production backfill. Verify through checkout interactions against staged HTTP, address-book CRUD and export requests, pinned comparison vectors and the contract checks. The orchestrator owns the handoff and service-backed/browser verification.

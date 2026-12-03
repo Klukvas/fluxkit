@@ -169,6 +169,7 @@ function AddressBook() {
             <AddressBookEditor
               entry={editor.kind === "add" ? null : editor.entry}
               providers={book.pickupProviders}
+              courierCountries={book.courierCountries}
               busy={busy}
               onClose={closeEditor}
               onSave={save}

@@ -253,6 +253,34 @@ describe("saved addresses account API (real Postgres)", () => {
     expect(provider.calls.findPickupPoint).toBe(calls);
   });
 
+  it("lists the distinct countries of active courier methods without a cart", async () => {
+    const shopper = await member();
+    expect((await shopper.get<SavedAddressBook>(BOOK)).body.courierCountries).toEqual([]);
+    await methods.create({ kind: "address", countryCodes: ["PL", "DE"] });
+    await methods.create({ kind: "address", countryCodes: ["DE", "CZ"] });
+    await methods.create({ kind: "address", countryCodes: ["UA"], isActive: false });
+    await methods.create({ kind: "store_pickup", countryCodes: ["AT"] });
+    await methods.create({ kind: "pickup_point", countryCodes: ["UA"] });
+    const result = await shopper.get<SavedAddressBook>(BOOK);
+    expect(result.status).toBe(200);
+    expect(result.body.courierCountries).toEqual(["CZ", "DE", "PL"]);
+    const address = { countryCode: "PL", city: "Warszawa", line1: "1 Testowa" };
+    expect(await add(shopper, { kind: "address", address })).toMatchObject({ address });
+  });
+
+  it("rejects a Unicode caseless duplicate without rewriting the saved street", async () => {
+    const shopper = await member();
+    const address = { countryCode: "DE", city: "Berlin", line1: "Hauptstraße 1" };
+    const saved = await add(shopper, { kind: "address", address });
+    const duplicate = await shopper.post<ProblemBody>(BOOK, {
+      kind: "address",
+      address: { ...address, line1: "HAUPTSTRASSE 1" },
+    });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body).toMatchObject({ code: "saved_address_duplicate", existingId: saved.id });
+    expect(await list(shopper)).toEqual([expect.objectContaining({ id: saved.id, address })]);
+  });
+
   async function race<A, B>(
     shopper: Shopper,
     left: () => Promise<A>,

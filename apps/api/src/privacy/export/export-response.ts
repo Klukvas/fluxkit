@@ -8,6 +8,7 @@ const addressExportMetadata = {
   isDefault: z.boolean(),
   lastUsedAt: z.iso.datetime(),
   createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
 };
 const addressExportSchema = z.discriminatedUnion("kind", [
   z.strictObject({

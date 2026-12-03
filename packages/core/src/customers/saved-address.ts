@@ -70,13 +70,30 @@ export function parseSavedAddressPayload(
   };
 }
 
+/**
+ * Unicode 17 default full case fold (UCD C/F mappings), using the runtime's default case mappings per
+ * code point to avoid contextual final sigma. The exceptions to upper-then-lower are dotless i,
+ * capital sharp S and Cherokee, whose canonical fold stays uppercase. No Turkic tailoring.
+ * Canonically decompose before folding and compose again so equivalent places share the same bytes.
+ */
+function foldPlaceText(value: string): string {
+  let folded = "";
+  for (const char of value.normalize("NFD")) {
+    if (char === "ı") folded += char;
+    else if (char === "ẞ") folded += "ss";
+    else if (/[\u13a0-\u13f5\u13f8-\u13fd\uab70-\uabbf]/u.test(char)) folded += char.toUpperCase();
+    else folded += char.toUpperCase().toLowerCase();
+  }
+  return folded.normalize("NFC");
+}
+
 /** UTF-8 input to the API's hash; display text is not rewritten. */
 export function savedAddressIdentity(entry: SavedAddressPayload): string {
   if (entry.kind === "pickup_point")
     return JSON.stringify([entry.kind, entry.providerCode, entry.pickupPoint.providerRef]);
   const { countryCode, region, city, postalCode, line1, line2 } = entry.address;
   const fields = [countryCode, region, city, postalCode, line1, line2].map((value) =>
-    (value ?? "").normalize("NFC").trim().replace(/\s+/gu, " ").toLowerCase(),
+    foldPlaceText((value ?? "").trim().replace(/\s+/gu, " ")),
   );
   return JSON.stringify([entry.kind, ...fields]);
 }

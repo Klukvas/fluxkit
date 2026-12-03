@@ -23,11 +23,16 @@ export class PickupPointResolver {
     @Inject(ShippingStoreRepository) private readonly repository: ShippingStoreRepository,
   ) {}
 
-  async offered(locale: StoreLocale): Promise<{ code: string; title: string }[]> {
-    const methods = await this.repository.listActivePickupMethods();
+  async addressBookOptions(locale: StoreLocale) {
+    const methods = await this.repository.listActiveAddressBookMethods();
     const providers = await this.directory.providers();
     const titles = new Map<string, string>();
+    const courierCountries = new Set<string>();
     for (const method of methods) {
+      if (method.kind === "address") {
+        for (const country of method.countryCodes) courierCountries.add(country);
+        continue;
+      }
       const code = method.providerCode;
       if (code !== null && providers.has(code) && !titles.has(code)) {
         const title = resolveTextWithFallback(
@@ -38,7 +43,10 @@ export class PickupPointResolver {
         titles.set(code, title ?? code);
       }
     }
-    return [...titles].map(([code, title]) => ({ code, title }));
+    return {
+      pickupProviders: [...titles].map(([code, title]) => ({ code, title })),
+      courierCountries: [...courierCountries].sort(),
+    };
   }
 
   async resolve(

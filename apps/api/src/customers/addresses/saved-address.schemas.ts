@@ -1,5 +1,6 @@
 import {
   CARRIER_REFERENCE_PATTERN,
+  COUNTRY_CODE_PATTERN,
   MAX_SAVED_ADDRESSES,
   PICKUP_POINT_KINDS,
   SHIPPING_PROVIDER_CODE_PATTERN,
@@ -87,5 +88,8 @@ export const savedAddressBookSchema = z.strictObject({
   items: z.array(savedAddressSchema),
   limit: z.number().int().positive().meta({ example: MAX_SAVED_ADDRESSES }),
   pickupProviders: z.array(z.strictObject({ code: z.string(), title: z.string() })),
+  courierCountries: z.array(z.string().regex(COUNTRY_CODE_PATTERN)).meta({
+    description: "Sorted unique country codes of active courier methods, independent of the cart.",
+  }),
 });
 export type SavedAddressBook = z.output<typeof savedAddressBookSchema>;

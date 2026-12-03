@@ -130,14 +130,6 @@ describe("saved delivery addresses at checkout", () => {
     });
   });
 
-  it.each(["field edited", "New address selected", "method or provider changed"])(
-    "rejects a late response after %s",
-    () => {
-      const start = { accountId: "customer", revision: 1 };
-      expect(isCurrentAddressRead(start, { accountId: "customer", revision: 2 })).toBe(false);
-    },
-  );
-
   it("only accepts the current signed-in account and revision", () => {
     const start = { accountId: "customer", revision: 1 };
     expect(isCurrentAddressRead(start, start)).toBe(true);

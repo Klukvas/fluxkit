@@ -288,6 +288,7 @@ export type ExportSavedAddressFacts = ExportSavedAddressPlace & {
   readonly isDefault: boolean;
   readonly lastUsedAt: Date;
   readonly createdAt: Date;
+  readonly updatedAt: Date;
 };
 
 function savedAddress(facts: ExportSavedAddressFacts) {
@@ -295,6 +296,7 @@ function savedAddress(facts: ExportSavedAddressFacts) {
     isDefault: facts.isDefault,
     lastUsedAt: iso(facts.lastUsedAt),
     createdAt: iso(facts.createdAt),
+    updatedAt: iso(facts.updatedAt),
   };
   if (facts.kind === "address") {
     return { kind: facts.kind, ...dates, address: savedAddressPlace(facts.address) };

@@ -361,7 +361,7 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
       const body = buildCheckoutBody(
         values,
         {
-          ...context,
+          signedIn,
           requiresShipping: current.requiresShipping,
           locale,
           // The server's total of the chosen option; the cart's total only when there is no delivery to choose.
@@ -374,11 +374,14 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
       if (paymentState?.answer?.manualFallback === false && paymentState.selected !== null) {
         body.paymentMethod = paymentState.selected;
       }
-      const key = await attempt.keyFor(body);
+      const submitted = await attempt.prepare(body, context.addressBookFull === true);
       set({ attemptPersistent: attempt.isPersistent() });
       let answer: CheckoutAnswer;
       try {
-        answer = await client.checkout(body, { idempotencyKey: key, fetchOptions: NO_STORE });
+        answer = await client.checkout(submitted.body, {
+          idempotencyKey: submitted.key,
+          fetchOptions: NO_STORE,
+        });
       } catch (thrown) {
         answer = { thrown };
       }

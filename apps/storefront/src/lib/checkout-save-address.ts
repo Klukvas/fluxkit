@@ -27,6 +27,10 @@ export function showSaveAddress({
   );
 }
 
-export function shouldSaveAddress(context: SaveAddressContext, value: string | undefined): boolean {
-  return showSaveAddress(context) && !context.addressBookFull && value === "true";
+/** The shopper's eligible intent; the attempt manager applies capacity only to new requests. */
+export function wantsToSaveAddress(
+  context: SaveAddressContext,
+  value: string | undefined,
+): boolean {
+  return showSaveAddress(context) && value === "true";
 }

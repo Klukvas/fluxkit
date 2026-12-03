@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { DbExecutor } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
 import {
@@ -33,11 +33,17 @@ export class ShippingStoreRepository {
       .limit(limit);
   }
 
-  async listActivePickupMethods(): Promise<StoreShippingMethodRow[]> {
+  /** Cart-independent methods for the saved-address editor. Store pickup is not a saved place. */
+  async listActiveAddressBookMethods(): Promise<StoreShippingMethodRow[]> {
     return this.db
       .select()
       .from(shippingMethod)
-      .where(and(eq(shippingMethod.isActive, true), eq(shippingMethod.kind, "pickup_point")))
+      .where(
+        and(
+          eq(shippingMethod.isActive, true),
+          inArray(shippingMethod.kind, ["address", "pickup_point"]),
+        ),
+      )
       .orderBy(asc(shippingMethod.position), asc(shippingMethod.code), asc(shippingMethod.id));
   }
 

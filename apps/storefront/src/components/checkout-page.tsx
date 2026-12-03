@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -57,6 +58,7 @@ import {
   type CheckoutState,
 } from "../lib/checkout-store";
 import {
+  checkoutDraftOwner,
   clearCheckoutDraft,
   loadCheckoutDraft,
   saveCheckoutDraft,
@@ -546,6 +548,8 @@ export function CheckoutPage({
   );
   const [ordersHref, setOrdersHref] = useState<string | null>(null);
   const signedIn = account.session.status === "signedIn";
+  const draftOwner = checkoutDraftOwner(account.session);
+  const sessionKnown = account.session.status === "signedIn" || account.session.status === "guest";
   const lineErrors = checkoutState.lineErrors;
   useEffect(() => {
     if (lineErrors !== null) setSummaryOpen(undefined);
@@ -586,20 +590,45 @@ export function CheckoutPage({
   const { setValues } = form;
 
   // The draft of this tab (review SQ-05): restored once after hydration (the server never sees it), then kept up to date,
-  // so the language switch (a full page load) and a reload do not wipe what the shopper typed. Restored BEFORE the
-  // account prefill, which fills only the fields that are still empty.
+  // so the language switch and a reload do not wipe what the shopper typed. Wait for the account read before
+  // exposing a draft, then apply it BEFORE account prefill, which fills only fields that are still empty.
   const [draftStorage] = useState(() => browserCheckoutDraftStorage());
   const [draftRestored, setDraftRestored] = useState(false);
   const restoredValues = useRef<Readonly<CheckoutValues> | null>(null);
   useEffect(() => {
-    const draft = loadCheckoutDraft(draftStorage, Date.now(), checkoutConfig.phoneDefaultCountry);
+    if (draftRestored || account.session.status === "loading") return;
+    const draft = loadCheckoutDraft(
+      draftStorage,
+      Date.now(),
+      checkoutConfig.phoneDefaultCountry,
+      draftOwner,
+    );
     if (draft !== null) {
       restoredValues.current = draft.values;
       setValues((current) => ({ ...current, ...draft.values }));
-      setMethodCode(draft.methodCode);
+      setMethodCode((current) => {
+        const options = shipping.getState().answer?.options ?? [];
+        return methodToChoose(options, draft.methodCode) ?? (draft.methodCode || current);
+      });
     }
     setDraftRestored(true);
-  }, [draftStorage, setValues]);
+  }, [account.session.status, draftOwner, draftRestored, draftStorage, setValues, shipping]);
+
+  const clearOwnedValues = useCallback(() => {
+    clearCheckoutDraft(draftStorage);
+    restoredValues.current = null;
+    prefilled.current = false;
+    setPrefillDone(false);
+    const options = shipping.getState().answer?.options ?? [];
+    setMethodCode(methodToChoose(options, "") ?? "");
+    setValues({
+      ...initialCheckoutValues(checkoutConfig),
+      [COUNTRY_FIELD]:
+        countryToChoose(options, checkoutConfig.defaultCountry, checkoutConfig.defaultCountry) ??
+        checkoutConfig.defaultCountry,
+      [SAVE_ADDRESS_FIELD]: initialSaveAddressValue(),
+    });
+  }, [draftStorage, setValues, shipping]);
 
   useEffect(() => {
     checkout.prepare();
@@ -649,7 +678,7 @@ export function CheckoutPage({
   const savedAddresses = useSavedAddresses({
     client,
     account: accountStore,
-    accountId: account.session.status === "signedIn" ? account.session.customer.id : null,
+    accountId: draftOwner,
     locale,
     t,
     values: form.values,
@@ -659,12 +688,21 @@ export function CheckoutPage({
     wantsDelivery,
     shipping: shippingState,
     methodCode,
+    onIdentityLost: clearOwnedValues,
   });
   const { canWriteDraft } = savedAddresses;
   useEffect(() => {
-    if (!draftRestored || !canWriteDraft()) return;
-    saveCheckoutDraft(draftStorage, { values: form.values, methodCode }, Date.now());
-  }, [draftRestored, draftStorage, form.values, methodCode, canWriteDraft]);
+    if (!draftRestored || !sessionKnown || !canWriteDraft()) return;
+    saveCheckoutDraft(draftStorage, { values: form.values, methodCode }, Date.now(), draftOwner);
+  }, [
+    draftOwner,
+    draftRestored,
+    draftStorage,
+    form.values,
+    methodCode,
+    canWriteDraft,
+    sessionKnown,
+  ]);
   const changeValue = (path: string, value: string) => {
     savedAddresses.noteChange(path);
     form.setValue(path, value);

@@ -241,3 +241,33 @@ test("moves through saved delivery addresses and New address with arrow keys", a
   await expect(newAddress).toBeChecked();
   await expect(street).toHaveValue("56 Example Lane");
 });
+
+test("adds a courier destination served outside the checkout fallback without putting anything in the cart", async ({
+  page,
+  shopper,
+  admin,
+}, testInfo) => {
+  await admin.createShippingMethod({
+    code: `book_countries_${String(testInfo.retry)}`,
+    title: "Test courier",
+    kind: "address",
+    countryCodes: ["UA", "PL"],
+    pricing: { type: "flat", amount: 5000 },
+  });
+  await shopper.register(uniqueEmail(testInfo, "book-countries"), PASSWORD);
+  await openAddresses(page);
+  await page.getByRole("button", { name: "Add address", exact: true }).click();
+  await page.getByRole("combobox", { name: "Country", exact: true }).selectOption("PL");
+  await page.getByLabel("City", { exact: true }).fill("Warszawa");
+  await page.getByLabel("Street and house number", { exact: true }).fill(STREET);
+  const saved = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && new URL(request.url()).pathname === "/store/account/addresses",
+  );
+  await page.getByRole("button", { name: "Save address", exact: true }).click();
+  expect((await saved).postDataJSON()).toMatchObject({
+    kind: "address",
+    address: { countryCode: "PL", city: "Warszawa", line1: STREET },
+  });
+  await expect(addressRow(page, "Warszawa")).toBeVisible();
+});

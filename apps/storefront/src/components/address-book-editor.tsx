@@ -36,12 +36,14 @@ const pickupOrder = [SHIPPING_CITY_FIELD, SHIPPING_POINT_FIELD];
 export function AddressBookEditor({
   entry,
   providers,
+  courierCountries,
   busy,
   onClose,
   onSave,
 }: {
   entry: SavedAddress | null;
   providers: SavedAddressBook["pickupProviders"];
+  courierCountries: SavedAddressBook["courierCountries"];
   busy: boolean;
   onClose: () => void;
   onSave: (body: CreateSavedAddressBody) => Promise<Failure | null>;
@@ -58,6 +60,11 @@ export function AddressBookEditor({
   const providerCode = pickup ? choice.slice(PROVIDER_PREFIX.length) : null;
   const providerOffered = providers.some(({ code }) => code === providerCode);
   const fieldPrefix = useId();
+  const allowedShippingCountries =
+    courierCountries.length > 0 ? courierCountries : checkoutConfig.allowedShippingCountries;
+  const defaultCountry = allowedShippingCountries.includes(checkoutConfig.defaultCountry)
+    ? checkoutConfig.defaultCountry
+    : (allowedShippingCountries[0] ?? checkoutConfig.defaultCountry);
   return (
     <section
       aria-labelledby={`${fieldPrefix}-title`}
@@ -73,6 +80,7 @@ export function AddressBookEditor({
       </h2>
       <EditorForm
         entry={entry}
+        courierConfig={{ ...checkoutConfig, allowedShippingCountries, defaultCountry }}
         providerCode={providerCode}
         disabled={busy}
         onClose={onClose}
@@ -134,6 +142,7 @@ export function AddressBookEditor({
 
 function EditorForm({
   entry,
+  courierConfig,
   providerCode,
   disabled,
   providerOffered,
@@ -146,6 +155,7 @@ function EditorForm({
   onSave,
 }: {
   entry: SavedAddress | null;
+  courierConfig: typeof checkoutConfig;
   providerCode: string | null;
   disabled: boolean;
   providerOffered: boolean;
@@ -185,7 +195,7 @@ function EditorForm({
         ? code === null
         : entry?.kind === "pickup_point" && code === entry.pickupPoint.providerCode;
     return {
-      ...initialCheckoutValues(checkoutConfig),
+      ...initialCheckoutValues(courierConfig),
       ...(entry !== null && matches ? savedAddressFields(entry, checkoutConfig, t) : {}),
     };
   };
@@ -194,12 +204,12 @@ function EditorForm({
     form.setValues(initial(code));
     form.setFailure(null);
   };
-  const country = form.values[COUNTRY_FIELD] ?? checkoutConfig.defaultCountry;
-  const config = checkoutConfig.allowedShippingCountries.includes(country)
-    ? checkoutConfig
+  const country = form.values[COUNTRY_FIELD] ?? courierConfig.defaultCountry;
+  const config = courierConfig.allowedShippingCountries.includes(country)
+    ? courierConfig
     : {
-        ...checkoutConfig,
-        allowedShippingCountries: [...checkoutConfig.allowedShippingCountries, country],
+        ...courierConfig,
+        allowedShippingCountries: [...courierConfig.allowedShippingCountries, country],
       };
   const labels = {
     [COUNTRY_FIELD]: t("checkout.field.countryCode"),

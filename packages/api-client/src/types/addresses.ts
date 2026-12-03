@@ -37,6 +37,7 @@ export interface SavedAddressBook {
   items: SavedAddress[];
   limit: number;
   pickupProviders: { code: string; title: string }[];
+  courierCountries: string[];
 }
 
 export type CreateSavedAddressBody =
@@ -48,8 +49,7 @@ export type PatchSavedAddressBody =
   | { providerCode: string; pickupPointRef: string; isDefault?: true }
   | { isDefault: true };
 
-export type ExportSavedAddress = Omit<SavedAddressMetadata, "id"> &
-  (
+export type ExportSavedAddress = Omit<SavedAddressMetadata, "id"> & { updatedAt: string } & (
     | { kind: "address"; address: SavedAddressPlace }
     | {
         kind: "pickup_point";

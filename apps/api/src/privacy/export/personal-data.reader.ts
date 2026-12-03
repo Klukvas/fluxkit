@@ -144,6 +144,7 @@ export class PersonalDataReader {
         isDefault: customerAddress.isDefault,
         lastUsedAt: customerAddress.lastUsedAt,
         createdAt: customerAddress.createdAt,
+        updatedAt: customerAddress.updatedAt,
       })
       .from(customerAddress)
       .where(eq(customerAddress.customerId, subject.customer.id))
@@ -154,8 +155,17 @@ export class PersonalDataReader {
         desc(customerAddress.id),
       );
     return rows.map(
-      ({ kind, address, pickupPoint, providerCode, isDefault, lastUsedAt, createdAt }) => {
-        const metadata = { isDefault, lastUsedAt, createdAt };
+      ({
+        kind,
+        address,
+        pickupPoint,
+        providerCode,
+        isDefault,
+        lastUsedAt,
+        createdAt,
+        updatedAt,
+      }) => {
+        const metadata = { isDefault, lastUsedAt, createdAt, updatedAt };
         if (kind === "address" && address !== null)
           return { ...metadata, kind, address: savedAddressPlace(address) };
         if (kind === "pickup_point" && pickupPoint !== null && providerCode !== null) {
