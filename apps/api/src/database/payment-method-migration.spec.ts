@@ -64,7 +64,7 @@ describe("payment method migration: reversible only without stored intent (real 
         ].includes(entry.tag),
       )
       .map((entry) => entry.when);
-    expect(newerWhens).toHaveLength(8);
+    expect(newerWhens).toHaveLength(9);
     const before = await pool.query<{ created_at: string }>(
       "select created_at from drizzle.__drizzle_migrations where created_at <> all($1) order by created_at",
       [[when, ...newerWhens]],
