@@ -7,6 +7,7 @@ import {
   waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 const header = (page: Page, id: string) => page.locator(`#checkout-section-${id}-header`);
 const panel = (page: Page, name: string) =>
@@ -282,6 +283,7 @@ test("pending placement disables every header and Continue", async ({
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "pending-sections") });
   await expect(place(page)).toBeEnabled();
   await openCheckoutSection(page, "Contact details");
+  await stubProviderPages(page);
   try {
     await place(page).click();
     await expect(page.getByRole("button", { name: "Placing the order" })).toBeDisabled();
@@ -292,6 +294,7 @@ test("pending placement disables every header and Continue", async ({
   } finally {
     held.release();
   }
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
 });
 

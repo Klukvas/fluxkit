@@ -9,6 +9,7 @@ import {
   waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The UX review fixes, batch A (plan `docs/plans/2026-11-02-storefront-ux-review-a.md`): one price text on the server and
@@ -189,7 +190,9 @@ test("the checkout draft is gone once the order is placed (SQ-05)", async ({
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutDraft")),
   ).not.toBeNull();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\//);
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutDraft")),
