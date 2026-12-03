@@ -20,6 +20,7 @@ function facts(): PersonalDataExportFacts {
       phone: "+380501234567",
       isActive: true,
       emailVerifiedAt: at("2026-01-02T00:00:00.000Z"),
+      emailConfirmedInSessionAt: at("2026-01-03T00:00:00.000Z"),
       lastLoginAt: at("2026-10-30T08:00:00.000Z"),
       passwordChangedAt: null,
       createdAt: at("2026-01-01T00:00:00.000Z"),
@@ -39,6 +40,7 @@ function facts(): PersonalDataExportFacts {
         placedAt: at("2026-02-01T10:00:00.000Z"),
         expiresAt: at("2026-02-01T10:30:00.000Z"),
         paidAt: at("2026-02-01T10:05:00.000Z"),
+        customerAttachedAt: at("2026-02-02T10:05:00.000Z"),
         fulfilledAt: at("2026-02-03T10:00:00.000Z"),
         cancelledAt: null,
         expiredAt: null,
@@ -235,9 +237,11 @@ describe("buildPersonalDataExport (ADR 0033 decision 7)", () => {
   it("writes times as ISO strings and keeps money as minor-unit integers with a currency", () => {
     const document = buildPersonalDataExport(facts());
     expect(document.account?.createdAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(document.account?.emailConfirmedInSessionAt).toBe("2026-01-03T00:00:00.000Z");
     expect(document.account?.passwordChangedAt).toBeNull();
     const order = document.orders[0];
     expect(order?.placedAt).toBe("2026-02-01T10:00:00.000Z");
+    expect(order?.customerAttachedAt).toBe("2026-02-02T10:05:00.000Z");
     expect(order?.totalAmount).toBe(205000);
     expect(order?.currency).toBe("UAH");
     expect(order?.lines[0]).toMatchObject({

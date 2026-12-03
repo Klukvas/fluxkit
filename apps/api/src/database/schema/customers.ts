@@ -49,8 +49,9 @@ export const customer = pgTable(
     lastName: text("last_name"),
     phone: text("phone"),
     isActive: boolean("is_active").notNull().default(true),
-    // Always null in v1: email delivery is a later plan (ADR 0016); the column exists so that plan needs no migration.
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+    // Older releases verified by token alone. Only session-bound verification writes this marker (ADR 0070).
+    emailConfirmedInSessionAt: timestamp("email_confirmed_in_session_at", { withTimezone: true }),
     failedLoginCount: integer("failed_login_count").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
@@ -80,6 +81,10 @@ export const customer = pgTable(
       sql`${t.phone} IS NULL OR ${t.phone} ~ ${sql.raw(`'${PHONE_PATTERN}'`)}`,
     ),
     check("customer_failed_login_count_check", sql`${t.failedLoginCount} >= 0`),
+    check(
+      "customer_email_confirmed_in_session_check",
+      sql`${t.emailConfirmedInSessionAt} IS NULL OR ${t.emailVerifiedAt} IS NOT NULL`,
+    ),
   ],
 );
 

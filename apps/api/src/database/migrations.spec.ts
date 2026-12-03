@@ -11,7 +11,7 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
 
 /** Same value in every spec that needs the migrated schema: they run in parallel workers on one database. */
 const SCHEMA_LOCK_KEY = 7_426_001;
-const FULL_MIGRATION_COUNT = 35; // 0000 through 0034, inclusive.
+const FULL_MIGRATION_COUNT = 36; // 0000 through 0035, inclusive.
 
 const catalogTables = [
   "attribute",
@@ -375,6 +375,12 @@ describe("migrations", () => {
       file === "0017_email_suppression.down.sql" ||
       file === "0018_email_provider_routing.down.sql"
     ) {
+      const guestOrderAttachWhen = await journalWhen("0035_guest_order_attach");
+      if ((await journalRowCount(guestOrderAttachWhen)) > 0) {
+        await pool.query(
+          await readFile(`${migrationsFolder}/0035_guest_order_attach.down.sql`, "utf8"),
+        );
+      }
       const addressWhen = await journalWhen("0034_customer_address");
       if ((await journalRowCount(addressWhen)) > 0) {
         await pool.query(
@@ -1806,7 +1812,7 @@ describe("migrations", () => {
 
     async function keptOrder(): Promise<unknown> {
       const result = await pool.query(
-        `select jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t) as row from "sales_order" t where t.id = $1`,
+        `select jsonb_build_object('customer_attached_at', null, 'payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t) as row from "sales_order" t where t.id = $1`,
         [keptOrderId],
       );
       return result.rows[0].row;
@@ -1915,7 +1921,7 @@ describe("migrations", () => {
     async function ordersSnapshot(): Promise<unknown> {
       const result = await pool.query(
         `select
-           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
+           (select coalesce(jsonb_agg((jsonb_build_object('customer_attached_at', null, 'payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "order_status_change" t) as changes,
            (select coalesce(jsonb_agg(to_jsonb(t) - 'pinned_at' - 'pinned_provider_code' - 'route_provider_code' - 'integration_credential_version_id' - 'assigned_provider_code' order by t.id), '[]') from "email_message" t) as mails,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "admin_user" t) as admins`,
@@ -2042,10 +2048,10 @@ describe("migrations", () => {
     async function accountsSnapshot(): Promise<unknown> {
       const result = await pool.query(
         `select
-           (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "customer" t) as customers,
+           (select coalesce(jsonb_agg(jsonb_build_object('email_confirmed_in_session_at', null) || to_jsonb(t) order by t.id), '[]') from "customer" t) as customers,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "customer_session" t) as sessions,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "admin_user" t) as admins,
-           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders`,
+           (select coalesce(jsonb_agg((jsonb_build_object('customer_attached_at', null, 'payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders`,
       );
       return result.rows[0];
     }
@@ -2141,7 +2147,7 @@ describe("migrations", () => {
     async function ordersSnapshot(): Promise<unknown> {
       const result = await pool.query(
         `select
-           (select coalesce(jsonb_agg((jsonb_build_object('payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
+           (select coalesce(jsonb_agg((jsonb_build_object('customer_attached_at', null, 'payment_method', null, 'cod_shipment_id', null, 'cod_closure_disposition', null, 'cod_closure_evidence', null, 'cod_bank_profile_version_id', null, 'cod_collection', null) || to_jsonb(t)) - 'contact_erased_at' order by t.id), '[]') from "sales_order" t) as orders,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "order_adjustment" t) as adjustments,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "order_status_change" t) as changes`,
       );

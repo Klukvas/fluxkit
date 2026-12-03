@@ -180,42 +180,58 @@ export class AccountEmailService {
   }
 
   /**
-   * `POST /store/account/verify-email`. Sets `email_verified_at` and consumes the token. Every failure is the one
-   * `400 invalid_or_expired`, except a valid token that was already used by a customer who IS verified: `204` again
-   * (a second click, or two tabs).
+   * Bind mailbox proof to the signed-in account (ADR 0070). Only a used token of the same, session-confirmed account
+   * is idempotent. A legacy token-only verification does not count.
    */
-  async verifyEmail(body: VerifyEmailBody): Promise<void> {
-    const now = this.clock.now();
-    const presented = await this.tokens.evaluate(body.token, "email_verification", now);
+  async verifyEmail(principal: CustomerPrincipal, body: VerifyEmailBody): Promise<void> {
+    const presented = await this.tokens.evaluate(
+      body.token,
+      "email_verification",
+      this.clock.now(),
+    );
     const found = presented.found;
-    if (found === undefined) {
+    if (found === undefined || found.customerId !== principal.customerId) {
       throw this.invalidToken("verification", "not_found");
     }
     if (!presented.decision.ok) {
-      if (presented.decision.reason === "used" && found.customer.emailVerifiedAt !== null) {
+      if (
+        presented.decision.reason === "used" &&
+        found.customer.emailConfirmedInSessionAt !== null
+      ) {
         return;
       }
       throw this.invalidToken("verification", presented.decision.reason);
     }
-    await withTransaction(this.db, async (tx) => {
-      const locked = await this.customers.findByIdForUpdate(found.customerId, tx);
-      const again = await this.tokens.evaluate(body.token, "email_verification", now, tx);
-      if (locked === undefined || again.found?.id !== found.id) {
-        throw this.invalidToken("verification", "not_found");
-      }
-      if (!again.decision.ok) {
-        if (again.decision.reason === "used" && locked.emailVerifiedAt !== null) {
-          return;
+    await withTransaction(
+      this.db,
+      async (tx) => {
+        const locked = await this.customers.findByIdForUpdate(principal.customerId, tx);
+        // A reset or expiry can invalidate a session while verification waits for the customer lock.
+        const now = this.clock.now();
+        if (locked === undefined || !(await this.sessions.isCurrent(principal, now, tx))) {
+          throw unauthorized();
         }
-        throw this.invalidToken("verification", again.decision.reason);
-      }
-      if (!(await this.tokens.consume(tx, found.id, presented.tokenHash, now))) {
-        throw this.invalidToken("verification", "used");
-      }
-      if (locked.emailVerifiedAt === null) {
-        await this.customers.update(locked.id, { emailVerifiedAt: now }, tx);
-      }
-    });
+        const again = await this.tokens.evaluate(body.token, "email_verification", now, tx);
+        if (again.found?.id !== found.id || again.found.customerId !== principal.customerId) {
+          throw this.invalidToken("verification", "not_found");
+        }
+        if (!again.decision.ok) {
+          if (again.decision.reason === "used" && locked.emailConfirmedInSessionAt !== null) {
+            return;
+          }
+          throw this.invalidToken("verification", again.decision.reason);
+        }
+        if (!(await this.tokens.consume(tx, found.id, presented.tokenHash, now))) {
+          throw this.invalidToken("verification", "used");
+        }
+        await this.customers.update(
+          locked.id,
+          { emailVerifiedAt: locked.emailVerifiedAt ?? now, emailConfirmedInSessionAt: now },
+          tx,
+        );
+      },
+      { isolationLevel: "read committed" },
+    );
   }
 
   /**
@@ -228,7 +244,7 @@ export class AccountEmailService {
     if (row === undefined || !row.isActive) {
       throw unauthorized();
     }
-    if (row.emailVerifiedAt !== null) {
+    if (row.emailConfirmedInSessionAt !== null) {
       throw this.alreadyVerified();
     }
     const limit = await this.limiter.attempt("verificationResend", `customer:${row.id}`);
@@ -241,7 +257,7 @@ export class AccountEmailService {
       if (locked === undefined || !locked.isActive) {
         throw unauthorized();
       }
-      if (locked.emailVerifiedAt !== null) {
+      if (locked.emailConfirmedInSessionAt !== null) {
         throw this.alreadyVerified();
       }
       return this.issueVerification(tx, locked, now);

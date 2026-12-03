@@ -368,7 +368,11 @@ describe("account store: sessionEnded (another route answered 401, the order pag
     const { store } = storeWith(client);
     store.start();
     store.sessionEnded();
-    expect(store.getState()).toEqual({ session: { status: "guest" }, cartNotices: [] });
+    expect(store.getState()).toEqual({
+      session: { status: "guest" },
+      sessionRevision: 0,
+      cartNotices: [],
+    });
     calls[0]?.answer(json({ customer: ada }));
     await settle();
     expect(store.getState().session).toEqual({ status: "guest" });

@@ -1,3 +1,4 @@
+import { attachOrderForTest } from "../test/attach-order-for-test.js";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { Logger } from "@nestjs/common";
@@ -156,6 +157,23 @@ describe("open orders per guest email and per customer (real app, real Postgres)
   });
 
   describe("a guest email", () => {
+    it("keeps attached orders on the guest allowance, leaving the account's own allowance free", async () => {
+      const account = await signedIn();
+      for (let placed = 0; placed < LIMIT; placed += 1) {
+        const guest = await guestOrder(account.email);
+        expect(guest.status).toBe(201);
+        const { id } = await orderRow(pool, guest.body.order?.number ?? "");
+        await attachOrderForTest(pool, id, account.id, clock.now());
+      }
+      const refused = await guestOrder(account.email);
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ code: "too_many_open_orders" });
+      for (let placed = 0; placed < LIMIT; placed += 1) {
+        expect((await customerOrder(account.browser)).status).toBe(201);
+      }
+      expect((await customerOrder(account.browser)).status).toBe(409);
+    });
+
     it("may hold 3 unpaid orders; the 4th is refused with too_many_open_orders and leaves nothing behind", async () => {
       const email = emailAddress();
       for (let placed = 1; placed <= LIMIT; placed += 1) {

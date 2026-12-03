@@ -304,6 +304,7 @@ export class PersonalDataReader {
         placedAt: order.placedAt,
         expiresAt: order.expiresAt,
         paidAt: order.paidAt,
+        customerAttachedAt: order.customerAttachedAt,
         fulfilledAt: order.fulfilledAt,
         cancelledAt: order.cancelledAt,
         expiredAt: order.expiredAt,

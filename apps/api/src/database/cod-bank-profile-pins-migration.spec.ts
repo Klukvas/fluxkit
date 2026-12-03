@@ -18,6 +18,7 @@ type Executor = pg.Pool | pg.PoolClient;
 describe("COD bank profile pins migration 0031 (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
+  let guestOrderAttachDown: string;
   let optionalNamesDown: string;
   let addressDown: string;
   let manualDown: string;
@@ -25,6 +26,10 @@ describe("COD bank profile pins migration 0031 (real Postgres)", () => {
   let sequence = 0;
 
   beforeAll(async () => {
+    guestOrderAttachDown = await readFile(
+      `${migrationsFolder}/0035_guest_order_attach.down.sql`,
+      "utf8",
+    );
     addressDown = await readFile(`${migrationsFolder}/0034_customer_address.down.sql`, "utf8");
     optionalNamesDown = await readFile(
       `${migrationsFolder}/0033_customer_optional_names.down.sql`,
@@ -44,6 +49,7 @@ describe("COD bank profile pins migration 0031 (real Postgres)", () => {
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(guestOrderAttachDown);
     await pool.query(addressDown);
     await pool.query(optionalNamesDown);
     await pool.query(manualDown);
@@ -259,6 +265,7 @@ describe("COD bank profile pins migration 0031 (real Postgres)", () => {
     });
     for (let pass = 0; pass < 2; pass += 1) {
       await migrate(drizzle(pool), { migrationsFolder });
+      await pool.query(guestOrderAttachDown);
       await pool.query(addressDown);
       await pool.query(optionalNamesDown);
       await pool.query(manualDown);

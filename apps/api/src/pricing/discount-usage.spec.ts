@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "../common/transaction.js";
+import { attachOrderForTest } from "../test/attach-order-for-test.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
 import { insertCustomerRow, insertDiscountedOrder } from "../test/order-discount-rows.js";
@@ -106,6 +107,46 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       expect(await usage.limitFacts(SOURCE, randomUUID())).toEqual({
         totalUses: 0,
         maxUsesByOneCustomer: 0,
+      });
+    });
+  });
+
+  it("counts attached guest redemptions toward the total but not a new per-customer limit", async () => {
+    await inRolledBackConnection(pool, async (client, db) => {
+      const definitionId = randomUUID();
+      const guestEmail = `discount-usage-${randomUUID()}@example.test`;
+      const customerId = await insertCustomerRow(client, guestEmail);
+      for (let index = 0; index < 2; index += 1) {
+        const { orderId } = await insertDiscountedOrder(client, {
+          sourceId: definitionId,
+          guestEmail,
+        });
+        await attachOrderForTest(client, orderId, customerId);
+      }
+
+      const usage = createDiscountUsagePort(db).port;
+      const canPlace = (totalUses: number) =>
+        checkDiscountUsageCaps(usage, {
+          mode: "placement",
+          transaction: db,
+          source: SOURCE,
+          definitionId,
+          customerId,
+          limits: { totalUses, usesPerCustomer: 1 },
+        });
+
+      expect(await usage.limitFacts(SOURCE, definitionId)).toEqual({
+        totalUses: 2,
+        maxUsesByOneCustomer: 0,
+      });
+      expect(await canPlace(3)).toEqual({ ok: true });
+
+      await insertDiscountedOrder(client, { sourceId: definitionId, customerId });
+      expect(await canPlace(3)).toEqual({ ok: false, reason: "total_limit_reached" });
+      expect(await canPlace(4)).toEqual({ ok: false, reason: "customer_limit_reached" });
+      expect(await usage.limitFacts(SOURCE, definitionId)).toEqual({
+        totalUses: 3,
+        maxUsesByOneCustomer: 1,
       });
     });
   });

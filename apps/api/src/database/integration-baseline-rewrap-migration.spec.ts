@@ -85,6 +85,9 @@ describe("baseline rewrap migration 0025 (real Postgres)", () => {
     const bankProfileWhen = journal.entries.find(
       (e) => e.tag === "0030_cod_bank_profile_version",
     )?.when;
+    const guestOrderAttachWhen = journal.entries.find(
+      (entry) => entry.tag === "0035_guest_order_attach",
+    )?.when;
     const addressWhen = journal.entries.find(
       (entry) => entry.tag === "0034_customer_address",
     )?.when;
@@ -100,6 +103,7 @@ describe("baseline rewrap migration 0025 (real Postgres)", () => {
         )
       ).rows;
       // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+      await pool.query(await readFile(`${folder}/0035_guest_order_attach.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0034_customer_address.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0033_customer_optional_names.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0032_manual_cod.down.sql`, "utf8"));
@@ -127,6 +131,7 @@ describe("baseline rewrap migration 0025 (real Postgres)", () => {
             Number(r.created_at) !== bankPinsWhen &&
             Number(r.created_at) !== manualWhen &&
             Number(r.created_at) !== optionalNamesWhen &&
+            Number(r.created_at) !== guestOrderAttachWhen &&
             Number(r.created_at) !== addressWhen,
         ),
       );

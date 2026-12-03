@@ -36,12 +36,15 @@ export function isConfirmedSession(session: SessionState): session is ConfirmedS
 
 export interface AccountState {
   session: SessionState;
+  /** Changes at sign-in and session end, not when refreshing the same signed-in account. */
+  sessionRevision: number;
   /** From the last sign-in or registration, shown once as a dismissible notice. */
   cartNotices: readonly CartNotice[];
 }
 
 export const initialAccountState: AccountState = {
   session: { status: "loading" },
+  sessionRevision: 0,
   cartNotices: [],
 };
 
@@ -118,10 +121,27 @@ export function createAccountStore(options: AccountStoreOptions): AccountStore {
   }
 
   /** Sets the session when this request is newer than the last one that did. */
-  function apply(mine: number, session: SessionState, cartNotices?: readonly CartNotice[]): void {
+  function apply(
+    mine: number,
+    session: SessionState,
+    cartNotices?: readonly CartNotice[],
+    newSession = false,
+  ): void {
     if (mine <= appliedSeq) return;
     appliedSeq = mine;
-    set({ session, cartNotices: cartNotices ?? state.cartNotices });
+    const previous = state.session;
+    const sameCustomer =
+      previous.status === "signedIn" &&
+      session.status === "signedIn" &&
+      previous.customer.id === session.customer.id;
+    const sessionChanged =
+      newSession ||
+      (!sameCustomer && (previous.status === "signedIn" || session.status === "signedIn"));
+    set({
+      session,
+      sessionRevision: state.sessionRevision + (sessionChanged ? 1 : 0),
+      cartNotices: cartNotices ?? state.cartNotices,
+    });
   }
 
   /** A double submit joins the request in flight instead of sending a second one. */
@@ -253,7 +273,12 @@ export function createAccountStore(options: AccountStoreOptions): AccountStore {
           return { status: "failed", failure: withEmailTaken(failure) } as const;
         return { status: "failed", failure } as const;
       }
-      apply(mine, { status: "signedIn", customer: answer.data.customer }, answer.data.cartNotices);
+      apply(
+        mine,
+        { status: "signedIn", customer: answer.data.customer },
+        answer.data.cartNotices,
+        true,
+      );
       options.onSessionChanged?.();
       return { status: "ok", value: answer.data } as const;
     });

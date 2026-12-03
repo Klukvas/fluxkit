@@ -6,6 +6,7 @@ import { PG_POOL } from "../../database/database.module.js";
 import { startApp } from "../../test/app.js";
 import { PrivacyRetentionService } from "../retention/privacy-retention.service.js";
 import type { PlacedForAdmin } from "../../test/admin-orders-world.js";
+import { attachOrderForTest } from "../../test/attach-order-for-test.js";
 import { CodShipments } from "../../test/cod-shipment-world.js";
 import { http, type HttpResult } from "../../test/http.js";
 import { checkoutAs, checkoutBody } from "../../test/order-http.js";
@@ -387,6 +388,43 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
         [...((request.rows[0]?.result as { orderNumbers: string[] }).orderNumbers ?? [])].sort(),
       ).toEqual(orders.map((order) => order.number).sort());
       expect(JSON.stringify(request.rows[0])).not.toContain(email);
+    });
+
+    it("anonymises an attached guest order and removes its owner without losing the attachment record", async () => {
+      const email = nextEmail("attached");
+      const order = await cancelled(await addressOrder(email));
+      const { shopper, id } = await register(email);
+      const attachedAt = new Date();
+      await attachOrderForTest(world.pool, order.id, id, attachedAt);
+      expect(await orderRow(order.id)).toMatchObject({
+        customer_id: id,
+        email,
+        access_token_hash: expect.any(String),
+        access_expires_at: expect.any(Date),
+      });
+
+      const deleted = await deleteAccount(shopper);
+      expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
+      expect(await orderRow(order.id)).toMatchObject({
+        customer_id: null,
+        customer_attached_at: attachedAt,
+        email: null,
+        phone: null,
+        first_name: null,
+        last_name: null,
+        shipping_address: { countryCode: "UA" },
+        billing_address: { countryCode: "UA" },
+        access_token_hash: null,
+        access_expires_at: null,
+        contact_erased_at: expect.any(Date),
+      });
+      const detail = await world.orders.detail(order.id);
+      expect(detail.status).toBe(200);
+      expect(detail.body).toMatchObject({
+        customerId: null,
+        customerAttachedAt: attachedAt.toISOString(),
+        isGuest: true,
+      });
     });
 
     it("lets one of two simultaneous deletions win; the other finds no session", async () => {

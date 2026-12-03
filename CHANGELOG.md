@@ -1,5 +1,8 @@
 # Changelog
 
+- Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
+- API: email verification requires the matching customer session (pre-1.0 minor). Account and privacy export distinguish session-bound confirmation. Order readers, guest links, placement limits and mail routing support attached guest orders. This release does not attach any orders.
+- Storefront: confirm your email after signing in to the matching account. The verification page lets you switch accounts without reopening the emailed link.
 - Storefront saved delivery addresses (ADR 0069, Phase B): signed-in shoppers can choose or save a delivery place at checkout and manage their book under My addresses. The template opt-in starts unchecked. Drafts are scoped to their signed-in owner, late capacity reads do not change outstanding checkout retries, and My addresses lists destinations served by active couriers.
 - Saved delivery addresses (ADR 0069, Phase A): signed-in customers can manage up to 20 courier places or pickup points through the store API and opt in to save a delivery place at checkout. Both personal-data exports include the book with creation, last-use and edit timestamps, and erasure removes it. Courier duplicates use Unicode full case folding without rewriting display spelling.
 - Schema: migration `0034_customer_address` adds per-customer deduplication, a single default, cascade on account deletion and guarded rollback.

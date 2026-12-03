@@ -29,6 +29,7 @@ export const customerTables: Inventory = {
       classified("pseudonymous", "D2", "included", "delete_row"),
       "is_active",
       "email_verified_at",
+      "email_confirmed_in_session_at",
       "last_login_at",
       "password_changed_at",
       "created_at",

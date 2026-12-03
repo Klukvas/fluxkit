@@ -25,16 +25,24 @@ const point = {
 describe("saved customer addresses migration 0034 (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
+  let guestOrderAttachDown: string;
   let times: string[];
   let owner: string;
 
   beforeAll(async () => {
     const journal = await readJournal(migrationsFolder);
-    expect(journal.at(-1)?.tag).toBe(tag);
-    expect(journal.at(-2)?.tag).toBe("0033_customer_optional_names");
+    expect(journal.slice(-3).map((entry) => entry.tag)).toEqual([
+      "0033_customer_optional_names",
+      tag,
+      "0035_guest_order_attach",
+    ]);
     times = journal.map(({ when }) => String(when));
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
-    expect(down).toContain(`WHERE created_at = ${defined(times.at(-1))};`);
+    expect(down).toContain(`WHERE created_at = ${defined(times.at(-2))};`);
+    guestOrderAttachDown = await readFile(
+      `${migrationsFolder}/0035_guest_order_attach.down.sql`,
+      "utf8",
+    );
   });
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
@@ -53,6 +61,11 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
       "select created_at from drizzle.__drizzle_migrations order by created_at",
     );
     return rows.map(({ created_at }) => created_at);
+  }
+
+  async function rollBackAddress(executor: pg.Pool | pg.PoolClient): Promise<void> {
+    await executor.query(guestOrderAttachDown);
+    await executor.query(down);
   }
 
   async function insert(
@@ -81,13 +94,13 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
   }
 
   it("runs up/down/up/down on an empty book without changing older journal rows", async () => {
-    await pool.query(down);
+    await rollBackAddress(pool);
     for (let pass = 0; pass < 2; pass += 1) {
       await migrate(drizzle(pool), { migrationsFolder });
       expect(await journalTimes()).toEqual(times);
       expect((await pool.query("select * from customer_address")).rows).toEqual([]);
-      await pool.query(down);
-      expect(await journalTimes()).toEqual(times.slice(0, -1));
+      await rollBackAddress(pool);
+      expect(await journalTimes()).toEqual(times.slice(0, -2));
       expect(
         (await pool.query("select to_regclass('public.customer_address') as table_name")).rows,
       ).toEqual([{ table_name: null }]);
@@ -95,7 +108,7 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
   });
 
   it("installs and removes the address table in public with another schema first in search_path", async () => {
-    await pool.query(down);
+    await rollBackAddress(pool);
     const client = await pool.connect();
     const shadow = client.escapeIdentifier(`address_shadow_${owner.replaceAll("-", "")}`);
     let createdShadow = false;
@@ -110,8 +123,8 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
         (await client.query("select to_regclass($1) as table_name", [`${shadow}.customer_address`]))
           .rows,
       ).toEqual([{ table_name: null }]);
-      await client.query(down);
-      expect(await journalTimes()).toEqual(times.slice(0, -1));
+      await rollBackAddress(client);
+      expect(await journalTimes()).toEqual(times.slice(0, -2));
       expect(
         (await client.query("select to_regclass('public.customer_address') as table_name")).rows,
       ).toEqual([{ table_name: null }]);
@@ -141,7 +154,7 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
     expect((await pool.query("select id from customer_address")).rowCount).toBe(1);
     await pool.query("delete from customer where id = $1", [owner]);
     expect((await pool.query("select id from customer_address")).rowCount).toBe(0);
-    await pool.query(down);
+    await rollBackAddress(pool);
   });
 
   it("checks kind, dedup key, provider, payload union, objects and required JSON keys", async () => {

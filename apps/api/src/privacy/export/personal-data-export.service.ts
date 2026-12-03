@@ -71,6 +71,7 @@ export class PersonalDataExportService {
               phone: account.phone,
               isActive: account.isActive,
               emailVerifiedAt: account.emailVerifiedAt,
+              emailConfirmedInSessionAt: account.emailConfirmedInSessionAt,
               lastLoginAt: account.lastLoginAt,
               passwordChangedAt: account.passwordChangedAt,
               createdAt: account.createdAt,

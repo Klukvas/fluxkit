@@ -1,3 +1,4 @@
+import { attachOrderForTest } from "../../test/attach-order-for-test.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ProblemBody } from "../../common/problem.filter.js";
@@ -78,6 +79,30 @@ describe("payments: store routes (real Postgres)", () => {
   }
 
   describe("guest create", () => {
+    it("uses the same guest link for a payment method change, payment create, status and handoff after attachment", async () => {
+      world.provider().formHandoff = true;
+      const placed = await world.place();
+      const account = await createTestCustomer(world.orders.db, {
+        email: placed.email,
+        password: PASSWORD,
+      });
+      customers.push(account.id);
+      await attachOrderForTest(world.pool, placed.id, account.id, world.clock.now());
+      const body = { number: placed.number, accessToken: placed.accessToken };
+      const method = await http(base, "POST", "/store/orders/payment-method", {
+        body: { ...body, paymentMethod: "fake", expectedPaymentMethod: null },
+      });
+      expect(method.status).toBe(200);
+      expect(method.body).toMatchObject({ paymentMethod: "fake" });
+      const created = await guestCreate(body);
+      expect(created.status).toBe(201);
+      const attempt = { ...body, paymentId: created.body.paymentId };
+      expect((await guestStatus(attempt)).status).toBe(200);
+      expect(
+        (await http(base, "POST", "/store/orders/payments/handoff", { body: attempt })).status,
+      ).toBe(200);
+    });
+
     it("201 with the shopper view only; the attempt's amount is the order total; URLs from STOREFRONT_PUBLIC_URL despite forged hosts; no-store", async () => {
       const placed = await world.place([{ quantity: 3, price: 1_250 }]);
       const answer = await guestCreate(

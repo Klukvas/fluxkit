@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionState } from "./account-store";
+import { initialAccountState, type SessionState } from "./account-store";
 import {
   CHECKOUT_DRAFT_KEY,
   CHECKOUT_DRAFT_TTL_MS,
@@ -139,7 +139,7 @@ describe("checkout draft (review SQ-05: the language switch must not wipe the fo
     let session: SessionState = { status: "loading" };
     const listeners = new Set<() => void>();
     const account = {
-      getState: () => ({ session, cartNotices: [] }),
+      getState: () => ({ ...initialAccountState, session }),
       subscribe: (listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);

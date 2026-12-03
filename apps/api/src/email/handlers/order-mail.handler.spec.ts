@@ -20,6 +20,7 @@ import { requireTestDatabaseUrl } from "../../test/env.js";
 import { Shopper } from "../../test/shopper.js";
 import type { PlaceLine, PlacedForAdmin } from "../../test/admin-orders-world.js";
 import { ShipmentWorld } from "../../test/shipment-world.js";
+import { attachOrderForTest } from "../../test/attach-order-for-test.js";
 import { captureLogs } from "../../test/shipping-fixtures.js";
 import { testEmailProviders, type TestEmailProvider } from "../../test/test-email-provider.js";
 import { startApp } from "../../test/app.js";
@@ -78,6 +79,11 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
       [orderId],
     );
     return result.rows;
+  }
+
+  /** The sender passes the outbox row ID to the provider as the idempotency key. */
+  function sentMessage(messageId: string) {
+    return provider().sent.find((mail) => mail.idempotencyKey === messageId)?.message;
   }
 
   async function eventsOf(aggregateId: string, type: string): Promise<{ id: string }[]> {
@@ -236,14 +242,77 @@ describe("order and shipment mails (real Postgres, domain events, the in-repo te
       expect(sent?.subject).toContain(placed.number);
     });
 
+    it("keeps the first mail's guest link and routes later mail to the attached order's account", async () => {
+      const { id, email } = await signedInShopper();
+      const placed = await placeOrder([{ quantity: 1 }], { email });
+      await tick();
+      const [original] = await mails(placed.id);
+      if (original === undefined) throw new Error("Missing placement mail");
+      expect(original).toMatchObject({
+        template_key: "order.placed",
+        recipient_kind: "guest",
+        customer_id: null,
+      });
+      const guestLink = `/uk/order/${placed.number}#t=${placed.accessToken}`;
+      expect(sentMessage(original.id)?.text).toContain(guestLink);
+
+      world.clock.advanceMinutes(1);
+      await attachOrderForTest(pool(), placed.id, id, world.clock.now());
+      const [event] = await eventsOf(placed.id, "order.placed");
+      if (event === undefined) throw new Error("Missing placement event");
+      await owner()
+        .app.get(OrderMailHandler)
+        .handle({
+          id: event.id,
+          type: "order.placed",
+          aggregateId: placed.id,
+          payload: { orderId: placed.id },
+          occurredAt: world.clock.now(),
+          previousFailures: 1,
+        });
+      expect(await mails(placed.id)).toEqual([original]);
+
+      expect((await world.orders.pay(placed)).status).toBe(200);
+      await tick();
+      const rows = await mails(placed.id);
+      expect(rows).toHaveLength(2);
+      const paid = rows.find((row) => row.template_key === "order.paid");
+      if (paid === undefined) throw new Error("Missing paid mail");
+      expect(paid).toMatchObject({
+        recipient_kind: "customer",
+        customer_id: id,
+      });
+      const sent = sentMessage(paid.id);
+      expect(sent?.text).toContain(`/uk/account/orders/${placed.number}`);
+      expect(sent?.text).not.toContain("#t=");
+
+      const admin = new Shopper(owner().baseUrl);
+      const resent = await admin.post<{ messageId: string }>(
+        `/admin/email/messages/${original.id}/resend`,
+        {},
+      );
+      expect(resent.status).toBe(202);
+      // Admin resend starts delivery in the background. Let it finish before the next test resets the mailbox.
+      await expect
+        .poll(async () => (await mails(placed.id)).find((row) => row.id === resent.body.messageId))
+        .toMatchObject({
+          status: "sent",
+          template_key: "order.placed",
+          recipient_kind: "guest",
+          customer_id: null,
+        });
+      expect(sentMessage(resent.body.messageId)?.text).toContain(guestLink);
+    });
+
     it("prints the pickup point and the shipping method of the snapshot, and the payment deadline while it applies", async () => {
       const placed = await world.place("pickup");
       await tick();
-      const sent = provider().sent[0]?.message;
+      const [row] = await mails(placed.id);
+      if (row === undefined) throw new Error("Missing pickup placement mail");
+      const sent = sentMessage(row.id);
       expect(sent?.text).toMatch(/Пункт видачі/);
       expect(sent?.text).toMatch(/UTC/);
-      const [row] = await mails(placed.id);
-      expect(row?.variables).toMatchObject({
+      expect(row.variables).toMatchObject({
         delivery: { pickupPoint: { number: expect.any(String) } },
         payBefore: expect.stringMatching(/^20\d\d-/),
       });

@@ -86,6 +86,7 @@ export interface ExportAccountFacts {
   readonly phone: string | null;
   readonly isActive: boolean;
   readonly emailVerifiedAt: Date | null;
+  readonly emailConfirmedInSessionAt: Date | null;
   readonly lastLoginAt: Date | null;
   readonly passwordChangedAt: Date | null;
   readonly createdAt: Date;
@@ -215,6 +216,7 @@ export interface ExportOrderFacts {
   readonly placedAt: Date;
   readonly expiresAt: Date;
   readonly paidAt: Date | null;
+  readonly customerAttachedAt: Date | null;
   readonly fulfilledAt: Date | null;
   readonly cancelledAt: Date | null;
   readonly expiredAt: Date | null;
@@ -432,6 +434,7 @@ function order(facts: ExportOrderFacts) {
     placedAt: iso(facts.placedAt),
     expiresAt: iso(facts.expiresAt),
     paidAt: isoOrNull(facts.paidAt),
+    customerAttachedAt: isoOrNull(facts.customerAttachedAt),
     fulfilledAt: isoOrNull(facts.fulfilledAt),
     cancelledAt: isoOrNull(facts.cancelledAt),
     expiredAt: isoOrNull(facts.expiredAt),
@@ -542,6 +545,7 @@ export function buildPersonalDataExport(facts: PersonalDataExportFacts) {
             phone: facts.account.phone,
             isActive: facts.account.isActive,
             emailVerifiedAt: isoOrNull(facts.account.emailVerifiedAt),
+            emailConfirmedInSessionAt: isoOrNull(facts.account.emailConfirmedInSessionAt),
             lastLoginAt: isoOrNull(facts.account.lastLoginAt),
             passwordChangedAt: isoOrNull(facts.account.passwordChangedAt),
             createdAt: iso(facts.account.createdAt),

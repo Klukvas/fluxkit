@@ -37,7 +37,7 @@ describe("CustomerAuthTokens.evaluate: the stored hash is checked again in const
     email: "a@example.test",
     expiresAt: new Date(NOW.getTime() + 60_000),
     usedAt: null,
-    customer: { email: "a@example.test", isActive: true, emailVerifiedAt: null },
+    customer: { email: "a@example.test", isActive: true, emailConfirmedInSessionAt: null },
   });
 
   it("accepts the row that carries the hash of the presented token", async () => {
