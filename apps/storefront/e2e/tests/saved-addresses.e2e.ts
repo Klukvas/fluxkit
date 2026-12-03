@@ -6,6 +6,7 @@ import {
   orderNumberOnPage,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 const PASSWORD = "a long e2e password 123";
 const STREET = "12 Example Street";
@@ -40,8 +41,11 @@ async function place(page: Page): Promise<Record<string, unknown>> {
     (request) =>
       request.method() === "POST" && new URL(request.url()).pathname === "/store/checkout",
   );
+  // An online order goes straight to the provider's page (ADR 0032 decision 7); come back to the order from there.
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
   const request = await posted;
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/account\/orders\/[^#?/]+$/);
   await orderNumberOnPage(page);
   return request.postDataJSON() as Record<string, unknown>;
