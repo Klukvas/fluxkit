@@ -1,5 +1,5 @@
 import type { SavedAddress } from "@fluxkit/api-client";
-import type { Translator } from "@fluxkit/ui";
+import { textStyles, type Translator } from "@fluxkit/ui";
 import { savedAddressLabel } from "../lib/saved-addresses";
 
 export function SavedAddressChoice({
@@ -18,7 +18,7 @@ export function SavedAddressChoice({
   if (entries.length === 0) return null;
   return (
     <fieldset className="flex flex-col gap-1">
-      <legend className="font-medium text-foreground">{t("savedAddresses.choice")}</legend>
+      <legend className={textStyles.itemTitle}>{t("savedAddresses.choice")}</legend>
       {[...entries, null].map((entry) => (
         <label
           key={entry?.id ?? "new"}
