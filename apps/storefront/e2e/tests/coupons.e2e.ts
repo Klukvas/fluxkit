@@ -9,6 +9,7 @@ import {
   type RedisRelay,
 } from "../support/extra-stack.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
+import { inLocale, newestLink } from "../support/mailbox.ts";
 import {
   fillCheckoutForm,
   fillContactDetails,
@@ -18,6 +19,7 @@ import {
   uah,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The coupons feature's storefront slice (discounts plan 4.1 and 11, PR 4): the promo code control at the cart and the
@@ -365,8 +367,10 @@ test("checkout: Enter applies without sending the order; a code changed behind t
   await expect(page.getByText("Your cart has changed", { exact: true })).toBeVisible();
   await expect(page.getByText(`New total: ${uah(SCREWDRIVER.price - 2835)}`)).toBeVisible();
   await page.getByRole("button", { name: "Confirm the new total" }).click();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
 
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
   expect(posts).toHaveLength(2);
@@ -385,6 +389,53 @@ test("checkout: Enter applies without sending the order; a code changed behind t
   const totals = page.getByRole("region", { name: "Totals" });
   await expect(rowValue(totals, `Discount \\(${code}\\)`)).toContainText("28.35");
   await expect(rowValue(totals, "Total")).toHaveText(uah(SCREWDRIVER.price - 2835));
+});
+
+test("attached guest uses count toward the coupon total but not the account limit", async ({
+  page,
+  shopper,
+  otherShopper,
+  admin,
+}, testInfo) => {
+  const code = codeOf("ATTACH10", testInfo.retry);
+  const coupon = await admin.createCoupon(percentage(code, 1_000));
+  const email = uniqueEmail(testInfo, "attach-coupon");
+  const password = "a long e2e test passphrase";
+  for (const guest of [shopper, otherShopper]) {
+    await addScrewdriver(guest);
+    expect((await guest.applyCoupon(code)).status).toBe(200);
+  }
+  const first = await shopper.checkoutWithCode({ email, code, idempotencyKey: randomUUID() });
+  await shopper.register(email, password);
+  await page.goto(inLocale(await newestLink(email, "verify-email"), "en"));
+  await waitForHydration(page);
+  const [second] = await Promise.all([
+    otherShopper.checkoutWithCode({ email, code, idempotencyKey: randomUUID() }),
+    page.getByRole("button", { name: "Confirm my email address" }).click(),
+  ]);
+  await expect(page.getByRole("heading", { name: "Email address confirmed" })).toBeVisible();
+  await page.goto("/en/account/orders");
+  await expect(async () => {
+    await page.reload();
+    for (const order of [first, second]) {
+      await expect(
+        page.getByRole("link", { name: `Order ${order.number}`, exact: true }),
+      ).toBeVisible({ timeout: 1_000 });
+    }
+  }).toPass({ timeout: 10_000 });
+  await admin.updateCoupon(coupon.id, {
+    revision: coupon.revision,
+    perCustomerLimit: 1,
+    totalLimit: 3,
+  });
+  await addScrewdriver(shopper);
+  expect((await shopper.applyCoupon(code)).status).toBe(200);
+  const own = await shopper.checkoutWithCode({ code, idempotencyKey: randomUUID() });
+  expect(own.accessToken).toBeUndefined();
+
+  await otherShopper.register(uniqueEmail(testInfo, "fourth-coupon-use"), password);
+  await addScrewdriver(otherShopper);
+  expect((await otherShopper.applyCoupon(code)).status).toBe(409);
 });
 
 test("feature switched off: the order still shows its discount; a control rendered before the switch gets a 404 and goes away", async ({

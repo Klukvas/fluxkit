@@ -8,6 +8,7 @@ import {
   tokenOf,
   waitForHydration,
 } from "../support/flows.ts";
+import { stubUnavailablePayment } from "../support/payment-pages.ts";
 
 test("a guest buys a T-shirt from the home page and manages the order through its private link", async ({
   page,
@@ -65,6 +66,8 @@ test("a guest buys a T-shirt from the home page and manages the order through it
     (request) =>
       request.method() === "POST" && new URL(request.url()).pathname === "/store/checkout",
   );
+  // Browser-level refusal keeps the order eligible for the real method-change assertions below.
+  await stubUnavailablePayment(page);
   await page.getByRole("button", { name: "Place the order" }).click();
   expect((await placement).postDataJSON()).toMatchObject({ paymentMethod: "fake" });
 
@@ -73,6 +76,9 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   const link = page.url();
   const token = tokenOf(link);
   const number = await orderNumberOnPage(page);
+  await expect(page.locator("#order-payment-message")).toContainText(
+    "Online payment is not available",
+  );
   await expect(page).toHaveURL(new RegExp(`/en/order/${number}#t=`));
   await expect(page.getByText("Awaiting payment", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Items of the order" })).toContainText(

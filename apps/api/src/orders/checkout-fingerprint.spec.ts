@@ -92,6 +92,21 @@ describe("requestFingerprint", () => {
     );
   });
 
+  it("adds only an effective save to v3 without changing the existing layouts", () => {
+    expect(requestFingerprint({ ...base, saveAddress: false })).toBe(
+      "888dac59eb62020a896f1d3202ffb0a4eb6917dd1bf64651fd461323dd39de4e",
+    );
+    expect(requestFingerprint({ ...base, paymentMethod: "fake", saveAddress: false })).toBe(
+      "7817d4ee38b46b86599c07cd7e3fa4dd26d80f3b169beac3b6bcf93f9da39875",
+    );
+    expect(requestFingerprint({ ...base, saveAddress: true })).toBe(
+      "510004666fbe2537be36c802cc8cc30b612d74e229a9ba605ef46bfa2802fefc",
+    );
+    expect(
+      requestFingerprint({ ...base, paymentMethod: "fake", ...discount, saveAddress: true }),
+    ).toBe("f6c3c4da88e6fc6659bcef6b8b4870651295b6903cb5a2f1581cf6651c637a87");
+  });
+
   it("distinguishes a changed code, a changed discount total and a zero-benefit code from no code", () => {
     const withCode = requestFingerprint({ ...base, ...discount });
     expect(requestFingerprint({ ...base, ...discount, discountCode: "SPRING11" })).not.toBe(

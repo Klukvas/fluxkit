@@ -142,6 +142,7 @@ describe("the anonymisation plan as data", () => {
       "total_amount",
       "currency",
       "placed_at",
+      "customer_attached_at",
       "payment_reference",
       "payment_method",
     ]) {

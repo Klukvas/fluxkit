@@ -44,6 +44,7 @@ export const orderTables: Inventory = {
       "placed_at",
       "expires_at",
       "paid_at",
+      "customer_attached_at",
       "fulfilled_at",
       "cancelled_at",
       "expired_at",

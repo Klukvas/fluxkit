@@ -1,3 +1,4 @@
+import { attachOrderForTest } from "../test/attach-order-for-test.js";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,6 +103,56 @@ describe("checkout idempotency (real app, real Postgres)", () => {
   }
 
   describe("the same key and the same request", () => {
+    it("replays an attached guest order, but cannot renew the token if erasure wins the write", async () => {
+      const { key, body, first } = await firstOrder();
+      const number = first.body.order?.number ?? "";
+      const order = await orderRow(pool, number);
+      const account = await createTestCustomer(db, { email: order.email, password: PASSWORD });
+      customers.push(account.id);
+      await attachOrderForTest(pool, order.id, account.id, clock.now());
+      const again = await checkoutAs(shopper, body, key);
+      expect(again.status).toBe(200);
+      expect(again.body.accessToken).toBe(first.body.accessToken);
+      expect(await orderCount(key)).toBe(1);
+
+      const holder = await pool.connect();
+      let replay: ReturnType<typeof checkoutAs> | undefined;
+      try {
+        await holder.query("begin");
+        const { rows } = await holder.query<{ pid: number }>("select pg_backend_pid() as pid");
+        await holder.query(
+          `update sales_order set contact_erased_at = $2, access_token_hash = null, access_expires_at = null,
+             email = null, phone = null, first_name = null, last_name = null, shipping_address = null, billing_address = null
+           where id = $1`,
+          [order.id, clock.now()],
+        );
+        replay = checkoutAs(shopper, body, key);
+        void replay.catch(() => undefined);
+        await expect
+          .poll(
+            async () => {
+              const blocked = await pool.query<{ waiting: boolean }>(
+                "select exists(select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))) as waiting",
+                [rows[0]?.pid],
+              );
+              return blocked.rows[0]?.waiting;
+            },
+            { timeout: 3_000 },
+          )
+          .toBe(true);
+        await holder.query("commit");
+        const refused = await replay;
+        expect(refused.status).toBe(409);
+        expect(refused.body).toMatchObject({ code: "idempotency_key_reused" });
+      } finally {
+        await holder.query("rollback");
+        holder.release();
+        if (replay !== undefined) await Promise.allSettled([replay]);
+      }
+      expect((await checkoutAs(shopper, body, key)).status).toBe(409);
+      expect((await orderRow(pool, number)).access_token_hash).toBeNull();
+    });
+
     it("answers 200 with the same order and the SAME access token, which keeps working; nothing is rotated", async () => {
       const { key, body, first, variantId } = await firstOrder();
       const number = first.body.order?.number ?? "";

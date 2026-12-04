@@ -726,7 +726,7 @@ describe("checkout accordion markup", () => {
       cartState: ready(cartOf([cartLine("a")], { requiresShipping: false })),
     });
     expect(digital).toContain(
-      '<span class="sr-only">2. </span><span class="flex-1">Payment</span>',
+      '<span class="sr-only">2. </span><span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3"><span>Payment</span>',
     );
     expect(digital).not.toContain("checkout-section-delivery-header");
     expect(digital).toContain('<path d="m5 12 4 4 10-10"');

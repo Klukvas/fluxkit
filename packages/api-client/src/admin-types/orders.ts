@@ -104,6 +104,8 @@ export interface AdminOrder extends OrderDiscountTotals {
   currency: string;
   customerId: string | null;
   isGuest: boolean;
+  /** Null if never attached. Absent on older servers. */
+  customerAttachedAt?: string | null;
   contact: OrderContact;
   /** ISO 8601: when the contact data was anonymised; null for a live contact. */
   contactErasedAt: string | null;

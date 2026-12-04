@@ -2967,14 +2967,14 @@
     "theme": "dark",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "ADR 0069 Phase B: the address-book privacy paragraph adds lines to the page and moves the sections and footer below it. A full-page mask is needed for the height change. Computed styles are still checked."
   },
   {
     "page": "legal-privacy",
     "theme": "light",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "ADR 0069 Phase B: the address-book privacy paragraph adds lines to the page and moves the sections and footer below it. A full-page mask is needed for the height change. Computed styles are still checked."
   },
   {
     "page": "login",

@@ -26,7 +26,7 @@ export interface LoginFormViewProps {
   pending: boolean;
   failure: Failure | null;
   summaryRef: Ref<HTMLDivElement>;
-  registerHref: string;
+  registerHref?: string | undefined;
   inModal?: boolean;
   /** The "Forgot password?" page; absent when the shop sends no email (`emailDelivery` false), so no link is shown. */
   forgotHref?: string | undefined;
@@ -97,19 +97,21 @@ export function LoginFormView({
       <Button type="submit" disabled={pending}>
         {pending ? t("account.login.submitting") : t("account.login.submit")}
       </Button>
-      <p className="text-foreground">
-        {t("account.login.noAccount")}{" "}
-        {/* Replace only inside the slot, so Back still reaches the page that opened the dialog. No prefetch: Next 16 reuses a
-            prefetched `?next=` entry from a full-page auth form without intercepting, so the dialog would not open. */}
-        <Link
-          href={registerHref}
-          replace={inModal}
-          prefetch={false}
-          className="underline underline-offset-4"
-        >
-          {t("account.login.register")}
-        </Link>
-      </p>
+      {registerHref === undefined ? null : (
+        <p className="text-foreground">
+          {t("account.login.noAccount")}{" "}
+          {/* Replace only inside the slot, so Back still reaches the page that opened the dialog. No prefetch: Next 16 reuses a
+              prefetched `?next=` entry from a full-page auth form without intercepting, so the dialog would not open. */}
+          <Link
+            href={registerHref}
+            replace={inModal}
+            prefetch={false}
+            className="underline underline-offset-4"
+          >
+            {t("account.login.register")}
+          </Link>
+        </p>
+      )}
     </form>
   );
 }
@@ -143,10 +145,13 @@ export function LoginForm({
   next,
   emailDelivery,
   inModal = false,
+  stayOnPage = false,
 }: {
   next: string | undefined;
   emailDelivery: boolean;
   inModal?: boolean;
+  /** An in-place dialog closes when the account store becomes signed in. */
+  stayOnPage?: boolean;
 }) {
   const { locale, t } = useI18n();
   const { state, store } = useAccount();
@@ -171,7 +176,7 @@ export function LoginForm({
       pending={form.pending}
       failure={form.failure}
       summaryRef={form.summaryRef}
-      registerHref={authHref(locale, "register", next)}
+      registerHref={stayOnPage ? undefined : authHref(locale, "register", next)}
       inModal={inModal}
       forgotHref={forgotPasswordHref(locale, emailDelivery)}
       onSubmit={(event) =>
@@ -185,7 +190,7 @@ export function LoginForm({
             });
             if (outcome.status === "ok") {
               // Where to go comes from the URL, so it is checked first (`safeNextPath`): same-locale storefront paths only.
-              router.replace(safeNextPath(next, locale));
+              if (!stayOnPage) router.replace(safeNextPath(next, locale));
               return null;
             }
             // A password is not kept after a refused sign-in.

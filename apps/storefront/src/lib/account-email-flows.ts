@@ -28,6 +28,7 @@ export type ConfirmResetOutcome =
 export type ConfirmEmailOutcome =
   | { status: "verified" }
   | { status: "invalid" }
+  | { status: "signedOut" }
   | { status: "unavailable" }
   | { status: "failed"; failure: Failure };
 
@@ -49,8 +50,8 @@ type EmailClient = Pick<
 export interface AccountEmailFlows {
   requestPasswordReset(input: { email: string; locale: string }): Promise<RequestResetOutcome>;
   confirmPasswordReset(token: string, newPassword: string): Promise<ConfirmResetOutcome>;
-  /** One request per token while it is in flight and after it was settled (`verified`, `invalid`, `unavailable`); a failure may be retried. */
-  confirmEmail(token: string): Promise<ConfirmEmailOutcome>;
+  /** One request per session, customer and token while pending or settled. Failures may be retried. */
+  confirmEmail(customerId: string, token: string): Promise<ConfirmEmailOutcome>;
   resendVerification(): Promise<ResendOutcome>;
 }
 
@@ -77,9 +78,19 @@ function isTokenProblem(result: {
   );
 }
 
-export function createAccountEmailFlows(client: EmailClient): AccountEmailFlows {
+export function createAccountEmailFlows(
+  client: EmailClient,
+  readSessionRevision: () => number = () => 0,
+): AccountEmailFlows {
   const inFlight = new Map<string, Promise<unknown>>();
   const settled = new Map<string, ConfirmEmailOutcome>();
+  let sessionRevision = readSessionRevision();
+  let generation = 0;
+
+  function clearVerification(): void {
+    generation += 1;
+    settled.clear();
+  }
 
   /** A double submit joins the request in flight instead of sending a second one. */
   function once<T>(name: string, run: () => Promise<T>): Promise<T> {
@@ -117,19 +128,30 @@ export function createAccountEmailFlows(client: EmailClient): AccountEmailFlows 
         return { status: "failed", failure: failureFromResult(result) } as const;
       }),
 
-    confirmEmail(token) {
-      const known = settled.get(token);
+    confirmEmail(customerId, token) {
+      const revision = readSessionRevision();
+      if (revision !== sessionRevision) {
+        sessionRevision = revision;
+        clearVerification();
+      }
+      const started = generation;
+      const key = JSON.stringify(["confirmEmail", started, customerId, token]);
+      const known = settled.get(key);
       if (known !== undefined) return Promise.resolve(known);
-      return once(`confirmEmail:${token}`, async () => {
+      return once(key, async () => {
         const answer = await ask(() => client.confirmEmailVerification({ token }, NO_STORE));
         if ("failure" in answer) return { status: "failed", failure: answer.failure } as const;
         const { result } = answer;
+        const isCurrent = started === generation && revision === readSessionRevision();
         let outcome: ConfirmEmailOutcome;
         if (result.ok) outcome = { status: "verified" };
         else if (isTokenProblem(result)) outcome = { status: "invalid" };
-        else if (result.status === 404) outcome = { status: "unavailable" };
+        else if (result.status === 401) {
+          if (isCurrent) clearVerification();
+          return { status: "signedOut" };
+        } else if (result.status === 404) outcome = { status: "unavailable" };
         else return { status: "failed", failure: failureFromResult(result) } as const;
-        settled.set(token, outcome);
+        if (isCurrent) settled.set(key, outcome);
         return outcome;
       });
     },

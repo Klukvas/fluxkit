@@ -1,5 +1,6 @@
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import { fillCheckoutForm } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * How long the first checkout request is held back, so a second submit that the client does not refuse has time to leave
@@ -29,10 +30,12 @@ test("a double click on the submit button sends ONE request and places exactly o
 
   await page.goto("/en/checkout");
   await fillCheckoutForm(page, { email });
+  await stubProviderPages(page);
   const submit = page.getByRole("button", { name: "Place the order" });
   await submit.dblclick();
   // While the answer is pending the form is busy and the button cannot be used again.
   await expect(page.getByRole("button", { name: "Placing the order" })).toBeDisabled();
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
 
   expect(keys, "the second click must not become a second request").toHaveLength(1);
