@@ -2948,7 +2948,7 @@
     "page": "cart",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "storefront UI audit plan A (finding 8): the phone cart bottom bar uses shadow-overlay instead of shadow-card (the token contract's role for bars over the page); the shadow falls outside the bar's box, so only a whole-page mask can declare it"
+    "reason": "Storefront UI audit: Plan A changes the phone bottom-bar shadow outside its box, and the Plan B owner decision moves the desktop cart summary and checkout to a second column, changing the full-page cart height. Both need the existing whole-page screenshot mask; computed styles remain checked."
   },
   {
     "page": "checkout",

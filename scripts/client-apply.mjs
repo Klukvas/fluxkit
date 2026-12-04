@@ -72,6 +72,9 @@ export const REMOVABLE = [
   "apps/storefront/e2e/tests/design-b.e2e.ts",
   "apps/storefront/e2e/tests/home-banners.e2e.ts",
   "apps/storefront/e2e/tests/playful-home.e2e.ts",
+  // Pin the template's demo delivery copy.
+  "apps/storefront/src/components/shop-pages-demo-copy.upstream.spec.tsx",
+  "apps/storefront/e2e/tests/shop-pages-demo-copy.e2e.ts",
 ];
 // Mirror excluded source paths from .dockerignore; never accept an overlay Docker would omit.
 const DOCKER_IGNORED = [

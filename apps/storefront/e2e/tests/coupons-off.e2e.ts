@@ -46,14 +46,15 @@ test("the cart and the checkout have no promo code control, none of its texts an
   await shopper.addToCart(product.variants[0]?.id ?? "", 1);
   const scripts = scriptsOf(page);
   // The summary of each page, where an enabled control would render (`cart.code`, `checkout.code`).
-  for (const [path, summary] of [
-    ["/en/cart", "Order summary"],
-    ["/uk/checkout", "Ваше замовлення"],
+  // The cart's summary is its aside (complementary), the checkout's a section (region).
+  for (const [path, role, summary] of [
+    ["/en/cart", "complementary", "Order summary"],
+    ["/uk/checkout", "region", "Ваше замовлення"],
   ] as const) {
     const response = await page.goto(path);
     const html = (await response?.text()) ?? "";
     await waitForHydration(page);
-    await expect(page.getByRole("region", { name: summary })).toBeVisible();
+    await expect(page.getByRole(role, { name: summary })).toBeVisible();
     expect(html, path).not.toContain("features.coupons");
     expect(html, path).not.toContain("data-feature-control");
     await expect(page.locator("[data-feature-control]")).toHaveCount(0);
