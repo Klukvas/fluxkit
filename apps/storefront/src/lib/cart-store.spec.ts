@@ -294,6 +294,9 @@ describe("cart store: server values only, in request order", () => {
     await first;
     expect(store.getState().cart).toEqual(cartThree);
     expect(published).toEqual([3]);
+    expect(calls[2]?.method).toBe("GET");
+    calls[2]?.answer(json(cartThree));
+    await settle();
     expect(store.getState().busy).toEqual([]);
   });
 
@@ -707,7 +710,7 @@ describe("cart store: a feature's cart write (writeExtension, discounts plan 4.1
     expect(calls).toHaveLength(2);
   });
 
-  it("reads nothing again for an answer dropped by a newer one when no code write is involved (last request wins as before)", async () => {
+  it("reconciles an older successful write even with no feature write involved", async () => {
     const { client, calls } = stagedClient();
     const { store } = storeWith(client);
     const older = store.setQuantity("v1", 2);
@@ -718,7 +721,10 @@ describe("cart store: a feature's cart write (writeExtension, discounts plan 4.1
     await older;
     await settle();
     expect(store.getState().cart).toEqual(cartThree);
-    expect(calls).toHaveLength(2);
+    expect(calls.map(({ method }) => method)).toEqual(["PATCH", "PATCH", "GET"]);
+    calls[2]?.answer(json(cartTwo));
+    await settle();
+    expect(store.getState().cart).toEqual(cartTwo);
   });
 
   it("drops its own answer when a newer request answered first, then reads the cart again so the shown cart is the server's", async () => {

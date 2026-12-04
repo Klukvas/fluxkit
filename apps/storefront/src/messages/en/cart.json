@@ -59,5 +59,8 @@
   "cart.checkout.firstLine": "Go to the first",
   "cart.drawer.close": "Close the cart",
   "cart.drawer.viewCart": "View cart",
-  "cart.toast.dismiss": "Dismiss the message"
+  "cart.toast.dismiss": "Dismiss the message",
+  "cart.toast.removed": "Item removed",
+  "cart.toast.undo": "Undo",
+  "cart.toast.undoNamed": "Undo removing {name}"
 }

@@ -286,6 +286,31 @@
   .fk-header-search.fk-open {
     @apply block;
   }
+  /*
+   * The cart page's Undo notices (`cart-undo-notices.tsx`): between the sticky header and the phone checkout bar, from
+   * offsets the component measures (`--cart-undo-*`); without a script they never exist.
+   */
+  /* `top` and `bottom` live here, not in utilities: a utility (`@layer utilities`) would win over the phone offsets below. */
+  .fk-cart-undo-stack {
+    top: var(--cart-undo-header-height, env(safe-area-inset-top, 0px));
+    bottom: 0;
+  }
+  .fk-cart-undo-list > li {
+    flex-shrink: 0;
+  }
+  .fk-cart-undo-stack .fk-cart-undo-list {
+    padding-inline-start: max(calc(var(--fk-space-unit) * 4), env(safe-area-inset-left, 0px));
+    padding-inline-end: max(calc(var(--fk-space-unit) * 4), env(safe-area-inset-right, 0px));
+  }
+  .fk-cart-undo-drawer .fk-cart-undo-list {
+    max-height: 50dvh;
+  }
+  @media (width < 48rem) {
+    .fk-cart-undo-stack {
+      top: var(--cart-undo-phone-top, env(safe-area-inset-top, 0px));
+      bottom: var(--cart-undo-phone-bottom, 0px);
+    }
+  }
   /* Anchors and focused fields stop below the sticky header, and above a sticky bottom bar while one is on the page. */
   @media (width < 64rem) {
     html {

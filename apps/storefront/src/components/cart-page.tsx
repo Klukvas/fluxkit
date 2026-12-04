@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -63,6 +64,7 @@ import { useI18n } from "./i18n-provider";
 import { useCart } from "./session-provider";
 import { CartLineNotices } from "./cart-line-notices";
 import { CartLineSkeleton } from "./cart-line-skeleton";
+import { CartUndoNotices, useCartUndoNotices } from "./cart-undo-notices";
 import { EmptyCartIllustration } from "./empty-cart-illustration";
 import { FreeShippingProgress } from "./free-shipping-progress";
 import { StoreImage } from "./store-image";
@@ -95,6 +97,7 @@ export interface CartPageViewProps {
    * renders nothing without one, so the summary keeps exactly its markup.
    */
   codeControl?: ReactNode;
+  undoNotices?: ReactNode;
 }
 
 /** The page heading; the focus lands here when the last line was removed (UX round 2, batch 3A item 5). */
@@ -230,6 +233,7 @@ export function CartLineView({
   currency,
   busy,
   cartBusy = false,
+  removing = false,
   t,
   locale,
   exponent,
@@ -243,6 +247,7 @@ export function CartLineView({
   busy: boolean;
   /** A whole-cart write runs: the quantity cannot change meanwhile (a line's own save does not lock its stepper). */
   cartBusy?: boolean;
+  removing?: boolean;
   t: Translator;
   locale: Locale;
   exponent: number;
@@ -254,7 +259,7 @@ export function CartLineView({
   const flags = lineFlags(line);
   const image = allowedImageUrl(line.image?.url, imageHosts);
   return (
-    <li id={cartLineAnchor(line.variantId)} aria-busy={busy}>
+    <li id={cartLineAnchor(line.variantId)} aria-busy={busy || removing}>
       {/* A stacked card (review D-09): picture and text, then one row of controls with the line total at its end. */}
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex gap-3 sm:gap-4">
@@ -270,6 +275,7 @@ export function CartLineView({
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <h2 className={textStyles.subsectionTitle}>
               <Link
+                data-cart-undo-line={line.variantId}
                 href={localizedHref(locale, `/p/${encodeURIComponent(line.productSlug)}`)}
                 className={`inline-flex min-h-6 items-center underline-offset-4 hover:underline ${focusRing}`}
               >
@@ -315,7 +321,7 @@ export function CartLineView({
             {flags.canEditQuantity ? (
               <LineQuantity
                 line={line}
-                disabled={cartBusy}
+                disabled={cartBusy || removing}
                 t={t}
                 onSetQuantity={onSetQuantity}
                 registerLine={registerLine}
@@ -328,7 +334,7 @@ export function CartLineView({
             <Button
               variant="secondary"
               aria-label={t("cart.line.remove", { title: line.title })}
-              disabled={busy}
+              disabled={busy || removing}
               onClick={() => onRemove(line.variantId)}
             >
               {t("cart.line.removeText")}
@@ -368,6 +374,7 @@ export function CartPageView({
   leftFailure = null,
   onDismissLeftFailure = () => {},
   codeControl = null,
+  undoNotices = null,
 }: CartPageViewProps) {
   const { cart, failure } = state;
   const announcement =
@@ -379,7 +386,7 @@ export function CartPageView({
       : "";
   const block = cart === null ? null : checkoutBlock(cart);
   return (
-    <Container className="flex flex-col gap-6 py-8">
+    <Container data-cart-page="" className="flex flex-col gap-6 py-8">
       {/* The funnel (review recommendation 3) once there is something to buy; an empty cart is not a step yet. */}
       {cart !== null && cart.lines.length > 0 ? (
         <CheckoutSteps t={t} locale={locale} current="cart" />
@@ -466,6 +473,7 @@ export function CartPageView({
                   currency={cart.subtotal.currency}
                   busy={isLineBusy(state, line.variantId)}
                   cartBusy={isCartBusy(state)}
+                  removing={state.removing.includes(line.variantId)}
                   t={t}
                   locale={locale}
                   exponent={exponent}
@@ -534,7 +542,10 @@ export function CartPageView({
 
             {/* The total and the checkout control stick to the bottom of a phone screen while the lines scroll (review D-09):
                 Below lg the wrappers have no layout box, so the bar can still stick within the page container. */}
-            <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3 max-md:shadow-overlay">
+            <div
+              data-cart-checkout-bar=""
+              className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3 max-md:shadow-overlay"
+            >
               <dl className="flex max-w-sm flex-col text-foreground tabular-nums max-md:max-w-none lg:max-w-none">
                 <div className="flex justify-between gap-6 font-semibold">
                   <dt>{t("cart.summary.total")}</dt>
@@ -609,6 +620,7 @@ export function CartPageView({
           </aside>
         </div>
       ) : null}
+      {undoNotices}
     </Container>
   );
 }
@@ -627,9 +639,13 @@ export function CartPage({
   const { locale, t } = useI18n();
   const { state, store } = useCart();
   const router = useRouter();
-  // Stable callbacks: each line's autosave is made once per line, not on every render.
-  const handlers = useMemo(() => cartPageHandlers(store), [store]);
+  const { notices, push, dismiss } = useCartUndoNotices();
   const registry = useMemo(() => createAutosaveRegistry(), []);
+  // Stable callbacks: each line's autosave is made once per line, not on every render.
+  const handlers = useMemo(
+    () => cartPageHandlers(store, t, push, registry),
+    [store, t, push, registry],
+  );
   const [leaving, setLeaving] = useState(false);
   // A refusal of a quantity sent after the shopper left (review M1 of PR 211) lands in the shared cart's failure; the
   // read below would clear it, so it is kept here and shown until dismissed.
@@ -660,18 +676,30 @@ export function CartPage({
   // Removing the last line removes its focused button with it, and the empty state has nothing focused: the focus goes to the
   // heading instead of the page body (UX round 2, batch 3A item 5). The live region above still says "removed".
   // Only after a remove pressed here: a cart another tab emptied moves no focus (review m7 of PR 234).
-  const lineCount = state.cart === null ? null : state.cart.lines.length;
-  const previousLineCount = useRef(lineCount);
-  const removedHere = useRef(false);
-  useEffect(() => {
-    const before = previousLineCount.current;
-    previousLineCount.current = lineCount;
+  const previousCart = useRef(state.cart);
+  const localRemovals = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    const before = previousCart.current;
+    const after = state.cart;
+    previousCart.current = after;
+    if (after === null) {
+      localRemovals.current.clear();
+      return;
+    }
+    const remaining = new Set(after.lines.map((line) => line.variantId));
+    let removedHere = false;
+    for (const line of before?.lines ?? []) {
+      if (!remaining.has(line.variantId) && localRemovals.current.delete(line.variantId)) {
+        removedHere = true;
+      }
+    }
     const focusLost = document.activeElement === null || document.activeElement === document.body;
-    if (focusCartHeading(before, lineCount, focusLost, removedHere.current)) {
+    if (
+      focusCartHeading(before?.lines.length ?? null, after.lines.length, focusLost, removedHere)
+    ) {
       document.getElementById(CART_HEADING_ID)?.focus();
     }
-    if (before !== lineCount) removedHere.current = false;
-  }, [lineCount]);
+  }, [state.cart]);
 
   async function checkoutWhenSaved(): Promise<void> {
     setLeaving(true);
@@ -694,14 +722,20 @@ export function CartPage({
       imageHosts={imageHosts}
       {...handlers}
       onRemove={(variantId) => {
-        removedHere.current = true;
-        handlers.onRemove(variantId);
+        if (store.getState().removing.includes(variantId)) return;
+        localRemovals.current.add(variantId);
+        void handlers.onRemove(variantId).then((removed) => {
+          if (!removed) localRemovals.current.delete(variantId);
+        });
       }}
       registerLine={registry.register}
       leaving={leaving}
       leftFailure={leftFailure}
       onDismissLeftFailure={() => setLeftFailure(null)}
       codeControl={<FeatureControls mount="cart.code" controls={controls} />}
+      undoNotices={
+        <CartUndoNotices notices={notices} dismiss={dismiss} store={store} t={t} placement="page" />
+      }
       onCheckout={(event) => {
         // Nothing waits: an ordinary link. A quantity still saving: wait for it, so the checkout starts from it.
         if (!registry.pending() && !leaving) return;

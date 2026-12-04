@@ -78,6 +78,8 @@ export interface AutosaveRegistry {
   register(key: string, autosave: QuantityAutosave): () => void;
   pending(): boolean;
   settled(): Promise<boolean>;
+  /** Flushes just this line's pending draft before removal takes its server snapshot. */
+  settleLine(key: string): Promise<SaveOutcome> | undefined;
 }
 
 export function createAutosaveRegistry(): AutosaveRegistry {
@@ -90,6 +92,10 @@ export function createAutosaveRegistry(): AutosaveRegistry {
       };
     },
     pending: () => [...lines.values()].some((autosave) => autosave.getState().pending),
+    settleLine(key) {
+      const line = lines.get(key);
+      return line?.getState().pending ? line.settled() : undefined;
+    },
     async settled() {
       const outcomes = await Promise.all([...lines.values()].map((autosave) => autosave.settled()));
       return outcomes.every((outcome) => outcome.status === "ok");
