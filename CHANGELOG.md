@@ -1,6 +1,7 @@
 # Changelog
 
 - Storefront copy (UI audit plan D): one label per action. The cart and drawer button reads “Оформити замовлення” / “Go to checkout” (the funnel step stays “Оформлення”), and the uk checkout submit becomes “Підтвердити замовлення” so the two buttons differ. Empty states say “Перейти до каталогу” / “Browse the catalog”, the account menu says “Створити акаунт” / “Create an account”, the English order totals say “Delivery”, and the sign-in, profile, password reset, add-to-cart and order submit pending labels end in “…”.
+- Test-only: Template demo delivery copy checks move to removable upstream files so a client can describe its own delivery.
 - Guest orders now appear in the account after session-bound email confirmation, after a later guest checkout, or at the next successful sign-in. Existing guest links keep working, and checkout responses are unchanged (ADR 0070).
 - Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
 - API: email verification requires the matching customer session (pre-1.0 minor). Account and privacy export distinguish session-bound confirmation. Order readers, guest links, placement limits and mail routing support attached guest orders. This release does not attach any orders.
@@ -113,6 +114,8 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Storefront: the desktop cart puts the named summary and checkout beside the items, and long promo codes wrap inside the summary. The drawer matches the cart page’s empty state, loading cards and line notices, and includes the loading message when the dialog opens. Order views share status colours and use tabular numbers for totals and the payment countdown.
+- Storefront design kit: default buttons have a 44 px minimum (also inherited by the admin), primary links styled as buttons get hover feedback, suggestion and lookup lists and sticky bars use the overlay shadow, and error pages keep retry as the only filled action.
 - Storefront dialogs, drawers and mobile filters use a plain X to close. Storefront and admin password fields have show/hide eye buttons, including masked admin integration keys.
 - Storefront checkout groups contact, delivery and payment into one-open accordion sections with summaries, Edit and validated Continue navigation.
 

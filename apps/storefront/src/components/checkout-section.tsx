@@ -126,7 +126,7 @@ export function CheckoutSection({
               ) : null}
               <Button
                 type="button"
-                className="min-h-11 w-full"
+                className="w-full"
                 onClick={onContinue}
                 disabled={pending || status === "loading"}
                 aria-disabled={pending || status === "loading" || undefined}

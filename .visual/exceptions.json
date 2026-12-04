@@ -2948,7 +2948,7 @@
     "page": "cart",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "Storefront UI audit: Plan A changes the phone bottom-bar shadow outside its box, and the Plan B owner decision moves the desktop cart summary and checkout to a second column, changing the full-page cart height. Both need the existing whole-page screenshot mask; computed styles remain checked."
   },
   {
     "page": "checkout",
@@ -2960,7 +2960,7 @@
     "page": "en-register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Registration now omits three fields, shifting the consent line, submit button and footer upward. The first textbox and primary button still have computed-style coverage"
+    "reason": "storefront UI audit plan A (finding 1): the default Button (md) gets min-h-11, so the 40 px registration submit is 44 px and everything below it moves down 4 px; only a whole-page mask can declare the shift, computed styles are unchanged"
   },
   {
     "page": "legal-privacy",
@@ -2980,7 +2980,7 @@
     "page": "login",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "storefront UI audit plan A (docs/plans/2026-12-03-storefront-ui-audit.md, finding 1): the default Button (md) gets min-h-11, so the 40 px sign-in submit is 44 px and everything below it moves down 4 px; only a whole-page mask can declare the shift, computed styles are unchanged"
   },
   {
     "page": "not-found",
@@ -2992,13 +2992,13 @@
     "page": "product",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "storefront UI audit plan A (finding 8): the phone sticky buy bar uses shadow-overlay instead of shadow-card (the token contract's role for bars over the page); the shadow falls outside the bar's box, so only a whole-page mask can declare it"
   },
   {
     "page": "register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Registration now omits three fields, shifting the consent line, submit button and footer upward. The first textbox and primary button still have computed-style coverage"
+    "reason": "storefront UI audit plan A (finding 1): the default Button (md) gets min-h-11, so the 40 px registration submit is 44 px and everything below it moves down 4 px; only a whole-page mask can declare the shift, computed styles are unchanged"
   },
   {
     "page": "home",

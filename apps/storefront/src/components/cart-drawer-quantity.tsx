@@ -60,7 +60,7 @@ export function CartDrawerQuantity({
       >
         <Button
           variant="secondary"
-          className="min-h-11 min-w-11"
+          className="min-w-11"
           aria-label={t("cart.line.decrease", { title: line.title })}
           disabled={unavailable || quantity <= 1}
           onClick={() => autosave?.change(quantity - 1)}
@@ -70,7 +70,7 @@ export function CartDrawerQuantity({
         <NumberRoll value={quantity} className="min-w-8 text-center" />
         <Button
           variant="secondary"
-          className="min-h-11 min-w-11"
+          className="min-w-11"
           aria-label={t("cart.line.increase", { title: line.title })}
           disabled={unavailable || quantity >= quantityStepperMax(line)}
           onClick={() => autosave?.change(quantity + 1)}

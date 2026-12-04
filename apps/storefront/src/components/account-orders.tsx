@@ -28,6 +28,7 @@ import {
   parseOrdersPage,
   type ShopMoney,
 } from "../lib/order-model";
+import { STATUS_BADGE } from "../lib/order-status-badge";
 import { accountPaySource } from "../lib/payment-store";
 import {
   accountOrderSource,
@@ -81,8 +82,10 @@ function OrderSummaryCard({
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <Badge>{t(orderStatusKey(order.status, order.paymentMethod))}</Badge>
-          <p className="font-semibold text-foreground">
+          <Badge variant={STATUS_BADGE[order.status] ?? "neutral"}>
+            {t(orderStatusKey(order.status, order.paymentMethod))}
+          </Badge>
+          <p className="font-semibold text-foreground tabular-nums">
             {t("account.orders.total", { total: orderMoney(order.total, shop, locale) })}
           </p>
         </div>
@@ -322,7 +325,10 @@ function OrderDetail({
           onRetry={() => void store?.load()}
         />
       )}
-      <Link href={accountOrdersHref(locale)} className={`self-start ${focusRing}`}>
+      <Link
+        href={accountOrdersHref(locale)}
+        className={`self-start underline underline-offset-4 ${focusRing}`}
+      >
         {t("account.orders.back")}
       </Link>
     </div>
