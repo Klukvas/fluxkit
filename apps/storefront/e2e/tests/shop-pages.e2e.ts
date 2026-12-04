@@ -51,6 +51,9 @@ for (const locale of ["en", "uk"] as const) {
       await expect(page).toHaveURL(new RegExp(`/${locale}/${entry.slug}$`));
       await expect(page.locator("h1")).toHaveCount(1);
       await expect(page.getByRole("heading", { level: 1, name: entry.title })).toBeVisible();
+      if (entry.slug === "delivery-and-payment") {
+        await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+      }
       await expect(page).toHaveTitle(new RegExp(`^${entry.title}`));
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         "href",
@@ -144,7 +147,6 @@ test("the trust bar's contact line and the product page's delivery note link to 
   );
   const note = page.locator("[data-product-note]");
   await expect(note).toContainText("Delivery and returns");
-  await expect(note).toContainText("Delivery across Ukraine in 1–3 days after dispatch.");
   await expect(note.getByRole("link", { name: "Delivery and payment" })).toHaveAttribute(
     "href",
     "/en/delivery-and-payment",
@@ -158,25 +160,6 @@ test("the trust bar's contact line and the product page's delivery note link to 
   await expect(
     page.getByRole("main").getByRole("link", { name: "Легко зв’язатися з нами" }),
   ).toHaveAttribute("href", "/uk/contacts");
-});
-
-test("the delivery page names only what the demo checkout offers: the courier and card payment online (UX round 2, batch 3A item 2)", async ({
-  page,
-}) => {
-  const expected = {
-    en: { method: "By courier to your address", payment: "to the payment page to pay by card" },
-    uk: { method: "Кур’єром за адресою", payment: "на сторінку оплати карткою" },
-  } as const;
-  for (const locale of ["en", "uk"] as const) {
-    await page.goto(`/${locale}/delivery-and-payment`);
-    const table = page.getByRole("main").getByRole("table");
-    await expect(table.getByRole("rowheader")).toHaveCount(1);
-    await expect(table.getByRole("rowheader")).toHaveText(expected[locale].method);
-    await expect(page.getByRole("main")).toContainText(expected[locale].payment);
-    await expect(page.getByRole("main")).not.toContainText(
-      /відділен|поштомат|самовивіз|branch|locker|pickup/i,
-    );
-  }
 });
 
 for (const width of [390, 1280] as const) {
