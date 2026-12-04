@@ -42,7 +42,7 @@ function positionPageNotices(stack: HTMLDivElement) {
     const checkout = page.querySelector("[data-cart-checkout-bar]");
     if (bar !== checkout) {
       if (bar) observer.unobserve(bar);
-      if (checkout) observer.observe(checkout, { box: "border-box" });
+      if (checkout) observer.observe(checkout);
       bar = checkout;
     }
     const headerHeight = header.getBoundingClientRect().height;
@@ -63,7 +63,7 @@ function positionPageNotices(stack: HTMLDivElement) {
   };
   measure();
   for (const element of [header, page, ...list.children]) {
-    observer.observe(element, { box: "border-box" });
+    observer.observe(element);
   }
   window.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule);
@@ -154,8 +154,8 @@ export function CartUndoNotices({
       ref={stack}
       className={
         placement === "drawer"
-          ? "pointer-events-none sticky top-0 z-10"
-          : "pointer-events-none fixed inset-x-0 bottom-0 top-[var(--cart-undo-header-height,env(safe-area-inset-top))] z-20 flex flex-col justify-end sm:start-auto sm:w-full sm:max-w-md max-md:top-[var(--cart-undo-phone-top,env(safe-area-inset-top))] max-md:bottom-[var(--cart-undo-phone-bottom,0px)]"
+          ? "fk-cart-undo-drawer pointer-events-none sticky top-0 z-10"
+          : "fk-cart-undo-stack pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col justify-end sm:start-auto sm:w-full sm:max-w-md"
       }
     >
       {/* The cart's existing live region gives the removal and new totals. Only announce the
@@ -168,10 +168,8 @@ export function CartUndoNotices({
         ))}
       </VisuallyHidden>
       <ul
-        className={`pointer-events-auto flex flex-col gap-3 overflow-y-auto empty:hidden [&>li]:shrink-0 ${
-          placement === "page"
-            ? "fk-toast-list max-h-full py-4 pr-[max(calc(var(--fk-space-unit)*4),env(safe-area-inset-right))] pl-[max(calc(var(--fk-space-unit)*4),env(safe-area-inset-left))]"
-            : "max-h-[50dvh]"
+        className={`fk-cart-undo-list pointer-events-auto flex flex-col gap-3 overflow-y-auto empty:hidden ${
+          placement === "page" ? "fk-toast-list max-h-full py-4" : ""
         }`}
       >
         {notices.toReversed().map((notice) => (
