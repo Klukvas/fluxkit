@@ -14,7 +14,9 @@ import { tabTo, waitForHydration } from "../support/flows.ts";
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 
-async function box(locator: Locator): Promise<{ x: number; y: number; width: number }> {
+async function box(
+  locator: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
   const value = await locator.boundingBox();
   if (value === null) throw new Error("no box");
   return value;
@@ -122,6 +124,36 @@ test.describe("desktop", () => {
     await nav.getByRole("link", { name: "Tops", exact: true }).click();
     await expect(page).toHaveURL(/\/en\/c\/demo-clothing-tops$/);
     await expect(picker).toHaveAttribute("aria-expanded", "false");
+    await picker.click();
+    const tops = nav.getByRole("link", { name: "Tops", exact: true });
+    await expect(tops).toHaveAttribute("aria-current", "page");
+    await expect(tops).toHaveCSS("text-decoration-line", "underline");
+    await expect(clothing).not.toHaveAttribute("aria-current", "page");
+  });
+
+  test.describe("without JavaScript", () => {
+    test.use({ javaScriptEnabled: false, viewport: { width: 1440, height: 800 } });
+
+    test("the Ukrainian picker marks the catalog and category in the first HTML", async ({
+      page,
+    }) => {
+      await page.goto("/uk/catalog");
+      const banner = page.getByRole("banner");
+      const picker = banner.getByRole("button", { name: "Категорії", exact: true });
+      const panel = banner.locator(".fk-picker-panel");
+      const catalog = panel.locator('a[href="/uk/catalog"]');
+      const category = panel.locator('a[href="/uk/c/demo-clothing"]');
+      await picker.click();
+      await expect(catalog).toBeVisible();
+      await expect(catalog).toHaveAttribute("aria-current", "page");
+
+      await category.click();
+      await expect(page).toHaveURL(/\/uk\/c\/demo-clothing$/);
+      await picker.click();
+      await expect(category).toBeVisible();
+      await expect(category).toHaveAttribute("aria-current", "page");
+      await expect(catalog).not.toHaveAttribute("aria-current", "page");
+    });
   });
 
   test("the header reads logo, Categories, search, controls: the Tab order is the order on screen (owner's decision 2026-11-15)", async ({
@@ -502,4 +534,72 @@ test.describe("phone", () => {
       ),
     ).toBe(0);
   });
+
+  test("the phone menu underlines the current page", async ({ page }) => {
+    await page.goto("/en/catalog");
+    await waitForHydration(page);
+    const banner = page.getByRole("banner");
+    await banner.getByRole("button", { name: "Menu", exact: true }).click();
+    const nav = banner.getByRole("navigation", { name: "Main navigation" });
+    const catalog = nav.getByRole("link", { name: "Catalog", exact: true });
+    await expect(catalog).toHaveAttribute("aria-current", "page");
+    await expect(catalog).toHaveCSS("text-decoration-line", "underline");
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`the footer keeps consecutive full-width contact rows at 320 px in ${mode}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await setTheme(page, mode);
+      await page.goto("/en");
+      await waitForHydration(page);
+      const grid = page.getByRole("contentinfo").locator(".fk-footer-grid");
+      const address = grid.locator("address");
+      // The contacts column is the address's own grid cell (Playwright's engine does not take `:has(> address)`).
+      const contacts = address.locator("xpath=..");
+      const phone = address.locator('a[href^="tel:"]').last();
+      const email = address.locator('a[href^="mailto:"]');
+      await expect(phone).toBeVisible();
+      await expect(email).toBeVisible();
+      const [gridBox, contactsBox, phoneBox, emailBox] = await Promise.all([
+        box(grid),
+        box(contacts),
+        box(phone),
+        box(email),
+      ]);
+      expect(contactsBox.x).toBeCloseTo(gridBox.x);
+      expect(contactsBox.width).toBeCloseTo(gridBox.width);
+      expect(phoneBox.height).toBeCloseTo(44);
+      expect(emailBox.y - phoneBox.y).toBeCloseTo(44);
+      expect(
+        await address.evaluate((element) => {
+          const { left, right } = element.getBoundingClientRect();
+          return (
+            left >= 0 && right <= window.innerWidth && element.scrollWidth <= element.clientWidth
+          );
+        }),
+      ).toBe(true);
+
+      // Check the configured email with the active storefront font, without assuming every email fits.
+      const { lines, singleLineWidth, availableWidth } = await email.evaluate((link) => {
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        const lines = range.getClientRects().length;
+        const address = link.closest("address");
+        if (address === null) throw new Error("Missing footer address");
+        const style = getComputedStyle(link);
+        const availableWidth =
+          address.getBoundingClientRect().width -
+          Number.parseFloat(style.paddingInlineStart) -
+          Number.parseFloat(style.paddingInlineEnd);
+        const whiteSpace = link.style.whiteSpace;
+        link.style.whiteSpace = "nowrap";
+        const singleLineWidth = range.getBoundingClientRect().width;
+        link.style.whiteSpace = whiteSpace;
+        return { lines, singleLineWidth, availableWidth };
+      });
+      if (singleLineWidth <= availableWidth) expect(lines).toBe(1);
+    });
+  }
 });

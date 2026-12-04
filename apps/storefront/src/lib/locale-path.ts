@@ -42,3 +42,27 @@ export function localizedHref(locale: Locale, href: string): string {
   }
   return href === "/" ? `/${locale}` : `/${locale}${href}`;
 }
+
+function normalizedPathSegments(pathname: string): string[] {
+  const path = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  return path.split("/").map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      // A malformed escape should not crash the header or prevent decoding the other segments.
+      return segment;
+    }
+  });
+}
+
+/** Compare a browser pathname with a configured localized link, ignoring the link's query and fragment. */
+export function isCurrentStorefrontPage(pathname: string | null, href: string): boolean {
+  if (pathname === null) return false;
+  const actual = normalizedPathSegments(pathname);
+  const configured = normalizedPathSegments(href.split(/[?#]/, 1)[0] ?? "");
+  // Keep the segment boundaries so an encoded slash cannot match a deeper route.
+  return (
+    actual.length === configured.length && actual.every((segment, i) => segment === configured[i])
+  );
+}
