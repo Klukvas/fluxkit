@@ -167,12 +167,18 @@ describe("checkout page: states of the cart", () => {
     expect(render({ cartState })).not.toContain("§demo.checkout");
   });
 
-  it("shows a busy skeleton while the cart loads, with one h1", () => {
+  it("matches the three section headers and responsive summary while the cart loads", () => {
     const html = render({ cartState: initialCartState });
-    expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("§checkout.loading");
+    expect(html).toContain('class="grid gap-8 lg:grid-cols-3" aria-busy="true"');
+    expect(html).toContain('class="flex flex-col gap-4 lg:col-start-3 lg:row-start-1"');
+    expect(html).toContain(
+      'class="flex flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-start-1"',
+    );
+    expect(html.match(/size-8 shrink-0 rounded-full/g)).toHaveLength(3);
+    expect(html).toMatch(/<span class="sr-only" role="status">§checkout\.loading<\/span>/);
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).not.toContain("<form");
+    expect(html).not.toContain("animate-spin");
   });
 
   it("shows a retry when the cart could not be read", () => {
