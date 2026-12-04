@@ -117,7 +117,7 @@ export function SaveLinkView({
             aria-describedby="order-link-copy-state"
             onFocus={(event) => event.currentTarget.select()}
           />
-          <Button variant="secondary" className="min-h-11 sm:shrink-0" onClick={onCopy}>
+          <Button variant="secondary" className="sm:shrink-0" onClick={onCopy}>
             {t("order.saveLink.copy")}
           </Button>
         </div>

@@ -17,6 +17,7 @@ import {
 } from "../customers/auth/customer-auth-config.js";
 import { RateLimit } from "../rate-limit/rate-limit.decorator.js";
 import { CheckoutService } from "./checkout.service.js";
+import { GuestOrderAttach } from "./guest-order-attach.js";
 import {
   paymentMethodsBodySchema,
   paymentMethodsResponseSchema,
@@ -40,6 +41,7 @@ const SECONDS_PER_DAY = 24 * 60 * 60;
 export class CheckoutController {
   constructor(
     @Inject(CheckoutService) private readonly checkout: CheckoutService,
+    @Inject(GuestOrderAttach) private readonly guestOrders: GuestOrderAttach,
     @Inject(CUSTOMER_AUTHENTICATOR) private readonly authenticator: CustomerAuthenticator,
     @Inject(CUSTOMER_AUTH_CONFIG) private readonly auth: CustomerAuthConfig,
     @Inject(CART_CONFIG) private readonly cartConfig: CartConfig,
@@ -98,6 +100,10 @@ export class CheckoutController {
       body,
     });
     response.status(outcome.status);
+    if (outcome.status === 201 && outcome.guestOrderId !== undefined) {
+      const orderId = outcome.guestOrderId;
+      response.once("finish", () => this.guestOrders.afterCheckout(orderId));
+    }
     if (
       outcome.status === 201 &&
       shopper.owner.kind === "guest" &&

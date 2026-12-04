@@ -33,8 +33,7 @@ const OFF_WITHOUT_PROVIDER =
 
 /**
  * Password reset and email verification of customer accounts (`/store/account`, ADR 0031 decisions 10, 11 and 16). Thin:
- * validate the structure, call the service. Three routes are public on purpose (the person is signed out, or the link was
- * opened in another browser) and listed by name in the route walk (`customer-routes.spec.ts`); the resend is signed in.
+ * validate the structure, call the service. Password reset is public. Verification and resend require a session.
  * All answers are `no-store` (middleware of `CustomersModule`); the CSRF header is required as on every store write.
  */
 @StoreController("account")
@@ -77,19 +76,22 @@ export class AccountEmailController {
   }
 
   @Post("verify-email")
-  @PublicEmailRoute("passwordResetConfirm")
+  @SetMetadata(RATE_LIMIT_KEY, "passwordResetConfirm" satisfies RateLimitName)
+  @UseGuards(EmailDeliveryGuard, RateLimitGuard)
+  @CustomerAuthenticated()
   @HttpCode(204)
   @ApiOperation({
     summary: "Confirm the account's email address with the token of a verification link",
-    description: `Sets \`emailVerified\`. Every token problem is the same 400 \`validation_failed\` at \`token\` with code \`invalid_or_expired\`; a link of a customer who is already verified answers 204 again. Shares the per-address limit with the reset confirmation. ${OFF_WITHOUT_PROVIDER}`,
+    description: `Requires the session of the account the token was issued to, and sets \`emailVerified\`. Signed-out callers get 401 before the delivery and rate-limit checks. A token of another account or any other token problem is 400 \`validation_failed\` at \`token\` with code \`invalid_or_expired\`. A used token for the same account answers 204 again only after session-bound verification. Shares the per-address limit with reset confirmation. ${OFF_WITHOUT_PROVIDER}`,
   })
   @ApiZodBody(verifyEmailSchema)
   @ApiNoContentResponse({ description: "The email address is verified." })
-  @ApiProblemResponses(400, 404, 429)
+  @ApiProblemResponses(400, 401, 403, 404, 429)
   async verifyEmail(
+    @CurrentCustomer() customer: CustomerPrincipal,
     @Body(new ZodValidationPipe(verifyEmailSchema)) body: VerifyEmailBody,
   ): Promise<void> {
-    await this.service.verifyEmail(body);
+    await this.service.verifyEmail(customer, body);
   }
 
   @Post("verify-email/resend")
@@ -98,7 +100,7 @@ export class AccountEmailController {
   @HttpCode(204)
   @ApiOperation({
     summary: "Send the signed-in customer a new verification link",
-    description: `The mail is in \`DEFAULT_LOCALE\`; the link is valid 48 hours and the older link stops working. 409 \`rule_violation\` \`already_verified\` for a verified address; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; ${OFF_WITHOUT_PROVIDER}`,
+    description: `The mail is in \`DEFAULT_LOCALE\`; the link is valid 48 hours and the older link stops working. 409 \`rule_violation\` \`already_verified\` after confirmation in a session; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; ${OFF_WITHOUT_PROVIDER}`,
   })
   @ApiNoContentResponse({ description: "A new verification mail is on its way." })
   @ApiProblemResponses(400, 401, 404, 409, 429)

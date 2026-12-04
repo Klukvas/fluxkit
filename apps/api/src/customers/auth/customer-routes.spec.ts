@@ -8,7 +8,7 @@ import { testEmailProviders } from "../../test/test-email-provider.js";
 import { storeRoutes, type StoreRoute } from "../../test/store-routes.js";
 
 /**
- * Store routes that are PUBLIC under `/store/account` on purpose: register and login, and the three mail-link routes of
+ * Store routes that are PUBLIC under `/store/account` on purpose: register and login, and the two password-reset routes of
  * ADR 0031 (the person is signed out, or opened the link in another browser), nothing else. Every other route there
  * must be marked `@CustomerAuthenticated()`. A new public account route is a decision: it has to be added here by name,
  * and the walk below fails until it is.
@@ -18,14 +18,12 @@ const PUBLIC_ACCOUNT_ROUTES: readonly string[] = [
   "POST /store/account/password-reset",
   "POST /store/account/password-reset/confirm",
   "POST /store/account/register",
-  "POST /store/account/verify-email",
 ];
 
 /** The public account routes that need mail: `404` without a provider, the handler with one (ADR 0031 decision 11). */
 const PUBLIC_MAIL_ROUTES: readonly string[] = [
   "/store/account/password-reset",
   "/store/account/password-reset/confirm",
-  "/store/account/verify-email",
 ];
 
 /** Every route under `/store/account` that is NOT marked `@CustomerAuthenticated()`, public ones included. */
@@ -63,6 +61,10 @@ describe("customer route walk (default for the store is public; customer routes 
       [
         "DELETE /store/probe-customer-class/two",
         "GET /store/account/data-export",
+        "GET /store/account/addresses",
+        "POST /store/account/addresses",
+        "PATCH /store/account/addresses/:id",
+        "DELETE /store/account/addresses/:id",
         "GET /store/account/me",
         "GET /store/account/orders",
         "GET /store/account/orders/:number",
@@ -77,6 +79,7 @@ describe("customer route walk (default for the store is public; customer routes 
         "POST /store/account/change-password",
         "POST /store/account/delete",
         "POST /store/account/logout",
+        "POST /store/account/verify-email",
         "POST /store/account/verify-email/resend",
         "POST /store/probe-customer/sign-out",
         "POST /store/probe-customer/write",

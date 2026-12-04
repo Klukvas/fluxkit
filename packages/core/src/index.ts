@@ -12,3 +12,5 @@ export * from "./pricing/index.js";
 export * from "./search/index.js";
 export * from "./privacy/index.js";
 export * from "./shipping/index.js";
+
+export * from "./customers/saved-address.js";

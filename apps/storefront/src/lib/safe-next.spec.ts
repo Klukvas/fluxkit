@@ -5,6 +5,7 @@ describe("safeNextPath", () => {
   it.each([
     "/uk/cart",
     "/uk/account/profile",
+    "/uk/account/verify-email",
     "/uk/account/orders/7k3m9qx2",
     "/uk/catalog?page=2",
     "/uk/c/shoes?brand=acme",
@@ -44,6 +45,8 @@ describe("safeNextPath", () => {
     ["/uk/a%00b", "encoded NUL"],
     ["/uk/%E0%A4%A", "malformed percent-encoding"],
     ["/uk/cart#frag", "a fragment"],
+    ["/uk/account/verify-email#t=example", "a verification fragment"],
+    ["/uk/account/verify-email%2523t%253Dexample", "a doubly encoded verification fragment"],
     ["/en/cart", "another locale than the page's"],
     ["/ukraine/cart", "a prefix that only looks like the locale"],
     ["/uk", "no path after the locale"],

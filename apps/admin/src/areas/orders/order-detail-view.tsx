@@ -257,6 +257,13 @@ export function OrderDetailView({
                 ? t("order.detail.accountDeleted")
                 : t("order.detail.accountOrder")}
           </small>
+          {order.customerAttachedAt != null ? (
+            <small className="text-muted-foreground">
+              {t("order.detail.customerAttachedAt", {
+                date: formatDateTime(order.customerAttachedAt, uiLocale),
+              })}
+            </small>
+          ) : null}
           {order.customerId === null ? null : (
             <Link to={customerOrdersHref(order.customerId)} className={standaloneLinkClass}>
               {t("order.detail.customerOrders")}

@@ -1,4 +1,4 @@
-import { count, eq, sql, type SQL } from "drizzle-orm";
+import { count, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { DiscountLimitFacts } from "@fluxkit/api-kit";
 import { isValidCode } from "@fluxkit/core";
 import { isTransaction, type DbExecutor, type Transaction } from "../common/transaction.js";
@@ -101,7 +101,10 @@ async function countUses(db: DbExecutor, query: DiscountUsageQuery): Promise<num
     if (!UUID.test(query.customerId)) {
       throw new RangeError("A customer id must be a UUID");
     }
-    conditions.push(eq(salesOrder.customerId, query.customerId));
+    conditions.push(
+      eq(salesOrder.customerId, query.customerId),
+      isNull(salesOrder.customerAttachedAt),
+    );
   }
   const [row] = await db
     .select({ uses: count() })
@@ -120,14 +123,16 @@ export async function limitFactsOf(
   const held = definitionOf(source, definitionId);
   const result = await db.execute<{ total_uses: string; max_uses_by_one_customer: string }>(sql`
     with held as (
-      select ${salesOrder.customerId} as customer_id
+      select ${salesOrder.customerId} as customer_id, ${salesOrder.customerAttachedAt} as customer_attached_at
       from ${orderDiscount} inner join ${salesOrder} on ${salesOrder.id} = ${orderDiscount.orderId}
       where ${held}
     )
     select
       (select count(*) from held) as total_uses,
       (select coalesce(max(uses), 0) from (
-        select count(*) as uses from held where customer_id is not null group by customer_id
+        select count(*) as uses from held
+        where customer_id is not null and customer_attached_at is null
+        group by customer_id
       ) as per_customer) as max_uses_by_one_customer
   `);
   const row = result.rows[0];

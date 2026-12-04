@@ -1,6 +1,33 @@
-import type { PersonalDataExport } from "@fluxkit/core";
+import { PICKUP_POINT_KINDS, type PersonalDataExport } from "@fluxkit/core";
 import type { Response } from "express";
 import { z } from "zod";
+
+import { savedAddressPlaceSchema } from "../../customers/addresses/saved-address.schemas.js";
+
+const addressExportMetadata = {
+  isDefault: z.boolean(),
+  lastUsedAt: z.iso.datetime(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+};
+const addressExportSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("address"),
+    ...addressExportMetadata,
+    address: savedAddressPlaceSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("pickup_point"),
+    ...addressExportMetadata,
+    pickupPoint: z.strictObject({
+      providerCode: z.string(),
+      number: z.string(),
+      kind: z.enum(PICKUP_POINT_KINDS),
+      cityName: z.string(),
+      description: z.string(),
+    }),
+  }),
+]);
 
 /** `personal-data-<YYYY-MM-DD>.json`, the date of `generatedAt` (UTC). */
 export function exportFilename(document: PersonalDataExport): string {
@@ -20,6 +47,7 @@ export const personalDataExportSchema = z
     generatedAt: z.string().meta({ format: "date-time" }),
     subject: z.object({ kind: z.enum(["customer", "email"]) }),
     account: z.record(z.string(), z.unknown()).nullable(),
+    addresses: z.array(addressExportSchema),
     orders: z.array(z.record(z.string(), z.unknown())),
     mail: z.array(z.record(z.string(), z.unknown())),
     emailSuppressions: z.array(
