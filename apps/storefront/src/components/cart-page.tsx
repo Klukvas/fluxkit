@@ -3,14 +3,12 @@
 import type { CartLine } from "@fluxkit/api-client";
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Container,
   EmptyState,
   PriceText,
   QuantityInput,
-  Skeleton,
   Spinner,
   textStyles,
   type Locale,
@@ -43,10 +41,7 @@ import {
   isLineBusy,
   lineFlags,
   lineName,
-  lineStockHint,
-  noticeMoney,
   quantityStepperMax,
-  stockHintText,
   stockProblemLines,
 } from "../lib/cart-model";
 import { LOAD_BUSY_KEY, type CartAnnouncement, type CartState } from "../lib/cart-store";
@@ -66,6 +61,8 @@ import {
 } from "../lib/quantity-autosave";
 import { useI18n } from "./i18n-provider";
 import { useCart } from "./session-provider";
+import { CartLineNotices } from "./cart-line-notices";
+import { CartLineSkeleton } from "./cart-line-skeleton";
 import { EmptyCartIllustration } from "./empty-cart-illustration";
 import { FreeShippingProgress } from "./free-shipping-progress";
 import { StoreImage } from "./store-image";
@@ -255,7 +252,6 @@ export function CartLineView({
   registerLine?: (variantId: string, autosave: QuantityAutosave) => () => void;
 }) {
   const flags = lineFlags(line);
-  const stock = lineStockHint(line);
   const image = allowedImageUrl(line.image?.url, imageHosts);
   return (
     <li id={cartLineAnchor(line.variantId)} aria-busy={busy}>
@@ -296,49 +292,14 @@ export function CartLineView({
               {t("product.sku", { sku: line.sku })}
             </p>
 
-            {flags.priceChanged !== null && line.unitPrice !== null ? (
-              <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                <Badge variant="warning">{t("cart.notice.priceChanged")}</Badge>
-                <span>
-                  {t("cart.notice.priceChanged.detail", {
-                    previous: noticeMoney(flags.priceChanged, currency, exponent, locale),
-                    current: formatMoney(line.unitPrice, exponent, locale),
-                  })}
-                </span>
-              </p>
-            ) : null}
-            {flags.unavailable ? (
-              <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                <Badge variant="danger">{t("cart.notice.unavailable")}</Badge>
-                <span>{t("cart.notice.unavailable.hint")}</span>
-              </p>
-            ) : null}
-            {/* Always mounted, so a hint an autosave answer brings or clears is announced (review m5 of PR 215). */}
-            <div aria-live="polite" aria-atomic="true" className="empty:-mt-2">
-              {flags.outOfStock ? (
-                <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                  <Badge variant="warning">{t("availability.out_of_stock")}</Badge>
-                  <span>
-                    {stock === null ? t("cart.notice.outOfStock.hint") : stockHintText(t, stock)}
-                  </span>
-                </p>
-              ) : stock !== null ? (
-                <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                  <Badge variant="warning">{t("cart.stock.badge")}</Badge>
-                  <span>{stockHintText(t, stock)}</span>
-                </p>
-              ) : !flags.unavailable && line.availability === "low_stock" ? (
-                <p className="text-sm text-foreground">
-                  <Badge variant="warning">{t("availability.low_stock")}</Badge>
-                </p>
-              ) : null}
-            </div>
-            {flags.outOfRange ? (
-              <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                <Badge variant="danger">{t("cart.notice.outOfRange")}</Badge>
-                <span>{t("cart.notice.outOfRange.hint")}</span>
-              </p>
-            ) : null}
+            <CartLineNotices
+              line={line}
+              flags={flags}
+              currency={currency}
+              t={t}
+              locale={locale}
+              exponent={exponent}
+            />
 
             {line.unitPrice === null ? null : (
               <p className="text-foreground">
@@ -466,17 +427,8 @@ export function CartPageView({
       {cart === null && state.status === "loading" ? (
         <div className="flex flex-col gap-4" aria-busy="true">
           <Spinner label={t("cart.loading")} />
-          {/* Shaped like a line (image, text rows, the stepper), so the lines take the same room when they arrive. */}
           {[0, 1].map((index) => (
-            <div key={index} className="flex gap-4 rounded-card border border-border p-4">
-              <Skeleton className="h-24 w-24 shrink-0" />
-              <div className="flex flex-1 flex-col gap-2">
-                <Skeleton className="h-6 w-1/2" />
-                <Skeleton className="h-4 w-1/3" />
-                <Skeleton className="h-4 w-1/4" />
-                <Skeleton className="h-11 w-48" />
-              </div>
-            </div>
+            <CartLineSkeleton key={index} />
           ))}
         </div>
       ) : null}
@@ -495,153 +447,167 @@ export function CartPageView({
       ) : null}
 
       {cart !== null && cart.lines.length > 0 ? (
-        <>
-          {hasPriceChange(cart) ? (
-            <Alert variant="warning" title={t("cart.banner.title")}>
-              <p>{t("cart.banner.description")}</p>
-              <Button className="mt-3" onClick={onAcknowledge} disabled={isCartBusy(state)}>
-                {t("cart.banner.ok")}
-              </Button>
-            </Alert>
-          ) : null}
+        <div className="contents lg:grid lg:grid-cols-3 lg:gap-8">
+          <div className="contents lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+            {hasPriceChange(cart) ? (
+              <Alert variant="warning" title={t("cart.banner.title")}>
+                <p>{t("cart.banner.description")}</p>
+                <Button className="mt-3" onClick={onAcknowledge} disabled={isCartBusy(state)}>
+                  {t("cart.banner.ok")}
+                </Button>
+              </Alert>
+            ) : null}
 
-          <ul aria-label={t("cart.lines.label")} className="flex flex-col gap-4">
-            {cart.lines.map((line) => (
-              <CartLineView
-                key={line.variantId}
-                line={line}
-                currency={cart.subtotal.currency}
-                busy={isLineBusy(state, line.variantId)}
-                cartBusy={isCartBusy(state)}
+            <ul aria-label={t("cart.lines.label")} className="flex flex-col gap-4">
+              {cart.lines.map((line) => (
+                <CartLineView
+                  key={line.variantId}
+                  line={line}
+                  currency={cart.subtotal.currency}
+                  busy={isLineBusy(state, line.variantId)}
+                  cartBusy={isCartBusy(state)}
+                  t={t}
+                  locale={locale}
+                  exponent={exponent}
+                  imageHosts={imageHosts}
+                  onSetQuantity={onSetQuantity}
+                  onRemove={onRemove}
+                  registerLine={registerLine}
+                />
+              ))}
+            </ul>
+          </div>
+
+          <aside
+            aria-labelledby="cart-summary-heading"
+            className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6"
+          >
+            <div className="flex flex-col gap-3">
+              <h2 id="cart-summary-heading" className={textStyles.sectionTitle}>
+                {t("cart.summary.title")}
+              </h2>
+              {/* Tabular digits: the amounts change in place with every quantity change, and must not jiggle. */}
+              <dl className="flex max-w-sm flex-col gap-1 text-foreground tabular-nums lg:max-w-none">
+                <div className="flex justify-between gap-6">
+                  <dt className="text-muted-foreground">{t("cart.summary.items")}</dt>
+                  <dd>{t.plural("cart.count", cart.itemCount)}</dd>
+                </div>
+                <div className="flex justify-between gap-6">
+                  <dt className="text-muted-foreground">{t("cart.summary.subtotal")}</dt>
+                  <dd>{formatMoney(cart.subtotal, exponent, locale)}</dd>
+                </div>
+                <DiscountRowView
+                  row={cartDiscountRow(t, cart, (value) => formatMoney(value, exponent, locale))}
+                />
+              </dl>
+              <DiscountNoteView note={discountStatusNote(t, cart)} />
+              {codeControl}
+              {/* As wide as the summary list above, not the page; renders nothing (no gap) without a threshold. */}
+              <FreeShippingProgress
+                freeShipping={cart.freeShipping}
+                subtotal={cart.subtotal}
                 t={t}
                 locale={locale}
                 exponent={exponent}
-                imageHosts={imageHosts}
-                onSetQuantity={onSetQuantity}
-                onRemove={onRemove}
-                registerLine={registerLine}
+                className="max-w-sm lg:max-w-none"
               />
-            ))}
-          </ul>
+              {/* The full list of the lines that block the checkout stays in the page; the sticky bar below only counts them
+                  and links to the first, so it stays short on a phone (review M1 of PR 216). */}
+              {block === "stock" ? (
+                <div className="flex flex-col gap-1 text-sm">
+                  <p className="text-foreground">{t("cart.checkout.stockBlocked")}</p>
+                  <ul className="flex flex-col gap-1">
+                    {stockProblemLines(cart).map((line) => (
+                      <li key={line.variantId}>
+                        <a
+                          href={`#${cartLineAnchor(line.variantId)}`}
+                          className={`inline-flex min-h-6 items-center text-foreground underline underline-offset-4 ${focusRing}`}
+                        >
+                          {lineName(line)}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
 
-          <section aria-labelledby="cart-summary-heading" className="flex flex-col gap-3">
-            <h2 id="cart-summary-heading" className={textStyles.sectionTitle}>
-              {t("cart.summary.title")}
-            </h2>
-            {/* Tabular digits: the amounts change in place with every quantity change, and must not jiggle. */}
-            <dl className="flex max-w-sm flex-col gap-1 text-foreground tabular-nums">
-              <div className="flex justify-between gap-6">
-                <dt className="text-muted-foreground">{t("cart.summary.items")}</dt>
-                <dd>{t.plural("cart.count", cart.itemCount)}</dd>
-              </div>
-              <div className="flex justify-between gap-6">
-                <dt className="text-muted-foreground">{t("cart.summary.subtotal")}</dt>
-                <dd>{formatMoney(cart.subtotal, exponent, locale)}</dd>
-              </div>
-              <DiscountRowView
-                row={cartDiscountRow(t, cart, (value) => formatMoney(value, exponent, locale))}
-              />
-            </dl>
-            <DiscountNoteView note={discountStatusNote(t, cart)} />
-            {codeControl}
-            {/* As wide as the summary list above, not the page; renders nothing (no gap) without a threshold. */}
-            <FreeShippingProgress
-              freeShipping={cart.freeShipping}
-              subtotal={cart.subtotal}
+            {/* The total and the checkout control stick to the bottom of a phone screen while the lines scroll (review D-09):
+                Below lg the wrappers have no layout box, so the bar can still stick within the page container. */}
+            <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3 max-md:shadow-overlay">
+              <dl className="flex max-w-sm flex-col text-foreground tabular-nums max-md:max-w-none lg:max-w-none">
+                <div className="flex justify-between gap-6 font-semibold">
+                  <dt>{t("cart.summary.total")}</dt>
+                  <dd>{formatMoney(cart.total, exponent, locale)}</dd>
+                </div>
+              </dl>
+              {/* The cart knows no delivery price (it depends on the address and the method chosen at checkout): say so next to the
+                  total instead of letting the checkout's delivery line come as a surprise (UX round 2, batch 3A item 1). */}
+              <p id="cart-delivery-note" className="text-sm text-muted-foreground">
+                {t("cartDelivery.note")}
+              </p>
+              {block === null ? (
+                <Link
+                  href={localizedHref(locale, "/checkout")}
+                  className={`${linkButton} self-start max-md:self-stretch`}
+                  onClick={onCheckout}
+                  aria-busy={leaving}
+                  {...(leaving ? { "aria-disabled": true } : {})}
+                >
+                  {leaving ? t("cart.checkout.saving") : t("cart.checkout")}
+                </Link>
+              ) : (
+                <>
+                  <Button
+                    className="self-start max-md:self-stretch"
+                    disabled
+                    aria-describedby={CHECKOUT_REASON_ID}
+                  >
+                    {t("cart.checkout")}
+                  </Button>
+                  {block === "stock" ? (
+                    <p
+                      id={CHECKOUT_REASON_ID}
+                      tabIndex={-1}
+                      className={`flex flex-wrap items-center gap-x-2 text-sm text-foreground ${focusRing}`}
+                    >
+                      <span>
+                        {t.plural(
+                          "cart.checkout.stockBlockedShort",
+                          stockProblemLines(cart).length,
+                        )}
+                      </span>
+                      {stockProblemLines(cart)
+                        .slice(0, 1)
+                        .map((line) => (
+                          <a
+                            key={line.variantId}
+                            href={`#${cartLineAnchor(line.variantId)}`}
+                            className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+                          >
+                            {t("cart.checkout.firstLine")}
+                          </a>
+                        ))}
+                    </p>
+                  ) : (
+                    <p
+                      id={CHECKOUT_REASON_ID}
+                      tabIndex={-1}
+                      className={`text-sm text-muted-foreground ${focusRing}`}
+                    >
+                      {t("cart.checkout.blocked")}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+            <StoreTrustBar
               t={t}
               locale={locale}
-              exponent={exponent}
-              className="max-w-sm"
+              className="max-w-sm max-md:max-w-none lg:max-w-none"
             />
-            {/* The full list of the lines that block the checkout stays in the page; the sticky bar below only counts them
-                and links to the first, so it stays short on a phone (review M1 of PR 216). */}
-            {block === "stock" ? (
-              <div className="flex flex-col gap-1 text-sm">
-                <p className="text-foreground">{t("cart.checkout.stockBlocked")}</p>
-                <ul className="flex flex-col gap-1">
-                  {stockProblemLines(cart).map((line) => (
-                    <li key={line.variantId}>
-                      <a
-                        href={`#${cartLineAnchor(line.variantId)}`}
-                        className={`inline-flex min-h-6 items-center text-foreground underline underline-offset-4 ${focusRing}`}
-                      >
-                        {lineName(line)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </section>
-
-          {/* The total and the checkout control stick to the bottom of a phone screen while the lines scroll (review D-09):
-              CSS only, the same elements (a direct child of the page container, so `sticky` has the whole page to stick in). */}
-          <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3 max-md:shadow-overlay">
-            <dl className="flex max-w-sm flex-col text-foreground tabular-nums max-md:max-w-none">
-              <div className="flex justify-between gap-6 font-semibold">
-                <dt>{t("cart.summary.total")}</dt>
-                <dd>{formatMoney(cart.total, exponent, locale)}</dd>
-              </div>
-            </dl>
-            {/* The cart knows no delivery price (it depends on the address and the method chosen at checkout): say so next to the
-                total instead of letting the checkout's delivery line come as a surprise (UX round 2, batch 3A item 1). */}
-            <p id="cart-delivery-note" className="text-sm text-muted-foreground">
-              {t("cartDelivery.note")}
-            </p>
-            {block === null ? (
-              <Link
-                href={localizedHref(locale, "/checkout")}
-                className={`${linkButton} self-start max-md:self-stretch`}
-                onClick={onCheckout}
-                aria-busy={leaving}
-                {...(leaving ? { "aria-disabled": true } : {})}
-              >
-                {leaving ? t("cart.checkout.saving") : t("cart.checkout")}
-              </Link>
-            ) : (
-              <>
-                <Button
-                  className="self-start max-md:self-stretch"
-                  disabled
-                  aria-describedby={CHECKOUT_REASON_ID}
-                >
-                  {t("cart.checkout")}
-                </Button>
-                {block === "stock" ? (
-                  <p
-                    id={CHECKOUT_REASON_ID}
-                    tabIndex={-1}
-                    className={`flex flex-wrap items-center gap-x-2 text-sm text-foreground ${focusRing}`}
-                  >
-                    <span>
-                      {t.plural("cart.checkout.stockBlockedShort", stockProblemLines(cart).length)}
-                    </span>
-                    {stockProblemLines(cart)
-                      .slice(0, 1)
-                      .map((line) => (
-                        <a
-                          key={line.variantId}
-                          href={`#${cartLineAnchor(line.variantId)}`}
-                          className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
-                        >
-                          {t("cart.checkout.firstLine")}
-                        </a>
-                      ))}
-                  </p>
-                ) : (
-                  <p
-                    id={CHECKOUT_REASON_ID}
-                    tabIndex={-1}
-                    className={`text-sm text-muted-foreground ${focusRing}`}
-                  >
-                    {t("cart.checkout.blocked")}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-          <StoreTrustBar t={t} locale={locale} className="max-w-sm max-md:max-w-none" />
-        </>
+          </aside>
+        </div>
       ) : null}
     </Container>
   );
