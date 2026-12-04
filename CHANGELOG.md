@@ -1,5 +1,6 @@
 # Changelog
 
+- Deployment: an API or storefront server that crashes now stays in Docker DNS for `FLUXKIT_STOP_LINGER_SECONDS` like a stopped one, then exits with its status. A crash-looping replica of a broken release no longer makes the nginx edge answer 502 ("no live upstreams") when its address leaves DNS during a retry.
 - Test-only: Template demo delivery copy checks move to removable upstream files so a client can describe its own delivery.
 - Guest orders now appear in the account after session-bound email confirmation, after a later guest checkout, or at the next successful sign-in. Existing guest links keep working, and checkout responses are unchanged (ADR 0070).
 - Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
