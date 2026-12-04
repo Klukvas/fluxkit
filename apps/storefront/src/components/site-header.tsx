@@ -23,6 +23,7 @@ import { HeaderDisclosure, HeaderPageLink } from "./header-menu";
 import { HeaderSearchToggle } from "./header-search-toggle";
 import { ChevronDownIcon, MenuIcon, MoonIcon, SunIcon } from "./icons";
 import { LocaleSwitcher, MenuLanguage } from "./locale-switcher";
+import { NavigationPendingBar } from "./navigation-feedback";
 import { SearchBox } from "./search-box";
 import { ThemeSwitch, type ThemeSwitchLabels } from "./theme-switch";
 
@@ -307,10 +308,11 @@ export function SiteHeader({
   });
   const context: HeaderContext = { locale, t, themeMode };
   const row = (
-    <Container className="fk-header-row">{blocks.map((view) => block(view, context))}</Container>
+    <Container className="fk-header-row">
+      {[...blocks.map((view) => block(view, context)), <NavigationPendingBar key="pending" />]}
+    </Container>
   );
-  // The `header.top` slot (`config/slots.tsx`) before the row. Empty, the header's only child stays the row: the same markup
-  // and the same React payload as without slots (no `null` child).
+  // The `header.top` slot (`config/slots.tsx`) before the row is omitted entirely when empty.
   const top = renderSlot("header.top", { locale, t }, slots);
   return (
     <header className="fk-site-header">

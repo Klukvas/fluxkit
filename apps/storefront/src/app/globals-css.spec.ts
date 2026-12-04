@@ -55,6 +55,13 @@ describe("app/globals.css component classes", () => {
   it("has no @apply outside a layer (an unlayered utility would beat the responsive ones)", () => {
     expect(outside).not.toContain("@apply");
   });
+
+  it("sweeps the navigation bar only when reduced motion is not requested", () => {
+    expect(inside).toMatch(/\.fk-navigation-pending \{\s*@apply [^;]*bg-primary;/);
+    expect(inside).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\.fk-navigation-pending:not\(\[hidden\]\)::after \{[^}]*animation: fk-navigation-sweep calc\(var\(--fk-motion-duration-slow\)/,
+    );
+  });
 });
 
 describe("app/globals.css scrollbars (plan 2026-11-13-storefront-ui-round-4 B)", () => {

@@ -108,8 +108,25 @@
    * component change.
    */
   .fk-site-header {
-    @apply border-b border-border bg-background max-lg:sticky max-lg:top-0 max-lg:z-30;
+    @apply relative border-b border-border bg-background max-lg:sticky max-lg:top-0 max-lg:z-30 xl:[container-type:inline-size];
     padding-top: env(safe-area-inset-top, 0);
+  }
+  .fk-navigation-pending {
+    @apply pointer-events-none absolute inset-x-0 top-full z-10 h-0.5 overflow-hidden bg-primary;
+    /* At xl the row is positioned for the category picker. Span the header, not the narrower row. */
+    @variant xl {
+      inset: 100% auto auto 50%;
+      width: 100cqw;
+      translate: -50% 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fk-navigation-pending:not([hidden])::after {
+      @apply absolute inset-y-0 start-0 w-1/3 bg-primary-foreground;
+      content: "";
+      animation: fk-navigation-sweep calc(var(--fk-motion-duration-slow) * 3)
+        var(--fk-motion-ease-standard) infinite;
+    }
   }
   /*
    * More single classes of the header (2026-11-05): the uk header plus the uk registration form passed the budget above and
@@ -416,5 +433,13 @@ body {
   }
   100% {
     --header-nav-fade: 0px;
+  }
+}
+@keyframes fk-navigation-sweep {
+  from {
+    inset-inline-start: -33.333%;
+  }
+  to {
+    inset-inline-start: 100%;
   }
 }
