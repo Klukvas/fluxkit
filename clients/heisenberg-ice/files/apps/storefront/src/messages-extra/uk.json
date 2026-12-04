@@ -1,5 +1,5 @@
 {
-  "custom.freshHero.eyebrow": "Для кавʼярень і HoReCa",
+  "custom.freshHero.eyebrow": "Для кав’ярень і HoReCa",
   "custom.freshHero.title": "Свіжий лід. І все для бару.",
   "custom.freshHero.text": "Харчовий лід, молоко для бариста, стакани й кришки. Обирайте лід і витратні матеріали для вашого закладу в одному каталозі.",
   "custom.freshHero.cta": "Замовити лід",
@@ -8,8 +8,8 @@
   "custom.deliverySteps.order.title": "Замовлення на сайті",
   "custom.deliverySteps.order.text": "Лід і витратні матеріали в одному кошику.",
   "custom.deliverySteps.deliver.title": "Доставка",
-  "custom.deliverySteps.deliver.text": "Умови й зони доставки — на сторінці «Доставка й оплата».",
+  "custom.deliverySteps.deliver.text": "У місті — кур’єр або самовивіз; по Україні — Нова пошта.",
   "custom.deliverySteps.business.title": "Для закладів",
-  "custom.deliverySteps.business.text": "Кавʼярні, бари, ресторани й кейтеринг.",
+  "custom.deliverySteps.business.text": "Кав’ярні, бари, ресторани й кейтеринг.",
   "custom.announcement.text": "Харчовий лід і витратні матеріали для закладів в одному замовленні"
 }

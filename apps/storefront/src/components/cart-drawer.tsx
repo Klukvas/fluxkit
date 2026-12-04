@@ -8,6 +8,7 @@ import { createAutosaveRegistry } from "../lib/quantity-autosave";
 import { localizedHref } from "../lib/locale-path";
 import { useCartDrawer } from "./cart-drawer-provider";
 import { CartDrawerView } from "./cart-drawer-view";
+import { CartUndoNotices, useCartUndoNotices } from "./cart-undo-notices";
 import { useI18n } from "./i18n-provider";
 import { useCart } from "./session-provider";
 
@@ -23,8 +24,12 @@ export function CartDrawer({
   const { locale, t } = useI18n();
   const drawer = useCartDrawer();
   const router = useRouter();
-  const handlers = useMemo(() => cartPageHandlers(store), [store]);
+  const { notices, push, dismiss } = useCartUndoNotices();
   const registry = useMemo(() => createAutosaveRegistry(), []);
+  const handlers = useMemo(
+    () => cartPageHandlers(store, t, push, registry),
+    [store, t, push, registry],
+  );
   const [leaving, setLeaving] = useState(false);
   const navigationAttempt = useRef(0);
   const cancelNavigation = useCallback(() => {
@@ -72,6 +77,18 @@ export function CartDrawer({
       exponent={exponent}
       imageHosts={imageHosts}
       {...handlers}
+      onRemove={(variantId) => {
+        void handlers.onRemove(variantId);
+      }}
+      undoNotices={
+        <CartUndoNotices
+          notices={notices}
+          dismiss={dismiss}
+          store={store}
+          t={t}
+          placement="drawer"
+        />
+      }
       registerLine={registry.register}
       leaving={leaving}
       onViewCart={(event) => navigate(event, "/cart")}
