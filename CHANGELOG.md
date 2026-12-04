@@ -112,6 +112,7 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Storefront design kit: default buttons have a 44 px minimum (also inherited by the admin), primary links styled as buttons get hover feedback, suggestion and lookup lists and sticky bars use the overlay shadow, and error pages keep retry as the only filled action.
 - Storefront dialogs, drawers and mobile filters use a plain X to close. Storefront and admin password fields have show/hide eye buttons, including masked admin integration keys.
 - Storefront checkout groups contact, delivery and payment into one-open accordion sections with summaries, Edit and validated Continue navigation.
 

@@ -459,14 +459,14 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
           <LegalNotice t={t} kind="checkout" links={noticeLinks(locale)} />
           {/* "Place order" with the total sticks to the bottom of a phone screen (review D-03): a direct child of the form,
               so it stays while any field is in view; the scroll padding keeps a focused field above it. */}
-          <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:-mx-4 max-lg:border-t max-lg:border-border max-lg:px-4 max-lg:pt-3 max-lg:shadow-card">
+          <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:-mx-4 max-lg:border-t max-lg:border-border max-lg:px-4 max-lg:pt-3 max-lg:shadow-overlay">
             <p className="flex justify-between gap-6 font-semibold text-foreground lg:hidden">
               <span>{t("cart.summary.total")}</span>
               <span className="text-end">{totalText}</span>
             </p>
             <Button
               type="submit"
-              className="min-h-11 self-start aria-disabled:opacity-50 max-lg:min-h-12 max-lg:self-stretch"
+              className="self-start aria-disabled:opacity-50 max-lg:min-h-12 max-lg:self-stretch"
               // Payment discovery can still be loading when Tab reaches submit. Keep it reachable; the form guards it.
               disabled={
                 props.pending || checkout.insecure || (block !== null && block !== "paymentMethod")

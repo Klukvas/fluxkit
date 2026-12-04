@@ -90,7 +90,6 @@ export function CodeControlView({
           </p>
           <Button
             variant="secondary"
-            className="min-h-11"
             onClick={onRemove}
             disabled={!removeAllowed}
             aria-label={t("features.coupons.removeLabel", { code: applied })}
@@ -128,7 +127,7 @@ export function CodeControlView({
         />
         <Button
           variant="secondary"
-          className="min-h-11 shrink-0"
+          className="shrink-0"
           onClick={onApply}
           disabled={!applyAllowed}
           aria-busy={state.busy === "apply"}
@@ -142,12 +141,7 @@ export function CodeControlView({
             {errorText}
           </p>
           {state.retry === null ? null : (
-            <Button
-              variant="ghost"
-              className="min-h-11"
-              onClick={onRetry}
-              disabled={locked || state.busy !== null}
-            >
+            <Button variant="ghost" onClick={onRetry} disabled={locked || state.busy !== null}>
               {t("features.coupons.retry")}
             </Button>
           )}

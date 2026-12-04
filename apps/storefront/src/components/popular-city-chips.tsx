@@ -131,7 +131,7 @@ export function PopularCityChipsView({
                 key={id}
                 type="button"
                 variant="secondary"
-                className="min-h-11 min-w-11 text-sm"
+                className="min-w-11 text-sm"
                 onClick={() => onPick(label)}
               >
                 {label}
