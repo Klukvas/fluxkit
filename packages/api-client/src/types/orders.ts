@@ -157,6 +157,8 @@ export interface CheckoutBody {
   lastName: string;
   /** Required when the cart `requiresShipping`. */
   shippingAddress?: AddressInput | null;
+  /** Opt in to remembering the delivery place for a signed-in customer. */
+  saveAddress?: boolean;
   billingAddress?: AddressInput | null;
   locale?: string;
   /**

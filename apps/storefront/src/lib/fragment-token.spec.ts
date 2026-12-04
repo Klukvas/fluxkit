@@ -7,21 +7,17 @@ function fakeWindow(hash: string, pathname = "/en/account/reset-password", searc
   const replaceState = vi.fn();
   const win: FragmentWindow = {
     location: { hash, pathname, search },
-    history: { state: { marker: "next-router-state" }, replaceState },
+    history: { replaceState },
   };
   return { win, replaceState };
 }
 
 describe("takeFragmentToken", () => {
-  it("returns the token of #t= and removes the fragment from the address bar, keeping path, query and history state", () => {
+  it("returns the token of #t= and scrubs the fragment with Next's native-history API, keeping the path and query", () => {
     const { win, replaceState } = fakeWindow(`#t=${TOKEN}`, "/en/account/reset-password", "?a=1");
     expect(takeFragmentToken(win)).toEqual({ kind: "token", token: TOKEN });
     expect(replaceState).toHaveBeenCalledTimes(1);
-    expect(replaceState).toHaveBeenCalledWith(
-      { marker: "next-router-state" },
-      "",
-      "/en/account/reset-password?a=1",
-    );
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/en/account/reset-password?a=1");
   });
 
   it("scrubs a malformed fragment too (nothing of it may stay in the address bar) and reports it", () => {

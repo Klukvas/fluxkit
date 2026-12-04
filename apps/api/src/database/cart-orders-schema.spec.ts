@@ -124,6 +124,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       "cart_item",
       "cart",
       "customer_session",
+      "customer_address",
       "customer",
       "reservation",
       "stock_movement",
@@ -501,6 +502,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       expect(created).toMatchObject({
         is_active: true,
         email_verified_at: null,
+        email_confirmed_in_session_at: null,
         failed_login_count: 0,
         locked_until: null,
         last_login_at: null,
@@ -2250,6 +2252,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       const tables: PgTable[] = [
         customersSchema.customer,
         customersSchema.customerSession,
+        customersSchema.customerAddress,
         cartsSchema.cart,
         cartsSchema.cartItem,
         ordersSchema.salesOrder,

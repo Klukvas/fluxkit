@@ -181,7 +181,7 @@ export interface AdminListCustomersOptions extends AdminPageOptions {
 }
 
 export interface AdminListOrdersOptions extends AdminPageOptions {
-  /** Only the orders of this customer account (guest orders never match). */
+  /** Only orders currently owned by this customer account, including attached guest orders. */
   customerId?: string;
   /** An order number or an exact email. */
   q?: string;

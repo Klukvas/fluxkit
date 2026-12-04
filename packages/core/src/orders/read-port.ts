@@ -299,9 +299,11 @@ export interface AdminOrderView {
   /** The locale the order was placed in (for notifications). */
   readonly locale: string;
   readonly currency: string;
-  /** Null when the customer account was deleted afterwards or the order was placed as a guest. */
+  /** Null when the order has no current customer account. */
   readonly customerId: string | null;
-  /** Placed without an account: the shopper holds a guest access token. */
+  /** ISO 8601, UTC: when a guest order joined an account, or null if never attached. */
+  readonly customerAttachedAt: string | null;
+  /** Placed without an account, even if later attached or erased. */
   readonly isGuest: boolean;
   /** All four are null once the contact was erased (`contactErasedAt` set, ADR 0033 decision 5); never mail or ship then. */
   readonly contact: {

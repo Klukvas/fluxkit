@@ -653,6 +653,7 @@ describe("account menu of the account pages (side menu on desktop, tabs on a pho
       ["/uk/account", "§nav.account.overview"],
       ["/uk/account/orders", "§nav.account.orders"],
       ["/uk/account/profile", "§nav.account.profile"],
+      ["/uk/account/addresses", "§savedAddresses.title"],
       ["/uk/account/data", "§nav.account.privacy"],
     ]);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
@@ -668,6 +669,7 @@ describe("account menu of the account pages (side menu on desktop, tabs on a pho
   it("marks the overview only on /account itself and each section on its own pages", () => {
     expect(currentAccountLink("/account")).toBe("/account");
     expect(currentAccountLink("/account/profile")).toBe("/account/profile");
+    expect(currentAccountLink("/account/addresses")).toBe("/account/addresses");
     expect(currentAccountLink("/account/data")).toBe("/account/data");
     expect(currentAccountLink("/account/orders")).toBe("/account/orders");
     expect(currentAccountLink("/account/ordersx")).toBeNull();

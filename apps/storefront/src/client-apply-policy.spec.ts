@@ -23,6 +23,8 @@ describe("client:apply policy and rollback (real script)", () => {
     "apps/storefront/src/app/page.tsx",
     "apps/storefront/src/lib/cart-store.ts",
     "apps/storefront/src/config/arbitrary.ts",
+    "apps/storefront/src/config/checkout.ts",
+    "apps/storefront/src/components/checkout-page.tsx",
   ])("refuses non-design source writes with a policy diagnostic (%s)", (path) => {
     const repo = repository();
     write(repo, path);
@@ -34,6 +36,18 @@ describe("client:apply policy and rollback (real script)", () => {
       `Refused replacement outside the replaceable allowlist: ${path}`,
     );
     expect(result.status).toBe(1);
+  });
+
+  it("allows replacing the checkout preference without opening other checkout files", () => {
+    const path = "apps/storefront/src/config/checkout-preferences.ts";
+    const repo = repository(false);
+    write(repo, path);
+    write(repo, `clients/sample/files/${path}`, "client");
+    manifest(repo, { name: "sample", replaces: { [path]: base }, removes: { [removed]: base } });
+    commit(repo);
+    const result = run(repo, "sample");
+    expect(result.status, result.output).toBe(0);
+    expect(readFileSync(join(repo, path), "utf8")).toBe("client");
   });
 
   it.each([

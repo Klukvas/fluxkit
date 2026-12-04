@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: RouteProps): Promise<Metadata
 
 /**
  * Shell only. The verification token lives in the URL fragment (`#t=...`), which the browser never sends to a server:
- * the page reads it in the browser, removes it from the address bar and sends it only in the body of the confirm call.
+ * the page scrubs it in the browser and keeps it in memory through sign-in. Only the signed-in confirm call sends it.
  * The route gets `Referrer-Policy: no-referrer` from `next.config.ts`.
  */
 export default async function Route({ params }: RouteProps) {

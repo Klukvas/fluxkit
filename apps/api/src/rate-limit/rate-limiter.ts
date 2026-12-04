@@ -47,6 +47,7 @@ export const RATE_LIMITS = Object.freeze({
   paymentResync: { maxAttempts: 30, windowMinutes: 10 },
   // ADR 0033 decision 13 (plan section 7): the self-service export per customer, counted by the service (5 a day); the
   // admin export of a request's subject per signed-in admin user.
+  accountAddressWrite: { maxAttempts: 30, windowMinutes: 10 },
   dataExport: { maxAttempts: 5, windowMinutes: 24 * 60 },
   privacyExport: { maxAttempts: 30, windowMinutes: 60 },
   // ADR 0033 decision 13: the account deletion per customer, counted by the service (password guessing on a stolen session).
@@ -112,6 +113,7 @@ export const RATE_LIMIT_SUBJECTS: Readonly<Record<RateLimitName, RateLimitSubjec
     paymentStatus: "clientAddress",
     paymentRefund: "adminUser",
     paymentResync: "adminUser",
+    accountAddressWrite: "account",
     dataExport: "account",
     privacyExport: "adminUser",
     accountDelete: "account",

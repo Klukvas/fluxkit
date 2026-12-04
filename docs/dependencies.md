@@ -107,7 +107,7 @@ Decision (owner, 2026-10-14): both approved. `@img/sharp-libvips-*` (LGPL-3.0-or
 third-party notices with every client delivery (to be generated in CI, plan step 8). Any other LGPL/GPL-family or CC-BY package needs its own approval.
 
 ## Added in storefront plan step 8 (end-to-end tests)
-Approved by the owner 2026-10-18 (quiz, recommended answers): `@playwright/test` as a devDependency of `apps/storefront`, Chromium only, the root script `pnpm test:e2e` and the CI job `e2e`. NOT approved and not added: `@axe-core/playwright`. Approved by the owner on 2026-10-19 (admin UI plan, owner answer 7) and added in step 11: the same `@playwright/test` 1.56.1 as a devDependency of `apps/admin` for the separate admin suite `apps/admin/e2e`; the root `pnpm test:e2e` and the CI job `e2e` run both suites.
+Approved by the owner 2026-10-18 (quiz, recommended answers): `@playwright/test` as a devDependency of `apps/storefront`, Chromium only, the root script `pnpm test:e2e` and the CI job `e2e`. NOT approved and not added: `@axe-core/playwright`. Approved by the owner on 2026-10-19 (admin UI plan, owner answer 7) and added in step 11: the same `@playwright/test` 1.56.1 as a devDependency of `apps/admin` for the separate admin suite `apps/admin/e2e`; the root `pnpm test:e2e` runs both suites, and since 2026-12-02 CI runs them as two parallel jobs `e2e-storefront` and `e2e-admin` (the CI job `e2e` was split).
 
 | Item | Fact |
 |---|---|

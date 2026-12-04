@@ -289,3 +289,8 @@ Pure rules for personal data (privacy plan step 3): no I/O; the clock and the ra
 ## COD payout binding (PR3b)
 - `src/shipping/provider-port.ts` and `cash-on-delivery.ts` — optional capability route, cap and profile requirements, and the optional exact-profile accessor on a COD create request. Ordinary provider contracts still take only money.
 - `src/payments/cod-eligibility.ts` — common discovery and placement rules, including route support, provider cap and a required missing profile. `src/privacy/anonymisation.ts` — keep the internal order pin while clearing shopper data.
+
+## Saved customer delivery addresses (ADR 0069)
+
+- `src/customers/saved-address.ts` — place-only validation and deterministic identity, method-fit rules and default ordering; does not hash, resolve carriers or write data.
+- `src/privacy/export.ts` — separate v1 saved-address projection, with no recipient details, internal IDs, carrier refs or hash.

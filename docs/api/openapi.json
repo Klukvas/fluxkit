@@ -4131,6 +4131,1021 @@
         "tags": ["store"]
       }
     },
+    "/store/account/addresses": {
+      "get": {
+        "operationId": "SavedAddressController_list",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address book, default first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["address"]
+                              },
+                              "address": {
+                                "type": "object",
+                                "properties": {
+                                  "countryCode": {
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  },
+                                  "line1": {
+                                    "type": "string"
+                                  },
+                                  "line2": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["countryCode", "city", "line1"],
+                                "additionalProperties": false
+                              },
+                              "pickupPoint": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [null]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "kind",
+                              "address",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["pickup_point"]
+                              },
+                              "address": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [null]
+                              },
+                              "pickupPoint": {
+                                "type": "object",
+                                "properties": {
+                                  "providerCode": {
+                                    "type": "string"
+                                  },
+                                  "providerRef": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["branch", "locker"]
+                                  },
+                                  "cityRef": {
+                                    "type": "string"
+                                  },
+                                  "cityName": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "countryCode": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "providerCode",
+                                  "providerRef",
+                                  "number",
+                                  "kind",
+                                  "cityRef",
+                                  "cityName",
+                                  "description",
+                                  "countryCode"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "kind",
+                              "address",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991,
+                      "example": 20
+                    },
+                    "pickupProviders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["code", "title"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "courierCountries": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      },
+                      "description": "Sorted unique country codes of active courier methods, independent of the cart."
+                    }
+                  },
+                  "required": ["items", "limit", "pickupProviders", "courierCountries"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List my saved delivery addresses and offered pickup providers",
+        "tags": ["store"]
+      },
+      "post": {
+        "description": "A duplicate returns saved_address_duplicate with existingId; a full book returns saved_address_limit. Pickup entries must use an offered provider.",
+        "operationId": "SavedAddressController_create",
+        "parameters": [
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["address"]
+                      },
+                      "address": {
+                        "type": "object",
+                        "properties": {
+                          "countryCode": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "type": "string"
+                          },
+                          "postalCode": {
+                            "type": "string"
+                          },
+                          "line1": {
+                            "type": "string"
+                          },
+                          "line2": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["countryCode", "city", "line1"],
+                        "additionalProperties": false
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["kind", "address"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["pickup_point"]
+                      },
+                      "providerCode": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                      },
+                      "pickupPointRef": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["kind", "providerCode", "pickupPointRef"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The saved address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["address"]
+                        },
+                        "address": {
+                          "type": "object",
+                          "properties": {
+                            "countryCode": {
+                              "type": "string"
+                            },
+                            "region": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "postalCode": {
+                              "type": "string"
+                            },
+                            "line1": {
+                              "type": "string"
+                            },
+                            "line2": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["countryCode", "city", "line1"],
+                          "additionalProperties": false
+                        },
+                        "pickupPoint": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["pickup_point"]
+                        },
+                        "address": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        },
+                        "pickupPoint": {
+                          "type": "object",
+                          "properties": {
+                            "providerCode": {
+                              "type": "string"
+                            },
+                            "providerRef": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["branch", "locker"]
+                            },
+                            "cityRef": {
+                              "type": "string"
+                            },
+                            "cityName": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "countryCode": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "providerCode",
+                            "providerRef",
+                            "number",
+                            "kind",
+                            "cityRef",
+                            "cityName",
+                            "description",
+                            "countryCode"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Add a saved delivery address",
+        "tags": ["store"]
+      }
+    },
+    "/store/account/addresses/{id}": {
+      "patch": {
+        "operationId": "SavedAddressController_patch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "address": {
+                        "type": "object",
+                        "properties": {
+                          "countryCode": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "type": "string"
+                          },
+                          "postalCode": {
+                            "type": "string"
+                          },
+                          "line1": {
+                            "type": "string"
+                          },
+                          "line2": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["countryCode", "city", "line1"],
+                        "additionalProperties": false
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["address"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "providerCode": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                      },
+                      "pickupPointRef": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["providerCode", "pickupPointRef"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["isDefault"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["address"]
+                        },
+                        "address": {
+                          "type": "object",
+                          "properties": {
+                            "countryCode": {
+                              "type": "string"
+                            },
+                            "region": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "postalCode": {
+                              "type": "string"
+                            },
+                            "line1": {
+                              "type": "string"
+                            },
+                            "line2": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["countryCode", "city", "line1"],
+                          "additionalProperties": false
+                        },
+                        "pickupPoint": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["pickup_point"]
+                        },
+                        "address": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        },
+                        "pickupPoint": {
+                          "type": "object",
+                          "properties": {
+                            "providerCode": {
+                              "type": "string"
+                            },
+                            "providerRef": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["branch", "locker"]
+                            },
+                            "cityRef": {
+                              "type": "string"
+                            },
+                            "cityName": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "countryCode": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "providerCode",
+                            "providerRef",
+                            "number",
+                            "kind",
+                            "cityRef",
+                            "cityName",
+                            "description",
+                            "countryCode"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Edit a saved delivery address without changing its kind, or make it the default",
+        "tags": ["store"]
+      },
+      "delete": {
+        "operationId": "SavedAddressController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The address was removed."
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete a saved delivery address and promote a default when needed",
+        "tags": ["store"]
+      }
+    },
     "/store/account/password-reset": {
       "post": {
         "description": "Always the same `202 {}`, with the same headers and no sooner than 400 ms after the request arrived, whether or not an account has this email, is active or is locked: an active account gets a mail with a link valid 60 minutes (`{STOREFRONT_PUBLIC_URL}/{locale}/account/reset-password#t=<token>`), an unknown address gets nothing. At most 3 links per account per hour (over it: the same answer, no mail); while another request holds the account longer than 200 ms, the same answer and no mail. `locale` (one of `LOCALES`) is the language of the mail. 400 only for a malformed email or locale; 429 per client address and per requested email. Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
@@ -4336,7 +5351,7 @@
     },
     "/store/account/verify-email": {
       "post": {
-        "description": "Sets `emailVerified`. Every token problem is the same 400 `validation_failed` at `token` with code `invalid_or_expired`; a link of a customer who is already verified answers 204 again. Shares the per-address limit with the reset confirmation. Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
+        "description": "Requires the session of the account the token was issued to, and sets `emailVerified`. Signed-out callers get 401 before the delivery and rate-limit checks. A token of another account or any other token problem is 400 `validation_failed` at `token` with code `invalid_or_expired`. A used token for the same account answers 204 again only after session-bound verification. Shares the per-address limit with reset confirmation. Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
         "operationId": "AccountEmailController_verifyEmail",
         "parameters": [
           {
@@ -4374,6 +5389,16 @@
           },
           "400": {
             "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4429,7 +5454,7 @@
     },
     "/store/account/verify-email/resend": {
       "post": {
-        "description": "The mail is in `DEFAULT_LOCALE`; the link is valid 48 hours and the older link stops working. 409 `rule_violation` `already_verified` for a verified address; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
+        "description": "The mail is in `DEFAULT_LOCALE`; the link is valid 48 hours and the older link stops working. 409 `rule_violation` `already_verified` after confirmation in a session; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
         "operationId": "AccountEmailController_resendVerification",
         "parameters": [
           {
@@ -4559,6 +5584,139 @@
                       "type": "object",
                       "additionalProperties": {}
                     },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["address"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "address": {
+                                "type": "object",
+                                "properties": {
+                                  "countryCode": {
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  },
+                                  "line1": {
+                                    "type": "string"
+                                  },
+                                  "line2": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["countryCode", "city", "line1"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "address"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["pickup_point"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "pickupPoint": {
+                                "type": "object",
+                                "properties": {
+                                  "providerCode": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["branch", "locker"]
+                                  },
+                                  "cityName": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "providerCode",
+                                  "number",
+                                  "kind",
+                                  "cityName",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
                     "orders": {
                       "type": "array",
                       "items": {
@@ -4633,6 +5791,7 @@
                     "generatedAt",
                     "subject",
                     "account",
+                    "addresses",
                     "orders",
                     "mail",
                     "emailSuppressions",
@@ -10894,6 +12053,10 @@
                     "type": "string",
                     "pattern": "^[a-z][a-z0-9_]{0,63}$"
                   },
+                  "saveAddress": {
+                    "description": "Remember the delivery place for a signed-in customer. Omitted or false does not save. Ignored for guests; only physical deliveries are saved.",
+                    "type": "boolean"
+                  },
                   "phone": {
                     "type": "string"
                   },
@@ -13742,7 +14905,7 @@
     },
     "/store/orders/lookup": {
       "post": {
-        "description": "404 for an unknown number, a wrong or expired token and an order of a signed-in customer alike.",
+        "description": "A valid guest token still works after attachment to an account. Unknown numbers, invalid or expired tokens and orders placed while signed in all answer 404.",
         "operationId": "StoreOrdersController_lookup",
         "parameters": [
           {
@@ -18706,14 +19869,14 @@
     },
     "/admin/orders": {
       "get": {
-        "description": "Summaries only (no addresses). `placedFrom` is inclusive, `placedTo` exclusive. `q` is an order number (the way a person types it) or an exact email; nothing matches by prefix. `customerId` is the exact id of the customer account that placed the order; every filter combines (AND).",
+        "description": "Summaries only (no addresses). `placedFrom` is inclusive, `placedTo` exclusive. `q` is an order number (the way a person types it) or an exact email; nothing matches by prefix. `customerId` is the exact id of the current owner, including attached guest orders. Every filter combines (AND).",
         "operationId": "AdminOrdersController_list",
         "parameters": [
           {
             "name": "customerId",
             "required": false,
             "in": "query",
-            "description": "Only the orders placed by this customer account (guest orders never match).",
+            "description": "Only orders currently owned by this customer account, including attached guest orders.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18860,7 +20023,7 @@
                           },
                           "customerId": {
                             "nullable": true,
-                            "description": "Null for a guest order and for an order whose customer account was deleted.",
+                            "description": "Null when the order has no current customer account.",
                             "type": "string",
                             "format": "uuid"
                           },
@@ -19168,9 +20331,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -21026,9 +22195,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -22910,9 +24085,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -24760,9 +25941,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -26660,9 +27847,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -28537,9 +29730,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -30415,9 +31614,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -49163,6 +50368,139 @@
                       "type": "object",
                       "additionalProperties": {}
                     },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["address"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "address": {
+                                "type": "object",
+                                "properties": {
+                                  "countryCode": {
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  },
+                                  "line1": {
+                                    "type": "string"
+                                  },
+                                  "line2": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["countryCode", "city", "line1"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "address"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["pickup_point"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "pickupPoint": {
+                                "type": "object",
+                                "properties": {
+                                  "providerCode": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["branch", "locker"]
+                                  },
+                                  "cityName": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "providerCode",
+                                  "number",
+                                  "kind",
+                                  "cityName",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
                     "orders": {
                       "type": "array",
                       "items": {
@@ -49237,6 +50575,7 @@
                     "generatedAt",
                     "subject",
                     "account",
+                    "addresses",
                     "orders",
                     "mail",
                     "emailSuppressions",
@@ -64582,7 +65921,10 @@
               "shipping_provider_unavailable",
               "payment_provider_unavailable",
               "search_unavailable",
-              "discount_unavailable"
+              "discount_unavailable",
+              "saved_address_duplicate",
+              "saved_address_limit",
+              "shipping_provider_not_offered"
             ]
           },
           "detail": {
@@ -64605,6 +65947,11 @@
           "rule": {
             "type": "string",
             "description": "Core rule code of a rule_violation or invalid_transition."
+          },
+          "existingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The existing entry of a saved_address_duplicate problem."
           },
           "cart": {
             "type": "object",

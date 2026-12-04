@@ -1,3 +1,4 @@
+import { attachOrderForTest } from "../test/attach-order-for-test.js";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -418,6 +419,20 @@ describe("store orders: guest lookup and cancel, customer history (real app, rea
   });
 
   describe("POST /store/orders/cancel", () => {
+    it("keeps lookup and cancellation available to the guest link of an attached order", async () => {
+      const placed = await guestOrder();
+      const order = await orderRow(pool, placed.number);
+      const account = await createTestCustomer(db, { email: order.email, password: PASSWORD });
+      customers.push(account.id);
+      await attachOrderForTest(pool, order.id, account.id, clock.now());
+      const open = await lookup(visitor, placed.number, placed.token);
+      expect(open.status).toBe(200);
+      const cancelled = await cancel(visitor, placed.number, placed.token);
+      expect(cancelled.status).toBe(200);
+      expect(cancelled.body.status).toBe("cancelled");
+      expect((await orderRow(pool, placed.number)).customer_id).toBe(account.id);
+    });
+
     it("cancels an unpaid order: stock is released, the journal and the event record it, the response shows it", async () => {
       const placed = await guestOrder(3);
       expect(await reservedOf(placed.variantId)).toBe(3);

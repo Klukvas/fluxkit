@@ -7,6 +7,7 @@ import enOverrides from "../messages-overrides/en.json";
 import ukOverrides from "../messages-overrides/uk.json";
 import { CUSTOM_NAMESPACE, type MessageArea } from "./areas";
 import enAccount from "./en/account.json";
+import enSavedAddresses from "./en/saved-addresses.json";
 import enCart from "./en/cart.json";
 import enCatalog from "./en/catalog.json";
 import enCheckout from "./en/checkout.json";
@@ -20,6 +21,7 @@ import enProduct from "./en/product.json";
 import enSearch from "./en/search.json";
 import enShell from "./en/shell.json";
 import ukAccount from "./uk/account.json";
+import ukSavedAddresses from "./uk/saved-addresses.json";
 import ukCart from "./uk/cart.json";
 import ukCatalog from "./uk/catalog.json";
 import ukCheckout from "./uk/checkout.json";
@@ -56,6 +58,7 @@ export const MESSAGE_FILES: Record<Locale, Record<MessageArea, Messages>> = {
     order: ukOrder,
     payment: ukPayment,
     account: ukAccount,
+    "saved-addresses": ukSavedAddresses,
     errors: ukErrors,
     legal: ukLegal,
     pages: ukPages,
@@ -71,6 +74,7 @@ export const MESSAGE_FILES: Record<Locale, Record<MessageArea, Messages>> = {
     order: enOrder,
     payment: enPayment,
     account: enAccount,
+    "saved-addresses": enSavedAddresses,
     errors: enErrors,
     legal: enLegal,
     pages: enPages,

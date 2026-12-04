@@ -50,3 +50,9 @@ Typed clients for the public store API (`createStoreClient`) and the admin API (
 
 ## COD payout metadata (PR3b)
 - `src/admin-types/shipping.ts` and `src/testing/admin-shapes/shipping.ts` — optional response-only `codBankProfile` for staff. `src/admin-types/orders.ts` and `src/testing/admin-shapes/orders.ts` — optional derived blocked profile list. `src/types/payment-methods.ts` — public discovery reason `cod_profile_missing`. OpenAPI contract specs compare both provider settings verbs and the public reason set.
+
+## Saved customer delivery addresses (ADR 0069)
+
+- `src/types/addresses.ts` and `src/client.ts` — address-book operations and typed request/response data, including the reduced export projection.
+- `src/testing/store-shapes/addresses.ts` — body and response fixtures matching OpenAPI; also reused by admin export tests.
+- `src/types/orders.ts` — optional `saveAddress` checkout intent.

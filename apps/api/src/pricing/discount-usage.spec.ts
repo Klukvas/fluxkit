@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Transaction } from "../common/transaction.js";
+import * as schema from "../database/schema/index.js";
+import { GuestOrderAttach } from "../orders/guest-order-attach.js";
 import { requireTestDatabaseUrl } from "../test/env.js";
+import { FakeClock } from "../test/fake-clock.js";
 import { ensureMigrated } from "../test/migrate.js";
 import { insertCustomerRow, insertDiscountedOrder } from "../test/order-discount-rows.js";
 import { inRolledBackConnection } from "../test/rolled-back-db.js";
@@ -106,6 +110,52 @@ describe("discount usage port and caps (real Postgres, rolled back; owner answer
       expect(await usage.limitFacts(SOURCE, randomUUID())).toEqual({
         totalUses: 0,
         maxUsesByOneCustomer: 0,
+      });
+    });
+  });
+
+  it("counts attached guest redemptions toward the total but not a new per-customer limit", async () => {
+    await inRolledBackConnection(pool, async (client, db) => {
+      const definitionId = randomUUID();
+      const guestEmail = `discount-usage-${randomUUID()}@example.test`;
+      const customerId = await insertCustomerRow(client, guestEmail);
+      const clock = new FakeClock();
+      const attach = new GuestOrderAttach(drizzle(pool, { schema }), clock);
+      for (let index = 0; index < 2; index += 1) {
+        await insertDiscountedOrder(client, {
+          sourceId: definitionId,
+          guestEmail,
+        });
+      }
+      await client.query(
+        "update customer set email_verified_at = $2, email_confirmed_in_session_at = $2 where id = $1",
+        [customerId, clock.now()],
+      );
+      expect(await attach.attachGuestOrders(db, customerId, "verification")).toBe(2);
+
+      const usage = createDiscountUsagePort(db).port;
+      const canPlace = (totalUses: number) =>
+        checkDiscountUsageCaps(usage, {
+          mode: "placement",
+          transaction: db,
+          source: SOURCE,
+          definitionId,
+          customerId,
+          limits: { totalUses, usesPerCustomer: 1 },
+        });
+
+      expect(await usage.limitFacts(SOURCE, definitionId)).toEqual({
+        totalUses: 2,
+        maxUsesByOneCustomer: 0,
+      });
+      expect(await canPlace(3)).toEqual({ ok: true });
+
+      await insertDiscountedOrder(client, { sourceId: definitionId, customerId });
+      expect(await canPlace(3)).toEqual({ ok: false, reason: "total_limit_reached" });
+      expect(await canPlace(4)).toEqual({ ok: false, reason: "customer_limit_reached" });
+      expect(await usage.limitFacts(SOURCE, definitionId)).toEqual({
+        totalUses: 3,
+        maxUsesByOneCustomer: 1,
       });
     });
   });

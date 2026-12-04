@@ -466,11 +466,9 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
         join("components", "use-fragment-token.ts"),
       ].sort(),
     );
-    // The scrub keeps the history entry's own state and never writes the fragment back.
+    // Next's native-history integration preserves its own routing state without keeping the fragment.
     const lib = sources.find((file) => file.path === join("lib", "fragment-token.ts"));
-    expect(code(lib?.text ?? "")).toMatch(
-      /replaceState\(win\.history\.state, "", `\$\{pathname\}\$\{search\}`\)/,
-    );
+    expect(code(lib?.text ?? "")).toMatch(/replaceState\(null, "", `\$\{pathname\}\$\{search\}`\)/);
   });
 
   it("sends a link's token only through the confirm calls of one module, in the body (never in a URL)", () => {
@@ -488,15 +486,13 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
         name,
       ).toEqual([join("lib", "account-email-flows.ts")]);
     }
-    // The only template literal that holds a token is the in-memory map key of the settled confirmations.
+    // A verification token is never interpolated into a location or other template.
     const templates = tokenFiles.flatMap((file) =>
       [...code(file.text).matchAll(/`[^`]*\$\{token\}[^`]*`/g)].map(
         (match) => `${file.path}: ${match[0]}`,
       ),
     );
-    expect(templates).toEqual([
-      `${join("lib", "account-email-flows.ts")}: \`confirmEmail:\${token}\``,
-    ]);
+    expect(templates).toEqual([]);
     for (const file of tokenFiles) {
       // No navigation, link or history call may take the token.
       expect(code(file.text), file.path).not.toMatch(

@@ -34,6 +34,7 @@ export const REPLACEABLE = [
   "apps/admin/src/messages-overrides/uk.json",
   "apps/admin/src/messages-overrides/en.json",
   "apps/storefront/src/config/home.ts",
+  "apps/storefront/src/config/checkout-preferences.ts",
   "packages/theme/src/email-theme.ts",
   "packages/theme/src/theme-color.ts",
   "seeds/src/index.ts",
@@ -71,6 +72,9 @@ export const REMOVABLE = [
   "apps/storefront/e2e/tests/design-b.e2e.ts",
   "apps/storefront/e2e/tests/home-banners.e2e.ts",
   "apps/storefront/e2e/tests/playful-home.e2e.ts",
+  // Pin the template's demo delivery copy.
+  "apps/storefront/src/components/shop-pages-demo-copy.upstream.spec.tsx",
+  "apps/storefront/e2e/tests/shop-pages-demo-copy.e2e.ts",
 ];
 // Mirror excluded source paths from .dockerignore; never accept an overlay Docker would omit.
 const DOCKER_IGNORED = [
