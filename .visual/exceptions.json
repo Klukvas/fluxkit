@@ -21,7 +21,7 @@
     "page": "cart",
     "selector": "cart.checkout-bar",
     "property": "screenshot",
-    "reason": "PR 261 (plan 2026-11-11-improve-ui-uk-cart-checkout-label): the uk checkout link reads \"Оформлення\" instead of \"Оформити замовлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
+    "reason": "UI audit plan D (owner decision 2026-12-04): the uk cart checkout link reads \"Оформити замовлення\" instead of \"Оформлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
   },
   {
     "page": "*",
@@ -2954,7 +2954,7 @@
     "page": "checkout",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Phone country picker PR (replaces the checkout-sections PR's reason for the same frame, which already masked the page for the one-open sections): the phone hint line (\"start with + and its country code\") is removed and the +380 prefix becomes the flag-and-code picker, so everything below the phone moves up one line and the page gets shorter; a height change can only be declared on page.body (e2e README, Visual comparison); computed styles stay guarded"
+    "reason": "UI audit plan D: the uk place-order button reads \"Підтвердити замовлення\" instead of \"Оформити замовлення\" and grows wider (the button sits at the end of the page, so only a page mask can declare a box that changes width); computed styles are recorded as usual and show no difference"
   },
   {
     "page": "en-register",
@@ -3131,5 +3131,11 @@
     "selector": "form.password",
     "property": "padding-right",
     "reason": "close-icon/password-eye PR: the password field gains end padding (12px to 48px) so typed text never runs under the show/hide toggle drawn inside it; its height and every other style are unchanged"
+  },
+  {
+    "page": "en-register",
+    "selector": "button.primary",
+    "property": "screenshot",
+    "reason": "UI audit plan D: the en registration submit reads \"Create an account\" instead of \"Create account\" (full-width button, same box); computed styles stay identical"
   }
 ]
