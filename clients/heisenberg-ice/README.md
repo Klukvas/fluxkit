@@ -33,7 +33,7 @@ token rules, not on a documented contract (see candidate core improvements).
 
 The overlay updates the following storefront copy in uk and en (owner decision, 2026-12-04) for city courier or pickup and Nova Post across Ukraine.
 
-- `messages-overrides/`: `trust.delivery`, `shopPages.delivery.summary` (product note), `shopPages.delivery.methods.courier.{method,time,cost}`,
+- `messages-overrides/`: `trust.delivery`, `shopPages.delivery.description`, `shopPages.delivery.summary` (product note), `shopPages.delivery.methods.courier.{method,time,cost}`,
   `shopPages.delivery.methods.note`, `shopPages.delivery.tracking.body`, `shopPages.faq.delivery.{question,answer}` and `shopPages.about.who.body`.
 - `messages-extra/`: `custom.deliverySteps.deliver.text` (home delivery strip).
 

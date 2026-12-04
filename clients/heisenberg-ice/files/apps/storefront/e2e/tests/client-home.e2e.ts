@@ -37,7 +37,7 @@ const COPY = {
     facts: ["Замовлення на сайті", "Доставка", "Для закладів"],
     details: [
       "Лід і витратні матеріали в одному кошику.",
-      "По місту — кур’єр або самовивіз, по Україні — Нова пошта.",
+      "У місті — кур’єр або самовивіз; по Україні — Нова пошта.",
       "Кав’ярні, бари, ресторани й кейтеринг.",
     ],
   },
@@ -52,11 +52,11 @@ const DELIVERY_COPY = {
       "In the city, we deliver by courier or you can pick up your order. Across Ukraine, we ship with Nova Post.",
   },
   uk: {
-    method: "По місту — кур’єром або самовивіз; по Україні — Новою поштою",
+    method: "У місті — кур’єр або самовивіз; по Україні — Нова пошта",
     time: "Залежить від способу доставки",
     question: "Як ви доставляєте замовлення?",
     answer:
-      "По місту доставляємо кур’єром або можна забрати замовлення самостійно. По Україні відправляємо Новою поштою.",
+      "У місті доставляємо кур’єром, або ви можете забрати замовлення самі. По Україні відправляємо Новою поштою.",
   },
 } as const;
 
@@ -129,7 +129,7 @@ for (const locale of ["en", "uk"] as const) {
       .click();
     const table = page.getByRole("main").getByRole("table");
     await expect(table.getByRole("rowheader")).toHaveText(copy.method);
-    await expect(table.getByRole("cell", { name: copy.time })).toBeVisible();
+    await expect(table.getByRole("cell", { name: copy.time, exact: true })).toBeVisible();
 
     await page.goto(`/${locale}/faq`);
     await page.locator("summary", { hasText: copy.question }).click();
