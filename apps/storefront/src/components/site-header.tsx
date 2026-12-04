@@ -308,12 +308,11 @@ export function SiteHeader({
   });
   const context: HeaderContext = { locale, t, themeMode };
   const row = (
-    <Container className="fk-header-row">
-      {[...blocks.map((view) => block(view, context)), <NavigationPendingBar key="pending" />]}
-    </Container>
+    <Container className="fk-header-row">{blocks.map((view) => block(view, context))}</Container>
   );
   // The `header.top` slot (`config/slots.tsx`) before the row is omitted entirely when empty.
   const top = renderSlot("header.top", { locale, t }, slots);
+  // The pending bar is the header's own last child, so it sits at the header's lower edge whatever a client puts in the row.
   return (
     <header className="fk-site-header">
       {top === null ? (
@@ -324,6 +323,7 @@ export function SiteHeader({
           {row}
         </>
       )}
+      <NavigationPendingBar />
     </header>
   );
 }

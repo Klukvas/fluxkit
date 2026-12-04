@@ -108,16 +108,19 @@
    * component change.
    */
   .fk-site-header {
-    @apply relative border-b border-border bg-background max-lg:sticky max-lg:top-0 max-lg:z-30 xl:[container-type:inline-size];
+    @apply relative border-b border-border bg-background max-lg:sticky max-lg:top-0 max-lg:z-30;
     padding-top: env(safe-area-inset-top, 0);
   }
+  /*
+   * A direct child of `.fk-site-header`. Below lg the header is sticky, so the bar sits at its lower edge, always in view.
+   * From lg the header scrolls away with the page, so the bar is pinned to the top of the viewport instead.
+   */
   .fk-navigation-pending {
     @apply pointer-events-none absolute inset-x-0 top-full z-10 h-0.5 overflow-hidden bg-primary;
-    /* At xl the row is positioned for the category picker. Span the header, not the narrower row. */
-    @variant xl {
-      inset: 100% auto auto 50%;
-      width: 100cqw;
-      translate: -50% 0;
+  }
+  @media (width >= 64rem) {
+    .fk-navigation-pending {
+      @apply fixed top-0 z-40;
     }
   }
   @media (prefers-reduced-motion: no-preference) {

@@ -97,6 +97,10 @@ test("the shell reveals delayed product navigation and clears it on commit", asy
     await product.click();
     await expect.poll(gate.responseReady).toBe(true);
     await expect(bar).toBeInViewport({ ratio: 0.9 });
+    // From lg the header is not sticky: the bar must stay in view on a page scrolled past the header.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(bar).toBeInViewport({ ratio: 0.9 });
     await expect(main).toHaveAttribute("aria-busy", "true");
     await expect(product).toBeVisible();
     // UX contract is 200 ms, with a small allowance for the DOM observer scheduling on CI.
