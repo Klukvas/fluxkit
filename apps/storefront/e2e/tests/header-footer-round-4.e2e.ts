@@ -215,6 +215,8 @@ test.describe("desktop", () => {
     );
     const contacts = footer.getByRole("heading", { level: 2, name: "Contacts", exact: true });
     await expect(contacts).toBeVisible();
+    // Measure the settled layout: the home page's later sections load after hydration and move the footer (ADR 0048).
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     // Side by side from `lg`: one row of columns.
     const [shopBox, legalBox, contactsBox] = await Promise.all([
       box(shop),
@@ -483,6 +485,9 @@ test.describe("phone", () => {
     await expect(menu).toBeFocused();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
 
+    // The home page's later sections load after hydration (`aria-busy`, ADR 0048) and push the footer down by about 3000 px
+    // on a phone: measured before they land, the two columns can be read from two different layouts (CI, PR 426).
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     const footer = page.getByRole("contentinfo");
     const shop = await box(footer.getByRole("navigation", { name: "Customer service" }));
     const legal = await box(footer.getByRole("navigation", { name: "Legal", exact: true }));
