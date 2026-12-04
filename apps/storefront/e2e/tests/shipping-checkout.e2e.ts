@@ -86,7 +86,7 @@ test("a flat-rate courier order: the total on the page is the total of the order
   expect(sent.shipping).toEqual({ methodCode: `courier_${String(testInfo.retry)}` });
 
   const totals = page.getByRole("region", { name: "Totals" });
-  await expect(rowValue(totals, "Shipping")).toHaveText(uah(5000));
+  await expect(rowValue(totals, "Delivery")).toHaveText(uah(5000));
   await expect(rowValue(totals, "Total")).toHaveText(uah(expectedTotal));
   const deliverySection = page.getByRole("region", { name: "Delivery" });
   await expect(deliverySection).toContainText("Courier");
@@ -251,7 +251,7 @@ test("a store pickup needs no address and is free; the order page says Free", as
   await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
-  await expect(rowValue(page.getByRole("region", { name: "Totals" }), "Shipping")).toHaveText(
+  await expect(rowValue(page.getByRole("region", { name: "Totals" }), "Delivery")).toHaveText(
     "Free",
   );
   await expect(page.getByRole("region", { name: "Delivery" })).toContainText(

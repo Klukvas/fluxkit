@@ -26,7 +26,7 @@
   "product.addToCart": "Додати до кошика",
   "productReady.noScript": "Щоб додати товар до кошика, увімкніть JavaScript у браузері.",
   "productChoice.selected": "Обрано: {values}",
-  "product.adding": "Додаємо до кошика",
+  "product.adding": "Додаємо до кошика…",
   "product.added": "Додано до кошика.",
   "product.card.chooseOptions": "Обрати варіант",
   "product.card.chooseShort": "Варіанти",
