@@ -67,6 +67,9 @@ What goes into `files/` (the design delta only):
 Template e2e specs are never replaced. `guest-purchase` and the other functional specs stay the template's own. Kept: `fork-marker.upstream.spec.ts`
 (no `.fluxkit-fork` is written), the `header-footer-defaults` spec and folder (brand, header and footer stay the template's).
 
+Later allowlist addition for overlays that rewrite delivery copy: `apps/storefront/src/components/shop-pages-demo-copy.upstream.spec.tsx`
+and `apps/storefront/e2e/tests/shop-pages-demo-copy.e2e.ts`. See [Client folders](../customization.md#client-folders) for the current list.
+
 ## `FLUXKIT_CLIENT` and the script
 
 - Build time only, read by `scripts/client-apply.mjs` and the Dockerfile. Unset or empty: the script does nothing; the tree is the template.

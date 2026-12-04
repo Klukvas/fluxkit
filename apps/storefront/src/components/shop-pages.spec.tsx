@@ -90,35 +90,33 @@ describe("a shop page", () => {
   });
 
   it("draws the delivery rows and the size chart as tables with a caption, column and row headers", () => {
+    const methods = pageOf("delivery-and-payment").sections.find(
+      (section) => section.kind === "table",
+    );
     const delivery = render("delivery-and-payment");
     expect(delivery).toContain(
       '<caption class="sr-only">§shopPages.delivery.methods.caption</caption>',
     );
     expect(delivery.match(/<th scope="col"/g)).toHaveLength(3);
-    // One row per method the demo checkout really offers: the courier (UX round 2, batch 3A item 2).
-    expect(delivery.match(/<th scope="row"/g)).toHaveLength(1);
-    expect(delivery).toContain("§shopPages.delivery.methods.courier.cost");
-    expect(delivery).not.toMatch(/§shopPages\.delivery\.methods\.(branch|pickup)\./);
+    // One row header per configured row, in order (a client's rows as much as the demo's).
+    const configuredRowHeaders =
+      methods?.kind === "table"
+        ? methods.rows.map((row) => {
+            const [first] = row;
+            if (first === undefined) throw new Error("A delivery row without cells");
+            return "key" in first ? `§${first.key}` : first.value;
+          })
+        : [];
+    const renderedRowHeaders = [...delivery.matchAll(/<th scope="row"[^>]*>(.*?)<\/th>/g)].map(
+      (match) => match[1],
+    );
+    expect(configuredRowHeaders.length).toBeGreaterThan(0);
+    expect(renderedRowHeaders).toEqual(configuredRowHeaders);
     // A wide table scrolls in its own box, never the page.
     expect(delivery).toContain("overflow-x-auto");
     const sizes = render("size-guide");
     expect(sizes.match(/<th scope="row"/g)).toHaveLength(5);
     expect(sizes).toContain(">96–100<");
-  });
-
-  it("promises no delivery or payment method the demo checkout does not offer (no branch, locker, pickup or cash)", () => {
-    const delivery = shopPages.find((entry) => entry.slug === "delivery-and-payment");
-    const keys = Object.keys(uk).filter(
-      (key) => key.startsWith("shopPages.delivery.") || key.startsWith("shopPages.faq."),
-    );
-    expect(delivery).toBeDefined();
-    for (const messages of [uk, en] as Record<string, string>[]) {
-      for (const key of keys) {
-        expect(messages[key], key).not.toMatch(
-          /відділен|поштомат|самовивіз|післяплат|накладен|готівк|branch|locker|pickup|pick up|cash/i,
-        );
-      }
-    }
   });
 
   it("shows the FAQ as closed native disclosures, the question a heading inside the summary", () => {
