@@ -41,10 +41,10 @@
    * menu entry cost about 3 KB of that budget (2026-11-02). Keep the header markup small.
    */
   .fk-menu-item {
-    @apply flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+    @apply flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground underline-offset-4 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-muted aria-[current=page]:text-foreground aria-[current=page]:underline;
   }
   .fk-nav-link {
-    @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+    @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:underline;
   }
   /* The logo link, with the same focus ring as every other control (review A10: it showed the browser's default ring). A text
      logo takes the display face (`--fk-font-display`). Below `sm` it centres up to two lines in the touch target, clamped by
@@ -178,6 +178,9 @@
   .fk-footer-grid > div {
     @apply flex flex-col gap-1;
   }
+  .fk-footer-grid > div:has(> address) {
+    @apply col-span-2 lg:col-span-1;
+  }
   .fk-footer-grid h2 {
     @apply text-sm font-semibold text-foreground;
   }
@@ -185,9 +188,17 @@
   .fk-footer-grid address {
     @apply flex-col items-start gap-0;
   }
+  /* The links already stack here. Keep the break in the HTML for unstyled readers. */
+  .fk-footer-grid address > br {
+    display: none;
+  }
   .fk-footer-grid ul a,
   .fk-footer-grid address a {
     @apply whitespace-normal;
+  }
+  /* The contact row already has the container's end gutter below lg. Let its text use the full row. */
+  .fk-footer-grid address a {
+    @apply max-lg:pe-0;
   }
   .fk-footer-bottom {
     @apply flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border pt-4;
