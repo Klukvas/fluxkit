@@ -148,7 +148,7 @@ test("wide promo codes fit the stacked and two-column cart summaries", async ({
   shopper,
   admin,
 }, testInfo) => {
-  const suffix = codeOf("", testInfo.retry);
+  const suffix = codeOf(String(testInfo.repeatEachIndex), testInfo.retry);
   const code = "W".repeat(32 - suffix.length) + suffix;
   const shipping = `S${code.slice(1)}`;
   await admin.createCoupon(percentage(code, 1000));

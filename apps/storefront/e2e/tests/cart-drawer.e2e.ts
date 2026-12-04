@@ -95,6 +95,7 @@ test("the drawer's OK button clears the price-change notice", async ({ page, sho
     const notice = drawer.getByText("Price changed", { exact: true });
     await expect(notice).toBeVisible();
     await drawer.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(drawer.getByRole("status").filter({ hasText: "Prices accepted." })).toHaveCount(1);
     await expect(notice).toHaveCount(0);
   } finally {
     await admin.setPrice(product.id, variant.id, oldPrice);
