@@ -196,9 +196,10 @@ test("wide promo codes fit the stacked and two-column cart summaries", async ({
     ).toBe(0);
   }
 
-  // A shipping code has no merchandise discount row. Its long code appears in the status note instead.
+  // A shipping code has no merchandise discount row. Its long code appears in the status note instead (its wording
+  // depends on the delivery methods, which this test does not set up; only the wrapping matters here).
   await applyCode(group, shipping);
-  const note = page.getByText(`Код ${shipping}: знижку на доставку`, { exact: false });
+  const note = page.getByRole("status").filter({ hasText: new RegExp(`^Код ${shipping}\\b`) });
   await expect(note).toBeVisible();
   expect(await note.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
