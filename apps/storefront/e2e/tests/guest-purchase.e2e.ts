@@ -51,7 +51,7 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await expect(line).toContainText("Color: White");
   await expect(line).toContainText("Size: M");
 
-  await page.getByRole("link", { name: "Checkout" }).click();
+  await page.getByRole("link", { name: "Go to checkout", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   // The cart ships, so the address is asked for.
   await expect(page.getByLabel("Street and house number", { exact: true })).toBeAttached();

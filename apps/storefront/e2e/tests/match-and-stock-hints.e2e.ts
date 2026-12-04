@@ -118,8 +118,8 @@ test("999 of a variant with 22: the cart says so, blocks its checkout link, and 
   await expect(
     line.getByText("Not enough stock. Reduce the quantity or remove the item."),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Checkout" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Checkout" })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Go to checkout", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Go to checkout", exact: true })).toBeDisabled();
   await expect(
     page.getByText("Not enough stock for these items. Change them to continue:"),
   ).toBeVisible();
@@ -175,13 +175,13 @@ test("8 of a variant with 3: 'Only 3 available', the stepper caps at 3, and lowe
   await expect(
     page.getByRole("button", { name: "Increase quantity of Demo T-shirt" }),
   ).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Checkout" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Go to checkout", exact: true })).toBeDisabled();
 
   // One step down lands on the cap; the server's answer clears the hint (the server is the judge).
   await page.getByRole("button", { name: "Decrease quantity of Demo T-shirt" }).click();
   await expect(quantity).toHaveValue("3");
   await expect(line.getByText(/Only 3 available/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Checkout" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to checkout", exact: true })).toBeVisible();
   await expect(line.getByText("Only a few left", { exact: true })).toBeVisible();
 
   // A typed 5 is sent as typed (not clamped to the old hint) and the server's answer flags it again.
@@ -192,7 +192,7 @@ test("8 of a variant with 3: 'Only 3 available', the stepper caps at 3, and lowe
   await expect(quantity).toHaveValue("5");
 });
 
-test("Checkout pressed while a quantity saves that the server flags for stock: the focus lands on the reason (review m5)", async ({
+test("Go to checkout pressed while a quantity saves that the server flags for stock: the focus lands on the reason (review m5)", async ({
   page,
   shopper,
 }) => {
@@ -202,8 +202,8 @@ test("Checkout pressed while a quantity saves that the server flags for stock: t
   await waitForHydration(page);
   await page.getByRole("spinbutton", { name: "Quantity of Demo T-shirt" }).fill("50");
   // Pressed within the save delay: the link waits for the save, whose answer blocks the checkout.
-  await page.getByRole("link", { name: /Checkout|Saving/ }).click();
+  await page.getByRole("link", { name: /^(Go to checkout|Saving your changes…)$/ }).click();
   await expect(page).toHaveURL(/\/en\/cart$/);
-  await expect(page.getByRole("button", { name: "Checkout" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Go to checkout", exact: true })).toBeDisabled();
   await expect(page.locator("#cart-checkout-reason")).toBeFocused();
 });
