@@ -21,7 +21,7 @@
     "page": "cart",
     "selector": "cart.checkout-bar",
     "property": "screenshot",
-    "reason": "UI audit plan D (owner decision 2026-12-04): the uk cart checkout link reads \"Оформити замовлення\" instead of \"Оформлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
+    "reason": "UI audit plan D (owner decision 2026-12-04): the uk cart checkout link reads \"Перейти до оформлення\" instead of \"Оформлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
   },
   {
     "page": "*",
@@ -2949,12 +2949,6 @@
     "selector": "page.body",
     "property": "screenshot",
     "reason": "Storefront UI audit: Plan A changes the phone bottom-bar shadow outside its box, and the Plan B owner decision moves the desktop cart summary and checkout to a second column, changing the full-page cart height. Both need the existing whole-page screenshot mask; computed styles remain checked."
-  },
-  {
-    "page": "checkout",
-    "selector": "page.body",
-    "property": "screenshot",
-    "reason": "UI audit plan D: the uk place-order button reads \"Підтвердити замовлення\" instead of \"Оформити замовлення\" and grows wider (the button sits at the end of the page, so only a page mask can declare a box that changes width); computed styles are recorded as usual and show no difference"
   },
   {
     "page": "en-register",
