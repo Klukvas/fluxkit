@@ -478,8 +478,11 @@ export function CartPageView({
             </ul>
           </div>
 
-          <aside className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
-            <section aria-labelledby="cart-summary-heading" className="flex flex-col gap-3">
+          <aside
+            aria-labelledby="cart-summary-heading"
+            className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6"
+          >
+            <div className="flex flex-col gap-3">
               <h2 id="cart-summary-heading" className={textStyles.sectionTitle}>
                 {t("cart.summary.title")}
               </h2>
@@ -527,7 +530,7 @@ export function CartPageView({
                   </ul>
                 </div>
               ) : null}
-            </section>
+            </div>
 
             {/* The total and the checkout control stick to the bottom of a phone screen while the lines scroll (review D-09):
                 Below lg the wrappers have no layout box, so the bar can still stick within the page container. */}

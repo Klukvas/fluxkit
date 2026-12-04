@@ -84,12 +84,13 @@ export function CodeControlView({
         {t("features.coupons.label")}
       </label>
       {applied === null ? null : (
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-foreground" data-applied-code={applied}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 wrap-anywhere text-foreground" data-applied-code={applied}>
             {t("features.coupons.applied", { code: applied })}
           </p>
           <Button
             variant="secondary"
+            className="max-w-full wrap-anywhere"
             onClick={onRemove}
             disabled={!removeAllowed}
             aria-label={t("features.coupons.removeLabel", { code: applied })}

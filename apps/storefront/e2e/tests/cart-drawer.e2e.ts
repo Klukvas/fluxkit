@@ -80,6 +80,27 @@ test("the empty drawer links to the catalog and its real backdrop button closes 
   await expect(drawer).toHaveCount(0);
 });
 
+test("the drawer's OK button clears the price-change notice", async ({ page, shopper, admin }) => {
+  const slug = "demo-hoodie";
+  const product = await shopper.product(slug);
+  const variant = await shopper.variantBySku(slug, "DEMO-HOODIE-BLACK-L");
+  const oldPrice = variant.price.amount;
+  await shopper.addToCart(variant.id, 1);
+  await admin.setPrice(product.id, variant.id, oldPrice + 1000);
+  try {
+    await page.goto("/en/catalog");
+    await waitForHydration(page);
+    await page.getByRole("banner").getByRole("link", { name: /Cart/ }).click();
+    const drawer = page.getByRole("dialog", { name: /^Cart/ });
+    const notice = drawer.getByText("Price changed", { exact: true });
+    await expect(notice).toBeVisible();
+    await drawer.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(notice).toHaveCount(0);
+  } finally {
+    await admin.setPrice(product.id, variant.id, oldPrice);
+  }
+});
+
 test.describe("free-shipping progress", () => {
   test.afterEach(async ({ admin }) => {
     await admin.deactivateShippingMethods();

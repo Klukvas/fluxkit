@@ -49,11 +49,13 @@ describe("CartDrawerView", () => {
       expect(hiddenHtml).not.toContain("more for free delivery");
     }
   });
-  it("shows two cart line skeletons and announces loading without a spinner", () => {
+  it("includes loading in the opening dialog name and shows two skeletons without a spinner", () => {
     const html = renderToStaticMarkup(<CartDrawerView {...props(initialCartState)} />);
-    expect(html).toContain('role="status"');
+    expect(html).toMatch(
+      /<dialog[^>]* aria-labelledby="([^"]+)"[^>]*>.*<h2 id="\1"[^>]*>Cart<span[^>]*> Loading the cart<\/span><\/h2>/,
+    );
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("Loading the cart");
+    expect(html.split("Loading the cart")).toHaveLength(2);
     expect(html).toContain("Close the cart");
     const skeleton = renderToStaticMarkup(<CartLineSkeleton />);
     expect(html.split(skeleton)).toHaveLength(3);
@@ -199,7 +201,7 @@ describe("CartDrawerView", () => {
     }
   });
 
-  it("shows the shared badge and detail rows and preserves price acknowledgement", () => {
+  it("shows the shared badge and detail rows", () => {
     const previous = { amount: 1500, currency: "UAH" };
     const current = { amount: 1900, currency: "UAH" };
     const input = props(
@@ -227,12 +229,5 @@ describe("CartDrawerView", () => {
     expect(html).toContain(`text-warning">${t("availability.out_of_stock")}</span>`);
     expect(html).toContain(t("cart.notice.outOfStock.hint"));
     expect(html).toContain('aria-live="polite" aria-atomic="true" class="empty:-mt-2"');
-    const [acknowledge] = findElements(
-      CartDrawerView(input),
-      (element) => element.type === Button && element.props.onClick === input.onAcknowledge,
-    );
-    expect(acknowledge?.props.children).toBe(t("cart.banner.ok"));
-    (acknowledge?.props.onClick as () => void)();
-    expect(input.onAcknowledge).toHaveBeenCalledOnce();
   });
 });

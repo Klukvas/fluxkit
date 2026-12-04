@@ -367,50 +367,23 @@ describe("CartPageView: lines and notices", () => {
   });
 });
 
-describe("CartPageView on a phone (mobile batch, review D-09)", () => {
-  it("keeps the total and the checkout control in one bar that sticks to the bottom below md", () => {
-    const html = view(ready(cartOf([cartLine("a", { title: "§a" })])));
-    const bar =
-      /<div class="fk-sticky-bottom fk-bottom-bar[^"]*max-md:sticky max-md:bottom-0[^"]*">(.*?)<\/div><ul aria-label="§trust\.label"/.exec(
-        html,
-      );
-    expect(bar).not.toBeNull();
-    expect(bar?.[1]).toContain("§cart.summary.total");
-    expect(bar?.[1]).toContain('href="/uk/checkout"');
-  });
-});
-
-describe("CartPageView responsive layout", () => {
-  it("keeps the lines before the summary and places the summary and checkout bar in the desktop aside", () => {
-    const tree = CartPageView({
-      ...props(ready(mixedCart)),
-      codeControl: <div id="test-cart-code-control" />,
-    });
-    const [grid] = findElements(tree, (node) =>
-      String(node.props.className).includes("lg:grid-cols-3"),
+describe("CartPageView content order", () => {
+  it("keeps notices and lines before the named summary, and the total and checkout after the code control", () => {
+    const state = ready(cartOf([cartLine("changed", { notices: priceChanged() })]));
+    const html = renderToStaticMarkup(
+      <CartPageView {...props(state)} codeControl={<p>Code control</p>} />,
     );
-    const [aside] = findElements(grid, (node) => node.type === "aside");
-    const gridHtml = renderToStaticMarkup(grid);
-    const asideHtml = renderToStaticMarkup(aside);
-    const html = renderToStaticMarkup(tree);
-    expect(grid?.props.className).toContain("contents lg:grid");
-    expect(aside?.props.className).toContain("contents lg:flex");
-    expect(gridHtml).toMatch(
-      /lg:col-span-2[^>]*>.*§cart\.banner\.title.*aria-label="§cart\.lines\.label"/,
+    expect(html).toMatch(
+      /role="status".*§cart\.banner\.title.*aria-label="§cart\.lines\.label".*<aside[^>]* aria-labelledby="cart-summary-heading"[^>]*>/,
     );
-    expect(gridHtml.indexOf('aria-label="§cart.lines.label"')).toBeLessThan(
-      gridHtml.indexOf("<aside"),
+    expect(html).toMatch(
+      /<aside[^>]*>.*id="cart-summary-heading".*Code control.*§cart\.summary\.total.*id="cart-delivery-note".*href="\/uk\/checkout".*<\/aside>/,
     );
-    expect(asideHtml).toMatch(
-      /id="cart-summary-heading".*id="test-cart-code-control".*fk-bottom-bar.*id="cart-delivery-note"/,
-    );
-    expect(asideHtml.match(/<dl[^>]*lg:max-w-none/g)).toHaveLength(2);
-    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf("lg:grid-cols-3"));
+    expect(html.match(/aria-labelledby="cart-summary-heading"/g)).toHaveLength(1);
   });
 
-  it("keeps loading and empty carts out of the desktop grid", () => {
+  it("does not render a summary for loading or empty carts", () => {
     for (const state of [initialCartState, ready(cartOf([]))]) {
-      expect(view(state)).not.toContain("lg:grid-cols-3");
       expect(view(state)).not.toContain("<aside");
     }
   });

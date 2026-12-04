@@ -89,6 +89,8 @@ export function CartDrawerView({
       title={
         <>
           {t("cart.title")}
+          {/* It must be in the dialog's name when showModal runs, before a live update can be heard. */}
+          {loading ? <VisuallyHidden> {t("cart.loading")}</VisuallyHidden> : null}
           {cart === null ? null : (
             <span className="ms-2 text-sm text-muted-foreground">
               {t.plural("cart.count", cart.itemCount)}
@@ -159,16 +161,12 @@ export function CartDrawerView({
         aria-atomic="true"
         className="text-sm text-muted-foreground"
       >
-        {loading ? (
-          <VisuallyHidden>{t("cart.loading")}</VisuallyHidden>
-        ) : cart !== null && state.announcement !== null ? (
-          t(announcements[state.announcement], {
-            count: cart.itemCount,
-            total: money(cart.total),
-          })
-        ) : (
-          ""
-        )}
+        {cart !== null && state.announcement !== null
+          ? t(announcements[state.announcement], {
+              count: cart.itemCount,
+              total: money(cart.total),
+            })
+          : ""}
       </div>
       {state.failure === null ? null : (
         <Alert variant="danger">
