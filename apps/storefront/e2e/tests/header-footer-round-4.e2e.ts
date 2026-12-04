@@ -555,8 +555,9 @@ test.describe("phone", () => {
       await page.goto("/en");
       await waitForHydration(page);
       const grid = page.getByRole("contentinfo").locator(".fk-footer-grid");
-      const contacts = grid.locator(":scope > div:has(> address)");
-      const address = contacts.locator("address");
+      const address = grid.locator("address");
+      // The contacts column is the address's own grid cell (Playwright's engine does not take `:has(> address)`).
+      const contacts = address.locator("xpath=..");
       const phone = address.locator('a[href^="tel:"]').last();
       const email = address.locator('a[href^="mailto:"]');
       await expect(phone).toBeVisible();
