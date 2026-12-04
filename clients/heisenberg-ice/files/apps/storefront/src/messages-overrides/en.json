@@ -6,5 +6,15 @@
   "home.newProducts.title": "New in the catalog",
   "home.about.title": "About Heisenberg Ice",
   "home.about.body": "We make food ice from water that goes through multi-stage filtration, and we check every step of production. The ice is clear, melts slowly and keeps the taste of drinks.\n\nBesides ice, the catalog has what a bar or coffee shop needs every day: cups and lids, milk, syrups, cleaning products.",
-  "trust.delivery": "City delivery and pickup"
+  "trust.delivery": "City courier or pickup · Nova Post across Ukraine",
+  "shopPages.delivery.description": "How we deliver orders and how you can pay for the order and its delivery.",
+  "shopPages.delivery.summary": "In the city: courier or pickup; across Ukraine: Nova Post. Returns within 14 days.",
+  "shopPages.delivery.methods.courier.method": "In the city: courier or pickup; across Ukraine: Nova Post",
+  "shopPages.delivery.methods.courier.time": "Depends on the delivery method",
+  "shopPages.delivery.methods.courier.cost": "Depends on the method. For Nova Post, you may pay the carrier on delivery.",
+  "shopPages.delivery.methods.note": "Checkout shows available delivery methods and how to pay for shipping. For Nova Post, you may pay the carrier on delivery.",
+  "shopPages.delivery.tracking.body": "For Nova Post orders, the tracking number appears on the order page once the waybill is created. You get the link to that page when you place the order; with an account, the order is also under “My orders”.",
+  "shopPages.faq.delivery.question": "How do you deliver?",
+  "shopPages.faq.delivery.answer": "In the city, we deliver by courier or you can pick up your order. Across Ukraine, we ship with Nova Post. Checkout shows available delivery methods and how to pay for shipping. For Nova Post, you may pay the carrier on delivery.",
+  "shopPages.about.who.body": "We make food ice and supply consumables for cafés, bars and restaurants. In the city: courier or pickup; across Ukraine: Nova Post."
 }
