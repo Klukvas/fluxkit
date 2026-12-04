@@ -4,7 +4,8 @@ import {
   Alert,
   Button,
   Drawer,
-  Loader,
+  EmptyState,
+  VisuallyHidden,
   textStyles,
   type Locale,
   type Translator,
@@ -16,8 +17,6 @@ import {
   isCartBusy,
   isLineBusy,
   lineFlags,
-  lineStockHint,
-  stockHintText,
   stockProblemLines,
 } from "../lib/cart-model";
 import type { CartState, CartAnnouncement } from "../lib/cart-store";
@@ -27,6 +26,8 @@ import { allowedImageUrl } from "../lib/image-source";
 import { localizedHref } from "../lib/locale-path";
 import { formatMoney } from "../lib/money";
 import { CartDrawerQuantity, type DrawerQuantityProps } from "./cart-drawer-quantity";
+import { CartLineNotices } from "./cart-line-notices";
+import { CartLineSkeleton } from "./cart-line-skeleton";
 import { EmptyCartIllustration } from "./empty-cart-illustration";
 import { FreeShippingProgress } from "./free-shipping-progress";
 import { StoreImage } from "./store-image";
@@ -77,6 +78,7 @@ export function CartDrawerView({
   leaving = false,
 }: CartDrawerViewProps) {
   const cart = state.cart;
+  const loading = cart === null && state.status === "loading";
   const block = cart === null ? "empty" : checkoutBlock(cart);
   const money = (value: Parameters<typeof formatMoney>[0]) => formatMoney(value, exponent, locale);
   return (
@@ -157,12 +159,16 @@ export function CartDrawerView({
         aria-atomic="true"
         className="text-sm text-muted-foreground"
       >
-        {cart !== null && state.announcement !== null
-          ? t(announcements[state.announcement], {
-              count: cart.itemCount,
-              total: money(cart.total),
-            })
-          : ""}
+        {loading ? (
+          <VisuallyHidden>{t("cart.loading")}</VisuallyHidden>
+        ) : cart !== null && state.announcement !== null ? (
+          t(announcements[state.announcement], {
+            count: cart.itemCount,
+            total: money(cart.total),
+          })
+        ) : (
+          ""
+        )}
       </div>
       {state.failure === null ? null : (
         <Alert variant="danger">
@@ -170,26 +176,30 @@ export function CartDrawerView({
           {cart === null ? <Button onClick={onRetry}>{t("cart.retry")}</Button> : null}
         </Alert>
       )}
-      {cart === null && state.status === "loading" ? (
-        <div aria-busy="true">
-          <Loader label={t("cart.loading")} />
+      {loading ? (
+        <div className="flex flex-col gap-4 py-4" aria-busy="true">
+          {[0, 1].map((index) => (
+            <CartLineSkeleton key={index} />
+          ))}
         </div>
       ) : null}
       {cart !== null && cart.lines.length === 0 ? (
-        <div className="flex flex-col items-center gap-4 py-8 text-center">
-          <EmptyCartIllustration />
-          <h3 className={textStyles.itemTitle}>{t("cart.empty.title")}</h3>
-          <p>{t("cart.empty.description")}</p>
-          <Link href={localizedHref(locale, "/catalog")} className={linkButton} onClick={onClose}>
-            {t("cart.empty.action")}
-          </Link>
-        </div>
+        <EmptyState
+          headingAs="h3"
+          illustration={<EmptyCartIllustration />}
+          title={t("cart.empty.title")}
+          description={t("cart.empty.description")}
+          action={
+            <Link href={localizedHref(locale, "/catalog")} className={linkButton} onClick={onClose}>
+              {t("cart.empty.action")}
+            </Link>
+          }
+        />
       ) : null}
       {cart !== null && cart.lines.length > 0 ? (
         <ul aria-label={t("cart.lines.label")} className="flex flex-col gap-6 py-4">
           {cart.lines.map((line) => {
             const flags = lineFlags(line);
-            const stock = lineStockHint(line);
             return (
               <li
                 key={line.variantId}
@@ -231,29 +241,25 @@ export function CartDrawerView({
                     )}
                   </div>
                 </div>
-                {flags.unavailable ? <p>{t("cart.notice.unavailable.hint")}</p> : null}
-                {flags.outOfRange ? <p>{t("cart.notice.outOfRange.hint")}</p> : null}
-                {flags.priceChanged === null ? null : (
-                  <p className="text-sm">
-                    {t("cart.notice.priceChanged")}
-                    <Button
-                      variant="secondary"
-                      onClick={onAcknowledge}
-                      disabled={isCartBusy(state)}
-                    >
-                      {t("cart.banner.ok")}
-                    </Button>
-                  </p>
-                )}
-                <div aria-live="polite">
-                  {stock !== null ? (
-                    <p className="text-sm">{stockHintText(t, stock)}</p>
-                  ) : flags.outOfStock ? (
-                    <p className="text-sm">{t("cart.notice.outOfStock.hint")}</p>
-                  ) : line.availability === "low_stock" ? (
-                    <p className="text-sm">{t("availability.low_stock")}</p>
-                  ) : null}
-                </div>
+                <CartLineNotices
+                  line={line}
+                  flags={flags}
+                  currency={cart.subtotal.currency}
+                  t={t}
+                  locale={locale}
+                  exponent={exponent}
+                  priceChangeAction={
+                    flags.priceChanged === null ? null : (
+                      <Button
+                        variant="secondary"
+                        onClick={onAcknowledge}
+                        disabled={isCartBusy(state)}
+                      >
+                        {t("cart.banner.ok")}
+                      </Button>
+                    )
+                  }
+                />
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   {flags.canEditQuantity ? (
                     <CartDrawerQuantity

@@ -7,6 +7,7 @@ import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
 import { CartLineView, CartPageView, LineQuantityView, type CartPageViewProps } from "./cart-page";
+import { CartLineSkeleton } from "./cart-line-skeleton";
 import { idleAutosave } from "../lib/quantity-autosave";
 import { EmptyCartIllustration } from "./empty-cart-illustration";
 import {
@@ -136,6 +137,9 @@ describe("CartPageView: states", () => {
     expect(html).toContain("§cart.title");
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("§cart.loading");
+    const skeleton = renderToStaticMarkup(<CartLineSkeleton />);
+    expect(skeleton).toContain("rounded-card");
+    expect(html.split(skeleton)).toHaveLength(3);
     expect(html).not.toContain("<ul");
     expect(html).not.toContain("§cart.checkout");
   });
@@ -373,6 +377,42 @@ describe("CartPageView on a phone (mobile batch, review D-09)", () => {
     expect(bar).not.toBeNull();
     expect(bar?.[1]).toContain("§cart.summary.total");
     expect(bar?.[1]).toContain('href="/uk/checkout"');
+  });
+});
+
+describe("CartPageView responsive layout", () => {
+  it("keeps the lines before the summary and places the summary and checkout bar in the desktop aside", () => {
+    const tree = CartPageView({
+      ...props(ready(mixedCart)),
+      codeControl: <div id="test-cart-code-control" />,
+    });
+    const [grid] = findElements(tree, (node) =>
+      String(node.props.className).includes("lg:grid-cols-3"),
+    );
+    const [aside] = findElements(grid, (node) => node.type === "aside");
+    const gridHtml = renderToStaticMarkup(grid);
+    const asideHtml = renderToStaticMarkup(aside);
+    const html = renderToStaticMarkup(tree);
+    expect(grid?.props.className).toContain("contents lg:grid");
+    expect(aside?.props.className).toContain("contents lg:flex");
+    expect(gridHtml).toMatch(
+      /lg:col-span-2[^>]*>.*§cart\.banner\.title.*aria-label="§cart\.lines\.label"/,
+    );
+    expect(gridHtml.indexOf('aria-label="§cart.lines.label"')).toBeLessThan(
+      gridHtml.indexOf("<aside"),
+    );
+    expect(asideHtml).toMatch(
+      /id="cart-summary-heading".*id="test-cart-code-control".*fk-bottom-bar.*id="cart-delivery-note"/,
+    );
+    expect(asideHtml.match(/<dl[^>]*lg:max-w-none/g)).toHaveLength(2);
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf("lg:grid-cols-3"));
+  });
+
+  it("keeps loading and empty carts out of the desktop grid", () => {
+    for (const state of [initialCartState, ready(cartOf([]))]) {
+      expect(view(state)).not.toContain("lg:grid-cols-3");
+      expect(view(state)).not.toContain("<aside");
+    }
   });
 });
 

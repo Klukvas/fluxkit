@@ -212,7 +212,7 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
           >
             <p>{payOutcomeText(t, outcome)}</p>
             {waiting ? (
-              <p className="mt-1" id="order-payment-wait">
+              <p className="mt-1 tabular-nums" id="order-payment-wait">
                 {t.plural("payment.wait", wait)}
               </p>
             ) : null}

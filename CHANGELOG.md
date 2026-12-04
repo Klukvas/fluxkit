@@ -112,6 +112,7 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Storefront: the desktop cart puts the summary and checkout beside the items, the drawer matches the cart page’s empty state, loading cards and line notices, and order views share status colours and use tabular numbers for totals and the payment countdown.
 - Storefront design kit: default buttons have a 44 px minimum (also inherited by the admin), primary links styled as buttons get hover feedback, suggestion and lookup lists and sticky bars use the overlay shadow, and error pages keep retry as the only filled action.
 - Storefront dialogs, drawers and mobile filters use a plain X to close. Storefront and admin password fields have show/hide eye buttons, including masked admin integration keys.
 - Storefront checkout groups contact, delivery and payment into one-open accordion sections with summaries, Edit and validated Continue navigation.

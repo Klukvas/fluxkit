@@ -1,10 +1,12 @@
-import { Button, createTranslator } from "@fluxkit/ui";
+import { Button, createTranslator, EmptyState } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { initialCartState, type CartState } from "../lib/cart-store";
+import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
 import { CartDrawerView, type CartDrawerViewProps } from "./cart-drawer-view";
+import { CartLineSkeleton } from "./cart-line-skeleton";
 import { EmptyCartIllustration } from "./empty-cart-illustration";
 import { findElements } from "./test-helpers";
 
@@ -47,12 +49,15 @@ describe("CartDrawerView", () => {
       expect(hiddenHtml).not.toContain("more for free delivery");
     }
   });
-  it("keeps a status region and labels the modal during loading", () => {
+  it("shows two cart line skeletons and announces loading without a spinner", () => {
     const html = renderToStaticMarkup(<CartDrawerView {...props(initialCartState)} />);
     expect(html).toContain('role="status"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("Loading the cart");
     expect(html).toContain("Close the cart");
+    const skeleton = renderToStaticMarkup(<CartLineSkeleton />);
+    expect(html.split(skeleton)).toHaveLength(3);
+    expect(html).not.toContain("animate-spin");
   });
   it("offers retry on a first-read error", () => {
     const input = props({
@@ -76,8 +81,12 @@ describe("CartDrawerView", () => {
     expect(input.onRetry).toHaveBeenCalledOnce();
   });
   it("offers the catalog and a decorative illustration when empty", () => {
-    const html = renderToStaticMarkup(<CartDrawerView {...props(ready())} />);
-    expect(html).toContain("Your cart is empty");
+    const input = props(ready());
+    const html = renderToStaticMarkup(<CartDrawerView {...input} />);
+    expect(
+      findElements(CartDrawerView(input), (element) => element.type === EmptyState),
+    ).toHaveLength(1);
+    expect(html).toMatch(/<h3[^>]*>Your cart is empty<\/h3>/);
     expect(html).toContain('href="/en/catalog"');
     const illustration = renderToStaticMarkup(<EmptyCartIllustration />);
     expect(html).toContain(illustration);
@@ -188,5 +197,42 @@ describe("CartDrawerView", () => {
       expect(html).not.toContain('href="/en/checkout"');
       expect(html).toContain('id="drawer-checkout-reason"');
     }
+  });
+
+  it("shows the shared badge and detail rows and preserves price acknowledgement", () => {
+    const previous = { amount: 1500, currency: "UAH" };
+    const current = { amount: 1900, currency: "UAH" };
+    const input = props(
+      ready(
+        cartOf([
+          cartLine("changed", {
+            unitPrice: current,
+            notices: [{ code: "price_changed", previousAmount: previous }],
+          }),
+          cartLine("gone", { notices: [{ code: "unavailable" }], unitPrice: null }),
+          cartLine("out", { notices: [{ code: "out_of_stock" }], availability: "out_of_stock" }),
+        ]),
+      ),
+    );
+    const html = renderToStaticMarkup(<CartDrawerView {...input} />);
+    expect(html).toContain(`text-warning">${t("cart.notice.priceChanged")}</span>`);
+    expect(html).toContain(
+      t("cart.notice.priceChanged.detail", {
+        previous: formatMoney(previous, 2, "en"),
+        current: formatMoney(current, 2, "en"),
+      }),
+    );
+    expect(html).toContain(`text-danger">${t("cart.notice.unavailable")}</span>`);
+    expect(html).toContain(t("cart.notice.unavailable.hint"));
+    expect(html).toContain(`text-warning">${t("availability.out_of_stock")}</span>`);
+    expect(html).toContain(t("cart.notice.outOfStock.hint"));
+    expect(html).toContain('aria-live="polite" aria-atomic="true" class="empty:-mt-2"');
+    const [acknowledge] = findElements(
+      CartDrawerView(input),
+      (element) => element.type === Button && element.props.onClick === input.onAcknowledge,
+    );
+    expect(acknowledge?.props.children).toBe(t("cart.banner.ok"));
+    (acknowledge?.props.onClick as () => void)();
+    expect(input.onAcknowledge).toHaveBeenCalledOnce();
   });
 });
