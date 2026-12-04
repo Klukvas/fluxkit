@@ -165,7 +165,7 @@ test("the 375px notice and checkout stay reachable with a compact footer", async
   const header = page.getByRole("banner");
   const footer = page.getByRole("contentinfo");
   const bar = main.locator("[data-cart-checkout-bar]");
-  const checkout = main.getByRole("link", { name: "Checkout", exact: true });
+  const checkout = main.getByRole("link", { name: "Go to checkout", exact: true });
   await expectNoOverlap(notice, header);
   await expectNoOverlap(notice, checkout);
   await expectPointerTarget(header.getByRole("link", { name: /^Cart/ }));
