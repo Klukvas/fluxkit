@@ -56,7 +56,7 @@ test("a shopper downloads their data and deletes the account; the admin sees the
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("button", { name: "Create an account", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/account$/);
 
   // An order of this account, still unpaid (a digital product: no address). The browser and `shopper` share the cookies.

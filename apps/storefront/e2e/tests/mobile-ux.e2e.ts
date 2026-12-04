@@ -267,7 +267,7 @@ test("the cart is stacked cards with 44 px controls, and its total and checkout 
   await shopper.addToCart(tee.id, 1);
   await page.goto("/en/cart");
   await hydrated(page);
-  const checkout = page.getByRole("link", { name: "Checkout", exact: true });
+  const checkout = page.getByRole("link", { name: "Go to checkout", exact: true });
   // Three lines are taller than the screen: the checkout link is still on it, at the bottom.
   await expect(checkout).toBeInViewport();
   const linkBox = await box(checkout);

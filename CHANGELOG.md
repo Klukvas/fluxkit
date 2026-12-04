@@ -1,5 +1,6 @@
 # Changelog
 
+- Storefront copy (UI audit plan D): one label per action. The cart and drawer button reads “Оформити замовлення” / “Go to checkout” (the funnel step stays “Оформлення”), and the uk checkout submit becomes “Підтвердити замовлення” so the two buttons differ. Empty states say “Перейти до каталогу” / “Browse the catalog”, the account menu says “Створити акаунт” / “Create an account”, the English order totals say “Delivery”, and the sign-in, profile, password reset, add-to-cart and order submit pending labels end in “…”.
 - Guest orders now appear in the account after session-bound email confirmation, after a later guest checkout, or at the next successful sign-in. Existing guest links keep working, and checkout responses are unchanged (ADR 0070).
 - Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
 - API: email verification requires the matching customer session (pre-1.0 minor). Account and privacy export distinguish session-bound confirmation. Order readers, guest links, placement limits and mail routing support attached guest orders. This release does not attach any orders.
