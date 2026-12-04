@@ -51,7 +51,7 @@
   "cart.discount.status.invalid": "Код {code} зараз не можна застосувати до цього замовлення.",
   "cart.discount.savings": "Знижка",
   "cartDelivery.note": "Доставка розраховується при оформленні замовлення",
-  "cart.checkout": "Оформлення",
+  "cart.checkout": "Перейти до оформлення",
   "cart.checkout.saving": "Зберігаємо зміни…",
   "cart.leftFailure": "Зміну кількості, зроблену перед виходом з кошика, не збережено: {reason}",
   "cart.checkout.blocked": "Виправте або видаліть позначені товари, щоб продовжити.",
