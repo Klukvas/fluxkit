@@ -259,7 +259,7 @@
     @apply transition-transform group-open:rotate-180 motion-reduce:transition-none;
   }
   .fk-suggest-list {
-    @apply max-h-72 overflow-auto rounded-control border border-border bg-background py-1 text-foreground shadow-card;
+    @apply max-h-72 overflow-auto rounded-control border border-border bg-background py-1 text-foreground shadow-overlay;
   }
   .fk-header-search {
     @apply order-last hidden w-full lg:order-none lg:block lg:w-auto lg:min-w-72 lg:flex-1;

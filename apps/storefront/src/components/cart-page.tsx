@@ -366,7 +366,6 @@ export function CartLineView({
             )}
             <Button
               variant="secondary"
-              className="min-h-11"
               aria-label={t("cart.line.remove", { title: line.title })}
               disabled={busy}
               onClick={() => onRemove(line.variantId)}
@@ -577,7 +576,7 @@ export function CartPageView({
 
           {/* The total and the checkout control stick to the bottom of a phone screen while the lines scroll (review D-09):
               CSS only, the same elements (a direct child of the page container, so `sticky` has the whole page to stick in). */}
-          <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3 max-md:shadow-card">
+          <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3 max-md:shadow-overlay">
             <dl className="flex max-w-sm flex-col text-foreground tabular-nums max-md:max-w-none">
               <div className="flex justify-between gap-6 font-semibold">
                 <dt>{t("cart.summary.total")}</dt>
@@ -602,7 +601,7 @@ export function CartPageView({
             ) : (
               <>
                 <Button
-                  className="min-h-11 self-start max-md:self-stretch"
+                  className="self-start max-md:self-stretch"
                   disabled
                   aria-describedby={CHECKOUT_REASON_ID}
                 >

@@ -268,7 +268,6 @@ export function CartDrawerView({
                   )}
                   <Button
                     variant="secondary"
-                    className="min-h-11"
                     disabled={isLineBusy(state, line.variantId)}
                     aria-label={t("cart.line.remove", { title: line.title })}
                     onClick={() => onRemove(line.variantId)}

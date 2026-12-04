@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { Button, type ButtonVariant, type ButtonSize } from "./button";
 import { render, first } from "./test-helpers";
 
-// Literal pre-PR-2 classes: keep every existing storefront button byte-identical.
+// Pin the rendered classes for each existing variant and size.
 const baselines: [ButtonVariant, ButtonSize, string][] = [
   [
     "primary",
     "md",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-primary text-primary-foreground enabled:hover:bg-primary/90",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-primary text-primary-foreground enabled:hover:bg-primary/90",
   ],
   [
     "primary",
@@ -18,7 +18,7 @@ const baselines: [ButtonVariant, ButtonSize, string][] = [
   [
     "secondary",
     "md",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-foreground bg-background text-foreground enabled:hover:bg-muted",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-foreground bg-background text-foreground enabled:hover:bg-muted",
   ],
   [
     "secondary",
@@ -28,7 +28,7 @@ const baselines: [ButtonVariant, ButtonSize, string][] = [
   [
     "danger",
     "md",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-danger bg-background text-danger enabled:hover:bg-muted",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-danger bg-background text-danger enabled:hover:bg-muted",
   ],
   [
     "danger",
@@ -37,6 +37,11 @@ const baselines: [ButtonVariant, ButtonSize, string][] = [
   ],
 ];
 describe("Button compatibility", () => {
+  it("uses a 44 px minimum height by default", () => {
+    const classes = String(first(render(<Button>Save</Button>), "button").attributes.class);
+    expect(classes.split(" ")).toContain("min-h-11");
+  });
+
   for (const [variant, size, classes] of baselines) {
     it(`preserves ${variant}/${size} classes and children`, () => {
       expect(
@@ -79,7 +84,7 @@ describe("Button compatibility", () => {
 describe("Button additive presentation", () => {
   it("adds the exact ghost variant without a border", () => {
     expect(first(render(<Button variant="ghost">Cancel</Button>), "button").attributes.class).toBe(
-      "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-background text-foreground enabled:hover:bg-muted",
+      "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-background text-foreground enabled:hover:bg-muted",
     );
   });
   it("puts a hidden icon before the label, adding gap before caller classes only with an icon", () => {
