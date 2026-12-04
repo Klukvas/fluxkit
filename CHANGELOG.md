@@ -1,6 +1,7 @@
 # Changelog
 
 - Storefront: the header underlines exact current-page links even when configured links include a query, fragment, or trailing slash. The columns footer gives contacts a full-width row below `lg` without a blank line between phone and email.
+- Storefront cart: Undo waits for local writes and checks the server before restoring a missing line. Any cart refresh with unexplained changes to variants or quantities dismisses outstanding Undo notices and cancels queued restores. An unchanged refresh no longer cancels Undo when it finishes ahead of Undo's own check. Removing a line locks its quantity controls, and notices move below the phone checkout bar when they no longer fit above it and there is more room below.
 - Test-only: Template demo delivery copy checks move to removable upstream files so a client can describe its own delivery.
 - Guest orders now appear in the account after session-bound email confirmation, after a later guest checkout, or at the next successful sign-in. Existing guest links keep working, and checkout responses are unchanged (ADR 0070).
 - Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
@@ -114,6 +115,7 @@ One line per user-visible or schema change.
 
 ## Unreleased
 
+- Storefront: Undo in the cart page and drawer restores a removed item with its previous quantity. Each removal has its own named, eight-second notice. Undo checks the server cart before restoring so it skips items already re-added in another tab. On phones the notices leave the header and checkout control clear.
 - Storefront: the desktop cart puts the named summary and checkout beside the items, and long promo codes wrap inside the summary. The drawer matches the cart page’s empty state, loading cards and line notices, and includes the loading message when the dialog opens. Order views share status colours and use tabular numbers for totals and the payment countdown.
 - Storefront design kit: default buttons have a 44 px minimum (also inherited by the admin), primary links styled as buttons get hover feedback, suggestion and lookup lists and sticky bars use the overlay shadow, and error pages keep retry as the only filled action.
 - Storefront dialogs, drawers and mobile filters use a plain X to close. Storefront and admin password fields have show/hide eye buttons, including masked admin integration keys.

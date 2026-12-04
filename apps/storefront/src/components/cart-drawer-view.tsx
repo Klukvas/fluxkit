@@ -11,7 +11,7 @@ import {
   type Translator,
 } from "@fluxkit/ui";
 import Link from "next/link";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import {
   checkoutBlock,
   isCartBusy,
@@ -50,6 +50,7 @@ export interface CartDrawerViewProps {
   onViewCart(event: MouseEvent<HTMLAnchorElement>): void;
   onCheckout(event: MouseEvent<HTMLAnchorElement>): void;
   leaving?: boolean;
+  undoNotices?: ReactNode;
 }
 const announcements: Record<CartAnnouncement, string> = {
   updated: "cart.announce.updated",
@@ -76,6 +77,7 @@ export function CartDrawerView({
   onViewCart,
   onCheckout,
   leaving = false,
+  undoNotices = null,
 }: CartDrawerViewProps) {
   const cart = state.cart;
   const loading = cart === null && state.status === "loading";
@@ -168,6 +170,7 @@ export function CartDrawerView({
             })
           : ""}
       </div>
+      {undoNotices}
       {state.failure === null ? null : (
         <Alert variant="danger">
           <p>{failureText(t, state.failure)}</p>
@@ -198,11 +201,12 @@ export function CartDrawerView({
         <ul aria-label={t("cart.lines.label")} className="flex flex-col gap-6 py-4">
           {cart.lines.map((line) => {
             const flags = lineFlags(line);
+            const removing = state.removing.includes(line.variantId);
             return (
               <li
                 key={line.variantId}
                 className="fk-cart-line-enter flex flex-col gap-3 border-b border-border pb-4"
-                aria-busy={isLineBusy(state, line.variantId)}
+                aria-busy={isLineBusy(state, line.variantId) || removing}
               >
                 <div className="flex items-start gap-3">
                   <div className="w-20 shrink-0">
@@ -217,6 +221,7 @@ export function CartDrawerView({
                   <div className="min-w-0 flex-1">
                     <h3 className={textStyles.itemTitle}>
                       <Link
+                        data-cart-undo-line={line.variantId}
                         href={localizedHref(locale, `/p/${encodeURIComponent(line.productSlug)}`)}
                         className={`font-semibold hover:underline ${focusRing}`}
                         onClick={onClose}
@@ -262,7 +267,7 @@ export function CartDrawerView({
                   {flags.canEditQuantity ? (
                     <CartDrawerQuantity
                       line={line}
-                      disabled={isCartBusy(state)}
+                      disabled={isCartBusy(state) || removing}
                       t={t}
                       onSetQuantity={onSetQuantity}
                       registerLine={registerLine}
@@ -272,7 +277,7 @@ export function CartDrawerView({
                   )}
                   <Button
                     variant="secondary"
-                    disabled={isLineBusy(state, line.variantId)}
+                    disabled={isLineBusy(state, line.variantId) || removing}
                     aria-label={t("cart.line.remove", { title: line.title })}
                     onClick={() => onRemove(line.variantId)}
                   >

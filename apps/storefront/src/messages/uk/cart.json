@@ -63,5 +63,8 @@
   "cart.checkout.firstLine": "Перейти до першого",
   "cart.drawer.close": "Закрити кошик",
   "cart.drawer.viewCart": "Переглянути кошик",
-  "cart.toast.dismiss": "Закрити повідомлення"
+  "cart.toast.dismiss": "Закрити повідомлення",
+  "cart.toast.removed": "Товар видалено",
+  "cart.toast.undo": "Скасувати",
+  "cart.toast.undoNamed": "Скасувати видалення: {name}"
 }
