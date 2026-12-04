@@ -41,10 +41,17 @@
    * menu entry cost about 3 KB of that budget (2026-11-02). Keep the header markup small.
    */
   .fk-menu-item {
-    @apply flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground underline-offset-4 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:bg-muted aria-[current=page]:text-foreground aria-[current=page]:underline;
+    @apply flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground underline-offset-4 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+  }
+  /* The current page (`HeaderPageLink`, aria-current="page"): the hover surface plus an underline, so it is not colour alone. */
+  .fk-menu-item[aria-current="page"] {
+    @apply bg-muted text-foreground underline;
   }
   .fk-nav-link {
-    @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[current=page]:underline;
+    @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+  }
+  .fk-nav-link[aria-current="page"] {
+    @apply underline;
   }
   /* The logo link, with the same focus ring as every other control (review A10: it showed the browser's default ring). A text
      logo takes the display face (`--fk-font-display`). Below `sm` it centres up to two lines in the touch target, clamped by

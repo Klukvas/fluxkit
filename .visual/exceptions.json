@@ -33,7 +33,7 @@
     "page": "*",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-legal-texts: the footer's legal links get longer titles and may wrap, so the footer element shot changes size and is left out; its computed styles are still recorded (no difference) and the link texts are checked by the storefront unit tests and e2e"
+    "reason": "UI audit plan E: in the columns footer the contacts column spans the row below lg and the <br> between phone and email no longer draws an empty row, so the footer (on every page) changes height; computed styles are recorded as usual and show no difference"
   },
   {
     "page": "legal-privacy",
@@ -2112,7 +2112,7 @@
     "page": "*",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-legal-texts: the legal pages get real titles, so the footer's legal links get longer (uk «Політика конфіденційності», «Публічна оферта», «Політика щодо файлів cookie»; en \"Privacy policy\", \"Terms of sale\", \"Cookie policy\") and may wrap, the checkout and register notice links are renamed, and the privacy page carries the full default text; every page carries the footer, so every full-page frame may change height and only a whole-page mask can declare it; computed styles show no difference (the legal links keep their styles), and the copy is pinned by the storefront unit tests and e2e"
+    "reason": "UI audit plan E: in the columns footer the contacts column spans the row below lg and the <br> between phone and email no longer draws an empty row, so the footer (on every page) changes height; computed styles are recorded as usual and show no difference"
   },
   {
     "page": "home",
