@@ -1,6 +1,7 @@
 # Changelog
 
 - Heisenberg Ice (client overlay, UI audit plan G): the trust bar, product note, delivery page, FAQ, about page and home strip all say “У місті — кур’єр або самовивіз; по Україні — Нова пошта” (no invented times or prices); the hero uses the template's secondary button and takes its links from `config/home.ts`; the template's demo delivery copy checks are removed for this client.
+- Storefront: the header underlines exact current-page links even when configured links include a query, fragment, or trailing slash. The columns footer gives contacts a full-width row below `lg` without a blank line between phone and email.
 - Test-only: Template demo delivery copy checks move to removable upstream files so a client can describe its own delivery.
 - Guest orders now appear in the account after session-bound email confirmation, after a later guest checkout, or at the next successful sign-in. Existing guest links keep working, and checkout responses are unchanged (ADR 0070).
 - Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
