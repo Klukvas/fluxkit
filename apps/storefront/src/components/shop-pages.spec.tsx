@@ -98,8 +98,20 @@ describe("a shop page", () => {
       '<caption class="sr-only">§shopPages.delivery.methods.caption</caption>',
     );
     expect(delivery.match(/<th scope="col"/g)).toHaveLength(3);
-    expect(methods).toBeDefined();
-    expect(delivery.match(/<th scope="row"/g) ?? []).toHaveLength(methods?.rows.length ?? 0);
+    // One row header per configured row, in order (a client's rows as much as the demo's).
+    const configuredRowHeaders =
+      methods?.kind === "table"
+        ? methods.rows.map((row) => {
+            const [first] = row;
+            if (first === undefined) throw new Error("A delivery row without cells");
+            return "key" in first ? `§${first.key}` : first.value;
+          })
+        : [];
+    const renderedRowHeaders = [...delivery.matchAll(/<th scope="row"[^>]*>(.*?)<\/th>/g)].map(
+      (match) => match[1],
+    );
+    expect(configuredRowHeaders.length).toBeGreaterThan(0);
+    expect(renderedRowHeaders).toEqual(configuredRowHeaders);
     // A wide table scrolls in its own box, never the page.
     expect(delivery).toContain("overflow-x-auto");
     const sizes = render("size-guide");
