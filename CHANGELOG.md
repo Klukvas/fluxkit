@@ -1,6 +1,7 @@
 # Changelog
 
 - Storefront copy (UI audit plan D): one label per action. The cart and drawer button reads “Оформити замовлення” / “Go to checkout” (the funnel step stays “Оформлення”), and the uk checkout submit becomes “Підтвердити замовлення” so the two buttons differ. Empty states say “Перейти до каталогу” / “Browse the catalog”, the account menu says “Створити акаунт” / “Create an account”, the English order totals say “Delivery”, and the sign-in, profile, password reset, add-to-cart and order submit pending labels end in “…”.
+- Storefront: the header underlines exact current-page links even when configured links include a query, fragment, or trailing slash. The columns footer gives contacts a full-width row below `lg` without a blank line between phone and email.
 - Test-only: Template demo delivery copy checks move to removable upstream files so a client can describe its own delivery.
 - Guest orders now appear in the account after session-bound email confirmation, after a later guest checkout, or at the next successful sign-in. Existing guest links keep working, and checkout responses are unchanged (ADR 0070).
 - Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
