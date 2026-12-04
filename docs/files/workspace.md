@@ -29,7 +29,7 @@
 - `package.json` (name `@fluxkit/<name>`, scripts `build` and `typecheck`), `tsconfig.json` (extends base, `src` to `dist`), `src/index.ts` (placeholder export), `README.md`.
 
 ## Other
-- `infra/docker-compose.yml` - local/CI services: PostgreSQL 17, Redis 8, Meilisearch v1.55.0 (healthchecks, ports on 127.0.0.1, required vars via `.env`). `infra/README.md` - how to start. `seeds/` - demo data and ProductType presets (`@fluxkit/seeds`, no client data; see `seeds.md`).
+- `infra/docker-compose.yml` - local/CI services: PostgreSQL 17, Redis 8, Meilisearch v1.58.0 (healthchecks, ports on 127.0.0.1, required vars via `.env`). `infra/README.md` - how to start. `seeds/` - demo data and ProductType presets (`@fluxkit/seeds`, no client data; see `seeds.md`).
 
 ## CI and scripts
 - `.github/workflows/ci.yml` - CI jobs (verify, feature-matrix, e2e-storefront, e2e-admin, policy, docs, compose; `visual-gate` and `visual` for the visual comparison, also on a manual run with a base branch; `changes` lets docs-only PRs skip the client builds and the light feature-matrix groups (steps only, so their required checks report), e2e and deploy-smoke; a failed gate runs everything). `.github/dependabot.yml` - weekly dependency updates.

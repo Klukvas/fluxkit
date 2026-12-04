@@ -92,7 +92,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: getmeili/meilisearch:v1.58.0
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
@@ -178,7 +178,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: ${{ needs.changes.outputs.heavy != 'false' && 'getmeili/meilisearch:v1.55.0' || '' }}
+        image: ${{ needs.changes.outputs.heavy != 'false' && 'getmeili/meilisearch:v1.58.0' || '' }}
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
@@ -295,7 +295,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'getmeili/meilisearch:v1.55.0' || '' }}
+        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'getmeili/meilisearch:v1.58.0' || '' }}
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
@@ -356,7 +356,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: getmeili/meilisearch:v1.58.0
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
@@ -438,7 +438,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: getmeili/meilisearch:v1.58.0
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
@@ -630,7 +630,7 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: getmeili/meilisearch:v1.58.0
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789

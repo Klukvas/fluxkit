@@ -1,5 +1,6 @@
 # Changelog
 
+- Meilisearch v1.58.0 (was v1.55.0) in both Compose files and the CI service containers. Both Compose files set `MEILI_UPGRADE_DB=true`: without it v1.58.0 refuses a v1.55.0 `meili-data` volume and `api`, which waits for the engine, never starts. The upgrade is one-way; to go back, drop `meili-data` and reindex (`docs/deployment.md`, "Engine upgrades"). No API, schema or app config change.
 - Test-only: Template demo delivery copy checks move to removable upstream files so a client can describe its own delivery.
 - Guest orders now appear in the account after session-bound email confirmation, after a later guest checkout, or at the next successful sign-in. Existing guest links keep working, and checkout responses are unchanged (ADR 0070).
 - Schema: migration `0035_guest_order_attach` adds nullable `sales_order.customer_attached_at` and `customer.email_confirmed_in_session_at` and compatibility checks without changing existing data.
