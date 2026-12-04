@@ -40,6 +40,9 @@ The overlay updates the following storefront copy in uk and en (owner decision, 
 No delivery prices, deadlines, zones or addresses are specified. Checkout shows available methods and how to pay for shipping. Nova Post delivery
 may be paid to the carrier on receipt. The product note keeps its returns sentence. The copy does not configure shipping methods at checkout.
 
+The template's demo delivery copy checks (`shop-pages-demo-copy.upstream.spec.tsx`, `shop-pages-demo-copy.e2e.ts`) are removed through `removes` in
+`client.json`; the structural shop page checks still run. The delivery table keeps the template's single row, which now names all three ways.
+
 Legal texts are excluded from the overlay. Before release, review the template's terms of sale delivery section (`legal.terms.section.delivery.body`),
 including its estimates and tracking wording, for the city courier, pickup and Nova Post offer. Provision the reviewed legal texts privately.
 
