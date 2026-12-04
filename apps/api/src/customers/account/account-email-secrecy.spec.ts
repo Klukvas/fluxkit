@@ -7,6 +7,7 @@ import {
   NEW_PASSWORD,
 } from "../../test/account-email-world.js";
 import { startApp, type RunningApp } from "../../test/app.js";
+import { customerCookieOf } from "../../test/customer-http.js";
 import { deleteTestCustomers } from "../../test/customer-fixtures.js";
 import { http } from "../../test/http.js";
 import { ensureMigrated } from "../../test/migrate.js";
@@ -42,7 +43,9 @@ describe("password reset and verification: no address, token, link or password i
     expect(registered.status).toBe(201);
     world.customers.push(registered.body.customer.id);
     const verification = await world.tokenMailTo(email);
-    expect((await world.verify(verification.token)).status).toBe(204);
+    expect(
+      (await world.verify(verification.token, customerCookieOf(registered) ?? "")).status,
+    ).toBe(204);
     expect((await world.requestReset(email.toUpperCase(), "en")).status).toBe(202);
     const reset = await world.tokenMailTo(email, 2);
     expect((await world.confirmReset(`${reset.token.slice(0, 42)}x`)).status).toBe(400);
@@ -118,7 +121,6 @@ describe("without a mail provider (EMAIL_PROVIDER=none, ADR 0031 decision 11)", 
         "/store/account/password-reset/confirm",
         { token: "A".repeat(43), newPassword: NEW_PASSWORD },
       ],
-      ["/store/account/verify-email", { token: "A".repeat(43) }],
     ] as const) {
       const answer = await http(running.baseUrl, "POST", path, { body });
       expect(answer.status, path).toBe(404);
@@ -135,15 +137,16 @@ describe("without a mail provider (EMAIL_PROVIDER=none, ADR 0031 decision 11)", 
     expect(registered.status).toBe(201);
     expect(registered.body.customer.emailVerified).toBe(false);
     const cookie = registered.headers.getSetCookie()[0]?.split(";")[0] ?? "";
-    const resend = await http(running.baseUrl, "POST", "/store/account/verify-email/resend", {
-      headers: { cookie },
-    });
-    expect(resend.status).toBe(404);
-    expect(resend.body).toEqual(unknownRoute.body);
-    // Signed out, the resend is a customer route first: 401.
-    expect((await http(running.baseUrl, "POST", "/store/account/verify-email/resend")).status).toBe(
-      401,
-    );
+    for (const suffix of ["", "/resend"]) {
+      const path = `/store/account/verify-email${suffix}`;
+      expect((await http(running.baseUrl, "POST", path, { body: {}, csrf: false })).status).toBe(
+        403,
+      );
+      expect((await http(running.baseUrl, "POST", path, { body: {} })).status).toBe(401);
+      const signedIn = await http(running.baseUrl, "POST", path, { body: {}, headers: { cookie } });
+      expect(signedIn.status).toBe(404);
+      expect(signedIn.body).toEqual(unknownRoute.body);
+    }
     const db = running.app.get<Database>(DRIZZLE);
     const id = registered.body.customer.id;
     const tokens = await db.execute(

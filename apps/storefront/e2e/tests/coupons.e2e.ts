@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Locator, Page, Request, Route } from "@playwright/test";
-import { E2E_FEATURES } from "../support/env.ts";
+import { E2E_FEATURES, E2E_ORIGIN } from "../support/env.ts";
 import {
   EXTRA_PORTS,
   startExtraStack,
@@ -9,6 +9,7 @@ import {
   type RedisRelay,
 } from "../support/extra-stack.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
+import { inLocale, newestLink } from "../support/mailbox.ts";
 import {
   fillCheckoutForm,
   fillContactDetails,
@@ -19,6 +20,7 @@ import {
   waitForHydration,
 } from "../support/flows.ts";
 import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
+import { installVisualFonts } from "../support/visual/fonts.ts";
 
 /**
  * The coupons feature's storefront slice (discounts plan 4.1 and 11, PR 4): the promo code control at the cart and the
@@ -94,7 +96,7 @@ test("cart, uk then en: apply, a failed replacement keeps the code, replace, rem
   await waitForHydration(page);
   const uk = control(page, "Промокод");
   await expect(uk).toBeVisible();
-  const summary = page.getByRole("region", { name: "Підсумок замовлення" });
+  const summary = page.getByRole("complementary", { name: "Підсумок замовлення" });
 
   // Typed in lower case; the server normalizes it.
   await applyCode(uk, save.toLowerCase(), "enter");
@@ -136,9 +138,70 @@ test("cart, uk then en: apply, a failed replacement keeps the code, replace, rem
   await expect(en.getByText(`Code ${save}`, { exact: true })).toBeVisible();
   await expect(en.getByRole("status")).toHaveText(`Promo code ${save} applied.`);
   await expect(
-    rowValue(page.getByRole("region", { name: "Order summary" }), `Discount \\(${save}\\)`),
+    rowValue(page.getByRole("complementary", { name: "Order summary" }), `Discount \\(${save}\\)`),
   ).toContainText("18.90");
   await expect(page.getByText(uah(SCREWDRIVER.price - 1890)).first()).toBeVisible();
+});
+
+test("wide promo codes fit the stacked and two-column cart summaries", async ({
+  page,
+  shopper,
+  admin,
+}, testInfo) => {
+  const suffix = codeOf(String(testInfo.repeatEachIndex), testInfo.retry);
+  const code = "W".repeat(32 - suffix.length) + suffix;
+  const shipping = `S${code.slice(1)}`;
+  await admin.createCoupon(percentage(code, 1000));
+  await admin.createCoupon({ code: shipping, type: "free_shipping", scope: "order" });
+  await addScrewdriver(shopper);
+  await installVisualFonts(page, E2E_ORIGIN);
+  await page.setViewportSize({ width: 1023, height: 900 });
+  await page.goto("/uk/cart");
+  await waitForHydration(page);
+  const group = control(page, "Промокод");
+  const heading = page.getByRole("heading", { name: "Підсумок замовлення" });
+  const lines = page.getByRole("list", { name: "Товари в кошику" });
+  const label = page.getByText(`Знижка (${code})`, { exact: true });
+  const discountRow = page.locator('[data-discount-row="merchandise"]');
+  await applyCode(group, code);
+  await expect(label).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+
+  for (const width of [1023, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    const remove = group.getByRole("button", { name: `Прибрати код ${code}`, exact: true });
+    const lineBox = await lines.boundingBox();
+    const headingBox = await heading.boundingBox();
+    const controlBox = await group.boundingBox();
+    const removeBox = await remove.boundingBox();
+    if (!lineBox || !headingBox || !controlBox || !removeBox) {
+      throw new Error(`Missing cart geometry at ${String(width)} px`);
+    }
+    if (width === 1023) {
+      expect(headingBox.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height);
+    } else {
+      expect(headingBox.x).toBeGreaterThanOrEqual(lineBox.x + lineBox.width);
+      await expect(remove).toBeInViewport({ ratio: 1 });
+    }
+    expect(removeBox.x).toBeGreaterThanOrEqual(0);
+    expect(removeBox.x + removeBox.width).toBeLessThanOrEqual(width);
+    expect(removeBox.x + removeBox.width).toBeLessThanOrEqual(controlBox.x + controlBox.width);
+    expect(await discountRow.evaluate((row) => row.scrollWidth - row.clientWidth)).toBe(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+  }
+
+  // A shipping code has no merchandise discount row. Its long code appears in the status note instead (its wording
+  // depends on the delivery methods, which this test does not set up; only the wrapping matters here).
+  await applyCode(group, shipping);
+  const note = page.getByRole("status").filter({ hasText: new RegExp(`^Код ${shipping}\\b`) });
+  await expect(note).toBeVisible();
+  expect(await note.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
 test("delivery states: pending in the cart, applied with a courier, no benefit with a carrier, not usable once the uses are spent", async ({
@@ -250,7 +313,7 @@ test("a slow quantity answer that arrives after the code's newer answer is dropp
   await applyCode(group, save);
   await expect(group.getByText(`Code ${save}`, { exact: true })).toBeVisible();
   // The code's answer already holds both changes (the server ran the quantity first).
-  const summary = page.getByRole("region", { name: "Order summary" });
+  const summary = page.getByRole("complementary", { name: "Order summary" });
   await expect(rowValue(summary, `Discount \\(${save}\\)`)).toContainText("37.80");
 
   const stale = page.waitForResponse((response) => response.request().method() === "PATCH");
@@ -390,6 +453,53 @@ test("checkout: Enter applies without sending the order; a code changed behind t
   await expect(rowValue(totals, "Total")).toHaveText(uah(SCREWDRIVER.price - 2835));
 });
 
+test("attached guest uses count toward the coupon total but not the account limit", async ({
+  page,
+  shopper,
+  otherShopper,
+  admin,
+}, testInfo) => {
+  const code = codeOf("ATTACH10", testInfo.retry);
+  const coupon = await admin.createCoupon(percentage(code, 1_000));
+  const email = uniqueEmail(testInfo, "attach-coupon");
+  const password = "a long e2e test passphrase";
+  for (const guest of [shopper, otherShopper]) {
+    await addScrewdriver(guest);
+    expect((await guest.applyCoupon(code)).status).toBe(200);
+  }
+  const first = await shopper.checkoutWithCode({ email, code, idempotencyKey: randomUUID() });
+  await shopper.register(email, password);
+  await page.goto(inLocale(await newestLink(email, "verify-email"), "en"));
+  await waitForHydration(page);
+  const [second] = await Promise.all([
+    otherShopper.checkoutWithCode({ email, code, idempotencyKey: randomUUID() }),
+    page.getByRole("button", { name: "Confirm my email address" }).click(),
+  ]);
+  await expect(page.getByRole("heading", { name: "Email address confirmed" })).toBeVisible();
+  await page.goto("/en/account/orders");
+  await expect(async () => {
+    await page.reload();
+    for (const order of [first, second]) {
+      await expect(
+        page.getByRole("link", { name: `Order ${order.number}`, exact: true }),
+      ).toBeVisible({ timeout: 1_000 });
+    }
+  }).toPass({ timeout: 10_000 });
+  await admin.updateCoupon(coupon.id, {
+    revision: coupon.revision,
+    perCustomerLimit: 1,
+    totalLimit: 3,
+  });
+  await addScrewdriver(shopper);
+  expect((await shopper.applyCoupon(code)).status).toBe(200);
+  const own = await shopper.checkoutWithCode({ code, idempotencyKey: randomUUID() });
+  expect(own.accessToken).toBeUndefined();
+
+  await otherShopper.register(uniqueEmail(testInfo, "fourth-coupon-use"), password);
+  await addScrewdriver(otherShopper);
+  expect((await otherShopper.applyCoupon(code)).status).toBe(409);
+});
+
 test("feature switched off: the order still shows its discount; a control rendered before the switch gets a 404 and goes away", async ({
   page,
   shopper,
@@ -431,7 +541,7 @@ test("feature switched off: the order still shows its discount; a control render
     await expect(group).toBeVisible();
     await applyCode(group, code);
     await expect(control(page)).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Order summary" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Order summary" })).toBeVisible();
   } finally {
     await off?.stop();
   }

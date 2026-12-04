@@ -1,6 +1,6 @@
 # Fork note: the theme switch is a light/dark toggle (2026-12-03)
 
-Plan `docs/plans/2026-12-03-theme-toggle.md`, ADR 0069. Storefront only. No API, schema, configuration variable, dependency or token change.
+Plan `docs/plans/2026-12-03-theme-toggle.md`, ADR 0071. Storefront only. No API, schema, configuration variable, dependency or token change.
 Contract `docs/contracts/header-footer.md` (`theme` control); CHANGELOG, "Storefront theme toggle".
 
 ## What changed

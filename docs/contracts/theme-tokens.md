@@ -31,7 +31,7 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 | `--fk-font-display` | `font-display` | the heading face of the `displayTitle`, `pageTitle` and `sectionTitle` roles and the text logo (`.fk-logo`); default = the `--fk-font-sans` stack (a test asserts the equality). May be `var(--font-...)` from `apps/storefront/src/config/fonts.ts` (section "Fonts"). Added 2026-11-08 |
 | `--fk-shadow-card` | `shadow-card` | card elevation (resting) |
 | `--fk-shadow-raised` | `shadow-raised` | a raised surface: the hovered product card (added 2026-11-03, design batch A) |
-| `--fk-shadow-overlay` | `shadow-overlay` | surfaces over the page: menus, toasts, bars (added 2026-11-03) |
+| `--fk-shadow-overlay` | `shadow-overlay` | surfaces over the page: menus, toasts, suggestion and lookup lists, bottom bars (added 2026-11-03) |
 | `--fk-font-size-{xs,sm,base,lg,xl,2xl,3xl,4xl}` / `--fk-line-height-{same steps}` | `text-xs` ... `text-4xl` (size and line height) | the type scale (added 2026-11-03); Tailwind defaults except 4xl = `3.5rem` / `3.75rem`, the display step of the Hero h1 (home hero and category banner) |
 | `--fk-space-unit` | every spacing utility (`p-4` = 4 units, `gap-2`, `m-6`, `size-11`, ...) | the spacing unit, 0.25rem (added 2026-11-03) |
 
@@ -268,7 +268,7 @@ there (see "Admin").
 - Mail stays light (`emailTheme` holds the storefront's effective light values; mail templates set `color-scheme: light`).
 - `@fluxkit/theme` exports `themeModes` (`light`, `dark`, `system`) and the type `ThemeMode` (additive).
 - The storefront's choice of mode: `apps/storefront/src/config/theme.ts` (`defaultMode`, `showToggle`) and the `fluxkit_theme` cookie
-  (ADR 0045, ADR 0069: `light` or `dark` only; the toggle never stores `system`, a stored `system` reads as nothing stored); the server
+  (ADR 0045, ADR 0071: `light` or `dark` only; the toggle never stores `system`, a stored `system` reads as nothing stored); the server
   renders `data-theme`, so the first paint is right without a script.
 
 **How a fork rebrands both themes:** in `packages/theme/src/brand-overrides.css` (see "Storefront overrides"), set the light values in the

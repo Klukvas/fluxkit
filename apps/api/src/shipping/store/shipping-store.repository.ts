@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { DbExecutor } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
 import {
@@ -31,6 +31,35 @@ export class ShippingStoreRepository {
       .where(eq(shippingMethod.isActive, true))
       .orderBy(asc(shippingMethod.position), asc(shippingMethod.code), asc(shippingMethod.id))
       .limit(limit);
+  }
+
+  /** Cart-independent methods for the saved-address editor. Store pickup is not a saved place. */
+  async listActiveAddressBookMethods(): Promise<StoreShippingMethodRow[]> {
+    return this.db
+      .select()
+      .from(shippingMethod)
+      .where(
+        and(
+          eq(shippingMethod.isActive, true),
+          inArray(shippingMethod.kind, ["address", "pickup_point"]),
+        ),
+      )
+      .orderBy(asc(shippingMethod.position), asc(shippingMethod.code), asc(shippingMethod.id));
+  }
+
+  async hasActivePickupMethod(code: string, db: DbExecutor = this.db): Promise<boolean> {
+    const rows = await db
+      .select({ id: shippingMethod.id })
+      .from(shippingMethod)
+      .where(
+        and(
+          eq(shippingMethod.isActive, true),
+          eq(shippingMethod.kind, "pickup_point"),
+          eq(shippingMethod.providerCode, code),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 
   async findByCode(

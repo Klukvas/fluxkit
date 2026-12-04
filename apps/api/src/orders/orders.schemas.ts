@@ -63,6 +63,10 @@ export const checkoutBodySchema = z.strictObject({
     description: "Required for a guest; a signed-in customer's account email by default.",
   }),
   paymentMethod: paymentMethodCodeSchema.optional(),
+  saveAddress: z.boolean().optional().meta({
+    description:
+      "Remember the delivery place for a signed-in customer. Omitted or false does not save. Ignored for guests; only physical deliveries are saved.",
+  }),
   phone: z.string(),
   firstName: z.string(),
   lastName: z.string(),

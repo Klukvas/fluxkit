@@ -15,6 +15,7 @@ import { isCodOrder } from "../lib/cash-on-delivery";
 import { formatDateTime } from "../lib/date";
 import { failureText } from "../lib/failure";
 import { canCancel, orderMoney, orderStatusKey, type ShopMoney } from "../lib/order-model";
+import { STATUS_BADGE } from "../lib/order-status-badge";
 import type { CancelState } from "../lib/order-store";
 import { orderShippingPriceText, pickupKindKey, shipmentStatusKey } from "../lib/shipping-text";
 import { paymentMethodKey } from "../lib/payment-method-name";
@@ -35,16 +36,6 @@ import { CodOrderPaymentView } from "./cod-order-payment";
  * contact, address, history, and the cancel with a confirmation step. Pure: props in, markup out. Every amount is the API's,
  * only formatted.
  */
-
-const STATUS_BADGE: Record<string, BadgeVariant> = {
-  awaiting_payment: "warning",
-  paid: "success",
-  fulfilled: "success",
-  cancelled: "neutral",
-  expired: "neutral",
-  // A dispatched cash-on-delivery order: the payment is still due (to the carrier).
-  fulfilled_unpaid: "warning",
-};
 
 /** The status of a carrier waybill is always text; the badge colour is only a hint. */
 const SHIPMENT_BADGE: Record<string, BadgeVariant> = {
@@ -309,7 +300,7 @@ export function OrderDetailsView({
                     {t("order.item.quantity", { count: item.quantity })}
                   </p>
                 </div>
-                <dl className="flex flex-col items-end gap-1 text-foreground">
+                <dl className="flex flex-col items-end gap-1 text-foreground tabular-nums">
                   <div className="flex gap-2">
                     <dt className="text-sm text-muted-foreground">{t("order.item.unitPrice")}</dt>
                     <dd>{money(item.unitPrice)}</dd>
@@ -330,7 +321,7 @@ export function OrderDetailsView({
         <h2 id="order-totals-heading" className={textStyles.sectionTitle}>
           {t("order.totals.title")}
         </h2>
-        <dl className="flex max-w-sm flex-col gap-1 text-foreground">
+        <dl className="flex max-w-sm flex-col gap-1 text-foreground tabular-nums">
           {totals.map((row) => (
             <div key={row.id} className="flex justify-between gap-6">
               <dt className="text-muted-foreground">{row.label}</dt>

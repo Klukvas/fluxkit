@@ -11,8 +11,8 @@ export function DiscountRowView({ row }: { row: DiscountRow | null }) {
   if (row === null) return null;
   return (
     <div className="flex justify-between gap-6" data-discount-row={row.id}>
-      <dt className="text-muted-foreground">{row.label}</dt>
-      <dd className="text-end">{row.value}</dd>
+      <dt className="min-w-0 wrap-anywhere text-muted-foreground">{row.label}</dt>
+      <dd className="shrink-0 text-end">{row.value}</dd>
     </div>
   );
 }
@@ -32,7 +32,7 @@ export function DiscountDetailView({ detail }: { detail: DetailRow | null }) {
 export function DiscountNoteView({ note }: { note: string | null }) {
   if (note === null) return null;
   return (
-    <p role="status" className="max-w-sm text-sm text-muted-foreground">
+    <p role="status" className="max-w-sm text-sm wrap-anywhere text-muted-foreground">
       {note}
     </p>
   );

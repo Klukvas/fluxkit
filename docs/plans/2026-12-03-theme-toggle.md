@@ -3,7 +3,7 @@
 Owner's request: the theme switch opens a dropdown (Light / Dark / System). Replace it with one button that shows the current theme
 (sun in light, moon in dark) and switches to the other theme on a click. Drop the "system" choice.
 
-Status: approved by the owner 2026-12-03 (first visit follows the device); implemented, ADR 0069. Public contracts touched: `header-footer.md`, `theme-tokens.md`, `branding.md`; ADR 0045 in part.
+Status: approved by the owner 2026-12-03 (first visit follows the device); implemented, ADR 0071. Public contracts touched: `header-footer.md`, `theme-tokens.md`, `branding.md`; ADR 0045 in part.
 
 ## What exists (searched)
 

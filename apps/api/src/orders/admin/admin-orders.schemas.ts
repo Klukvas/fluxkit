@@ -80,7 +80,7 @@ const instantSchema = z.iso
 /**
  * `GET /admin/orders`. Strict: a misspelt filter is a `400`, never a silent "all orders". `placedFrom` is inclusive,
  * `placedTo` exclusive. `q` is an exact order number (the way a person types it) or an exact email; an empty `q`
- * is no filter. `customerId` is the exact id of the customer account that placed the order (guest orders never match).
+ * is no filter. `customerId` is the exact id of the current owner, including attached guest orders.
  */
 export const listAdminOrdersQuerySchema = z
   .strictObject({
@@ -181,7 +181,7 @@ export const adminOrderSummarySchema = z.object({
   total: moneySchema,
   currency: z.string(),
   customerId: uuidSchema.nullable().meta({
-    description: "Null for a guest order and for an order whose customer account was deleted.",
+    description: "Null when the order has no current customer account.",
   }),
   email: z
     .string()
@@ -221,9 +221,13 @@ export const adminOrderSchema = z.object({
   locale: z.string(),
   currency: z.string(),
   customerId: uuidSchema.nullable(),
+  customerAttachedAt: timestampSchema.nullable().optional().meta({
+    description:
+      "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+  }),
   isGuest: z
     .boolean()
-    .meta({ description: "Placed without an account (the shopper holds a guest token)." }),
+    .meta({ description: "Placed without an account, even if later attached or erased." }),
   contact: z
     .object({
       email: z.string().nullable(),

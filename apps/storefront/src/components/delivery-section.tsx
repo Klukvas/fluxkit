@@ -43,6 +43,7 @@ export interface DeliverySectionViewProps {
   onRetry: () => void;
   /** The city and pickup point pickers; the island passes them because they own the lookups. */
   pickup: ReactNode;
+  pickupAddressChoice?: ReactNode;
   inSection?: boolean;
 }
 
@@ -132,7 +133,12 @@ export function DeliverySectionView(props: DeliverySectionViewProps) {
           </p>
         </section>
       ) : null}
-      {orderable && selected.kind === "pickup_point" ? props.pickup : null}
+      {orderable && selected.kind === "pickup_point" ? (
+        <>
+          {props.pickupAddressChoice}
+          {props.pickup}
+        </>
+      ) : null}
     </fieldset>
   );
 }
@@ -146,6 +152,8 @@ export interface PickupPointFieldsProps {
   failure: Failure | null;
   ids: Readonly<Record<string, string>>;
   onValueChange: (path: string, value: string) => void;
+  /** Text can change before either lookup has a selected value to clear. */
+  onEdit?: () => void;
 }
 
 function cityText(t: Translator, city: ShippingCity): string {
@@ -211,7 +219,7 @@ export function PickupPointFields(props: PickupPointFieldsProps) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" onChangeCapture={props.onEdit}>
       <LookupCombobox<ShippingCity>
         t={t}
         id={ids[SHIPPING_CITY_FIELD] as string}

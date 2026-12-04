@@ -158,6 +158,7 @@ export async function insertDiscountedOrder(
     customerId?: string | null;
     sourceId?: string;
     source?: string;
+    guestEmail?: string;
   } = {},
 ): Promise<{ orderId: string; adjustmentId: string; snapshotId: string }> {
   const orderId = await insertOrderRow(db, {
@@ -168,6 +169,17 @@ export async function insertDiscountedOrder(
     customer_id: options.customerId ?? null,
     discount_total: -100,
     total_amount: 900,
+    ...(options.guestEmail === undefined
+      ? {}
+      : {
+          contact_erased_at: null,
+          email: options.guestEmail,
+          phone: "+380501234567",
+          first_name: "Guest",
+          last_name: "Customer",
+          access_token_hash: randomUUID().replaceAll("-", "").repeat(2),
+          access_expires_at: new Date(Date.now() + 3_600_000),
+        }),
   });
   await insertItemRow(db, orderId, { discount_amount: 100 });
   const adjustmentId = await insertDiscountAdjustmentRow(db, orderId, 100, {
@@ -181,11 +193,14 @@ export async function insertDiscountedOrder(
 }
 
 /** A customer to own orders (per-customer counts). */
-export async function insertCustomerRow(db: Queryable): Promise<string> {
+export async function insertCustomerRow(
+  db: Queryable,
+  email = `discount-usage-${randomUUID()}@example.test`,
+): Promise<string> {
   const result = await db.query<{ id: string }>(
     `insert into customer (email, password_hash, first_name, last_name, is_active)
      values ($1, 'scrypt$16$8$1$test$test', 'Test', 'Customer', true) returning id`,
-    [`discount-usage-${randomUUID()}@example.test`],
+    [email],
   );
   const id = result.rows[0]?.id;
   if (id === undefined) throw new Error("Test setup bug: no customer row returned");

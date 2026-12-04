@@ -6,6 +6,7 @@ import { PG_POOL } from "../../database/database.module.js";
 import { startApp } from "../../test/app.js";
 import { PrivacyRetentionService } from "../retention/privacy-retention.service.js";
 import type { PlacedForAdmin } from "../../test/admin-orders-world.js";
+import { attachOrderForTest } from "../../test/attach-order-for-test.js";
 import { CodShipments } from "../../test/cod-shipment-world.js";
 import { http, type HttpResult } from "../../test/http.js";
 import { checkoutAs, checkoutBody } from "../../test/order-http.js";
@@ -292,6 +293,11 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       // A guest order with the same email before the account existed, closed.
       const guestOrder = await cancelled(await addressOrder(email));
       const { shopper, id } = await register(email);
+      const saved = await shopper.post("/store/account/addresses", {
+        kind: "address",
+        address: { countryCode: "UA", city: "Kyiv", line1: "Saved place" },
+      });
+      expect(saved.status).toBe(201);
       // Only a verified address reaches the guest orders of the address (ADR 0035; `subject-scope.spec.ts`).
       await world.pool.query("update customer set email_verified_at = now() where id = $1", [id]);
       const own = await fulfilled(await addressOrder(email, shopper));
@@ -323,6 +329,7 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
 
       expect(await count("customer where id = $1", [id])).toBe(0);
       expect(await count("customer_session where customer_id = $1", [id])).toBe(0);
+      expect(await count("customer_address where customer_id = $1", [id])).toBe(0);
       expect(await count("cart where customer_id = $1", [id])).toBe(0);
       expect(await count("customer_auth_token where customer_id = $1", [id])).toBe(0);
       expect(await count("email_message where id = any($1)", [mails])).toBe(0);
@@ -373,6 +380,7 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       expect(request.rows[0]?.result).toMatchObject({
         ordersAnonymised: 3,
         mailDeleted: 2,
+        savedAddressesDeleted: 1,
         customerDeleted: true,
         customerId: id,
       });
@@ -380,6 +388,43 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
         [...((request.rows[0]?.result as { orderNumbers: string[] }).orderNumbers ?? [])].sort(),
       ).toEqual(orders.map((order) => order.number).sort());
       expect(JSON.stringify(request.rows[0])).not.toContain(email);
+    });
+
+    it("anonymises an attached guest order and removes its owner without losing the attachment record", async () => {
+      const email = nextEmail("attached");
+      const order = await cancelled(await addressOrder(email));
+      const { shopper, id } = await register(email);
+      const attachedAt = new Date();
+      await attachOrderForTest(world.pool, order.id, id, attachedAt);
+      expect(await orderRow(order.id)).toMatchObject({
+        customer_id: id,
+        email,
+        access_token_hash: expect.any(String),
+        access_expires_at: expect.any(Date),
+      });
+
+      const deleted = await deleteAccount(shopper);
+      expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
+      expect(await orderRow(order.id)).toMatchObject({
+        customer_id: null,
+        customer_attached_at: attachedAt,
+        email: null,
+        phone: null,
+        first_name: null,
+        last_name: null,
+        shipping_address: { countryCode: "UA" },
+        billing_address: { countryCode: "UA" },
+        access_token_hash: null,
+        access_expires_at: null,
+        contact_erased_at: expect.any(Date),
+      });
+      const detail = await world.orders.detail(order.id);
+      expect(detail.status).toBe(200);
+      expect(detail.body).toMatchObject({
+        customerId: null,
+        customerAttachedAt: attachedAt.toISOString(),
+        isGuest: true,
+      });
     });
 
     it("lets one of two simultaneous deletions win; the other finds no session", async () => {
@@ -565,7 +610,12 @@ describe("erasure (privacy plan step 7, real Postgres)", () => {
       expect(erased.status, JSON.stringify(erased.body)).toBe(200);
       expect(erased.body).toMatchObject({
         status: "completed",
-        result: { ordersAnonymised: 2, mailDeleted: 1, customerDeleted: false },
+        result: {
+          ordersAnonymised: 2,
+          mailDeleted: 1,
+          customerDeleted: false,
+          savedAddressesDeleted: 0,
+        },
       });
       for (const order of [orderA, orderB]) {
         expect(await orderRow(order.id)).toMatchObject({ email: null, phone: null });

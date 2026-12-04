@@ -106,6 +106,7 @@ describe("catalog schema (real Postgres)", () => {
       "cart_item",
       "cart",
       "customer_session",
+      "customer_address",
       "customer",
       "reservation",
       "stock_movement",
@@ -1516,7 +1517,7 @@ describe("catalog schema (real Postgres)", () => {
         where n.nspname = 'public' and c.contype <> 'n' and t.relname not in (
           'health_check', 'admin_user', 'admin_session',
           'price', 'location', 'inventory_level', 'stock_movement', 'reservation',
-          'customer', 'customer_session', 'cart', 'cart_item', 'sales_order', 'order_item',
+          'customer', 'customer_session', 'customer_address', 'cart', 'cart_item', 'sales_order', 'order_item',
           'order_adjustment', 'order_discount', 'order_status_change', 'order_item_reservation', 'domain_event',
           'media_upload', 'shipping_method', 'shipping_provider_setting', 'order_shipping', 'shipment',
           'shipment_status_change', 'customer_auth_token', 'email_message', 'email_suppression', 'email_webhook_receipt', 'email_route_setting', 'email_provider_state', 'integration_revision', 'integration', 'integration_credential_version', 'integration_secret', 'integration_merchant_baseline', 'payment', 'payment_event',
@@ -1542,7 +1543,7 @@ describe("catalog schema (real Postgres)", () => {
         where n.nspname = 'public' and t.relname not in (
           'health_check', 'admin_user', 'admin_session',
           'price', 'location', 'inventory_level', 'stock_movement', 'reservation',
-          'customer', 'customer_session', 'cart', 'cart_item', 'sales_order', 'order_item',
+          'customer', 'customer_session', 'customer_address', 'cart', 'cart_item', 'sales_order', 'order_item',
           'order_adjustment', 'order_discount', 'order_status_change', 'order_item_reservation', 'domain_event',
           'media_upload', 'shipping_method', 'shipping_provider_setting', 'order_shipping', 'shipment',
           'shipment_status_change', 'customer_auth_token', 'email_message', 'email_suppression', 'email_webhook_receipt', 'email_route_setting', 'email_provider_state', 'integration_revision', 'integration', 'integration_credential_version', 'integration_secret', 'integration_merchant_baseline', 'payment', 'payment_event',

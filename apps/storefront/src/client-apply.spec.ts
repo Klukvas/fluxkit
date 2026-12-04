@@ -256,6 +256,33 @@ describe("client:apply (real script, disposable repositories)", () => {
   });
 
   it.each([
+    "apps/storefront/src/components/shop-pages-demo-copy.upstream.spec.tsx",
+    "apps/storefront/e2e/tests/shop-pages-demo-copy.e2e.ts",
+  ])("allows removing the template demo delivery copy pin (%s)", (path) => {
+    const repo = repository();
+    write(repo, path);
+    manifest(repo, { name: "sample", replaces: { [replaced]: base }, removes: { [path]: base } });
+    commit(repo);
+    const result = run(repo, "sample");
+    expect(result.status, result.output).toBe(0);
+    expect(existsSync(join(repo, path))).toBe(false);
+  });
+
+  it.each([
+    "apps/storefront/src/components/shop-pages.spec.tsx",
+    "apps/storefront/e2e/tests/shop-pages.e2e.ts",
+  ])("does not allow removing the structural shop pages test (%s)", (path) => {
+    const repo = repository();
+    write(repo, path);
+    manifest(repo, { name: "sample", replaces: { [replaced]: base }, removes: { [path]: base } });
+    const result = run(repo, "sample", "--check");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(
+      `Refused removal outside the design-pinning allowlist: ${path}`,
+    );
+  });
+
+  it.each([
     ["missing overlay", "Missing overlay file for replaced path:"],
     ["overlap", "Path is both replaced and removed:"],
     ["invalid hash", "Invalid base record for"],

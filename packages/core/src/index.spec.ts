@@ -3,6 +3,7 @@ import * as auth from "./auth/index.js";
 import * as cart from "./cart/index.js";
 import * as catalog from "./catalog/index.js";
 import * as content from "./content/index.js";
+import * as customers from "./customers/saved-address.js";
 import * as email from "./email/index.js";
 import * as core from "./index.js";
 import * as integrations from "./integrations/index.js";
@@ -404,6 +405,7 @@ describe("public entry point", () => {
       cart,
       catalog,
       content,
+      customers,
       email,
       integrations,
       inventory,

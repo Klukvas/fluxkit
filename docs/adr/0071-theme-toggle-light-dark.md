@@ -1,4 +1,4 @@
-# ADR 0069: Theme toggle with two choices, light and dark
+# ADR 0071: Theme toggle with two choices, light and dark
 
 - **Status:** Accepted by the owner, 2026-12-03 (plan `docs/plans/2026-12-03-theme-toggle.md`; the owner chose "a first visit follows the device").
 - **Supersedes in part:** [ADR 0045](0045-storefront-theme-preference-cookie.md) decision 1 (the cookie's values) and decision 3 (the writers are the

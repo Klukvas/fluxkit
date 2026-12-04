@@ -20,6 +20,7 @@ export const MESSAGE_AREAS = [
   "order",
   "payment",
   "account",
+  "saved-addresses",
   "errors",
   "legal",
   "pages",
@@ -76,6 +77,7 @@ export const MESSAGE_NAMESPACES = {
   order: { area: "order", client: true },
   payment: { area: "payment", client: true },
   account: { area: "account", client: true },
+  savedAddresses: { area: "saved-addresses", client: true },
   // Problems from the API (`lib/problem-messages.ts`): codes, rules and field codes.
   errors: { area: "errors", client: true },
   legal: { area: "legal", client: false },

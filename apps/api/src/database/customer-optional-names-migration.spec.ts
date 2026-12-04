@@ -10,23 +10,38 @@ import { readJournal } from "./migration-journal.js";
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 const tag = "0033_customer_optional_names";
+const addressTag = "0034_customer_address";
+const guestOrderAttachTag = "0035_guest_order_attach";
 const email = "optional-names@example.test";
 
 describe("optional customer names migration 0033 (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
+  let addressDown: string;
+  let guestOrderAttachDown: string;
   let times: string[];
 
   beforeAll(async () => {
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
     const journal = await readJournal(migrationsFolder);
-    expect(journal.at(-1)?.tag).toBe(tag);
-    expect(journal.at(-2)?.tag).toBe("0032_manual_cod");
-    times = journal.map(({ when }) => String(when));
+    expect(journal.slice(-4).map((entry) => entry.tag)).toEqual([
+      "0032_manual_cod",
+      tag,
+      addressTag,
+      guestOrderAttachTag,
+    ]);
+    addressDown = await readFile(`${migrationsFolder}/${addressTag}.down.sql`, "utf8");
+    guestOrderAttachDown = await readFile(
+      `${migrationsFolder}/${guestOrderAttachTag}.down.sql`,
+      "utf8",
+    );
+    times = journal.slice(0, -2).map(({ when }) => String(when));
   });
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(guestOrderAttachDown);
+    await pool.query(addressDown);
   });
 
   afterAll(async () => {
@@ -67,6 +82,8 @@ describe("optional customer names migration 0033 (real Postgres)", () => {
 
     for (let pass = 0; pass < 2; pass += 1) {
       await migrate(drizzle(pool), { migrationsFolder });
+      await pool.query(guestOrderAttachDown);
+      await pool.query(addressDown);
       expect(await journalTimes()).toEqual(times);
       expect(await nameNullability()).toEqual(["YES", "YES"]);
       await expect(
