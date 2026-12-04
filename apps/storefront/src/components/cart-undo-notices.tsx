@@ -155,7 +155,7 @@ export function CartUndoNotices({
       className={
         placement === "drawer"
           ? "fk-cart-undo-drawer pointer-events-none sticky top-0 z-10"
-          : "fk-cart-undo-stack pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col justify-end sm:start-auto sm:w-full sm:max-w-md"
+          : "fk-cart-undo-stack pointer-events-none fixed inset-x-0 z-20 flex flex-col justify-end sm:start-auto sm:w-full sm:max-w-md"
       }
     >
       {/* The cart's existing live region gives the removal and new totals. Only announce the

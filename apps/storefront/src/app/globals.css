@@ -290,8 +290,10 @@
    * The cart page's Undo notices (`cart-undo-notices.tsx`): between the sticky header and the phone checkout bar, from
    * offsets the component measures (`--cart-undo-*`); without a script they never exist.
    */
+  /* `top` and `bottom` live here, not in utilities: a utility (`@layer utilities`) would win over the phone offsets below. */
   .fk-cart-undo-stack {
     top: var(--cart-undo-header-height, env(safe-area-inset-top, 0px));
+    bottom: 0;
   }
   .fk-cart-undo-list > li {
     flex-shrink: 0;
