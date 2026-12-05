@@ -25,7 +25,7 @@ const COPY = {
     facts: ["Order online", "Delivery", "For venues"],
     details: [
       "Ice and supplies in one cart.",
-      "Terms and areas are on the Delivery and payment page.",
+      "In the city: courier or pickup. Across Ukraine: Nova Post.",
       "Cafés, bars, restaurants and catering.",
     ],
   },
@@ -37,9 +37,26 @@ const COPY = {
     facts: ["Замовлення на сайті", "Доставка", "Для закладів"],
     details: [
       "Лід і витратні матеріали в одному кошику.",
-      "Умови й зони доставки — на сторінці «Доставка й оплата».",
-      "Кавʼярні, бари, ресторани й кейтеринг.",
+      "У місті — кур’єр або самовивіз; по Україні — Нова пошта.",
+      "Кав’ярні, бари, ресторани й кейтеринг.",
     ],
+  },
+} as const;
+
+const DELIVERY_COPY = {
+  en: {
+    method: "In the city: courier or pickup; across Ukraine: Nova Post",
+    time: "Depends on the delivery method",
+    question: "How do you deliver?",
+    answer:
+      "In the city, we deliver by courier or you can pick up your order. Across Ukraine, we ship with Nova Post.",
+  },
+  uk: {
+    method: "У місті — кур’єр або самовивіз; по Україні — Нова пошта",
+    time: "Залежить від способу доставки",
+    question: "Як ви доставляєте замовлення?",
+    answer:
+      "У місті доставляємо кур’єром, або ви можете забрати замовлення самі. По Україні відправляємо Новою поштою.",
   },
 } as const;
 
@@ -102,6 +119,23 @@ async function horizontalOverflow(page: Page): Promise<{ overflow: number; offen
   });
 }
 for (const locale of ["en", "uk"] as const) {
+  test(`fork delivery ${locale}: product note, delivery page and FAQ agree`, async ({ page }) => {
+    const copy = DELIVERY_COPY[locale];
+    await page.goto(`/${locale}/p/demo-t-shirt`);
+    const note = page.locator("[data-product-note]");
+    await expect(note).toContainText(copy.method);
+    await note
+      .getByRole("link", { name: locale === "uk" ? "Доставка й оплата" : "Delivery and payment" })
+      .click();
+    const table = page.getByRole("main").getByRole("table");
+    await expect(table.getByRole("rowheader")).toHaveText(copy.method);
+    await expect(table.getByRole("cell", { name: copy.time, exact: true })).toBeVisible();
+
+    await page.goto(`/${locale}/faq`);
+    await page.locator("summary", { hasText: copy.question }).click();
+    await expect(page.getByRole("region", { name: copy.question })).toContainText(copy.answer);
+  });
+
   for (const width of [1280, 360]) {
     test(`fork home ${locale} at ${width}px: sections, hero links, delivery, reveals and CLS`, async ({
       page,

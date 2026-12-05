@@ -205,12 +205,15 @@ test("registration flags a bad email and a short password in the first pass (D-0
   await page.goto("/en/catalog");
   await waitForHydration(page);
   await openAccountMenu(page);
-  await page.getByRole("banner").getByRole("link", { name: "Register", exact: true }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true })
+    .click();
   const register = page.getByRole("dialog", { name: "Create an account", exact: true });
   await expect(register).toBeVisible();
   await register.getByLabel("Email", { exact: true }).fill("bad");
   await register.getByLabel("Password", { exact: true }).fill("short");
-  await register.getByRole("button", { name: "Create account" }).click();
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
   await expect(
     register.getByText("Enter an email address like name@example.com.").first(),
   ).toBeVisible();

@@ -32,9 +32,12 @@ test("the header: an account menu by keyboard, Escape closes it, and the cart ba
   await page.keyboard.press("Enter");
   await expect(account).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Register" })).toBeVisible();
+  const register = page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true });
+  await expect(register).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("link", { name: "Register" })).toBeHidden();
+  await expect(register).toBeHidden();
   await expect(account).toBeFocused();
 
   const screwdriver = await shopper.variantBySku("demo-screwdriver", "DEMO-SCREWDRIVER");
@@ -179,7 +182,7 @@ test("the account pages have a side menu that marks the current section; 'Your d
   await expect(page.getByRole("banner").getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
-test("a quantity still saving when Checkout is pressed is not lost: the link waits for it (review M1 of PR 211)", async ({
+test("a quantity still saving when Go to checkout is pressed is not lost: the link waits for it (review M1 of PR 211)", async ({
   page,
   shopper,
 }) => {
@@ -200,7 +203,7 @@ test("a quantity still saving when Checkout is pressed is not lost: the link wai
   await increase.click();
   await firstWrite; // the request for 2 is in flight
   await increase.click(); // 3, while it runs
-  const checkout = page.getByRole("link", { name: /^(Checkout|Saving your changes)/ });
+  const checkout = page.getByRole("link", { name: /^(Go to checkout|Saving your changes…)$/ });
   await checkout.click();
   await expect(checkout).toHaveText("Saving your changes…");
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible({

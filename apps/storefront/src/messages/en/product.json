@@ -24,7 +24,7 @@
   "product.addToCart": "Add to cart",
   "productReady.noScript": "To add this product to the cart, turn on JavaScript in your browser.",
   "productChoice.selected": "Selected: {values}",
-  "product.adding": "Adding to the cart",
+  "product.adding": "Adding to the cart…",
   "product.added": "Added to the cart.",
   "product.card.chooseOptions": "Choose options",
   "product.card.chooseShort": "Options",

@@ -110,6 +110,14 @@
     "apps/storefront/e2e/tests/playful-home.e2e.ts": {
       "sha256": "131a64e1d895501e208081a51587d9064b05e9e020d095d80eb9227fdd57c8ec",
       "blob": "71e699fa7745e7cd9a61f9c48065b062ce2506c9"
+    },
+    "apps/storefront/src/components/shop-pages-demo-copy.upstream.spec.tsx": {
+      "sha256": "99ce1a26c0d18a2c32ad74983273b1f0f9ec66a5ef0fcb2f4ee3a8ad8204f680",
+      "blob": "6a74344a2971962e0a5a58ba79bd3a1686c7cdad"
+    },
+    "apps/storefront/e2e/tests/shop-pages-demo-copy.e2e.ts": {
+      "sha256": "5c7bd7db89960298d413a272c9d592643766f221cc1759d1b6943e6dbef205eb",
+      "blob": "313a5a82571e6991854140e00dd8ef3fa681f061"
     }
   }
 }

@@ -1,5 +1,4 @@
 import { Container, type Locale, type Translator } from "@fluxkit/ui";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { headerConfig } from "../config/header";
 import { slots } from "../config/slots";
@@ -19,10 +18,11 @@ import { renderSlot } from "../lib/slots";
 import { AccountLink } from "./account-link";
 import { BrandLogo } from "./brand-logo";
 import { CartBadge } from "./cart-badge";
-import { HeaderDisclosure, menuItem } from "./header-menu";
+import { HeaderDisclosure, HeaderPageLink } from "./header-menu";
 import { HeaderSearchToggle } from "./header-search-toggle";
 import { ChevronDownIcon, MenuIcon } from "./icons";
 import { LocaleSwitcher, MenuLanguage } from "./locale-switcher";
+import { NavigationPendingBar } from "./navigation-feedback";
 import { SearchBox } from "./search-box";
 import { ThemeSwitch, type ThemeSwitchLabels } from "./theme-switch";
 
@@ -53,9 +53,7 @@ function MenuTheme({ context }: { context: HeaderContext }) {
 function LinkItems({ links }: { links: readonly HeaderLink[] }) {
   return links.map((link) => (
     <li key={link.key}>
-      <Link href={link.href} className={menuItem}>
-        {link.label}
-      </Link>
+      <HeaderPageLink href={link.href}>{link.label}</HeaderPageLink>
     </li>
   ));
 }
@@ -127,9 +125,7 @@ function PickerBlock({
           <ul className="fk-picker">
             {categories.map((category) => (
               <li key={category.key}>
-                <Link href={category.href} className={menuItem}>
-                  {category.label}
-                </Link>
+                <HeaderPageLink href={category.href}>{category.label}</HeaderPageLink>
                 {category.children.length > 0 ? (
                   <ul>
                     <LinkItems links={category.children} />
@@ -170,9 +166,9 @@ function NavigationBlock({ links, t }: { links: readonly HeaderLink[]; t: Transl
       <ul className="fk-header-nav">
         {links.map((link) => (
           <li key={link.key}>
-            <Link href={link.href} className="fk-nav-link">
+            <HeaderPageLink href={link.href} className="fk-nav-link">
               {link.label}
-            </Link>
+            </HeaderPageLink>
           </li>
         ))}
       </ul>
@@ -297,9 +293,9 @@ export function SiteHeader({
   const row = (
     <Container className="fk-header-row">{blocks.map((view) => block(view, context))}</Container>
   );
-  // The `header.top` slot (`config/slots.tsx`) before the row. Empty, the header's only child stays the row: the same markup
-  // and the same React payload as without slots (no `null` child).
+  // The `header.top` slot (`config/slots.tsx`) before the row is omitted entirely when empty.
   const top = renderSlot("header.top", { locale, t }, slots);
+  // The pending bar is the header's own last child, so it sits at the header's lower edge whatever a client puts in the row.
   return (
     <header className="fk-site-header">
       {top === null ? (
@@ -310,6 +306,7 @@ export function SiteHeader({
           {row}
         </>
       )}
+      <NavigationPendingBar />
     </header>
   );
 }

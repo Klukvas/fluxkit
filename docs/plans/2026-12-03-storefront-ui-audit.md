@@ -410,6 +410,8 @@ None.
 
 Written against: `842291fa`
 
+2026-12-04 (orchestrator, option a): per-route loading.tsx replaced by a shell navigation pending indicator because of ADR 0048; global-error, account-orders fallback and checkout skeletons as planned.
+
 ### Evidence chain
 
 - Surface: `(catalog)/catalog`, `(catalog)/c/[slug]`, `(catalog)/search`, `(catalog)/p/[slug]`, `(site)/account/**`,

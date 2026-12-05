@@ -22,7 +22,7 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: /Cart.*1 item in the cart/ })).toBeVisible();
 
-  // The account icon's menu (2026-11-02): a guest gets "Sign in" and "Register".
+  // The account icon's menu (2026-11-02): a guest gets "Sign in" and "Create an account".
   await openAccountMenu(page);
   await page.getByRole("link", { name: "Sign in" }).click();
   const signIn = page.getByRole("dialog", { name: "Sign in", exact: true });
@@ -38,7 +38,7 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
       response.request().method() === "POST" &&
       new URL(response.url()).pathname === "/store/account/register",
   );
-  await register.getByRole("button", { name: "Create account" }).click();
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
   const registration = await registered;
   expect(registration.status()).toBe(201);
   expect(
@@ -72,7 +72,7 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
     .getByRole("dialog", { name: /^Cart/ })
     .getByRole("link", { name: "View cart", exact: true })
     .click();
-  await page.getByRole("link", { name: "Checkout" }).click();
+  await page.getByRole("link", { name: "Go to checkout", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   await expect(
     page.getByText("Nothing in your cart needs shipping, so no address is needed."),

@@ -6,6 +6,7 @@ import { ToastProvider } from "./toast-provider";
 import { MAIN_CONTENT_ID, type NavigationLink } from "../layout/navigation";
 import { pickClientMessages } from "../lib/client-messages";
 import { I18nProvider } from "./i18n-provider";
+import { NavigationFeedback } from "./navigation-feedback";
 import { SignInNavigation } from "./sign-in-navigation";
 import { RouteFocus } from "./route-focus";
 import { SessionNotices } from "./session-notices";
@@ -69,10 +70,10 @@ export function SiteShell({
                 searchEnabled={searchEnabled}
                 featureLinks={featureLinks.header}
               />
-              <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 focus:outline-none">
+              <NavigationFeedback>
                 <SessionNotices />
                 {children}
-              </main>
+              </NavigationFeedback>
               {modal}
               {demoNotice ? <DemoNoticeDialog /> : null}
               <SiteFooter locale={locale} t={t} year={year} featureLinks={featureLinks.footer} />

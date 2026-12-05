@@ -1,3 +1,4 @@
+import type { Locale } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { messagesByLocale } from "../messages";
@@ -14,10 +15,11 @@ import { leftoverText, sentinelTranslator, textAttributes } from "./test-helpers
 // render. Where the slots render, and that empty slots add nothing, is `slot-places.spec.tsx`; filled slots, the fork run.
 vi.mock("../config/slots", () => import("../test-support/template-defaults"));
 
+const route = vi.hoisted(() => ({ url: new URL("https://storefront.example/en") }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => "/en",
-  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => route.url.pathname,
+  useSearchParams: () => route.url.searchParams,
 }));
 
 const t = sentinelTranslator();
@@ -42,12 +44,14 @@ function header(
   config: HeaderConfig,
   searchEnabled = true,
   navigationCategories: readonly NavigationCategory[] = categories,
+  { locale = "en", url = `/${locale}` }: { locale?: Locale; url?: string } = {},
 ): string {
+  route.url = new URL(url, route.url.origin);
   return renderToStaticMarkup(
-    <I18nProvider locale="en" messages={sentinelMessages}>
-      <SessionProvider locale="en">
+    <I18nProvider locale={locale} messages={sentinelMessages}>
+      <SessionProvider locale={locale}>
         <SiteHeader
-          locale="en"
+          locale={locale}
           t={t}
           categories={navigationCategories}
           searchEnabled={searchEnabled}
@@ -57,6 +61,17 @@ function header(
       </SessionProvider>
     </I18nProvider>,
   );
+}
+
+function currentPageLinks(
+  html: string,
+): { href: string | undefined; className: string | undefined }[] {
+  return (html.match(/<a [^>]+>/g) ?? [])
+    .filter((link) => link.includes('aria-current="page"'))
+    .map((link) => ({
+      href: / href="([^"]+)"/.exec(link)?.[1],
+      className: / class="([^"]+)"/.exec(link)?.[1],
+    }));
 }
 
 /** `themeInHeader` false: the footer's own theme switch checks run as for a header without the `theme` control. */
@@ -348,6 +363,52 @@ describe("SiteHeader: the picker display and the theme control (round 4)", () =>
       links: [{ labelKey: "nav.catalog", href: "/catalog" }],
     },
   };
+
+  it.each(["uk", "en"] as const)(
+    "marks the %s desktop row and menu links on a catalog query page",
+    (locale) => {
+      const config: HeaderConfig = {
+        ...picker,
+        navigation: { ...picker.navigation, display: "row" },
+      };
+      const href = `/${locale}/catalog`;
+      const html = header(config, true, tree, { locale, url: `${href}?page=2` });
+      expect(currentPageLinks(html)).toEqual([
+        { href, className: "fk-menu-item" },
+        { href, className: "fk-nav-link" },
+      ]);
+    },
+  );
+
+  it.each([
+    ["/en/catalog?brand=demo", "/en/catalog", 2],
+    ["/en/c/shoes", "/en/c/shoes", 2],
+    ["/en/c/boots", "/en/c/boots", 1],
+    ["/en/c/shoes/boots", null, 0],
+    ["/en/p/shoes", null, 0],
+    ["/uk/catalog", null, 0],
+  ] as const)(
+    "marks only exact localized destinations in the picker and menu for %s",
+    (url, href, count) => {
+      expect(currentPageLinks(header(picker, true, tree, { url }))).toEqual(
+        Array.from({ length: count }, () => ({ href, className: "fk-menu-item" })),
+      );
+    },
+  );
+
+  it.each([
+    ["/catalog/", "/en/catalog"],
+    ["/catalog?sort=price", "/en/catalog"],
+    ["/catalog#x", "/en/catalog"],
+    ["/c/взуття", "/en/c/взуття"],
+    ["/", "/en/"],
+  ])("marks configured link %s as current at %s", (href, url) => {
+    const config: HeaderConfig = {
+      ...picker,
+      navigation: { ...picker.navigation, links: [{ labelKey: "nav.catalog", href }] },
+    };
+    expect(currentPageLinks(header(config, true, tree, { url }))).toHaveLength(2);
+  });
 
   it("renders the phone menu in the menu's place and the picker, named by its visible text, after the logo (owner's decision 2026-11-15)", () => {
     const html = header(picker, true, tree);

@@ -210,9 +210,9 @@ describe("the footer", () => {
     expect(empty.match(/<ul/g)?.length ?? 0).toBe(
       (withShopPages.match(/<ul/g)?.length ?? 0) - (shopListShown ? 1 : 0),
     );
-    // The theme switch stays reachable: in the footer, or (the template since round 4) as the header's `theme` control.
+    // The theme toggle stays reachable: in the footer, or (the template since round 4) as the header's `theme` control.
     const switchInFooter = footerConfig.blocks.includes("themeSwitch");
-    expect(empty.includes('class="fk-theme-option"')).toBe(switchInFooter);
+    expect(empty.includes('class="fk-theme-form"')).toBe(switchInFooter);
     expect(switchInFooter || headerHasThemeControl(headerConfig)).toBe(true);
   });
 });
