@@ -154,8 +154,9 @@ export function TargetIcon(props: SVGProps<SVGSVGElement>) {
 }
 
 /**
- * The header's theme control (`site-header.tsx`): a sun and a moon, both in the markup; `.fk-light-only` / `.fk-dark-only`
- * (app/globals.css) show the one of the theme `<html data-theme>` resolves to, by CSS only (no flash in the system mode).
+ * The theme toggle (`theme-switch.tsx`): the sun on the button shown in the light theme, the moon on the one shown in the dark
+ * theme; `.fk-light-only` / `.fk-dark-only` (app/globals.css) show the button of the theme `<html data-theme>` resolves to, by
+ * CSS only (no flash on a first visit that follows the device).
  */
 export function SunIcon(props: SVGProps<SVGSVGElement>) {
   return (

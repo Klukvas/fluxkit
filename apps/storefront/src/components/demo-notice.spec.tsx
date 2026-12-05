@@ -21,7 +21,6 @@ function shell(locale: Locale, demoNotice?: boolean) {
     t: createTranslator(messagesByLocale[locale], locale),
     categories: [],
     searchEnabled: false,
-    themeMode: "light",
     year: 2026,
     children: null,
     ...(demoNotice === undefined ? {} : { demoNotice }),

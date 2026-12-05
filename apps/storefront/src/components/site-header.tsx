@@ -1,4 +1,3 @@
-import type { ThemeMode } from "@fluxkit/theme";
 import { Container, type Locale, type Translator } from "@fluxkit/ui";
 import type { ReactNode } from "react";
 import { headerConfig } from "../config/header";
@@ -21,7 +20,7 @@ import { BrandLogo } from "./brand-logo";
 import { CartBadge } from "./cart-badge";
 import { HeaderDisclosure, HeaderPageLink } from "./header-menu";
 import { HeaderSearchToggle } from "./header-search-toggle";
-import { ChevronDownIcon, MenuIcon, MoonIcon, SunIcon } from "./icons";
+import { ChevronDownIcon, MenuIcon } from "./icons";
 import { LocaleSwitcher, MenuLanguage } from "./locale-switcher";
 import { NavigationPendingBar } from "./navigation-feedback";
 import { SearchBox } from "./search-box";
@@ -33,26 +32,20 @@ export type { NavigationCategory };
 interface HeaderContext {
   locale: Locale;
   t: Translator;
-  themeMode: ThemeMode;
 }
 
 function themeLabels(t: Translator): ThemeSwitchLabels {
-  return {
-    group: t("theme.label"),
-    light: t("theme.light"),
-    dark: t("theme.dark"),
-    system: t("theme.system"),
-  };
+  return { toDark: t("theme.toDark"), toLight: t("theme.toLight") };
 }
 
 /**
- * The theme switch inside the menu's panel, shown below `sm` only: there the `theme` control is hidden so the phone's row keeps
- * room for the logo (`themeInMenu`, `layout/header-layout.ts`).
+ * The theme toggle inside the menu's panel (a row with the icon and its name), shown below `sm` only: there the `theme` control
+ * is hidden so the phone's row keeps room for the logo (`themeInMenu`, `layout/header-layout.ts`).
  */
 function MenuTheme({ context }: { context: HeaderContext }) {
   return (
     <div className="fk-menu-theme">
-      <ThemeSwitch initialMode={context.themeMode} labels={themeLabels(context.t)} variant="menu" />
+      <ThemeSwitch labels={themeLabels(context.t)} variant="row" />
     </div>
   );
 }
@@ -153,24 +146,17 @@ function PickerBlock({
 }
 
 /**
- * The `theme` control: a disclosure whose icon is the sun or the moon of the theme `<html data-theme>` resolves to (CSS only,
- * `.fk-light-only` / `.fk-dark-only`; the system mode follows the device without a script, so nothing flashes), its panel the
- * three `aria-pressed` buttons, a `/theme` form without a script. Hidden below `sm` when the menu's panel carries the switch.
+ * The `theme` control (plan 2026-12-03-theme-toggle.md): one icon button, the sun in the light theme and the moon in the dark
+ * one, that switches to the other theme (`ThemeSwitch`; a first visit follows the device by CSS, so nothing flashes). Hidden
+ * below `sm` when the menu's panel carries the toggle.
  */
 function ThemeControl({ themeInMenu, context }: { themeInMenu: boolean; context: HeaderContext }) {
   return (
-    <HeaderDisclosure
-      label={context.t("theme.label")}
-      summary={
-        <>
-          <SunIcon className="fk-light-only" />
-          <MoonIcon className="fk-dark-only" />
-        </>
-      }
-      className={themeInMenu ? "max-sm:hidden" : ""}
-    >
-      <ThemeSwitch initialMode={context.themeMode} labels={themeLabels(context.t)} variant="menu" />
-    </HeaderDisclosure>
+    <ThemeSwitch
+      labels={themeLabels(context.t)}
+      variant="icon"
+      className={themeInMenu ? "fk-theme-control max-sm:hidden" : "fk-theme-control"}
+    />
   );
 }
 
@@ -280,7 +266,6 @@ export function SiteHeader({
   t,
   categories,
   searchEnabled,
-  themeMode,
   showThemeSwitch = themeConfig.showToggle,
   config = headerConfig,
   featureLinks = [],
@@ -291,8 +276,6 @@ export function SiteHeader({
   searchEnabled: boolean;
   /** The header links of the enabled feature slices (`features/registry.ts`), after the configured links; none by default. */
   featureLinks?: readonly NavigationLink[];
-  /** What `<html data-theme>` says (from the cookie or `config/theme.ts`); the theme control starts from it. */
-  themeMode: ThemeMode;
   /** `showToggle` of `config/theme.ts`; a prop for tests. */
   showThemeSwitch?: boolean;
   /** `config/header.ts`; a prop for tests. */
@@ -306,7 +289,7 @@ export function SiteHeader({
     showThemeSwitch,
     featureLinks,
   });
-  const context: HeaderContext = { locale, t, themeMode };
+  const context: HeaderContext = { locale, t };
   const row = (
     <Container className="fk-header-row">{blocks.map((view) => block(view, context))}</Container>
   );

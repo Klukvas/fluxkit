@@ -55,7 +55,6 @@ function header(
           t={t}
           categories={navigationCategories}
           searchEnabled={searchEnabled}
-          themeMode="light"
           showThemeSwitch
           config={config}
         />
@@ -87,7 +86,6 @@ function footer(
       locale="en"
       t={t}
       year={2026}
-      themeMode="light"
       showThemeSwitch={showThemeSwitch}
       themeInHeader={themeInHeader}
       shopLinks={shopLinks}
@@ -440,28 +438,39 @@ describe("SiteHeader: the picker display and the theme control (round 4)", () =>
     expect(html).not.toContain('role="menu');
   });
 
-  it("renders the theme control with both icons and the no-script form, and its phone copy in the menu's panel", () => {
+  it("renders the theme control as a toggle (two buttons, CSS shows one) with the no-script form, and its phone copy as rows", () => {
     const html = header(picker, true, tree);
-    const control = html.slice(html.indexOf('aria-label="§theme.label"'));
-    expect(html).toMatch(
-      /<details class="group relative max-sm:hidden"><summary role="button" aria-expanded="false" aria-label="§theme\.label"/,
+    const control = html.slice(html.indexOf('class="fk-theme-control max-sm:hidden"'));
+    expect(control).toMatch(
+      /^class="fk-theme-control max-sm:hidden" action="\/theme" method="post">/,
     );
-    expect(control).toMatch(/class="fk-icon fk-light-only".*class="fk-icon fk-dark-only"/);
-    expect(control).toContain('<form class="fk-theme-menu" action="/theme" method="post">');
-    expect(control.match(/class="fk-theme-item"/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(control).toContain(
-      'value="light" aria-pressed="true" class="fk-theme-item" name="mode">§theme.light</button>',
+    // The sun names the switch to dark, the moon the switch to light; no aria-pressed (the name says what a click does).
+    expect(control).toMatch(
+      /<button type="submit" value="dark" aria-label="§theme\.toDark" class="fk-header-button fk-light-only" name="mode"><svg[^>]*class="fk-icon"><circle/,
     );
-    // Two forms in all: the control's and the copy in the menu's panel (`sm:hidden`).
+    expect(control).toMatch(
+      /<button type="submit" value="light" aria-label="§theme\.toLight" class="fk-header-button fk-dark-only" name="mode"><svg[^>]*class="fk-icon"><path/,
+    );
+    expect(html).not.toContain("aria-pressed");
+    expect(html).not.toContain("§theme.label");
+    // Two forms in all: the control's and the copy in the menu's panel (`sm:hidden`), whose rows show the names as text.
     expect(html.match(/action="\/theme"/g)).toHaveLength(2);
     expect(html.indexOf('class="fk-menu-theme"')).toBeLessThan(html.indexOf("fk-header-end"));
+    const menuCopy = html.slice(
+      html.indexOf('class="fk-menu-theme"'),
+      html.indexOf("fk-header-end"),
+    );
+    expect(menuCopy).toMatch(
+      /value="dark" class="fk-theme-row fk-light-only" name="mode"><svg.*?<\/svg>§theme\.toDark<\/button>/,
+    );
+    expect(menuCopy).toMatch(
+      /value="light" class="fk-theme-row fk-dark-only" name="mode"><svg.*?<\/svg>§theme\.toLight<\/button>/,
+    );
   });
 
   it("keeps the theme control on a phone when the header has no menu", () => {
     const html = header({ ...picker, blocks: ["logo", "search", "controls"] }, true, tree);
-    expect(html).toMatch(
-      /<details class="group relative "><summary role="button" aria-expanded="false" aria-label="§theme\.label"/,
-    );
+    expect(html).toContain('<form class="fk-theme-control" action="/theme" method="post">');
     expect(html).not.toContain("fk-menu-theme");
     expect(html.match(/action="\/theme"/g)).toHaveLength(1);
   });
@@ -523,7 +532,6 @@ describe("SiteFooter: the columns layout (round 4)", () => {
         locale="en"
         t={t}
         year={2026}
-        themeMode="light"
         showThemeSwitch
         themeInHeader
         shopLinks={[]}

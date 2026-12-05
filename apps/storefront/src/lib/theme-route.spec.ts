@@ -21,7 +21,7 @@ const enabled = {
   publicOrigin: async () => PUBLIC_ORIGIN,
 };
 
-describe("POST /theme (the switch without a script)", () => {
+describe("POST /theme (the theme toggle without a script)", () => {
   it("stores the choice and sends the shopper back to the page with 303", async () => {
     const response = await themeFormResponse(post("mode=dark&return=%2Fen%2Fcatalog"), enabled);
     expect(response.status).toBe(303);
@@ -33,7 +33,7 @@ describe("POST /theme (the switch without a script)", () => {
   });
 
   it("marks the cookie Secure when the shop is served over https", async () => {
-    const response = await themeFormResponse(post("mode=system&return=%2Fuk"), {
+    const response = await themeFormResponse(post("mode=light&return=%2Fuk"), {
       ...enabled,
       secure: async () => true,
     });
@@ -48,9 +48,10 @@ describe("POST /theme (the switch without a script)", () => {
     expect(response.headers.get("location")).toBe("/uk");
   });
 
-  it("refuses an unknown mode, a missing mode and a body that is not a form, setting nothing", async () => {
+  it("refuses an unknown mode, `system` (no longer a choice), a missing mode and a body that is not a form, setting nothing", async () => {
     for (const request of [
       post("mode=purple&return=%2Fuk"),
+      post("mode=system&return=%2Fuk"),
       post("return=%2Fuk"),
       post('{"mode":"dark"}', "application/json"),
     ]) {
@@ -72,7 +73,7 @@ describe("POST /theme (the switch without a script)", () => {
     expect(await response.text()).toBe("");
   });
 
-  it("does not exist while the switch is hidden in the config", async () => {
+  it("does not exist while the toggle is hidden in the config", async () => {
     const response = await themeFormResponse(post("mode=dark&return=%2Fuk"), {
       ...enabled,
       enabled: false,

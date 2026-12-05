@@ -97,8 +97,8 @@
       max-height: calc(100dvh - var(--fk-space-unit) * 16 - env(safe-area-inset-top, 0px));
     }
     /* A compact spacing token can make p-1 smaller than the outward ring. Keep it inside the focused entry instead. */
-    details[open] > .fk-menu-panel :is(.fk-menu-item, .fk-theme-item) {
-      @apply focus-visible:-outline-offset-2 aria-pressed:focus-visible:outline-primary-foreground;
+    details[open] > .fk-menu-panel :is(.fk-menu-item, .fk-theme-row) {
+      @apply focus-visible:-outline-offset-2;
     }
   }
   /*
@@ -184,13 +184,6 @@
   .fk-site-footer address a {
     @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
   }
-  /* The theme switch's form and button group (`components/theme-switch.tsx`). */
-  .fk-theme-form {
-    @apply flex flex-wrap items-center gap-2;
-  }
-  .fk-theme-group {
-    @apply flex flex-wrap gap-1;
-  }
   /*
    * The `columns` footer layout (round 4, `site-footer.tsx`): link groups and contacts as columns, two on a phone and four from
    * `lg`, each with a heading (no class on the headings, lists and links, as above); the lists stack and their links may wrap
@@ -231,36 +224,40 @@
     @apply flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border pt-4;
   }
   /*
-   * The header's `theme` control (round 4, `site-header.tsx`): its icon is the sun or the moon of the theme `<html data-theme>`
-   * resolves to, the system mode following the device as the tokens' system block does, so it is right before any script.
+   * The theme toggle (`components/theme-switch.tsx`): of its two buttons only the one of the theme `<html data-theme>` resolves to
+   * is shown, a first visit (`system`) following the device as the tokens' system block does, so it is right before any script.
+   * These rules only hide (`display: none`, which also takes the button out of the tab order and the accessibility tree) and
+   * never set a display, so the shown button keeps its own (`inline-flex` of `.fk-header-button`, `flex` of `.fk-theme-row`).
    */
-  .fk-dark-only,
-  [data-theme="dark"] .fk-light-only {
-    @apply hidden;
-  }
-  [data-theme="dark"] .fk-dark-only {
-    @apply inline-block;
+  [data-theme="dark"] .fk-light-only,
+  html:not([data-theme="dark"]):not([data-theme="system"]) .fk-dark-only {
+    display: none;
   }
   @media (prefers-color-scheme: dark) {
     [data-theme="system"] .fk-light-only {
-      @apply hidden;
+      display: none;
     }
+  }
+  @media not all and (prefers-color-scheme: dark) {
     [data-theme="system"] .fk-dark-only {
-      @apply inline-block;
+      display: none;
     }
   }
-  /* The switch inside a dropdown panel (`ThemeSwitch` variant `menu`): the group's name, then three 44 px rows. */
-  .fk-theme-menu,
-  .fk-theme-menu-group {
-    @apply flex flex-col;
+  /* The header control's form: a flex box, so the icon button keeps the 44 px of its siblings (no line box around it). */
+  .fk-theme-control {
+    @apply flex;
   }
-  .fk-theme-menu > span[id] {
-    @apply px-3 py-1 text-sm text-muted-foreground;
+  /*
+   * The toggle as a 44 px row with the icon and its name (`ThemeSwitch` variant `row`: the menu's panel and the footer). A block
+   * flex box, so it spans the menu's panel; the footer's form (`.fk-theme-form`) is only as wide as its row.
+   */
+  .fk-theme-form {
+    @apply w-fit;
   }
-  .fk-theme-item {
-    @apply flex min-h-11 w-full cursor-pointer items-center rounded-control px-3 text-start whitespace-nowrap text-foreground not-aria-pressed:hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground;
+  .fk-theme-row {
+    @apply flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
   }
-  /* The theme switch and language list in the menu's panel: only below `sm`, where their row controls are hidden. */
+  /* The theme toggle and language list in the menu's panel: only below `sm`, where their row controls are hidden. */
   .fk-menu-theme,
   .fk-menu-language {
     @apply mt-1 border-t border-border pt-1 sm:hidden;
@@ -392,14 +389,6 @@
       overflow-y: auto;
       @apply -mx-2 px-2 py-1;
     }
-  }
-  /*
-   * The footer's theme switch (`theme-switch.tsx`, design batch B). One class for its three buttons: the footer is part of the
-   * first HTML before a page's late section, so it counts against the same budget as the header (see `.fk-menu-item`).
-   * The pressed state follows `aria-pressed`, so it cannot drift from what assistive technology hears.
-   */
-  .fk-theme-option {
-    @apply inline-flex min-h-11 cursor-pointer items-center rounded-control border-2 border-foreground bg-background px-3 text-sm text-foreground not-aria-pressed:hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground;
   }
   /* The sign-in card scrolls independently of its inert background. */
   html.fk-sign-in-open,
