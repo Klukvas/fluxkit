@@ -126,7 +126,7 @@ const iceProducts: readonly SeedProduct[] = [
     sku: "HZ-BLOCK",
     title: t("Лід блоковий", "Block ice"),
     description: t(
-      "Суцільний блок льоду для охолодження великих обʼємів, кейтерингу та ресторанів.",
+      "Суцільний блок льоду для охолодження великих об’ємів, кейтерингу та ресторанів.",
       "A solid block of ice for chilling large volumes, catering and restaurants.",
     ),
     type: "ice",

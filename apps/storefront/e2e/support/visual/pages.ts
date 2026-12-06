@@ -14,6 +14,7 @@ export const FROZEN_TIME = "2026-11-08T12:00:00Z";
 /** The cookie the storefront reads the theme from (ADR 0045). */
 export const THEME_COOKIE = "fluxkit_theme";
 
+/** `system`: a first visit, nothing stored, on a device with a dark colour scheme (`setTheme` stores no cookie for it). */
 export type Theme = "light" | "dark" | "system";
 export const THEMES: readonly Theme[] = ["light", "dark", "system"];
 

@@ -140,13 +140,16 @@ for (const path of ["/en", "/en/catalog", "/en/delivery-and-payment"]) {
   });
 }
 
-test("the header Register link opens a modal, while a direct visit is a full page", async ({
+test('the header "Create an account" link opens a modal, while a direct visit is a full page', async ({
   page,
 }) => {
   await page.goto("/en/catalog");
   await waitForHydration(page);
   await openAccountMenu(page);
-  await page.getByRole("banner").getByRole("link", { name: "Register", exact: true }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true })
+    .click();
   const register = page.getByRole("dialog", { name: "Create an account", exact: true });
   await expect(register).toBeVisible();
   await register.getByRole("button", { name: "Close", exact: true }).click();
@@ -163,7 +166,10 @@ test("the header Register link opens a modal, while a direct visit is a full pag
   await expect(page.locator('main input[name="email"]')).toBeVisible();
 
   await openAccountMenu(page);
-  await page.getByRole("banner").getByRole("link", { name: "Register", exact: true }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true })
+    .click();
   await waitForHydration(page);
   await expect(page.locator("dialog")).toHaveCount(0);
   await expect(page.locator('input[name="email"]')).toHaveCount(1);
@@ -210,7 +216,7 @@ test("empty modal registration focuses its own email over the full-page registra
   const signIn = await openSignIn(page);
   await signIn.getByRole("link", { name: "Create an account", exact: true }).click();
   const register = page.getByRole("dialog", { name: "Create an account", exact: true });
-  await register.getByRole("button", { name: "Create account", exact: true }).click();
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
   const email = register.locator('input[name="email"]');
   await expect(email).toHaveAttribute("aria-invalid", "true");
   await expect(email).toBeFocused();
@@ -442,7 +448,7 @@ test("successful modal registration does not leave an auth form in the back hist
   await expect(register).toBeVisible();
   await register.getByLabel("Email", { exact: true }).fill(uniqueEmail(testInfo, "modal-register"));
   await register.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await register.getByRole("button", { name: "Create account", exact: true }).click();
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/account$/);
   await expect(register).toHaveCount(0);
   await page.goBack();

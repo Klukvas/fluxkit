@@ -12,6 +12,7 @@ import {
   type Translator,
 } from "@fluxkit/ui";
 import Link from "next/link";
+import { CheckoutLoading } from "./checkout-loading";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -230,11 +231,11 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
   }
   if (cart === null) {
     return (
-      <Container className="flex flex-col gap-4 py-8" aria-busy="true">
+      <Container className="flex flex-col gap-6 py-8">
+        <CheckoutSteps t={t} locale={locale} current="checkout" />
         <h1 className={textStyles.pageTitle}>{t("checkout.title")}</h1>
         {props.demoNotice ? <Alert variant="info">{t("demo.checkout")}</Alert> : null}
-        <Spinner label={t("checkout.loading")} />
-        <Skeleton className="h-48 w-full" />
+        <CheckoutLoading label={t("checkout.loading")} />
       </Container>
     );
   }
