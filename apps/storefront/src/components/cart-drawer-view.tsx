@@ -95,6 +95,7 @@ export function CartDrawerView({
           {loading ? <VisuallyHidden> {t("cart.loading")}</VisuallyHidden> : null}
           {cart === null ? null : (
             <span className="ms-2 text-sm text-muted-foreground">
+              {" "}
               {t.plural("cart.count", cart.itemCount)}
             </span>
           )}
