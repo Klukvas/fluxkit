@@ -102,6 +102,14 @@ export function clientFailure(messageKey: string, fieldErrors: FieldFailure[] = 
   return { messageKey, status: null, code: null, retryAfterSeconds: null, fieldErrors };
 }
 
+/** Dismiss only an edited field's messages, retaining every other error and the failure metadata. */
+export function withoutFieldErrors(failure: Failure | null, path: string): Failure | null {
+  if (failure === null) return null;
+  const fieldErrors = failure.fieldErrors.filter((error) => error.path !== path);
+  if (fieldErrors.length === failure.fieldErrors.length) return failure;
+  return fieldErrors.length === 0 ? null : { ...failure, fieldErrors };
+}
+
 export type FocusTarget = { kind: "field"; path: string } | { kind: "summary" };
 
 /**

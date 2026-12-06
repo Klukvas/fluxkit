@@ -225,6 +225,34 @@
       "when": 1796173007028,
       "tag": "0031_cod_bank_profile_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796223285312,
+      "tag": "0032_manual_cod",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796245405922,
+      "tag": "0033_customer_optional_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796296671070,
+      "tag": "0034_customer_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796298379055,
+      "tag": "0035_guest_order_attach",
+      "breakpoints": true
     }
   ]
 }

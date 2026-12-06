@@ -21,7 +21,6 @@ function shell(locale: Locale, demoNotice?: boolean) {
     t: createTranslator(messagesByLocale[locale], locale),
     categories: [],
     searchEnabled: false,
-    themeMode: "light",
     year: 2026,
     children: null,
     ...(demoNotice === undefined ? {} : { demoNotice }),
@@ -97,6 +96,7 @@ describe("demo notice in the page frame", () => {
       for (const key of ["demo.title", "demo.body", "demo.cta", "demo.order", "demo.explore"]) {
         expect(html).toContain(messages[key]);
       }
+      expect(html).toContain(`aria-label="${messages["demo.close"]}"`);
     }
   });
 });

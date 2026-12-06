@@ -124,6 +124,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       "cart_item",
       "cart",
       "customer_session",
+      "customer_address",
       "customer",
       "reservation",
       "stock_movement",
@@ -385,7 +386,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       );
       return;
     }
-    const orderId = await createOrder({ payment_method: "cod" });
+    const orderId = await createOrder({ payment_method: "cod", cod_collection: "carrier" });
     const shipmentId = await insertId("shipment", {
       order_id: orderId,
       provider_code: "fake",
@@ -501,6 +502,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       expect(created).toMatchObject({
         is_active: true,
         email_verified_at: null,
+        email_confirmed_in_session_at: null,
         failed_login_count: 0,
         locked_until: null,
         last_login_at: null,
@@ -543,7 +545,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       );
     });
 
-    it("accepts 1 and the limit of name characters, rejects 0 and one more", async () => {
+    it("accepts NULL and 1 to 100 name characters, but not an empty or longer name", async () => {
       for (const [column, constraint] of [
         ["first_name", "customer_first_name_check"],
         ["last_name", "customer_last_name_check"],
@@ -551,7 +553,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
         await expectBoundaries(
           (value) => insert("customer", customerRow({ [column]: value })),
           constraint,
-          ["x", "x".repeat(CONTACT_LIMITS.name), "я".repeat(CONTACT_LIMITS.name)],
+          [null, "x", "x".repeat(CONTACT_LIMITS.name), "я".repeat(CONTACT_LIMITS.name)],
           ["", "x".repeat(CONTACT_LIMITS.name + 1)],
         );
       }
@@ -2250,6 +2252,7 @@ describe("cart, customers and orders schema (real Postgres)", () => {
       const tables: PgTable[] = [
         customersSchema.customer,
         customersSchema.customerSession,
+        customersSchema.customerAddress,
         cartsSchema.cart,
         cartsSchema.cartItem,
         ordersSchema.salesOrder,

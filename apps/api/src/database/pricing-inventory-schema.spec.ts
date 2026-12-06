@@ -104,6 +104,7 @@ describe("pricing and inventory schema (real Postgres)", () => {
       "cart_item",
       "cart",
       "customer_session",
+      "customer_address",
       "customer",
       "reservation",
       "stock_movement",

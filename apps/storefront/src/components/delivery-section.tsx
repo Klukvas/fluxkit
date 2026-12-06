@@ -2,7 +2,8 @@
 
 import type { ShippingCity, ShippingOption, ShippingPickupPoint } from "@fluxkit/api-client";
 import { Alert, Button, textStyles, type Locale, type Translator } from "@fluxkit/ui";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { checkoutConfig } from "../config/checkout";
 import {
   SHIPPING_CITY_FIELD,
   SHIPPING_CITY_NAME_FIELD,
@@ -18,6 +19,7 @@ import { isOrderable, type ShippingState } from "../lib/shipping-model";
 import { pickupKindKey, shippingPriceText, unavailableText } from "../lib/shipping-text";
 import { fieldMessage } from "./form-parts";
 import { LookupCombobox } from "./lookup-combobox";
+import { PopularCityChipsView, usePopularCityPicker } from "./popular-city-chips";
 import { useStoreClient } from "./session-provider";
 
 /** The cities API needs at least two characters (`docs/api/shipping.md`). */
@@ -41,6 +43,8 @@ export interface DeliverySectionViewProps {
   onRetry: () => void;
   /** The city and pickup point pickers; the island passes them because they own the lookups. */
   pickup: ReactNode;
+  pickupAddressChoice?: ReactNode;
+  inSection?: boolean;
 }
 
 /**
@@ -64,8 +68,8 @@ export function DeliverySectionView(props: DeliverySectionViewProps) {
       aria-describedby={methodError === undefined ? undefined : errorId}
       className="flex flex-col gap-4 rounded-control outline-offset-2 focus:outline-2 focus:outline-ring"
     >
-      <legend className={`${textStyles.sectionTitle} mb-2`}>
-        <h2>{t("checkout.shipping.title")}</h2>
+      <legend className={props.inSection ? "sr-only" : `${textStyles.sectionTitle} mb-2`}>
+        {props.inSection ? t("checkout.shipping.title") : <h2>{t("checkout.shipping.title")}</h2>}
       </legend>
       {shipping.failure === null ? null : (
         <Alert variant="danger" title={t("checkout.shipping.error.title")}>
@@ -129,7 +133,12 @@ export function DeliverySectionView(props: DeliverySectionViewProps) {
           </p>
         </section>
       ) : null}
-      {orderable && selected.kind === "pickup_point" ? props.pickup : null}
+      {orderable && selected.kind === "pickup_point" ? (
+        <>
+          {props.pickupAddressChoice}
+          {props.pickup}
+        </>
+      ) : null}
     </fieldset>
   );
 }
@@ -143,6 +152,8 @@ export interface PickupPointFieldsProps {
   failure: Failure | null;
   ids: Readonly<Record<string, string>>;
   onValueChange: (path: string, value: string) => void;
+  /** Text can change before either lookup has a selected value to clear. */
+  onEdit?: () => void;
 }
 
 function cityText(t: Translator, city: ShippingCity): string {
@@ -168,11 +179,15 @@ function pointText(t: Translator, point: ShippingPickupPoint): string {
 export function PickupPointFields(props: PickupPointFieldsProps) {
   const { t, locale, providerCode, values, failure, ids, onValueChange } = props;
   const client = useStoreClient();
-  const [cities] = useState(() =>
-    createLookupSource<ShippingCity>({
-      minChars: CITY_MIN_CHARS,
-      search: (query) => client.listShippingCities(providerCode, query, { locale, limit: 20 }),
-    }),
+  const popularCities = Object.hasOwn(checkoutConfig.popularCities, providerCode)
+    ? checkoutConfig.popularCities[providerCode]
+    : undefined;
+  const cityPicker = usePopularCityPicker(
+    (query, signal) =>
+      client.listShippingCities(providerCode, query, { locale, limit: 20, signal }),
+    locale,
+    CITY_MIN_CHARS,
+    popularCities?.nameFormat,
   );
   const cityRef = values[SHIPPING_CITY_FIELD] ?? "";
   const cityName = values[SHIPPING_CITY_NAME_FIELD] ?? "";
@@ -180,6 +195,15 @@ export function PickupPointFields(props: PickupPointFieldsProps) {
   const pointLabel = values[SHIPPING_POINT_TEXT_FIELD] ?? "";
   const cityError = fieldMessage(failure, SHIPPING_CITY_FIELD, t);
   const pointError = fieldMessage(failure, SHIPPING_POINT_FIELD, t);
+  const pointId = ids[SHIPPING_POINT_FIELD] as string;
+  const focusPointFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (focusPointFor.current === cityRef) {
+      focusPointFor.current = null;
+      document.getElementById(pointId)?.focus();
+    }
+  }, [cityRef, pointId]);
 
   const clearCity = () => {
     for (const path of [SHIPPING_CITY_FIELD, SHIPPING_CITY_NAME_FIELD]) onValueChange(path, "");
@@ -188,9 +212,14 @@ export function PickupPointFields(props: PickupPointFieldsProps) {
   const clearPoint = () => {
     for (const path of [SHIPPING_POINT_FIELD, SHIPPING_POINT_TEXT_FIELD]) onValueChange(path, "");
   };
+  const chooseCity = (city: ShippingCity) => {
+    onValueChange(SHIPPING_CITY_FIELD, city.ref);
+    onValueChange(SHIPPING_CITY_NAME_FIELD, cityText(t, city));
+    clearPoint();
+  };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" onChangeCapture={props.onEdit}>
       <LookupCombobox<ShippingCity>
         t={t}
         id={ids[SHIPPING_CITY_FIELD] as string}
@@ -199,25 +228,37 @@ export function PickupPointFields(props: PickupPointFieldsProps) {
         hint={t("checkout.shipping.city.hint", { count: CITY_MIN_CHARS })}
         {...(cityError === undefined ? {} : { error: cityError })}
         required
-        source={cities}
+        source={cityPicker.source}
         toOption={(city) => ({ key: city.ref, text: cityText(t, city) })}
         selectedText={cityRef === "" ? null : cityName}
         onChoose={(city) => {
-          onValueChange(SHIPPING_CITY_FIELD, city.ref);
-          onValueChange(SHIPPING_CITY_NAME_FIELD, cityText(t, city));
-          clearPoint();
+          cityPicker.cancel();
+          chooseCity(city);
         }}
         onClear={clearCity}
       />
       {cityRef === "" ? (
-        <p className="text-sm text-muted-foreground">{t("checkout.shipping.point.needCity")}</p>
+        <>
+          <PopularCityChipsView
+            t={t}
+            cityIds={popularCities?.cities}
+            status={cityPicker.status}
+            onPick={(label) => {
+              void cityPicker.pick(label, (city) => {
+                focusPointFor.current = city.ref;
+                chooseCity(city);
+              });
+            }}
+          />
+          <p className="text-sm text-muted-foreground">{t("checkout.shipping.point.needCity")}</p>
+        </>
       ) : (
         <PointPicker
           key={cityRef}
           t={t}
           providerCode={providerCode}
           cityRef={cityRef}
-          id={ids[SHIPPING_POINT_FIELD] as string}
+          id={pointId}
           selectedText={pointRef === "" ? null : pointLabel}
           error={pointError}
           onChoose={(point) => {

@@ -56,7 +56,7 @@ export interface CheckoutRequest {
 
 /**
  * Places the order of a cart (ADR 0015, plan step 5b): ONE READ COMMITTED transaction, all or nothing, with the documented
- * lock order customer (customers only) -> cart `FOR UPDATE` -> guest email advisory lock (guests only, ADR 0024) -> shared
+ * lock order customer (customers only) -> cart `FOR UPDATE` -> guest email advisory lock (guest placement, ADR 0024) -> shared
  * category-tree lock (a cart with a discount selection only, discounts plan 6.1) -> product rows -> variant rows
  * (`FOR SHARE`, sorted) -> the discount adjuster's definition lock -> the discount use lock (positive benefit only) ->
  * level rows (`FOR UPDATE`, sorted, inside `reserveMany`) -> inserts. The catalog facts are read AFTER the product and variant
@@ -64,6 +64,8 @@ export interface CheckoutRequest {
  * the order is committed. Totals come from core only (`buildOrderLine`, `computeOrderTotals`); the client's
  * `expectedTotal` is a consent check and never a price. The cart is emptied (its lines are deleted, the cart row is
  * kept, so a replay of the same key still finds the cart it was made from) in the same transaction.
+ * Verification is the other taker of the email lock, after its customer row. Guest placement must not lock a customer
+ * row (ADR 0070).
  */
 @Injectable()
 export class CheckoutService {
@@ -96,7 +98,11 @@ export class CheckoutService {
       throw validationFailed([{ path: "Idempotency-Key", code: "invalid_idempotency_key" }]);
     }
     const idempotencyKey = request.idempotencyKey.toLowerCase();
-    const input = parseCheckoutInput(request.body, request.accountEmail);
+    const { saveAddress, ...body } = request.body;
+    const input = parseCheckoutInput(
+      request.owner.kind === "customer" && saveAddress === true ? { ...body, saveAddress } : body,
+      request.accountEmail,
+    );
     const locale = this.store.resolveLocale(input.requestedLocale);
     const prepared = await this.prepareShipping(idempotencyKey, input);
     return retryOnDeadlock(
@@ -170,7 +176,7 @@ export class CheckoutService {
     prepared: PreparedShipping,
   ): Promise<CheckoutOutcome> {
     const now = this.clock.now();
-    const cart = await this.lockCart(tx, owner);
+    const cart = await this.lockCart(tx, owner, input.saveAddress === true);
     const fingerprint = this.fingerprintOf(cart, input, locale);
 
     // Before any live definition lookup, clock check or use count (discounts plan 6.1 step 1).
@@ -245,6 +251,7 @@ export class CheckoutService {
   ): string {
     return requestFingerprint({
       cartId: cart?.id ?? "",
+      ...(input.saveAddress === true ? { saveAddress: true } : {}),
       ...(input.paymentMethod === undefined ? {} : { paymentMethod: input.paymentMethod }),
       email: input.email,
       phone: input.phone,
@@ -346,9 +353,13 @@ export class CheckoutService {
   }
 
   /** The cart row of the owner, locked, expired or not (an expired cart only has no lines for ordering). */
-  private async lockCart(tx: Transaction, owner: CartOwner): Promise<CartRow | undefined> {
+  private async lockCart(
+    tx: Transaction,
+    owner: CartOwner,
+    maySaveAddress: boolean,
+  ): Promise<CartRow | undefined> {
     if (owner.kind === "customer") {
-      if (!(await this.carts.keyShareCustomer(owner.customerId, tx))) {
+      if (!(await this.carts.lockCustomerForCheckout(owner.customerId, tx, maySaveAddress))) {
         return undefined;
       }
       return this.carts.lockByCustomerId(owner.customerId, tx);

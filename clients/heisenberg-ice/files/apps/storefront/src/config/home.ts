@@ -289,6 +289,8 @@ export const demoConfigBanners: BannerList = [
   },
 ];
 
+export const freshHeroLinks = { primary: "/c/ice", secondary: "/catalog" } as const;
+
 /**
  * Heisenberg Ice, direction D: a full-width pine opening band (`freshHero`), the slim delivery strip (`deliverySteps`),
  * catalog tiles, the newest products, the banners of the admin, the trust bar and the about text. The custom sections live in

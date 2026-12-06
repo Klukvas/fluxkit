@@ -23,6 +23,7 @@ import {
 } from "../../common/problem.js";
 import { withTransaction, type Transaction } from "../../common/transaction.js";
 import { DRIZZLE, type Database } from "../../database/database.module.js";
+import { GuestOrderAttach } from "../../orders/guest-order-attach.js";
 import type { CustomerPrincipal } from "../auth/customer-authenticator.js";
 import {
   CustomerSessionService,
@@ -89,6 +90,7 @@ export class CustomerAccountService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(CartMergeService) private readonly cartMerge: CartMergeService,
     @Inject(AccountEmailService) private readonly accountEmail: AccountEmailService,
+    @Inject(GuestOrderAttach) private readonly guestOrders: GuestOrderAttach,
   ) {}
 
   /**
@@ -112,8 +114,10 @@ export class CustomerAccountService {
     errors.push(
       ...passwordPolicyErrors("password", body.password, email.ok ? email.email : body.email),
     );
-    const firstName = this.checkName("firstName", body.firstName, errors);
-    const lastName = this.checkName("lastName", body.lastName, errors);
+    const firstName =
+      body.firstName === undefined ? null : this.checkName("firstName", body.firstName, errors);
+    const lastName =
+      body.lastName === undefined ? null : this.checkName("lastName", body.lastName, errors);
     const phone = body.phone === undefined ? null : this.checkPhone(body.phone, errors);
     if (!email.ok || firstName === undefined || lastName === undefined || errors.length > 0) {
       throw validationFailed(errors);
@@ -208,11 +212,13 @@ export class CustomerAccountService {
     const errors: FieldError[] = [];
     const changes: CustomerChanges = {};
     if (body.firstName !== undefined) {
-      const name = this.checkName("firstName", body.firstName, errors);
+      const name =
+        body.firstName === null ? null : this.checkName("firstName", body.firstName, errors);
       if (name !== undefined) changes.firstName = name;
     }
     if (body.lastName !== undefined) {
-      const name = this.checkName("lastName", body.lastName, errors);
+      const name =
+        body.lastName === null ? null : this.checkName("lastName", body.lastName, errors);
       if (name !== undefined) changes.lastName = name;
     }
     if (body.phone !== undefined) {
@@ -417,6 +423,7 @@ export class CustomerAccountService {
         return "inactive" as const;
       }
       const cartNotices = await this.afterSignIn(transaction, updated.id, guestCartToken, now);
+      await this.guestOrders.attachGuestOrders(transaction, updated.id, "sign_in");
       const session = await this.sessions.create(updated.id, now, transaction);
       return { customer: updated, session, cartNotices };
     });

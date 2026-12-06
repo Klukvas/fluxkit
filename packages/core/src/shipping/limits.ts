@@ -14,6 +14,16 @@ export const SHIPPING_METHOD_KINDS = Object.freeze([
 
 export type ShippingMethodKind = (typeof SHIPPING_METHOD_KINDS)[number];
 
+/** How staff arrange collection for a cash-on-delivery order. */
+export const COD_MODES = Object.freeze(["carrier", "manual"] as const);
+
+export type CodMode = (typeof COD_MODES)[number];
+
+/** Where a shipment's waybill was created. */
+export const SHIPMENT_ORIGINS = Object.freeze(["api", "manual"] as const);
+
+export type ShipmentOrigin = (typeof SHIPMENT_ORIGINS)[number];
+
 /** Who pays for the delivery of an order (`order_shipping.payer`): the shop's charge, or the recipient at the carrier. */
 export const SHIPPING_PAYERS = Object.freeze(["shop_charge", "recipient_on_delivery"] as const);
 

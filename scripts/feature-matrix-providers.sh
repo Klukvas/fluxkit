@@ -3,6 +3,7 @@
 # each file under the size limit. Sourced, never run: feature-matrix.sh parses the mode, defines the shared helpers
 # (run_api, stop_api, expect_status) and `port`, then calls run_provider_mode for every providers-* mode. Mode names and
 # the usage text stay in feature-matrix.sh.
+# CI groups reset services before each mode; single-mode runs still need their own throwaway services.
 # shellcheck disable=SC2154 # mode and port are assigned by feature-matrix.sh before it sources this file
 # The provider modes do for the test-only shipping provider packages/providers/_fake (ADR 0029 decision 8) what the feature
 # modes of feature-matrix.sh do for features. Their observable is the line the provider registry logs at startup, "Shipping

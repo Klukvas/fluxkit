@@ -49,9 +49,9 @@ const shipmentPayload = z.object({ orderId: z.uuid(), shipmentId: z.uuid() });
  * sent or fetched over the network here, so the 30 s handler budget of the dispatcher is never the provider's problem
  * (job 9 sends). Redelivery of the same event (a retry calls every handler again, ADR 0018) inserts no second row.
  *
- * The order is read through `OrderReadPort` (no table reads of orders here). The recipient is the order's contact email
- * (a guest's or a customer's; an order of a deactivated or deleted account still gets its mails, they concern the order),
- * the locale is the order's. Frozen variables only: ids, the number, minor units, bounded texts (`./order-mail-variables.ts`).
+ * The recipient kind, contact email and locale all come from one OrderReadPort snapshot. An order of a deactivated
+ * or deleted account still gets its mails. Frozen variables only: ids, the number, minor units, bounded texts
+ * (`./order-mail-variables.ts`).
  *
  * Skipped without an error, with a code-only log: no provider (`EMAIL_PROVIDER=none`), an order that no longer exists, an
  * order without an email address, an address no mail header can carry (the outbox logs that one), a shipment without a
@@ -105,6 +105,8 @@ export class OrderMailHandler implements DomainEventHandler {
       this.logger.warn(`${type} ${event.id}: no mail (no_recipient)`);
       return;
     }
+    // An unerased guest placement retains its token, but a current account owner takes precedence.
+    const recipientKind = view.customerId === null && view.isGuest ? "guest" : "customer";
     const variables = this.variablesOf(type, view, event);
     if (variables === undefined) {
       this.logger.warn(`${type} ${event.id}: no mail (no_tracking_number)`);
@@ -115,7 +117,7 @@ export class OrderMailHandler implements DomainEventHandler {
         templateKey,
         locale: view.locale,
         to,
-        recipientKind: view.isGuest ? "guest" : "customer",
+        recipientKind,
         customerId: view.customerId,
         orderId: view.id,
         variables,

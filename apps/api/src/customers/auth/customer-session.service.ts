@@ -8,6 +8,7 @@ import {
   isWellFormedSessionToken,
 } from "../../auth/session-token.js";
 import type { DbExecutor } from "../../common/transaction.js";
+import type { CustomerPrincipal } from "./customer-authenticator.js";
 import { CUSTOMER_AUTH_CONFIG, type CustomerAuthConfig } from "./customer-auth-config.js";
 import { CustomerSessionRepository } from "./customer-session.repository.js";
 
@@ -101,6 +102,21 @@ export class CustomerSessionService {
       sessionId: found.sessionId,
       customer: { id: found.customer.id, email: found.customer.email },
     };
+  }
+
+  /** Recheck a guarded database session in the caller's transaction without extending its lifetime. */
+  async isCurrent(principal: CustomerPrincipal, now: Date, executor: DbExecutor): Promise<boolean> {
+    if (principal.tokenHash === undefined) {
+      return false;
+    }
+    const found = await this.sessions.findWithCustomerByTokenHash(principal.tokenHash, executor);
+    return (
+      found !== undefined &&
+      found.sessionId === principal.sessionId &&
+      found.customer.id === principal.customerId &&
+      found.customer.isActive &&
+      evaluateSession(found, now, this.config).valid
+    );
   }
 
   /** Rotation preserves the absolute expiry and commits with the caller's password change. */

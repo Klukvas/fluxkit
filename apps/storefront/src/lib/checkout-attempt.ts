@@ -16,7 +16,8 @@ import { fieldErrorMessageKey } from "./problem-messages";
  * The checkout attempt (plan, "Checkout idempotency and retries"; ADR 0026 point 5, ADR 0023).
  *
  * One attempt `{key, salt, requestHash}` lives in `sessionStorage`: the `Idempotency-Key` of `POST /store/checkout`, a
- * random salt, and the SHA-256 of the salt and the canonical request body (which holds the expected total). The same body
+ * random salt, and the SHA-256 of the salt and the canonical request body (which holds the expected total). An optional
+ * boolean records that capacity suppressed a checked save-address choice. The same body
  * reuses the key, so a double submit, a retry after a network error and a reload of the tab are ONE attempt: the API
  * answers a repeat with `200` and the same order and token. A different body (another email, address, or a new total after
  * a price change) gets a new random key and a new salt. Nothing personal is stored: the hash cannot be turned back into the
@@ -38,6 +39,7 @@ export interface CheckoutAttempt {
   /** Random per attempt (`crypto.randomUUID`), stored next to the hash. */
   salt: string;
   requestHash: string;
+  saveAddressSuppressed?: true;
 }
 
 /** The slice of `Storage` the manager uses; any call may throw (private mode, blocked site data, a full quota). */
@@ -134,16 +136,25 @@ function parseAttempt(text: string | null): CheckoutAttempt | null {
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).length !== 3) return null;
-  const { key, salt, requestHash: hash } = record;
+  const { key, salt, requestHash: hash, saveAddressSuppressed, ...extra } = record;
+  if (
+    Object.keys(extra).length !== 0 ||
+    (saveAddressSuppressed !== undefined && saveAddressSuppressed !== true)
+  )
+    return null;
   return typeof key === "string" && typeof salt === "string" && typeof hash === "string"
-    ? { key, salt, requestHash: hash }
+    ? { key, salt, requestHash: hash, ...(saveAddressSuppressed ? { saveAddressSuppressed } : {}) }
     : null;
 }
 
 export interface AttemptManager {
   /** The `Idempotency-Key` for this body: the kept one when the body is the same, else a new one (which is kept). */
   keyFor(body: CheckoutBody): Promise<string>;
+  /** Resolve capacity only for a new attempt. Exact matches may reuse the previously sent save-address variant. */
+  prepare(
+    body: CheckoutBody,
+    addressBookFull: boolean,
+  ): Promise<{ key: string; body: CheckoutBody }>;
   /** Forget the attempt (after an order was placed, or when the API says the key cannot be used again). */
   clear(): void;
   /** False once the attempt could not be written to `sessionStorage`: a reload would then lose it (the page says so). */
@@ -181,22 +192,48 @@ export function createAttemptManager(options: {
     }
   }
 
+  async function matches(kept: CheckoutAttempt, body: CheckoutBody): Promise<boolean> {
+    return kept.requestHash === (await requestHash(body, crypto, kept.salt));
+  }
+
+  async function prepare(body: CheckoutBody, addressBookFull?: boolean) {
+    const kept = read();
+    if (kept !== null && (await matches(kept, body))) return { key: kept.key, body };
+
+    // At capacity the omitted flag is also the wire body for a new attempt. When capacity is no
+    // longer known to be full, only prior suppression can make a checked choice match that body.
+    const { saveAddress, ...withoutSave } = body;
+    const suppressed = saveAddress === true && addressBookFull === true;
+    if (
+      addressBookFull !== undefined &&
+      saveAddress === true &&
+      kept !== null &&
+      (suppressed || kept.saveAddressSuppressed === true) &&
+      (await matches(kept, withoutSave))
+    ) {
+      if (suppressed && kept.saveAddressSuppressed !== true) {
+        write({ ...kept, saveAddressSuppressed: true });
+      }
+      return { key: kept.key, body: withoutSave };
+    }
+
+    const salt = crypto.randomUUID();
+    const submitted = suppressed ? withoutSave : body;
+    const attempt: CheckoutAttempt = {
+      key: crypto.randomUUID(),
+      salt,
+      requestHash: await requestHash(submitted, crypto, salt),
+      ...(suppressed ? { saveAddressSuppressed: true } : {}),
+    };
+    write(attempt);
+    return { key: attempt.key, body: submitted };
+  }
+
   return {
     async keyFor(body) {
-      const kept = read();
-      // The kept attempt's own salt: the same body gives the same hash, so it keeps its key.
-      if (kept !== null && kept.requestHash === (await requestHash(body, crypto, kept.salt))) {
-        return kept.key;
-      }
-      const salt = crypto.randomUUID();
-      const attempt = {
-        key: crypto.randomUUID(),
-        salt,
-        requestHash: await requestHash(body, crypto, salt),
-      };
-      write(attempt);
-      return attempt.key;
+      return (await prepare(body)).key;
     },
+    prepare,
     clear() {
       write(null);
     },
@@ -219,7 +256,14 @@ export interface LineError {
  */
 export type CheckoutOutcome =
   | { kind: "paymentRejected"; attempt: "clear"; failure: Failure }
-  | { kind: "placed"; attempt: "clear"; refreshCart: true; replay: boolean; href: string }
+  | {
+      kind: "placed";
+      attempt: "clear";
+      refreshCart: true;
+      replay: boolean;
+      href: string;
+      orderNumber: string;
+    }
   | { kind: "retry"; attempt: "keep"; failure: Failure }
   | { kind: "rateLimited"; attempt: "keep"; failure: Failure }
   | { kind: "cartChanged"; attempt: "keep"; cart: Cart; failure: Failure }
@@ -368,5 +412,6 @@ export function checkoutOutcome(answer: CheckoutAnswer, context: OutcomeContext)
     refreshCart: true,
     replay: answer.status === 200,
     href,
+    orderNumber: order.number,
   };
 }

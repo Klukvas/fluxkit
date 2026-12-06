@@ -3,10 +3,11 @@ import type { Page, Route } from "@playwright/test";
 import type { StoreApi } from "../support/api.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import { fillCheckoutForm, orderNumberOnPage, tabTo, waitForHydration } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 const FAKE_LABEL = "Test payment provider (test only)";
 const DISCOVERY = "**/store/checkout/payment-methods";
-const payment = (page: Page) => page.getByRole("region", { name: "Payment", exact: true });
+const payment = (page: Page) => page.getByRole("region", { name: /^(?:\d+\. )?Payment$/ });
 const place = (page: Page) => page.getByRole("button", { name: "Place the order", exact: true });
 
 async function addDigitalItem(shopper: StoreApi): Promise<void> {
@@ -84,7 +85,7 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
   test("discovery shows loading, then a retryable error without claiming manual fallback", async ({
     page,
     shopper,
-  }) => {
+  }, testInfo) => {
     await addDigitalItem(shopper);
     let finishLoading: () => void = () => undefined;
     const loading = new Promise<void>((resolve) => {
@@ -101,6 +102,7 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
       await refuse(route, 503, "provider_unavailable");
     });
     await openCheckout(page);
+    await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "discovery") });
     await expect(payment(page).getByRole("status")).toContainText("Loading payment methods");
     await expect(payment(page)).toHaveAttribute("aria-busy", "true");
     await expect(place(page)).toBeDisabled();
@@ -160,7 +162,9 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
     expect(placements).toBe(1);
     await reselect.click();
     await expect(place(page)).toBeEnabled();
+    await stubProviderPages(page);
     await place(page).click();
+    await returnFromProvider(page);
     await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
     await orderNumberOnPage(page);
     expect(placements).toBe(2);

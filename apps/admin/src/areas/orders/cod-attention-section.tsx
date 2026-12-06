@@ -108,6 +108,22 @@ export function CodAttentionView({
         {t("order.codList.title")}
       </h2>
       <p className="max-w-prose text-muted-foreground">{t("order.codList.intro")}</p>
+      {list.manualWaybillsNeeded.length === 0 ? null : (
+        <>
+          <h3 className="text-base font-semibold text-foreground">
+            {t("order.codList.manualWaybillsTitle")}
+          </h3>
+          <DataTable
+            caption={t("order.codList.manualWaybillsTitle")}
+            captionHidden
+            columns={deadlineColumns}
+            rows={list.manualWaybillsNeeded}
+            rowKey={(row) => row.orderId}
+            rowHeaderColumnId="order"
+            emptyMessage={t("order.cod.attention.none")}
+          />
+        </>
+      )}
       {list.blockedProfiles && list.blockedProfiles.length > 0 ? (
         <>
           <h3 className="text-base font-semibold text-foreground">

@@ -4,8 +4,12 @@ import {
   chooseOptions,
   fillCheckoutForm,
   openLanguageMenu,
+  openAccountMenu,
+  openCheckoutSection,
+  waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The UX review fixes, batch A (plan `docs/plans/2026-11-02-storefront-ux-review-a.md`): one price text on the server and
@@ -129,12 +133,20 @@ test("switching the language keeps the checkout form, the product's variant and 
   await shopper.addToCart(screwdriver.id, 1);
   await page.goto("/uk/checkout");
   await page.waitForLoadState("networkidle");
+  await waitForCheckoutSections(page);
   const email = uniqueEmail(testInfo, "draft");
   await page.getByLabel("Електронна пошта", { exact: true }).fill(email);
   const phoneField = page.getByLabel("Телефон", { exact: true });
   await phoneField.fill("0501234567");
   const phone = await phoneField.inputValue();
   expect(phone).not.toBe("");
+  await page.getByLabel("Ім’я", { exact: true }).fill("Олена");
+  await page.getByLabel("Прізвище", { exact: true }).fill("Шевченко");
+  await page
+    .getByRole("region", { name: /^(?:\d+\. )?Контактні дані$/ })
+    .getByRole("button", { name: /^Перейти до / })
+    .click();
+  await openCheckoutSection(page, "Доставка");
   await page.getByLabel("Місто", { exact: true }).fill("Київ");
   await page.getByLabel("Вулиця і номер будинку", { exact: true }).fill("Хрещатик, 1");
   await openLanguageMenu(page);
@@ -178,7 +190,9 @@ test("the checkout draft is gone once the order is placed (SQ-05)", async ({
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutDraft")),
   ).not.toBeNull();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\//);
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutDraft")),
@@ -188,13 +202,30 @@ test("the checkout draft is gone once the order is placed (SQ-05)", async ({
 test("registration flags a bad email and a short password in the first pass (D-06)", async ({
   page,
 }) => {
-  await page.goto("/en/account/register");
-  await page.getByLabel("Email", { exact: true }).fill("bad");
-  await page.getByLabel("Password", { exact: true }).fill("short");
-  await page.getByRole("button", { name: "Create account" }).click();
+  await page.goto("/en/catalog");
+  await waitForHydration(page);
+  await openAccountMenu(page);
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true })
+    .click();
+  const register = page.getByRole("dialog", { name: "Create an account", exact: true });
+  await expect(register).toBeVisible();
+  await register.getByLabel("Email", { exact: true }).fill("bad");
+  await register.getByLabel("Password", { exact: true }).fill("short");
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
   await expect(
-    page.getByText("Enter an email address like name@example.com.").first(),
+    register.getByText("Enter an email address like name@example.com.").first(),
   ).toBeVisible();
-  await expect(page.getByText("The password needs at least 12 characters.").first()).toBeVisible();
-  await expect(page.getByLabel("Email", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    register.getByText("The password needs at least 12 characters.").first(),
+  ).toBeVisible();
+  await expect(register.getByLabel("Email", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(register.getByLabel("Password", { exact: true })).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
 });

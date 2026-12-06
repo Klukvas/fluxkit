@@ -4,6 +4,10 @@ import type { StoreResult } from "./response.js";
 import { createTransport, type CallOptions, type CallParts, type FetchLike } from "./transport.js";
 import type {
   AccountResult,
+  CreateSavedAddressBody,
+  PatchSavedAddressBody,
+  SavedAddress,
+  SavedAddressBook,
   AddCartItemBody,
   AuthResult,
   Cart,
@@ -124,6 +128,14 @@ export interface StoreClient {
   register(body: RegisterBody, options?: CallOptions): Result<AuthResult>;
   login(body: LoginBody, options?: CallOptions): Result<AuthResult>;
   logout(options?: CallOptions): Result<undefined>;
+  listSavedAddresses(options?: LocaleOptions): Result<SavedAddressBook>;
+  createSavedAddress(body: CreateSavedAddressBody, options?: CallOptions): Result<SavedAddress>;
+  patchSavedAddress(
+    id: string,
+    body: PatchSavedAddressBody,
+    options?: CallOptions,
+  ): Result<SavedAddress>;
+  deleteSavedAddress(id: string, options?: CallOptions): Result<undefined>;
   getAccount(options?: CallOptions): Result<AccountResult>;
   updateAccount(body: UpdateAccountBody, options?: CallOptions): Result<AccountResult>;
   changePassword(body: ChangePasswordBody, options?: CallOptions): Result<undefined>;
@@ -262,6 +274,12 @@ export function createStoreClient(options: StoreClientOptions): StoreClient {
     register: (body, opts) => call("register", { body, options: opts }),
     login: (body, opts) => call("login", { body, options: opts }),
     logout: (opts) => call("logout", { options: opts }),
+    listSavedAddresses: (opts) => call("listSavedAddresses", { options: opts }),
+    createSavedAddress: (body, opts) => call("createSavedAddress", { body, options: opts }),
+    patchSavedAddress: (id, body, opts) =>
+      call("patchSavedAddress", { pathParams: { id }, body, options: opts }),
+    deleteSavedAddress: (id, opts) =>
+      call("deleteSavedAddress", { pathParams: { id }, options: opts }),
     getAccount: (opts) => call("getAccount", { options: opts }),
     updateAccount: (body, opts) => call("updateAccount", { body, options: opts }),
     changePassword: (body, opts) => call("changePassword", { body, options: opts }),

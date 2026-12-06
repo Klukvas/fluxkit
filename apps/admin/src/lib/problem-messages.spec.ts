@@ -2,12 +2,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createTranslator, locales } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
+import {
+  ORDER_AREA_REASON_CODES,
+  describeOrderAreaFieldError,
+  describeOrderAreaProblem,
+} from "../areas/orders/order-reasons";
 import { SHIPPING_AREA_REASON_CODES } from "../areas/shipping/shipping-reasons";
 import { LAZY_FILE_LOADERS, eagerMessages } from "../messages";
 import {
   KNOWN_PROBLEM_CODES,
   KNOWN_REASON_CODES,
-  ORDER_AREA_REASON_CODES,
   describeFailure,
   describeFieldError,
   describeProblem,
@@ -83,7 +87,7 @@ const NOT_ERROR_CODES = new Set([
   "unknown_account",
   "wrong_password",
   // Checkout method discovery states, not problem-answer or field-error codes (`zero_total` is also a COD waybill rule:
-  // it has a message, ORDER_AREA_REASON_CODES).
+  // it has a message, `ORDER_AREA_REASON_CODES` of the orders area).
   "no_methods_configured",
   "provider_unavailable",
   "public_url_unavailable",
@@ -140,7 +144,11 @@ describe("problem code map", () => {
   it("covers every code, rule and field error code the admin pages document", () => {
     const words = documentedWords();
     expect(words.size).toBeGreaterThan(80);
-    const known = new Set<string>([...KNOWN_PROBLEM_CODES, ...KNOWN_REASON_CODES]);
+    const known = new Set<string>([
+      ...KNOWN_PROBLEM_CODES,
+      ...KNOWN_REASON_CODES,
+      ...ORDER_AREA_REASON_CODES,
+    ]);
     const missing = [...words].filter((word) => !known.has(word) && !NOT_ERROR_CODES.has(word));
     expect(missing).toEqual([]);
   });
@@ -151,10 +159,10 @@ describe("problem code map", () => {
   });
 
   it("has an eager message in every locale for every code, reason and transport error not of the orders area", () => {
-    const orderArea = new Set<string>([...ORDER_AREA_REASON_CODES, ...SHIPPING_AREA_REASON_CODES]);
+    const shippingArea = new Set<string>(SHIPPING_AREA_REASON_CODES);
     const keys = [
       ...KNOWN_PROBLEM_CODES.map((code) => describeProblem(400, { code }).key),
-      ...KNOWN_REASON_CODES.filter((code) => !orderArea.has(code)).map(
+      ...KNOWN_REASON_CODES.filter((code) => !shippingArea.has(code)).map(
         (code) => describeFieldError(code).key,
       ),
       ...allKeys([
@@ -173,14 +181,20 @@ describe("problem code map", () => {
     }
   });
 
-  // Kept out of the entry chunk (ORDER_AREA_REASON_CODES); a rule violation and a field error resolve to the same key.
+  // Kept out of the entry chunk, list and messages (`areas/orders/order-reasons.ts`); the orders-area describers resolve
+  // a rule violation and a field error to the same key, the shell's own map reads the code as an unknown one.
   it("has the message of every orders-area reason in the lazy orders file of every locale, and not in the eager files", async () => {
-    expect(ORDER_AREA_REASON_CODES.every((code) => KNOWN_REASON_CODES.includes(code))).toBe(true);
+    const shellCodes: readonly string[] = KNOWN_REASON_CODES;
+    expect(ORDER_AREA_REASON_CODES.filter((code) => shellCodes.includes(code))).toEqual([]);
     for (const locale of locales) {
       const orders = await LAZY_FILE_LOADERS.orders[locale]();
       for (const code of ORDER_AREA_REASON_CODES) {
-        const key = describeFieldError(code).key;
-        expect(describeProblem(409, { code: "rule_violation", rule: code })).toEqual({ key });
+        const key = `errors.reason.${code}`;
+        expect(describeOrderAreaFieldError(code)).toEqual({ key });
+        expect(describeOrderAreaProblem(409, { code: "rule_violation", rule: code })).toEqual({
+          key,
+        });
+        expect(describeFieldError(code)).toEqual({ key: "errors.generic", code });
         expect(orders[key], `${locale} ${key}`).toBeTruthy();
         expect(eagerMessages[locale][key], `${locale} ${key} is eager`).toBeUndefined();
       }

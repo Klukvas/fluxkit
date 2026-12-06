@@ -15,6 +15,7 @@ import { PlacedOrders } from "../test/order-fixtures.js";
 import { checkoutAs, checkoutBody, orderRow, type CheckoutResult } from "../test/order-http.js";
 import type { HttpResult } from "../test/http.js";
 import { Shopper } from "../test/shopper.js";
+import { GuestOrderAttach } from "./guest-order-attach.js";
 import { OrdersService } from "./orders.service.js";
 
 const START = new Date("2039-03-01T08:00:00.000Z");
@@ -156,6 +157,39 @@ describe("open orders per guest email and per customer (real app, real Postgres)
   });
 
   describe("a guest email", () => {
+    it("keeps attached orders on the guest allowance, leaving the account's own allowance free", async () => {
+      const account = await signedIn();
+      const numbers: string[] = [];
+      for (let placed = 0; placed < LIMIT; placed += 1) {
+        const guest = await guestOrder(account.email);
+        expect(guest.status).toBe(201);
+        numbers.push(guest.body.order?.number ?? "");
+      }
+      await running.app.get(GuestOrderAttach).settled();
+      await pool.query(
+        "update customer set email_verified_at = $2, email_confirmed_in_session_at = $2 where id = $1",
+        [account.id, clock.now()],
+      );
+      expect(
+        (
+          await account.browser.post("/store/account/login", {
+            email: account.email,
+            password: PASSWORD,
+          })
+        ).status,
+      ).toBe(200);
+      for (const number of numbers) {
+        expect((await orderRow(pool, number)).customer_id).toBe(account.id);
+      }
+      const refused = await guestOrder(account.email);
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({ code: "too_many_open_orders" });
+      for (let placed = 0; placed < LIMIT; placed += 1) {
+        expect((await customerOrder(account.browser)).status).toBe(201);
+      }
+      expect((await customerOrder(account.browser)).status).toBe(409);
+    });
+
     it("may hold 3 unpaid orders; the 4th is refused with too_many_open_orders and leaves nothing behind", async () => {
       const email = emailAddress();
       for (let placed = 1; placed <= LIMIT; placed += 1) {

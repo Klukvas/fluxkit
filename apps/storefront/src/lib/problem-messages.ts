@@ -37,6 +37,9 @@ export const KNOWN_PROBLEM_CODES = [
   "payment_provider_unavailable",
   "search_unavailable",
   "discount_unavailable",
+  "saved_address_duplicate",
+  "saved_address_limit",
+  "shipping_provider_not_offered",
 ] as const;
 
 /** Rules of `rule_violation` the store routes answer (docs/api/cart.md, docs/api/orders.md). */

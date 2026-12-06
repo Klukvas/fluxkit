@@ -153,15 +153,17 @@ type RequestShapeOf<N extends AdminOperationName> =
 /** `"pdf"` for the one file answer (the label `Blob`, checked against the `string`/`binary` schema), a `Shape` for JSON. */
 type ResponseShapeOf<N extends AdminOperationName> = N extends "getShipmentLabel"
   ? "pdf"
-  : Shape<
-      DataOf<N> extends AdminOrder
-        ? DataOf<N> & { paymentMethod: string | null }
-        : DataOf<N> extends AdminOrderList
-          ? Omit<DataOf<N>, "items"> & {
-              items: (AdminOrderList["items"][number] & { paymentMethod: string | null })[];
-            }
-          : DataOf<N>
-    >;
+  : N extends "exportPrivacyRequest"
+    ? Shape<DataOf<N> & Required<Pick<DataOf<"exportPrivacyRequest">, "addresses">>>
+    : Shape<
+        DataOf<N> extends AdminOrder
+          ? DataOf<N> & { paymentMethod: string | null }
+          : DataOf<N> extends AdminOrderList
+            ? Omit<DataOf<N>, "items"> & {
+                items: (AdminOrderList["items"][number] & { paymentMethod: string | null })[];
+              }
+            : DataOf<N>
+      >;
 
 const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   login: loginResult,
@@ -196,6 +198,7 @@ const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   listCodAttention: codAttentionList,
   listShipments: shipmentList,
   createShipment: shipmentCreateResult,
+  recordManualShipment: shipment,
   reconcileShipment: shipment,
   cancelShipment: shipment,
   refreshShipment: shipment,
@@ -360,6 +363,7 @@ const REQUEST_SHAPES: { [N in AdminOperationName]: RequestShapeOf<N> } = {
   listCodAttention: null,
   listShipments: null,
   createShipment: body.createShipment,
+  recordManualShipment: body.recordManualShipment,
   reconcileShipment: null,
   cancelShipment: null,
   refreshShipment: null,

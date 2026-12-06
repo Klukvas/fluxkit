@@ -1,12 +1,18 @@
+import type { CountryCode } from "libphonenumber-js/min";
+import { isConfirmedSession, type AccountStore, type SessionState } from "./account-store";
+import { restorePhoneFieldText } from "./phone";
+
 /**
  * The checkout form's draft in this tab's `sessionStorage` (review SQ-05, 2026-11-02): the language switch is a full page
  * load on purpose (`locale-switcher.tsx`), which used to wipe the phone, the city and the street the shopper had typed.
  *
  * What is kept, and for how long (privacy, AGENTS.md section 11 and `docs/privacy/README.md` section 5):
- * - exactly the values of the checkout form (contact, address, the chosen delivery method and pickup point), nothing else:
- *   no token, password, card data, order or cart data;
+ * - the checkout form (contact, address, method, pickup point and save-address preference), timestamp, and the opaque
+ *   customer UUID for a signed-in draft (null for a guest). The UUID is a pseudonymous owner marker, not a credential.
+ *   No token, password, card data, order or cart data;
  * - in `sessionStorage` only (this tab; gone when the tab closes), never `localStorage`, a cookie, a URL or a log;
- * - removed when the order is placed and on sign-out, and ignored (and removed) when older than one hour.
+ * - removed on placement, identity loss/change, mismatch on restore or after one hour. Unmarked legacy drafts are
+ *   discarded because they could contain another customer's prefills.
  * Pure: storage and clock are injected; every storage access may throw (blocked site data) and is then treated as "none".
  */
 
@@ -32,6 +38,7 @@ interface StoredDraft {
   savedAt: number;
   values: Record<string, string>;
   methodCode: string;
+  owner: string | null;
 }
 
 /** `window.sessionStorage`, or `null` when the browser does not let the page use it. */
@@ -53,23 +60,25 @@ export function browserCheckoutDraftStorage(): DraftStorage | null {
 }
 
 /**
- * Calls `clear` each time a signed-in session ends, whatever ended it: the sign-out, an expiry or a 401 seen by any call
- * (`sessionEnded`), the account's deletion (PR 213 review m2). The session provider wires it to the page's account store
- * once, so no sign-out path can forget the draft. Returns the unsubscribe function.
+ * Calls `clear` when a known account is lost or replaced, even if the new account arrives without an intervening
+ * guest state. The session provider wires it once so sign-out and expiry also clear drafts outside checkout.
  */
 export function clearDraftWhenSessionEnds(
-  account: {
-    getState(): { session: { status: string } };
-    subscribe(listener: () => void): () => void;
-  },
+  account: Pick<AccountStore, "getState" | "subscribe">,
   clear: () => void,
 ): () => void {
-  let signedIn = account.getState().session.status === "signedIn";
+  let owner = checkoutDraftOwner(account.getState().session);
   return account.subscribe(() => {
-    const now = account.getState().session.status === "signedIn";
-    if (signedIn && !now) clear();
-    signedIn = now;
+    const { session } = account.getState();
+    if (!isConfirmedSession(session)) return;
+    const now = checkoutDraftOwner(session);
+    if (owner !== null && owner !== now) clear();
+    owner = now;
   });
+}
+
+export function checkoutDraftOwner(session: SessionState): string | null {
+  return session.status === "signedIn" ? session.customer.id : null;
 }
 
 function cleanValues(values: unknown): Record<string, string> | null {
@@ -87,11 +96,12 @@ export function saveCheckoutDraft(
   storage: DraftStorage | null,
   draft: CheckoutDraft,
   now: number,
+  owner: string | null = null,
 ): void {
   if (storage === null) return;
   const values = cleanValues(draft.values);
   if (values === null) return;
-  const stored: StoredDraft = { savedAt: now, values, methodCode: draft.methodCode };
+  const stored: StoredDraft = { savedAt: now, values, methodCode: draft.methodCode, owner };
   try {
     storage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(stored));
   } catch {
@@ -108,8 +118,13 @@ export function clearCheckoutDraft(storage: DraftStorage | null): void {
   }
 }
 
-/** The draft saved in this tab within the last hour, or `null`; an expired or unreadable entry is removed. */
-export function loadCheckoutDraft(storage: DraftStorage | null, now: number): CheckoutDraft | null {
+/** Restore a fresh guest draft or one owned by the verified current account. */
+export function loadCheckoutDraft(
+  storage: DraftStorage | null,
+  now: number,
+  country: CountryCode,
+  owner: string | null = null,
+): CheckoutDraft | null {
   if (storage === null) return null;
   let text: string | null;
   try {
@@ -131,9 +146,23 @@ export function loadCheckoutDraft(storage: DraftStorage | null, now: number): Ch
     typeof stored?.savedAt === "number" &&
     now - stored.savedAt >= 0 &&
     now - stored.savedAt <= CHECKOUT_DRAFT_TTL_MS;
-  if (values === null || !fresh || typeof stored?.methodCode !== "string") {
+  if (
+    values === null ||
+    !fresh ||
+    typeof stored?.methodCode !== "string" ||
+    (stored.owner !== null && stored.owner !== owner)
+  ) {
     clearCheckoutDraft(storage);
     return null;
   }
-  return { values, methodCode: stored.methodCode };
+  return {
+    values:
+      values["phone"] === undefined
+        ? values
+        : {
+            ...values,
+            phone: restorePhoneFieldText(values["phone"], country),
+          },
+    methodCode: stored.methodCode,
+  };
 }

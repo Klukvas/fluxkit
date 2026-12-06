@@ -196,6 +196,7 @@ export const noPersonalDataTables: Inventory = {
     "is_active",
     "position",
     "cod_enabled",
+    "cod_mode",
     "created_at",
     "updated_at",
   ),

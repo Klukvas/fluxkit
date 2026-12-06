@@ -169,7 +169,8 @@ describe("the scheduler: advisory lock, ticks, shutdown (real Postgres)", () => 
       release.open();
       await holding;
       const open = await pool.query(
-        "select count(*)::int as count from pg_stat_activity where application_name = $1",
+        `select count(*)::int as count from pg_stat_activity
+          where application_name = $1 and datname = current_database()`,
         [SCHEDULER_LOCK_APPLICATION_NAME],
       );
       expect(open.rows[0]).toEqual({ count: 0 });
@@ -208,7 +209,9 @@ describe("the scheduler: advisory lock, ticks, shutdown (real Postgres)", () => 
       // The database ends the holder's session, as it does when the process dies.
       const killed = await pool.query<{ terminated: boolean }>(
         `select pg_terminate_backend(l.pid) as terminated from pg_locks l
-          where l.locktype = 'advisory' and l.objid = $1 and l.granted`,
+          where l.locktype = 'advisory' and l.granted
+            and l.database = (select oid from pg_database where datname = current_database())
+            and l.classid = 0 and l.objid = $1 and l.objsubid = 1`,
         [SCHEDULER_LOCK_KEY],
       );
       expect(killed.rows.map((row) => row.terminated)).toEqual([true]);
@@ -287,7 +290,8 @@ describe("the scheduler: advisory lock, ticks, shutdown (real Postgres)", () => 
         try {
           await entered.promise;
           const killed = await pool.query<{ terminated: boolean }>(
-            "select pg_terminate_backend(pid) as terminated from pg_stat_activity where application_name = $1",
+            `select pg_terminate_backend(pid) as terminated from pg_stat_activity
+              where application_name = $1 and datname = current_database()`,
             [SCHEDULER_LOCK_APPLICATION_NAME],
           );
           expect(killed.rows.map((row) => row.terminated)).toEqual([true]);

@@ -1,5 +1,6 @@
 import type { ShippingOption } from "@fluxkit/api-client";
 import { Button, Input, createTranslator } from "@fluxkit/ui";
+import { getCountryCallingCode } from "libphonenumber-js/min";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
@@ -9,9 +10,11 @@ import { initialCartState, type CartState } from "../lib/cart-store";
 import { initialCheckoutValues } from "../lib/checkout-form";
 import { initialCheckoutState, type CheckoutState } from "../lib/checkout-store";
 import { formatMoney } from "../lib/money";
+import { phonePlaceholder } from "../lib/phone";
 import { initialShippingState, type ShippingState } from "../lib/shipping-model";
 import { cartLine, cartOf, shippingOption, shippingOptionsOf } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
+import { CheckoutSummary } from "./checkout-summary";
 import { CheckoutPageView, type CheckoutPageViewProps } from "./checkout-page";
 import { DeliverySectionView, type DeliverySectionViewProps } from "./delivery-section";
 import {
@@ -559,6 +562,7 @@ describe("checkout page with shipping methods", () => {
       (node) =>
         node.type === Button &&
         textOf(node.props.children as never) === "§checkout.shippingChanged.button",
+      [CheckoutSummary],
     );
     (agree?.props.onClick as () => void)();
     expect(onConfirmShipping).toHaveBeenCalledTimes(1);
@@ -597,7 +601,7 @@ describe("checkout page with shipping methods", () => {
     expect(submit(html)).toContain("disabled");
   });
 
-  it("is EXACTLY the checkout without shipping when the shop has no method: no delivery section, the cart's total", () => {
+  it("keeps an address-only Delivery panel and the cart total when the shop has no method", () => {
     const html = renderToStaticMarkup(
       <CheckoutPageView
         {...pageProps({
@@ -607,9 +611,11 @@ describe("checkout page with shipping methods", () => {
         })}
       />,
     );
-    // As a heading or a summary row (the trust bar's demo line "Доставка по всій країні" starts with the same word).
-    expect(html).not.toContain(`>${uk["checkout.shipping.title"]}<`);
-    expect(html).not.toContain(`>${uk["checkout.summary.shipping"]}<`);
+    expect(html).toContain('id="checkout-section-delivery-header"');
+    expect(html).not.toContain('name="shipping.methodCode"');
+    expect(html).not.toContain(
+      `<dt class="text-muted-foreground">${uk["checkout.summary.shipping"]}</dt>`,
+    );
     expect(html).toContain('name="shippingAddress.city"');
     expect(html).toContain(formatMoney(UAH(1999), 2, "uk"));
     expect(submit(html)).not.toContain("disabled");
@@ -634,7 +640,11 @@ describe("checkout page with shipping methods", () => {
     });
     expect(html).toContain('<option value="PL" selected="">');
     expect(html).toContain('<option value="DE">');
-    expect(html).not.toContain('<option value="UA"');
+    const addressSelect = html.match(
+      /<select[^>]*id="checkout-shippingAddress-countryCode"[\s\S]*?<\/select>/,
+    )?.[0];
+    expect(addressSelect).toBeDefined();
+    expect(addressSelect).not.toContain('<option value="UA"');
   });
 
   it("has no hardcoded text in any delivery state, one h1 and no heading level skipped", () => {
@@ -665,7 +675,14 @@ describe("checkout page with shipping methods", () => {
     ];
     for (const overrides of states) {
       const html = renderPage(overrides);
-      let rest = html.split("Україна").join(" ");
+      // The phone field's calling-code prefix is data from the config, not language text.
+      let rest = html
+        .replace(/<select[^>]*id="[^"]*phone-country"[\s\S]*?<\/select>/g, "")
+        .replace(/<span aria-hidden="true">[\p{Regional_Indicator} ]+\+\d+<\/span>/gu, "")
+        .split("Україна")
+        .join(" ")
+        .split(`+${getCountryCallingCode(checkoutConfig.phoneDefaultCountry)}`)
+        .join(" ");
       for (const amount of [1999, 5000, 7001, 7500, 6000]) {
         rest = rest.split(formatMoney(UAH(amount), 2, "uk")).join(" ");
       }
@@ -673,7 +690,11 @@ describe("checkout page with shipping methods", () => {
         leftoverText(rest.replace(/PICKERS/g, " ").replace(/§[^<]*/g, " ")),
         JSON.stringify(Object.keys(overrides)),
       ).toBe("");
-      for (const attribute of textAttributes(html)) expect(leftoverText(attribute)).toBe("");
+      // The phone placeholder is the mask's shape, not language text.
+      const phoneMask = phonePlaceholder(checkoutConfig.phoneDefaultCountry);
+      for (const attribute of textAttributes(html)) {
+        expect(leftoverText(attribute.split(phoneMask).join(" "))).toBe("");
+      }
       expect(html.match(/<h1/g)).toHaveLength(1);
       const headings = [...html.matchAll(/<h([1-6])/g)].map((match) => Number(match[1]));
       for (let index = 1; index < headings.length; index += 1) {

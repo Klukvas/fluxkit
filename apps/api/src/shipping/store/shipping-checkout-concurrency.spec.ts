@@ -221,15 +221,25 @@ describe("checkout with shipping under concurrency (real app, real Postgres)", (
         checkoutBody(1_500, { shipping: { methodCode: method.code } }),
       );
       // Wait until the checkout's transaction waits on the lock.
+      let observedWait = false;
       for (let attempt = 0; attempt < 400; attempt += 1) {
         const waiting = await pool.query<{ n: number }>(
-          "select count(*)::int as n from pg_locks where locktype = 'advisory' and objid = $1 and not granted",
+          `select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted
+            and database = (select oid from pg_database where datname = current_database())
+            and classid = 0 and objid = $1 and objsubid = 1`,
           [lockKey],
         );
         if ((waiting.rows[0]?.n ?? 0) > 0) {
+          observedWait = true;
           break;
         }
         await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      if (!observedWait) {
+        // Settle the checkout first, so an order it places late is tracked and cleaned up with the others.
+        await holder.query("select pg_advisory_unlock($1)", [lockKey]);
+        track([await checkout]);
+        throw new Error("Checkout did not wait for the shipping snapshot lock");
       }
       // The delete sees no order linking the method (the checkout has not inserted its snapshot) and commits.
       await admin.delete(method.id);

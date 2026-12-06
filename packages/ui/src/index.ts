@@ -15,6 +15,7 @@ export {
 } from "./banner-card";
 export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./breadcrumbs";
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./button";
+export { CloseButton, type CloseButtonProps } from "./close-button";
 export { IconButton, type IconButtonProps } from "./icon-button";
 export { Card } from "./card";
 export { Checkbox, type CheckboxProps } from "./checkbox";
@@ -65,6 +66,7 @@ export type {
 } from "./markdown-view-types";
 export { OptionPicker, type OptionPickerProps, type OptionPickerValue } from "./option-picker";
 export { Pagination, pageItems, type PaginationProps } from "./pagination";
+export { PasswordInput, type PasswordInputProps } from "./password-input";
 export { PriceText, type PriceDiscount, type PriceTextProps } from "./price-text";
 export { ProductImage, type ProductImageProps } from "./product-image";
 export { clampQuantity, QuantityInput, type QuantityInputProps } from "./quantity-input";
@@ -89,6 +91,9 @@ export { TrustBar, type TrustBarItem, type TrustBarProps } from "./trust-bar";
 export { VisuallyHidden } from "./visually-hidden";
 
 export {
+  CloseIcon,
+  EyeIcon,
+  EyeOffIcon,
   ExtensionIcon,
   HomeIcon,
   OrdersIcon,

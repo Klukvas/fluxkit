@@ -94,9 +94,40 @@ it("consumes a skipped modal pathname without focusing the inert background", ()
   const document = { querySelector: vi.fn(() => null) };
   const navigation = createNavigationFocus(() => document);
   navigation.onPathname("/en/catalog");
-  navigation.onPathname("/en/account/login", true);
-  navigation.onPathname("/en/catalog", true);
+  navigation.onPathname("/en/account/login", { modalPathname: "/en/account/login" });
+  navigation.onPathname("/en/catalog");
   expect(document.querySelector).not.toHaveBeenCalled();
   navigation.onPathname("/en/cart");
   expect(document.querySelector).toHaveBeenCalled();
+});
+
+it.each([
+  ["/en/account/login", "/en/account/register"],
+  ["/en/account/register", "/en/account/login"],
+  ["/en/account/register", "/en/account/register"],
+])("resumes heading focus after dismissing %s onto the full page at %s", (modal, main) => {
+  const heading = element("h1");
+  const navigation = createNavigationFocus(() => page({ heading }));
+  navigation.onPathname(main);
+  navigation.onPathname(modal, { modalPathname: modal, mainAuthPathname: main });
+  // The URL may commit before the slot clears.
+  navigation.onPathname(main, { modalPathname: modal, mainAuthPathname: main });
+  navigation.onPathname(main, { mainAuthPathname: main });
+  expect(heading.focused).toEqual([]);
+  navigation.onPathname("/en/catalog");
+  expect(heading.focused).toEqual([{ preventScroll: true }]);
+});
+
+it("waits at a stale modal URL before consuming the post-sign-in heading request", () => {
+  const heading = element("h1");
+  const navigation = createNavigationFocus(() => page({ heading }));
+  const modal = "/en/account/login";
+  const takePostSignInHeading = vi.fn().mockReturnValueOnce(true);
+  navigation.onPathname("/en/catalog");
+  navigation.onPathname(modal, { modalPathname: modal });
+  navigation.onPathname(modal, { takePostSignInHeading });
+  expect(takePostSignInHeading).not.toHaveBeenCalled();
+  expect(heading.focused).toEqual([]);
+  navigation.onPathname("/en/account", { takePostSignInHeading });
+  expect(heading.focused).toEqual([{ preventScroll: true }]);
 });

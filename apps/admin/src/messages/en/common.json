@@ -8,6 +8,8 @@
   "action.retry": "Try again",
   "action.reload": "Reload the page",
   "action.goHome": "Go to the start page",
+  "common.password.show": "Show password",
+  "common.password.hide": "Hide password",
   "status.loading": "Loading…",
   "unsaved.title": "Leave this page?",
   "unsaved.description": "Your unsaved changes will be lost.",

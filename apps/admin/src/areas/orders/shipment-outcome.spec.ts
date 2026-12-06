@@ -4,6 +4,7 @@ import {
   SHIPMENT_REFUSAL_RULES,
   createFieldErrors,
   createNotice,
+  describeManualWaybillProblem,
   describeShipmentProblem,
   reconcileNotice,
   retrySeconds,
@@ -84,6 +85,8 @@ describe("describeShipmentProblem", () => {
       "operation_in_progress",
       "no_open_operation",
       "not_cod_shipment",
+      "not_cod_manual",
+      "cod_manual_waybill",
       "cod_order_not_open",
       "cod_dispatch_deadline_passed",
       "waybill_not_found",
@@ -185,6 +188,33 @@ describe("describeShipmentProblem", () => {
     expect(
       JSON.stringify(describeShipmentProblem(409, problem({ rule: "brand_new_rule" }), null)),
     ).not.toContain("SECRET");
+  });
+});
+
+describe("describeManualWaybillProblem", () => {
+  it("explains the entered amount mismatch and duplicate number without changing carrier messages", () => {
+    const mismatch = problem({ rule: "cod_amount_mismatch" });
+    expect(describeManualWaybillProblem(409, mismatch, null)).toEqual({
+      key: "shipment.manual.amountMismatch",
+    });
+    expect(describeShipmentProblem(409, mismatch, null)).toEqual({
+      key: "errors.reason.cod_amount_mismatch",
+    });
+    expect(describeManualWaybillProblem(409, problem({ code: "conflict" }), null)).toEqual({
+      key: "shipment.manual.trackingConflict",
+    });
+  });
+
+  it("puts the server's nested COD amount errors on the entered amount", () => {
+    expect(
+      createFieldErrors(problem({ errors: [{ path: "codAmount.amount", code: "too_big" }] }), [
+        "codAmount",
+        "trackingNumber",
+      ]),
+    ).toEqual({
+      fields: { codAmount: { key: "errors.reason.too_big" } },
+      other: [],
+    });
   });
 });
 

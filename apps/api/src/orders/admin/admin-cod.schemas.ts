@@ -127,6 +127,12 @@ export const adminCodAttentionListSchema = z.object({
       description:
         "Derived, at most 100, oldest deadline first: COD orders still awaiting dispatch past their deadline whose waybill is live or uncertain, which the expiry job leaves alone (ADR 0063 §5).",
     }),
+  manualWaybillsNeeded: z
+    .array(z.object({ orderId: uuidSchema, orderNumber: z.string(), expiresAt: timestampSchema }))
+    .meta({
+      description:
+        "Derived, at most 100, oldest deadline first: manual COD orders awaiting dispatch without an active shipment (ADR 0066).",
+    }),
   overdueClaims: z
     .array(
       z.object({

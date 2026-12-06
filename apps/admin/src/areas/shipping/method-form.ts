@@ -1,5 +1,6 @@
 import type {
   AdminShippingMethod,
+  AdminShippingCodMode,
   AdminShippingMethodKind,
   CreateAdminShippingMethodBody,
   UpdateAdminShippingMethodBody,
@@ -46,6 +47,9 @@ export const PROVIDER_SERVICE_MAX_LENGTH = 64;
 
 export type MethodFormMode = "create" | "edit";
 
+export const METHOD_COD_OPTIONS = ["off", "carrier", "manual"] as const;
+export type MethodCodOption = "off" | AdminShippingCodMode;
+
 export interface MethodFormValues {
   code: string;
   title: LocaleValues;
@@ -59,8 +63,7 @@ export interface MethodFormValues {
   isActive: boolean;
   /** Text: empty lets the API pick the place on create. */
   position: string;
-  /** Offers cash on delivery at checkout (ADR 0063 §7); only with a carrier, never for store pickup. */
-  codEnabled: boolean;
+  codOption: MethodCodOption;
 }
 
 export interface MethodFormContext extends FormOptions {
@@ -80,7 +83,7 @@ export function emptyMethodForm(locales: readonly string[]): MethodFormValues {
     countries: "",
     isActive: false,
     position: "",
-    codEnabled: false,
+    codOption: "off",
   };
 }
 
@@ -112,17 +115,18 @@ export function methodFormFrom(
     countries: method.countryCodes.join(", "),
     isActive: method.isActive,
     position: String(method.position),
-    codEnabled: method.codEnabled,
+    codOption: method.codEnabled ? method.codMode : "off",
   };
 }
 
 /**
- * Whether the method offers cash on delivery as it would be saved: only a method with a carrier (never store pickup, the
- * API refuses `store_pickup` and `carrier_no_cod`). The API also checks that the carrier collects cash on delivery in the
- * shop currency (`carrier_no_cod`, `currency_not_supported`), which the form cannot know.
+ * The chosen mode can only be saved with a carrier. The API checks whether that carrier is enabled and, for carrier
+ * collection only, whether it supports COD in the shop currency.
  */
-export function codEnabledToSave(values: MethodFormValues): boolean {
-  return values.codEnabled && kindUsesProvider(values.kind) && values.providerCode.trim() !== "";
+export function codOptionToSave(values: MethodFormValues): MethodCodOption {
+  return kindUsesProvider(values.kind) && values.providerCode.trim() !== ""
+    ? values.codOption
+    : "off";
 }
 
 /** The kinds that take a carrier: a store pickup has none. */
@@ -210,6 +214,7 @@ export function methodCreateBody(
   const position = parsePosition(values.position);
   const description = optionalLocaleMap(values.description, context.locales);
   const provider = providerFields(values);
+  const codOption = codOptionToSave(values);
   return {
     code: values.code,
     title: localeMapFromValues(values.title, context.locales),
@@ -221,7 +226,7 @@ export function methodCreateBody(
     countryCodes: countries.codes,
     isActive: values.isActive,
     ...(position.ok && position.value !== undefined ? { position: position.value } : {}),
-    ...(codEnabledToSave(values) ? { codEnabled: true } : {}),
+    ...(codOption === "off" ? {} : { codEnabled: true, codMode: codOption }),
   };
 }
 
@@ -241,6 +246,7 @@ export function methodPatchBody(
     const pricing = pricingFromValues(values.pricing, context.exponent);
     const countries = parseCountries(values.countries);
     const position = parsePosition(values.position);
+    const codOption = codOptionToSave(values);
     return {
       title: localeMapFromValues(values.title, context.locales),
       description: optionalLocaleMap(values.description, context.locales) ?? null,
@@ -250,7 +256,9 @@ export function methodPatchBody(
       ...(countries.ok ? { countryCodes: countries.codes } : {}),
       isActive: values.isActive,
       ...(position.ok && position.value !== undefined ? { position: position.value } : {}),
-      codEnabled: codEnabledToSave(values),
+      codEnabled: codOption !== "off",
+      // Disabling COD does not rewrite its stored mode. An explicit selection when re-enabling does.
+      ...(codOption === "off" ? {} : { codMode: codOption }),
     };
   };
   return diffForPatch(fields(initial, options.pricingShown), fields(current, true));

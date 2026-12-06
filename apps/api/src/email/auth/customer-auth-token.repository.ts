@@ -27,7 +27,7 @@ export interface FoundAuthToken {
   readonly customer: {
     readonly email: string;
     readonly isActive: boolean;
-    readonly emailVerifiedAt: Date | null;
+    readonly emailConfirmedInSessionAt: Date | null;
   };
 }
 
@@ -103,7 +103,7 @@ export class CustomerAuthTokenRepository {
         usedAt: customerAuthToken.usedAt,
         customerEmail: customer.email,
         customerIsActive: customer.isActive,
-        customerEmailVerifiedAt: customer.emailVerifiedAt,
+        customerEmailConfirmedInSessionAt: customer.emailConfirmedInSessionAt,
       })
       .from(customerAuthToken)
       .innerJoin(customer, eq(customer.id, customerAuthToken.customerId))
@@ -123,7 +123,7 @@ export class CustomerAuthTokenRepository {
       customer: {
         email: row.customerEmail,
         isActive: row.customerIsActive,
-        emailVerifiedAt: row.customerEmailVerifiedAt,
+        emailConfirmedInSessionAt: row.customerEmailConfirmedInSessionAt,
       },
     };
   }

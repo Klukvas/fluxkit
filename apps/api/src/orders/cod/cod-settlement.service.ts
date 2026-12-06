@@ -224,6 +224,7 @@ export class CodSettlementService {
         `Settling dispatched COD order ${order.number} was refused: ${result.reason}`,
       );
     }
+    if (waybill.origin === "manual") await this.cod.stopManualTracking(tx, waybill.id);
     return { result: { ok: true, order: result.order, replay: false } };
   }
 
@@ -248,10 +249,7 @@ export class CodSettlementService {
   }
 
   /** The order's pinned shipment, locked after the order (COD lock order, ADR 0063 §6), with its carrier and waybill. */
-  private async lockPinnedShipment(
-    tx: Transaction,
-    order: OrderRow,
-  ): Promise<{ readonly id: string; readonly carrier: string; readonly trackingNumber: string }> {
+  private async lockPinnedShipment(tx: Transaction, order: OrderRow) {
     const pinned =
       order.codShipmentId === null
         ? undefined
@@ -259,7 +257,12 @@ export class CodSettlementService {
     if (pinned === undefined || pinned.trackingNumber === null) {
       throw new Error(`Dispatched COD order ${order.number} has no pinned waybill (corrupt data)`);
     }
-    return { id: pinned.id, carrier: pinned.providerCode, trackingNumber: pinned.trackingNumber };
+    return {
+      id: pinned.id,
+      carrier: pinned.providerCode,
+      trackingNumber: pinned.trackingNumber,
+      origin: pinned.origin,
+    };
   }
 
   private inputOf(order: OrderRow, request: CodSettlementRequest) {

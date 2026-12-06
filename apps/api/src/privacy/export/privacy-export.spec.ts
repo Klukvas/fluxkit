@@ -1,19 +1,29 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { findForbiddenExportKeys, PERSONAL_DATA_EXPORT_FORMAT } from "@fluxkit/core";
+import {
+  findForbiddenExportKeys,
+  PERSONAL_DATA_EXPORT_FORMAT,
+  type PersonalDataExport,
+} from "@fluxkit/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ProblemBody } from "../../common/problem.filter.js";
+import { attachOrderForTest } from "../../test/attach-order-for-test.js";
+import { customerCookieOf } from "../../test/customer-http.js";
+import { createTestCustomer, deleteTestCustomers } from "../../test/customer-fixtures.js";
 import { http } from "../../test/http.js";
 import { Shopper } from "../../test/shopper.js";
 import { ShipmentWorld, TEST_POINT_REF } from "../../test/shipment-world.js";
+import { ADDRESS } from "../../test/order-http.js";
 import type { PlacedForAdmin } from "../../test/admin-orders-world.js";
 
 const PASSWORD = "privacy-export-pass-phrase-1";
+const EDITED_ADDRESS = { ...ADDRESS, line1: "Edited privacy export street" };
 
 interface ExportDoc {
   format: string;
   generatedAt: string;
   subject: { kind: string };
   account: Record<string, unknown> | null;
+  addresses: PersonalDataExport["addresses"];
   orders: {
     number: string;
     contact: Record<string, unknown>;
@@ -56,6 +66,9 @@ describe("personal data export and the admin privacy requests (privacy plan step
   let memberOrder: PlacedForAdmin;
   let loneOrder: PlacedForAdmin;
   let strangerOrder: PlacedForAdmin;
+  let savedAddressId: string;
+  let savedPointId: string;
+  let editedAddressTime: string;
 
   const owner = () => world.orders.owner;
   const admin = (path: string, body?: unknown, running = owner()) =>
@@ -73,6 +86,45 @@ describe("personal data export and the admin privacy requests (privacy plan step
       },
       who,
     );
+  }
+
+  function expectAddresses(doc: ExportDoc): void {
+    expect(doc.addresses).toEqual([
+      {
+        kind: "address",
+        isDefault: true,
+        address: EDITED_ADDRESS,
+        createdAt: expect.any(String),
+        lastUsedAt: expect.any(String),
+        updatedAt: editedAddressTime,
+      },
+      {
+        kind: "pickup_point",
+        isDefault: false,
+        createdAt: expect.any(String),
+        lastUsedAt: expect.any(String),
+        updatedAt: expect.any(String),
+        pickupPoint: {
+          providerCode: "fake",
+          number: "1",
+          kind: "branch",
+          cityName: "Київ",
+          description: "Відділення №1, вул. Тестова, 1",
+        },
+      },
+    ]);
+    const rendered = JSON.stringify(doc.addresses);
+    for (const omitted of [
+      savedAddressId,
+      savedPointId,
+      "dedupKey",
+      "providerRef",
+      "cityRef",
+      TEST_POINT_REF,
+    ]) {
+      expect(rendered).not.toContain(omitted);
+    }
+    expect(findForbiddenExportKeys(doc)).toEqual([]);
   }
 
   async function auditActions(targetId: string): Promise<string[]> {
@@ -99,8 +151,6 @@ describe("personal data export and the admin privacy requests (privacy plan step
     const registered = await member.post<{ customer: { id: string } }>("/store/account/register", {
       email: memberEmail,
       password: PASSWORD,
-      firstName: "Privacy",
-      lastName: "Member",
     });
     expect(registered.status, JSON.stringify(registered.body)).toBe(201);
     memberId = registered.body.customer.id;
@@ -110,6 +160,34 @@ describe("personal data export and the admin privacy requests (privacy plan step
       memberId,
     ]);
     memberOrder = await pickupOrder(memberEmail, member);
+    const courier = await member.post<{ id: string; createdAt: string }>(
+      "/store/account/addresses",
+      {
+        kind: "address",
+        address: ADDRESS,
+      },
+    );
+    const pickup = await member.post<{ id: string }>("/store/account/addresses", {
+      kind: "pickup_point",
+      providerCode: "fake",
+      pickupPointRef: TEST_POINT_REF,
+    });
+    expect(courier.status).toBe(201);
+    expect(pickup.status).toBe(201);
+    savedAddressId = courier.body.id;
+    savedPointId = pickup.body.id;
+    const edited = await member.patch(`/store/account/addresses/${savedAddressId}`, {
+      address: EDITED_ADDRESS,
+    });
+    expect(edited.status).toBe(200);
+    const times = await world.pool.query<{ updated_at: Date }>(
+      "select updated_at from customer_address where id = $1",
+      [savedAddressId],
+    );
+    const stored = times.rows[0]?.updated_at;
+    if (stored === undefined) throw new Error("The edited address was not stored");
+    editedAddressTime = stored.toISOString();
+    expect(stored.getTime()).toBeGreaterThan(Date.parse(courier.body.createdAt));
     // A guest who never had an account, and a stranger.
     loneOrder = await pickupOrder(loneEmail);
     strangerOrder = await pickupOrder(`privacy-stranger-${runId}@example.test`);
@@ -125,6 +203,45 @@ describe("personal data export and the admin privacy requests (privacy plan step
       expect((await anonymous.get("/store/account/data-export")).status).toBe(401);
     });
 
+    it("exports an attached order once without changing legacy verified-address scope", async () => {
+      const email = `privacy-attached-${runId}@example.test`;
+      const account = await createTestCustomer(world.orders.db, { email, password: PASSWORD });
+      try {
+        const now = world.clock.now();
+        await world.pool.query("update customer set email_verified_at = $2 where id = $1", [
+          account.id,
+          now,
+        ]);
+        const attached = await pickupOrder(email);
+        const unattached = await pickupOrder(email);
+        await attachOrderForTest(world.pool, attached.id, account.id, now);
+        const login = await http(owner().baseUrl, "POST", "/store/account/login", {
+          body: { email, password: PASSWORD },
+        });
+        expect(login.status).toBe(200);
+        const result = await http<ExportDoc>(owner().baseUrl, "GET", "/store/account/data-export", {
+          headers: { cookie: customerCookieOf(login) ?? "" },
+        });
+        expect(result.status).toBe(200);
+        expect(result.body.account).toMatchObject({
+          emailVerifiedAt: now.toISOString(),
+          emailConfirmedInSessionAt: null,
+        });
+        expect(result.body.orders).toHaveLength(2);
+        expect(result.body.orders).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              number: attached.number,
+              customerAttachedAt: now.toISOString(),
+            }),
+            expect.objectContaining({ number: unattached.number, customerAttachedAt: null }),
+          ]),
+        );
+      } finally {
+        await deleteTestCustomers(world.orders.db, [account.id]);
+      }
+    });
+
     it("downloads the member's account, own orders and guest orders with the same email, never a stranger's", async () => {
       const result = await member.get<ExportDoc>("/store/account/data-export");
       expect(result.status, JSON.stringify(result.body)).toBe(200);
@@ -138,6 +255,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
         "generatedAt",
         "subject",
         "account",
+        "addresses",
         "orders",
         "mail",
         "emailSuppressions",
@@ -147,11 +265,12 @@ describe("personal data export and the admin privacy requests (privacy plan step
       ]);
       expect(doc.format).toBe(PERSONAL_DATA_EXPORT_FORMAT);
       expect(doc.emailSuppressions).toEqual([]);
+      expectAddresses(doc);
       expect(doc.subject).toEqual({ kind: "customer" });
       expect(doc.account).toMatchObject({
         email: memberEmail,
-        firstName: "Privacy",
-        lastName: "Member",
+        firstName: null,
+        lastName: null,
       });
       expect(doc.orders.map((order) => order.number).sort()).toEqual(
         [guestOrderOfMember.number, memberOrder.number].sort(),
@@ -225,6 +344,8 @@ describe("personal data export and the admin privacy requests (privacy plan step
       expect(result.body.customer).toMatchObject({
         id: memberId,
         email: memberEmail,
+        firstName: null,
+        lastName: null,
         orderCount: 1,
       });
       expect(
@@ -374,6 +495,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
       );
       expect(done.body.subject).toEqual({ kind: "email" });
       expect(done.body.account).toBeNull();
+      expect(done.body.addresses).toEqual([]);
       expect(done.body.orders.map((order) => order.number)).toEqual([loneOrder.number]);
       expect(findForbiddenExportKeys(done.body)).toEqual([]);
       const after = await http<RequestView>(
@@ -409,6 +531,7 @@ describe("personal data export and the admin privacy requests (privacy plan step
       expect(exported.status, JSON.stringify(exported.body)).toBe(200);
       expect(exported.body.subject).toEqual({ kind: "customer" });
       expect(exported.body.orders).toHaveLength(2);
+      expectAddresses(exported.body);
       const after = await http<RequestView>(
         owner().baseUrl,
         "GET",

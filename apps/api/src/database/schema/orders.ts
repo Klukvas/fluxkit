@@ -72,6 +72,7 @@ export const salesOrder = pgTable(
     status: text("status").notNull(),
     // SET NULL when the customer is deleted: the order keeps the contact data below (ADR 0019).
     customerId: uuid("customer_id"),
+    customerAttachedAt: timestamp("customer_attached_at", { withTimezone: true }),
     // NULL only on an order whose contact was erased (contact_erased_at set; ADR 0033 decision 5, migration 0009).
     email: text("email"),
     phone: text("phone"),
@@ -86,8 +87,7 @@ export const salesOrder = pgTable(
     discountTotal: money("discount_total").notNull(),
     taxTotal: money("tax_total").notNull(),
     totalAmount: money("total_amount").notNull(),
-    // SHA-256 (hex) of the guest access token. Guest orders only: a customer order has none (CHECK), and keeps none
-    // when its customer is deleted.
+    // Only orders placed as a guest have a token. Attaching an order does not revoke the existing link.
     accessTokenHash: text("access_token_hash"),
     accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
     idempotencyKey: uuid("idempotency_key").notNull(),
@@ -102,6 +102,7 @@ export const salesOrder = pgTable(
     cancellationReason: text("cancellation_reason"),
     paymentReference: text("payment_reference"),
     paymentMethod: text("payment_method"),
+    codCollection: text("cod_collection", { enum: ["carrier", "manual"] }),
     // Cash on delivery (ADR 0063 §3): the shipment a dispatch pinned; settlement, closure and the payout bind to it. Its
     // foreign key (sales_order_cod_shipment_id_fkey, RESTRICT) is composite, (id, cod_shipment_id) -> shipment
     // (order_id, id), so the pinned shipment is one of this order's own. It lives in the hand-written part of
@@ -192,10 +193,13 @@ export const salesOrder = pgTable(
       "sales_order_access_pair_check",
       sql`(${t.accessTokenHash} IS NULL) = (${t.accessExpiresAt} IS NULL)`,
     ),
-    // Guest access only: an order of a customer has no token (customer_id becoming NULL later keeps it token-less).
     check(
       "sales_order_customer_or_token_check",
-      sql`${t.customerId} IS NULL OR ${t.accessTokenHash} IS NULL`,
+      sql`${t.customerId} IS NULL OR ${t.accessTokenHash} IS NULL OR ${t.customerAttachedAt} IS NOT NULL`,
+    ),
+    check(
+      "sales_order_customer_attached_at_check",
+      sql`${t.customerAttachedAt} IS NULL OR ${t.accessTokenHash} IS NOT NULL OR ${t.contactErasedAt} IS NOT NULL`,
     ),
     check(
       "sales_order_request_fingerprint_check",
@@ -274,6 +278,11 @@ export const salesOrder = pgTable(
       foreignColumns: [codBankProfileVersion.id],
     }).onDelete("restrict"),
     index("sales_order_cod_bank_profile_version_id_idx").on(t.codBankProfileVersionId),
+    check("sales_order_cod_collection_check", sql`${t.codCollection} IN ('carrier', 'manual')`),
+    check(
+      "sales_order_cod_collection_method_check",
+      sql`(${t.paymentMethod} IS NOT DISTINCT FROM 'cod') = (${t.codCollection} IS NOT NULL)`,
+    ),
     check(
       "sales_order_cod_bank_profile_pin_check",
       sql`${t.codBankProfileVersionId} IS NULL OR ${t.paymentMethod} IS NOT DISTINCT FROM 'cod'`,

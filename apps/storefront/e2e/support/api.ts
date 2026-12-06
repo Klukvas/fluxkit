@@ -163,11 +163,11 @@ export class StoreApi {
   }
 
   /**
-   * Places a guest order with the cart's discount code, echoing the consent as the storefront does (discounts plan 6.3): with
+   * Places an order with the cart's discount code, echoing the consent as the storefront does (discounts plan 6.3): with
    * `methodCode` the option's `total` and signed `discountTotal`, else the cart's `total` and `discountTotal`.
    */
   async checkoutWithCode(options: {
-    email: string;
+    email?: string;
     idempotencyKey: string;
     code: string;
     methodCode?: string;
@@ -192,7 +192,7 @@ export class StoreApi {
     const response = await this.context.post("/store/checkout", {
       headers: { ...CSRF, "Idempotency-Key": options.idempotencyKey },
       data: {
-        email: options.email,
+        ...(options.email === undefined ? {} : { email: options.email }),
         phone: "+380501234567",
         firstName: "Api",
         lastName: "Shopper",
@@ -297,6 +297,7 @@ export interface AdminOrderView {
   subtotal: Money;
   /** The method chosen at checkout (`cod` for cash on delivery); `null` for an order placed without one. */
   paymentMethod: string | null;
+  codCollection: "carrier" | "manual" | null;
 }
 
 /** The owner created by `prepare-database.ts`, signed in. Used only to change the catalog behind the shopper's back. */
@@ -428,6 +429,7 @@ export class AdminApi {
     countryCodes?: string[];
     /** Offer cash on delivery with this method (ADR 0063); checkout offers it only on an API with `PAYMENT_COD_ENABLED`. */
     codEnabled?: boolean;
+    codMode?: "carrier" | "manual";
   }): Promise<{ id: string; code: string }> {
     const text = (value: string) => ({ uk: value, en: value });
     return json(
@@ -442,6 +444,7 @@ export class AdminApi {
           pricing: input.pricing,
           countryCodes: input.countryCodes ?? ["UA"],
           ...(input.codEnabled === undefined ? {} : { codEnabled: input.codEnabled }),
+          ...(input.codMode === undefined ? {} : { codMode: input.codMode }),
           isActive: true,
         },
       }),

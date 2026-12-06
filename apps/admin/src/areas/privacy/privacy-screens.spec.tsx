@@ -169,9 +169,31 @@ describe("lookup", () => {
     expect(html).toContain("anna@example.com");
     expect(html).toContain("AB12-CD34");
     expect(html).toContain("§personal.lookup.mailCount:3");
+    expect(html).toContain("Anna Kovalenko");
     expect(
-      words(leftoverText(html.replaceAll("anna@example.com", "").replaceAll("AB12-CD34", ""))),
+      words(
+        leftoverText(
+          html
+            .replaceAll("anna@example.com", "")
+            .replaceAll("AB12-CD34", "")
+            .replaceAll("Anna Kovalenko", ""),
+        ),
+      ),
     ).not.toMatch(/[A-Za-z]{3}/);
+  });
+
+  it("links to a nameless customer's details using a translated fallback", () => {
+    const account = lookup.customer;
+    if (account === null) throw new Error("Missing lookup fixture");
+    const html = renderInRouter(
+      <LookupResultView
+        t={sentinel}
+        uiLocale="en"
+        result={{ ...lookup, customer: { ...account, firstName: null, lastName: null } }}
+      />,
+    );
+    expect(html).toContain(`href="/admin-ui/customers/${account.id}"`);
+    expect(html).toContain("§personal.lookup.noName");
   });
 
   it("says so when the shop holds nothing for the address", () => {

@@ -115,8 +115,8 @@ export class AccountEmailWorld {
     return this.post("/store/account/password-reset/confirm", { token, newPassword });
   }
 
-  verify(token: string): Promise<HttpResult> {
-    return this.post("/store/account/verify-email", { token });
+  verify(token: string, cookie: string): Promise<HttpResult> {
+    return this.post("/store/account/verify-email", { token }, { headers: { cookie } });
   }
 
   /** The mails accepted for `to`, oldest first. */

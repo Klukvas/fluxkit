@@ -1,3 +1,4 @@
+import { attachOrderForTest } from "../../test/attach-order-for-test.js";
 import { createHash, randomUUID } from "node:crypto";
 import { ORDER_READ_PORT, type OrderReadPort } from "@fluxkit/core";
 import { Logger } from "@nestjs/common";
@@ -122,6 +123,7 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
           "cancelledAt",
           "cancellationReason",
           "codAttention",
+          "codCollection",
           "codClosureDisposition",
           "codClosureEvidence",
           "codPayout",
@@ -129,6 +131,7 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
           "contact",
           "contactErasedAt",
           "currency",
+          "customerAttachedAt",
           "customerId",
           "discountTotal",
           "discounts",
@@ -303,6 +306,30 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
   });
 
   describe("guest or customer", () => {
+    it("reports placement and current ownership independently in the detail, filter and read port", async () => {
+      const account = await createTestCustomer(world.db, { password: PASSWORD });
+      customers.push(account.id);
+      const order = await world.place([{ quantity: 1 }], { email: account.email });
+      const attachedAt = new Date("2040-01-03T00:00:00.000Z");
+      await attachOrderForTest(world.pool, order.id, account.id, attachedAt);
+      const expected = {
+        customerId: account.id,
+        isGuest: true,
+        customerAttachedAt: attachedAt.toISOString(),
+      };
+      expect((await world.detail(order.id)).body).toMatchObject(expected);
+      const port = world.owner.app.get<OrderReadPort>(ORDER_READ_PORT);
+      expect(await port.getOrder(order.id)).toMatchObject(expected);
+      const list = await world.list(`?customerId=${account.id}`);
+      expect(list.body.items.map((row) => row.id)).toEqual([order.id]);
+      await world.pool.query(
+        `update sales_order set contact_erased_at = $2, access_token_hash = null, access_expires_at = null,
+           email = null, phone = null, first_name = null, last_name = null, shipping_address = null, billing_address = null
+         where id = $1`,
+        [order.id, attachedAt],
+      );
+      expect((await world.detail(order.id)).body).toMatchObject(expected);
+    });
     it("a customer's order carries the customer id and is not a guest order; deleting the account keeps it a non-guest order", async () => {
       const account = await createTestCustomer(world.db, { password: PASSWORD });
       customers.push(account.id);
@@ -425,7 +452,7 @@ describe("GET /admin/orders/:id and the OrderReadPort (real Postgres)", () => {
       );
       const shipmentId = shipment.rows[0]?.id;
       await world.pool.query(
-        `update sales_order set payment_method = 'cod', status = 'cancelled', cancelled_at = now(), fulfilled_at = now(),
+        `update sales_order set payment_method = 'cod', cod_collection = 'carrier', status = 'cancelled', cancelled_at = now(), fulfilled_at = now(),
                 cod_shipment_id = $2, cod_closure_disposition = 'returned', cod_closure_evidence = 'Return act 7'
           where id = $1`,
         [order.id, shipmentId],

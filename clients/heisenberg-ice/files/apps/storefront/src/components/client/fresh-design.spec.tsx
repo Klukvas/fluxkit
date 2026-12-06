@@ -1,12 +1,15 @@
 import { createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { freshHeroLinks } from "../../config/home";
 import type { CustomSectionProps } from "../../lib/custom-sections";
 import type { ProductCardModel } from "../../lib/product-card-model";
 import type { ProductCardSlotProps } from "../../lib/slots";
+import { messagesByLocale } from "../../messages";
 import en from "../../messages-extra/en.json";
 import uk from "../../messages-extra/uk.json";
 import { FreshGridCard } from "../cards/fresh-grid-card";
+import { linkButton, secondaryLinkButton } from "../styles";
 import { AnnouncementBar } from "./announcement-bar";
 import { DeliverySteps } from "./delivery-steps";
 import { FreshHero } from "./fresh-hero";
@@ -50,6 +53,43 @@ describe("direction D client surfaces", () => {
       width: "full",
     };
 
+    it(`${locale}: offers city delivery, pickup and Nova Post without a fixed delivery time`, () => {
+      const copy = messagesByLocale[locale];
+      const offer =
+        locale === "uk"
+          ? [/міст/iu, /кур’єр/u, /самовивіз|забрати/u, /Україн/u, /Нов(?:а|ою) пошт(?:а|ою)/u]
+          : [/city/i, /courier/i, /pickup|pick up/i, /Ukraine/i, /Nova Post/i];
+      for (const key of [
+        "trust.delivery",
+        "shopPages.delivery.summary",
+        "shopPages.delivery.methods.courier.method",
+        "shopPages.faq.delivery.answer",
+        "shopPages.about.who.body",
+        "custom.deliverySteps.deliver.text",
+      ]) {
+        const text = copy[key];
+        for (const part of offer) expect(text, key).toMatch(part);
+        expect(text, key).not.toMatch(/1\s*[-–—]\s*3/u);
+      }
+      expect(copy["shopPages.delivery.methods.courier.time"]).not.toMatch(/\d/u);
+    });
+
+    it(`${locale}: explains carrier payment without promising a delivery quote`, () => {
+      const copy = messagesByLocale[locale];
+      const carrierPayment =
+        locale === "uk" ? /перевізнику при отриманні/u : /pay the carrier on delivery/i;
+      const quote = locale === "uk" ? /вартіст|цін/u : /\b(?:cost|price|quote|estimate)s?\b/i;
+      for (const key of [
+        "shopPages.delivery.methods.courier.cost",
+        "shopPages.delivery.methods.note",
+        "shopPages.faq.delivery.answer",
+      ]) {
+        expect(copy[key], key).toMatch(carrierPayment);
+        expect(copy[key], key).not.toMatch(quote);
+        expect(copy[key], key).not.toMatch(/\d/u);
+      }
+    });
+
     it(`${locale}: labels the dark hero with an h2 and decorative art without text`, () => {
       const html = renderToStaticMarkup(<FreshHero {...props} />);
       expect(html).toContain('data-theme="dark"');
@@ -57,8 +97,15 @@ describe("direction D client surfaces", () => {
       expect(html).toContain('data-home-section-id="hero"');
       expect(html).toMatch(/<h2 id="hero-title"/);
       expect(html).not.toContain("<h1");
-      expect(html).toContain(`href="/${locale}/c/ice"`);
-      expect(html).toContain(`href="/${locale}/catalog"`);
+      const links = [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)];
+      for (const [label, href, className] of [
+        [messages["custom.freshHero.cta"], freshHeroLinks.primary, linkButton],
+        [messages["custom.freshHero.catalog"], freshHeroLinks.secondary, secondaryLinkButton],
+      ]) {
+        const attributes = links.find((link) => link[2] === label)?.[1];
+        expect(attributes?.match(/(?:^|\s)href="([^"]*)"/)?.[1], label).toBe(`/${locale}${href}`);
+        expect(attributes?.match(/(?:^|\s)class="([^"]*)"/)?.[1], label).toBe(className);
+      }
       expect(html).toContain('aria-hidden="true"');
       expect(html).toContain('focusable="false"');
       expect(html).not.toMatch(/<text\b|<figcaption\b/);
@@ -75,15 +122,15 @@ describe("direction D client surfaces", () => {
               "Замовлення на сайті",
               "Лід і витратні матеріали в одному кошику.",
               "Доставка",
-              "Умови й зони доставки — на сторінці «Доставка й оплата».",
+              "У місті — кур’єр або самовивіз; по Україні — Нова пошта.",
               "Для закладів",
-              "Кавʼярні, бари, ресторани й кейтеринг.",
+              "Кав’ярні, бари, ресторани й кейтеринг.",
             ]
           : [
               "Order online",
               "Ice and supplies in one cart.",
               "Delivery",
-              "Terms and areas are on the Delivery and payment page.",
+              "In the city: courier or pickup. Across Ukraine: Nova Post.",
               "For venues",
               "Cafés, bars, restaurants and catering.",
             ];

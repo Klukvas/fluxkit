@@ -48,10 +48,14 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `cod_payout` | `payout_reference` | free text (F) | D14 | included | keep | The carrier's payout reference, part of the settlement line (D14, not D10): exported in orders[].codPayout and kept for accounting; its copy in sales_order.payment_reference is classed with that column. |
 | `cod_payout` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `customer` | `id` | pseudonymous (Q) | D1 | included | delete_row |  |
-| `customer` | `email`, `first_name`, `last_name`, `phone` | personal (P) | D1 | included | delete_row |  |
+| `customer` | `email`, `first_name`, `last_name`, `phone` | personal (P) | D1 | included | delete_row | Email is required; names and phone are optional and stored as NULL when not given. |
 | `customer` | `password_hash` | secret hash (H) | D2 | excluded | delete_row | A hash is never exported. |
-| `customer` | `is_active`, `email_verified_at`, `last_login_at`, `password_changed_at`, `created_at`, `updated_at` | pseudonymous (Q) | D2 | included | delete_row |  |
+| `customer` | `is_active`, `email_verified_at`, `email_confirmed_in_session_at`, `last_login_at`, `password_changed_at`, `created_at`, `updated_at` | pseudonymous (Q) | D2 | included | delete_row |  |
 | `customer` | `failed_login_count`, `locked_until` | pseudonymous (Q) | D2 | excluded | delete_row | Operational login-protection state, not data the person supplied. |
+| `customer_address` | `address` | personal (P) | D27 | included | cascade | A saved delivery place, without recipient details. |
+| `customer_address` | `pickup_point` | personal (P) | D27 | included | cascade | A habitual branch can locate a person. Carrier refs are not exported. |
+| `customer_address` | `id`, `customer_id`, `dedup_key` | pseudonymous (Q) | D27 | excluded | cascade | Internal identifiers and the deduplication digest are never exported. |
+| `customer_address` | `kind`, `provider_code`, `is_default`, `last_used_at`, `created_at`, `updated_at` | pseudonymous (Q) | D27 | included | cascade |  |
 | `customer_auth_token` | `id`, `purpose`, `created_at`, `expires_at`, `used_at` | none | D4 | not_applicable | not_applicable |  |
 | `customer_auth_token` | `customer_id` | pseudonymous (Q) | D4 | excluded | cascade | Operational record; the account email is exported from the customer row. |
 | `customer_auth_token` | `token_hash` | secret hash (H) | D4 | excluded | cascade | A hash is never exported. |
@@ -137,9 +141,10 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `product_type_option` | all 5 columns | none | D24 | not_applicable | not_applicable | |
 | `reservation` | `id`, `variant_id`, `location_id`, `quantity`, `status`, `expires_at`, `expiry_held`, `created_at`, `updated_at` | none | D21 | not_applicable | not_applicable |  |
 | `reservation` | `reference` | pseudonymous (Q) | D21 | excluded | keep | May hold an order number; expires with the reservation. |
+| `sales_order` | `cod_collection` | none | D8 | not_applicable | not_applicable |  |
 | `sales_order` | `email`, `phone`, `first_name`, `last_name` | personal (P) | D6 | included | anonymise |  |
 | `sales_order` | `shipping_address`, `billing_address` | personal (P) | D7 | included | anonymise |  |
-| `sales_order` | `number`, `status`, `locale`, `currency`, `payment_method`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
+| `sales_order` | `number`, `status`, `locale`, `currency`, `payment_method`, `subtotal_amount`, `shipping_total`, `discount_total`, `tax_total`, `total_amount`, `placed_at`, `expires_at`, `paid_at`, `customer_attached_at`, `fulfilled_at`, `cancelled_at`, `expired_at`, `created_at`, `updated_at` | pseudonymous (Q) | D8 | included | keep | Accounting record (ADR 0017): orders are anonymised, never deleted. |
 | `sales_order` | `id`, `cod_shipment_id`, `cod_bank_profile_version_id` | pseudonymous (Q) | D8 | excluded | keep | Internal id; the export identifies an order by its number. |
 | `sales_order` | `cod_closure_disposition` | pseudonymous (Q) | D8 | excluded | keep | Internal operational data of a COD closure (`returned` or `lost`, ADR 0063 §3); admin only, the export shows the status. |
 | `sales_order` | `cod_closure_evidence`, `cancellation_reason` | free text (F) | D10 | included | anonymise |  |
@@ -153,7 +158,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `search_sync_queue` | all 8 columns | none | D24 | not_applicable | not_applicable | |
 | `search_synonym_group` | `id`, `locale`, `terms`, `created_at`, `updated_at` | none | D24 | not_applicable | not_applicable |  |
 | `search_synonym_group` | `created_by_admin_id` | staff (S) | D24 | excluded | set_null | Admin actor id; admin ids are not exported. |
-| `shipment` | `next_track_at`, `tracking_attempts`, `operation`, `operation_claimed_at` | none | D13 | not_applicable | not_applicable |  |
+| `shipment` | `origin`, `next_track_at`, `tracking_attempts`, `operation`, `operation_claimed_at` | none | D13 | not_applicable | not_applicable |  |
 | `shipment` | `id`, `order_id`, `provider_ref`, `integration_credential_version_id`, `operation_token`, `cod_bank_profile_version_id` | pseudonymous (Q) | D13 | excluded | keep | Internal id or provider reference only the shop can use. |
 | `shipment` | `provider_code`, `provider_service`, `status`, `carrier_status_code`, `carrier_status_at`, `tracking_number`, `client_reference`, `declared_value_amount`, `currency`, `carrier_cost_amount`, `payer`, `weight_grams`, `length_mm`, `width_mm`, `height_mm`, `seats`, `created_at`, `updated_at`, `cancelled_at`, `delivered_at`, `cod_amount`, `cod_currency`, `cod_confirmed_amount`, `cod_confirmed_currency` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `shipment` | `created_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
@@ -161,7 +166,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `shipment_status_change` | `from_status`, `to_status`, `carrier_status_code`, `actor_type`, `created_at` | pseudonymous (Q) | D13 | included | keep | Accounting and delivery record (ADR 0017): never deleted, contains no contact data. |
 | `shipment_status_change` | `actor_admin_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
 | `shipment_status_change` | `reason` | free text (F) | D13 | excluded | keep | Operator's reason in the append-only shipment journal (ADR 0063 §6, confirmed absence): journal text, unlike cancellation_reason not exported and not anonymised, because the journal is trigger-protected and is not part of the export; operators are told not to type personal data. TODO(fluxkit): legal review of keeping it (ADR 0063, Refinements). |
-| `shipping_method` | all 15 columns | none | D24 | not_applicable | not_applicable | |
+| `shipping_method` | all 16 columns | none | D24 | not_applicable | not_applicable | |
 | `shipping_provider_setting` | `provider_code`, `updated_at` | none | D22 | not_applicable | not_applicable |  |
 | `shipping_provider_setting` | `settings` | personal (P) | D22 | excluded | out_of_scope | Sender profile of the shop (name, phone, email, company); a sole proprietor is a natural person. The owner edits it; it is not data of a shopper. |
 | `shipping_provider_setting` | `updated_by` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
@@ -202,3 +207,4 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | D24 | No personal data (catalog, pricing, inventory, shipping methods, search, health) | Not applicable |
 | D25 | Accountability (L, LI) | Requests 1095 days after completion, audit events 365 days; only when `ORDER_CONTACT_RETENTION_DAYS` is set (job 12) |
 | D26 | Provider credentials of the shop (C, LI) | Credential envelopes until eligible candidate retirement (unused candidates strictly older than 90 days: bounded system cleanup); version tombstones and permanent encrypted merchant baselines stay. Rewrap preserves identities; dependency counts expose no shopper data (ADR 0058, ADR 0060) |
+| D27 | Saved delivery addresses: address book for future orders (basis documented by the shop) | Until the customer deletes the entry or the account |

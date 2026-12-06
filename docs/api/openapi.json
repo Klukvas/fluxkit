@@ -2766,7 +2766,8 @@
                 "integration.check_requested",
                 "integration.check_completed",
                 "cod_attention.resolved",
-                "shipment.confirmed_absent"
+                "shipment.confirmed_absent",
+                "shipment.manual_recorded"
               ]
             }
           },
@@ -2848,7 +2849,8 @@
                               "integration.check_requested",
                               "integration.check_completed",
                               "cod_attention.resolved",
-                              "shipment.confirmed_absent"
+                              "shipment.confirmed_absent",
+                              "shipment.manual_recorded"
                             ]
                           },
                           "targetKind": {
@@ -3427,7 +3429,7 @@
                     "maxLength": 1024
                   }
                 },
-                "required": ["email", "password", "firstName", "lastName"],
+                "required": ["email", "password"],
                 "additionalProperties": false
               }
             }
@@ -3455,9 +3457,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -3621,9 +3625,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -3817,9 +3823,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -3907,10 +3915,12 @@
                 "type": "object",
                 "properties": {
                   "firstName": {
+                    "nullable": true,
                     "type": "string",
                     "maxLength": 1024
                   },
                   "lastName": {
+                    "nullable": true,
                     "type": "string",
                     "maxLength": 1024
                   },
@@ -3947,9 +3957,11 @@
                           "type": "boolean"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "phone": {
@@ -4116,6 +4128,1021 @@
           }
         },
         "summary": "Change the own password; all other sessions end",
+        "tags": ["store"]
+      }
+    },
+    "/store/account/addresses": {
+      "get": {
+        "operationId": "SavedAddressController_list",
+        "parameters": [
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address book, default first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["address"]
+                              },
+                              "address": {
+                                "type": "object",
+                                "properties": {
+                                  "countryCode": {
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  },
+                                  "line1": {
+                                    "type": "string"
+                                  },
+                                  "line2": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["countryCode", "city", "line1"],
+                                "additionalProperties": false
+                              },
+                              "pickupPoint": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [null]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "kind",
+                              "address",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["pickup_point"]
+                              },
+                              "address": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [null]
+                              },
+                              "pickupPoint": {
+                                "type": "object",
+                                "properties": {
+                                  "providerCode": {
+                                    "type": "string"
+                                  },
+                                  "providerRef": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["branch", "locker"]
+                                  },
+                                  "cityRef": {
+                                    "type": "string"
+                                  },
+                                  "cityName": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "countryCode": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "providerCode",
+                                  "providerRef",
+                                  "number",
+                                  "kind",
+                                  "cityRef",
+                                  "cityName",
+                                  "description",
+                                  "countryCode"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "kind",
+                              "address",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991,
+                      "example": 20
+                    },
+                    "pickupProviders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["code", "title"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "courierCountries": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      },
+                      "description": "Sorted unique country codes of active courier methods, independent of the cart."
+                    }
+                  },
+                  "required": ["items", "limit", "pickupProviders", "courierCountries"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List my saved delivery addresses and offered pickup providers",
+        "tags": ["store"]
+      },
+      "post": {
+        "description": "A duplicate returns saved_address_duplicate with existingId; a full book returns saved_address_limit. Pickup entries must use an offered provider.",
+        "operationId": "SavedAddressController_create",
+        "parameters": [
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["address"]
+                      },
+                      "address": {
+                        "type": "object",
+                        "properties": {
+                          "countryCode": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "type": "string"
+                          },
+                          "postalCode": {
+                            "type": "string"
+                          },
+                          "line1": {
+                            "type": "string"
+                          },
+                          "line2": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["countryCode", "city", "line1"],
+                        "additionalProperties": false
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["kind", "address"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": ["pickup_point"]
+                      },
+                      "providerCode": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                      },
+                      "pickupPointRef": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["kind", "providerCode", "pickupPointRef"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The saved address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["address"]
+                        },
+                        "address": {
+                          "type": "object",
+                          "properties": {
+                            "countryCode": {
+                              "type": "string"
+                            },
+                            "region": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "postalCode": {
+                              "type": "string"
+                            },
+                            "line1": {
+                              "type": "string"
+                            },
+                            "line2": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["countryCode", "city", "line1"],
+                          "additionalProperties": false
+                        },
+                        "pickupPoint": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["pickup_point"]
+                        },
+                        "address": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        },
+                        "pickupPoint": {
+                          "type": "object",
+                          "properties": {
+                            "providerCode": {
+                              "type": "string"
+                            },
+                            "providerRef": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["branch", "locker"]
+                            },
+                            "cityRef": {
+                              "type": "string"
+                            },
+                            "cityName": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "countryCode": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "providerCode",
+                            "providerRef",
+                            "number",
+                            "kind",
+                            "cityRef",
+                            "cityName",
+                            "description",
+                            "countryCode"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Add a saved delivery address",
+        "tags": ["store"]
+      }
+    },
+    "/store/account/addresses/{id}": {
+      "patch": {
+        "operationId": "SavedAddressController_patch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "address": {
+                        "type": "object",
+                        "properties": {
+                          "countryCode": {
+                            "type": "string"
+                          },
+                          "region": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "type": "string"
+                          },
+                          "postalCode": {
+                            "type": "string"
+                          },
+                          "line1": {
+                            "type": "string"
+                          },
+                          "line2": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["countryCode", "city", "line1"],
+                        "additionalProperties": false
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["address"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "providerCode": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                      },
+                      "pickupPointRef": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["providerCode", "pickupPointRef"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "isDefault": {
+                        "type": "boolean",
+                        "enum": [true]
+                      }
+                    },
+                    "required": ["isDefault"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["address"]
+                        },
+                        "address": {
+                          "type": "object",
+                          "properties": {
+                            "countryCode": {
+                              "type": "string"
+                            },
+                            "region": {
+                              "type": "string"
+                            },
+                            "city": {
+                              "type": "string"
+                            },
+                            "postalCode": {
+                              "type": "string"
+                            },
+                            "line1": {
+                              "type": "string"
+                            },
+                            "line2": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["countryCode", "city", "line1"],
+                          "additionalProperties": false
+                        },
+                        "pickupPoint": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        },
+                        "isDefault": {
+                          "type": "boolean"
+                        },
+                        "lastUsedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["pickup_point"]
+                        },
+                        "address": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [null]
+                        },
+                        "pickupPoint": {
+                          "type": "object",
+                          "properties": {
+                            "providerCode": {
+                              "type": "string"
+                            },
+                            "providerRef": {
+                              "type": "string"
+                            },
+                            "number": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": ["branch", "locker"]
+                            },
+                            "cityRef": {
+                              "type": "string"
+                            },
+                            "cityName": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "countryCode": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "providerCode",
+                            "providerRef",
+                            "number",
+                            "kind",
+                            "cityRef",
+                            "cityName",
+                            "description",
+                            "countryCode"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "isDefault",
+                        "lastUsedAt",
+                        "createdAt",
+                        "kind",
+                        "address",
+                        "pickupPoint"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable: a transient failure, try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Edit a saved delivery address without changing its kind, or make it the default",
+        "tags": ["store"]
+      },
+      "delete": {
+        "operationId": "SavedAddressController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing store request (CSRF defence, ADR 0016). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The address was removed."
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the X-Fluxkit-CSRF: 1 header is missing or not `1`, or a request with a body is not `Content-Type: application/json`. Checked before anything else.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: try again after the number of seconds in the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete a saved delivery address and promote a default when needed",
         "tags": ["store"]
       }
     },
@@ -4324,7 +5351,7 @@
     },
     "/store/account/verify-email": {
       "post": {
-        "description": "Sets `emailVerified`. Every token problem is the same 400 `validation_failed` at `token` with code `invalid_or_expired`; a link of a customer who is already verified answers 204 again. Shares the per-address limit with the reset confirmation. Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
+        "description": "Requires the session of the account the token was issued to, and sets `emailVerified`. Signed-out callers get 401 before the delivery and rate-limit checks. A token of another account or any other token problem is 400 `validation_failed` at `token` with code `invalid_or_expired`. A used token for the same account answers 204 again only after session-bound verification. Shares the per-address limit with reset confirmation. Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
         "operationId": "AccountEmailController_verifyEmail",
         "parameters": [
           {
@@ -4362,6 +5389,16 @@
           },
           "400": {
             "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4417,7 +5454,7 @@
     },
     "/store/account/verify-email/resend": {
       "post": {
-        "description": "The mail is in `DEFAULT_LOCALE`; the link is valid 48 hours and the older link stops working. 409 `rule_violation` `already_verified` for a verified address; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
+        "description": "The mail is in `DEFAULT_LOCALE`; the link is valid 48 hours and the older link stops working. 409 `rule_violation` `already_verified` after confirmation in a session; at most 3 per customer per hour (429). Takes no body members. Anonymous callers get 401; Answers 404 (as an unknown route) when no email provider is configured (`EMAIL_PROVIDER=none`; `GET /store/config` says `emailDelivery: false`).",
         "operationId": "AccountEmailController_resendVerification",
         "parameters": [
           {
@@ -4547,6 +5584,139 @@
                       "type": "object",
                       "additionalProperties": {}
                     },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["address"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "address": {
+                                "type": "object",
+                                "properties": {
+                                  "countryCode": {
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  },
+                                  "line1": {
+                                    "type": "string"
+                                  },
+                                  "line2": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["countryCode", "city", "line1"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "address"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["pickup_point"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "pickupPoint": {
+                                "type": "object",
+                                "properties": {
+                                  "providerCode": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["branch", "locker"]
+                                  },
+                                  "cityName": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "providerCode",
+                                  "number",
+                                  "kind",
+                                  "cityName",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
                     "orders": {
                       "type": "array",
                       "items": {
@@ -4621,6 +5791,7 @@
                     "generatedAt",
                     "subject",
                     "account",
+                    "addresses",
                     "orders",
                     "mail",
                     "emailSuppressions",
@@ -4856,9 +6027,11 @@
                             "type": "string"
                           },
                           "firstName": {
+                            "nullable": true,
                             "type": "string"
                           },
                           "lastName": {
+                            "nullable": true,
                             "type": "string"
                           },
                           "isActive": {
@@ -4987,9 +6160,11 @@
                       "type": "string"
                     },
                     "firstName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "lastName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "isActive": {
@@ -5155,9 +6330,11 @@
                       "type": "string"
                     },
                     "firstName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "lastName": {
+                      "nullable": true,
                       "type": "string"
                     },
                     "isActive": {
@@ -10876,6 +12053,10 @@
                     "type": "string",
                     "pattern": "^[a-z][a-z0-9_]{0,63}$"
                   },
+                  "saveAddress": {
+                    "description": "Remember the delivery place for a signed-in customer. Omitted or false does not save. Ignored for guests; only physical deliveries are saved.",
+                    "type": "boolean"
+                  },
                   "phone": {
                     "type": "string"
                   },
@@ -13724,7 +14905,7 @@
     },
     "/store/orders/lookup": {
       "post": {
-        "description": "404 for an unknown number, a wrong or expired token and an order of a signed-in customer alike.",
+        "description": "A valid guest token still works after attachment to an account. Unknown numbers, invalid or expired tokens and orders placed while signed in all answer 404.",
         "operationId": "StoreOrdersController_lookup",
         "parameters": [
           {
@@ -18688,14 +19869,14 @@
     },
     "/admin/orders": {
       "get": {
-        "description": "Summaries only (no addresses). `placedFrom` is inclusive, `placedTo` exclusive. `q` is an order number (the way a person types it) or an exact email; nothing matches by prefix. `customerId` is the exact id of the customer account that placed the order; every filter combines (AND).",
+        "description": "Summaries only (no addresses). `placedFrom` is inclusive, `placedTo` exclusive. `q` is an order number (the way a person types it) or an exact email; nothing matches by prefix. `customerId` is the exact id of the current owner, including attached guest orders. Every filter combines (AND).",
         "operationId": "AdminOrdersController_list",
         "parameters": [
           {
             "name": "customerId",
             "required": false,
             "in": "query",
-            "description": "Only the orders placed by this customer account (guest orders never match).",
+            "description": "Only orders currently owned by this customer account, including attached guest orders.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -18794,6 +19975,12 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "codCollection": {
+                            "nullable": true,
+                            "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                            "type": "string",
+                            "enum": ["carrier", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -18836,7 +20023,7 @@
                           },
                           "customerId": {
                             "nullable": true,
-                            "description": "Null for a guest order and for an order whose customer account was deleted.",
+                            "description": "Null when the order has no current customer account.",
                             "type": "string",
                             "format": "uuid"
                           },
@@ -19002,6 +20189,7 @@
                           "id",
                           "number",
                           "paymentMethod",
+                          "codCollection",
                           "status",
                           "placedAt",
                           "expiresAt",
@@ -19143,9 +20331,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -19862,6 +21056,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -19905,6 +21103,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -19958,7 +21157,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -19997,21 +21196,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -20124,6 +21327,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -20646,6 +21850,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -20832,6 +22042,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -20984,9 +22195,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -21703,6 +22920,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -21746,6 +22967,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -21799,7 +23021,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -21838,21 +23060,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -21965,6 +23191,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -22487,6 +23714,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -22673,6 +23906,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -22851,9 +24085,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -23570,6 +24810,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -23613,6 +24857,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -23666,7 +24911,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -23705,21 +24950,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -23832,6 +25081,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -24354,6 +25604,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -24540,6 +25796,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -24684,9 +25941,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -25403,6 +26666,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -25446,6 +26713,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -25499,7 +26767,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -25538,21 +26806,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -25665,6 +26937,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -26187,6 +27460,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -26373,6 +27652,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -26567,9 +27847,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -27286,6 +28572,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -27329,6 +28619,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -27382,7 +28673,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -27421,21 +28712,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -27548,6 +28843,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -28070,6 +29366,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -28256,6 +29558,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -28427,9 +29730,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -29146,6 +30455,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -29189,6 +30502,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -29242,7 +30556,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -29281,21 +30595,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -29408,6 +30726,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -29930,6 +31249,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -30116,6 +31441,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -30288,9 +31614,15 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "customerAttachedAt": {
+                      "description": "When a guest order joined a customer's account; null if never attached. Older servers omit it.",
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
                     "isGuest": {
                       "type": "boolean",
-                      "description": "Placed without an account (the shopper holds a guest token)."
+                      "description": "Placed without an account, even if later attached or erased."
                     },
                     "contact": {
                       "type": "object",
@@ -31007,6 +32339,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -31050,6 +32386,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -31103,7 +32440,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -31142,21 +32479,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -31269,6 +32610,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -31791,6 +33133,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "codCollection": {
+                      "nullable": true,
+                      "description": "Collection mode snapshotted at checkout; null for an order without COD.",
+                      "type": "string",
+                      "enum": ["carrier", "manual"]
+                    },
                     "codShipmentId": {
                       "nullable": true,
                       "description": "Cash on delivery: the shipment the order was dispatched on (ADR 0063 §3); null before dispatch and for other orders.",
@@ -31977,6 +33325,7 @@
                     "expiredAt",
                     "cancellationReason",
                     "paymentReference",
+                    "codCollection",
                     "codShipmentId",
                     "codClosureDisposition",
                     "codClosureEvidence",
@@ -32056,7 +33405,7 @@
     },
     "/admin/cod-attention": {
       "get": {
-        "description": "Open items oldest first (`total` counts all open items), plus two derived lists: the COD orders past their dispatch deadline whose waybill is live or uncertain, and the COD shipments whose carrier create or cancel claim has been open for 15 minutes or more.",
+        "description": "Open items oldest first (`total` counts all open items), plus derived work: manual COD orders needing a cabinet waybill, past dispatch deadlines with a live or uncertain waybill, overdue carrier claims, and unavailable payout profiles.",
         "operationId": "AdminCodAttentionController_list",
         "parameters": [
           {
@@ -32221,6 +33570,29 @@
                       },
                       "description": "Derived, at most 100, oldest deadline first: COD orders still awaiting dispatch past their deadline whose waybill is live or uncertain, which the expiry job leaves alone (ADR 0063 §5)."
                     },
+                    "manualWaybillsNeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "orderId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "orderNumber": {
+                            "type": "string"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": ["orderId", "orderNumber", "expiresAt"],
+                        "additionalProperties": false
+                      },
+                      "description": "Derived, at most 100, oldest deadline first: manual COD orders awaiting dispatch without an active shipment (ADR 0066)."
+                    },
                     "overdueClaims": {
                       "type": "array",
                       "items": {
@@ -32287,6 +33659,7 @@
                     "limit",
                     "offset",
                     "pastDispatchDeadline",
+                    "manualWaybillsNeeded",
                     "overdueClaims"
                   ],
                   "additionalProperties": false
@@ -32523,7 +33896,12 @@
                   },
                   "codEnabled": {
                     "type": "boolean",
-                    "description": "Offer cash on delivery with this method (ADR 0063 §7). `true` only for a method whose provider is enabled and collects cash on delivery in the shop currency, never store pickup (409 `rule_violation` `carrier_no_cod`, `currency_not_supported` or `store_pickup`). Checkout also needs `PAYMENT_COD_ENABLED`."
+                    "description": "Offer cash on delivery with an enabled shipping provider, never for store pickup. Carrier mode also requires a provider that collects in the shop currency. Checkout also needs `PAYMENT_COD_ENABLED`."
+                  },
+                  "codMode": {
+                    "type": "string",
+                    "enum": ["carrier", "manual"],
+                    "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
                   }
                 },
                 "required": ["code", "title", "kind", "pricing", "countryCodes"],
@@ -32679,6 +34057,11 @@
                       "type": "boolean",
                       "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                     },
+                    "codMode": {
+                      "type": "string",
+                      "enum": ["carrier", "manual"],
+                      "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -32704,6 +34087,7 @@
                     "isActive",
                     "position",
                     "codEnabled",
+                    "codMode",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -32945,6 +34329,11 @@
                             "type": "boolean",
                             "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                           },
+                          "codMode": {
+                            "type": "string",
+                            "enum": ["carrier", "manual"],
+                            "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -32970,6 +34359,7 @@
                           "isActive",
                           "position",
                           "codEnabled",
+                          "codMode",
                           "createdAt",
                           "updatedAt"
                         ],
@@ -33206,6 +34596,11 @@
                       "type": "boolean",
                       "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                     },
+                    "codMode": {
+                      "type": "string",
+                      "enum": ["carrier", "manual"],
+                      "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -33231,6 +34626,7 @@
                     "isActive",
                     "position",
                     "codEnabled",
+                    "codMode",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -33482,7 +34878,12 @@
                   },
                   "codEnabled": {
                     "type": "boolean",
-                    "description": "Offer cash on delivery with this method (ADR 0063 §7). `true` only for a method whose provider is enabled and collects cash on delivery in the shop currency, never store pickup (409 `rule_violation` `carrier_no_cod`, `currency_not_supported` or `store_pickup`). Checkout also needs `PAYMENT_COD_ENABLED`."
+                    "description": "Offer cash on delivery with an enabled shipping provider, never for store pickup. Carrier mode also requires a provider that collects in the shop currency. Checkout also needs `PAYMENT_COD_ENABLED`."
+                  },
+                  "codMode": {
+                    "type": "string",
+                    "enum": ["carrier", "manual"],
+                    "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
                   }
                 },
                 "additionalProperties": false
@@ -33637,6 +35038,11 @@
                       "type": "boolean",
                       "description": "Offers cash on delivery at checkout (ADR 0063 §7). Admin only; never in the store shipping views."
                     },
+                    "codMode": {
+                      "type": "string",
+                      "enum": ["carrier", "manual"],
+                      "description": "How collection is arranged: carrier API (the default on create) or staff in the carrier cabinet. Admin only."
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -33662,6 +35068,7 @@
                     "isActive",
                     "position",
                     "codEnabled",
+                    "codMode",
                     "createdAt",
                     "updatedAt"
                   ],
@@ -33971,7 +35378,7 @@
         "x-fluxkit-permission": "shipping.manage"
       },
       "put": {
-        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. COD payout profile readiness, when present, is response-only. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
+        "description": "Records who saved them. Credentials never belong here: they come from the server environment or Settings → Integrations, and a key named like a credential is refused. COD payout profile readiness, when present, is response-only. Managed sender profile changes are refused with `409 rule_violation` (`shipping_profile_work_open`) while open API shipments depend on the profile. A bounded check first, then the provider's own rules (`validateSettings`): their issues are `400 validation_failed` at `settings.<path>`.",
         "operationId": "ShippingProvidersController_putSettings",
         "parameters": [
           {
@@ -34324,6 +35731,10 @@
                             "type": "string",
                             "format": "uuid"
                           },
+                          "origin": {
+                            "type": "string",
+                            "enum": ["api", "manual"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": [
@@ -34367,6 +35778,7 @@
                             "description": "Our order number as sent to the carrier."
                           },
                           "declaredValue": {
+                            "nullable": true,
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -34420,7 +35832,7 @@
                           },
                           "codConfirmed": {
                             "nullable": true,
-                            "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                            "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                             "type": "object",
                             "properties": {
                               "amount": {
@@ -34459,21 +35871,25 @@
                             "enum": ["sender", "recipient"]
                           },
                           "weightGrams": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "lengthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "widthMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
                           },
                           "heightMm": {
+                            "nullable": true,
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 9007199254740991
@@ -34586,6 +36002,7 @@
                         },
                         "required": [
                           "id",
+                          "origin",
                           "status",
                           "providerCode",
                           "providerService",
@@ -34679,7 +36096,7 @@
         "x-fluxkit-permission": "orders.read"
       },
       "post": {
-        "description": "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Cash-on-delivery orders may create a waybill while they await dispatch. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
+        "description": "For a `paid` order or an eligible cash-on-delivery order, with no line awaiting stock, a shipping method with a carrier and no active shipment. The shipment is stored as `pending` before the carrier is asked (15 s limit), then answered as `created`, `failed` (with `failure`) or `unknown` (the answer was lost: whether a waybill exists is not known; never create again, call `POST .../reconcile`). The order status does not change. The recipient's name and phone are taken from the order and sent to the carrier only. Carrier-collection COD orders may create a waybill while they await dispatch. Manual COD orders return 409 `cod_manual_waybill` before any carrier call. An unavailable required pinned payout profile returns 409 `rule_violation` with `cod_profile_unavailable` before a claim is written.",
         "operationId": "ShipmentsController_create",
         "parameters": [
           {
@@ -34781,6 +36198,10 @@
                           "type": "string",
                           "format": "uuid"
                         },
+                        "origin": {
+                          "type": "string",
+                          "enum": ["api", "manual"]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -34824,6 +36245,7 @@
                           "description": "Our order number as sent to the carrier."
                         },
                         "declaredValue": {
+                          "nullable": true,
                           "type": "object",
                           "properties": {
                             "amount": {
@@ -34877,7 +36299,7 @@
                         },
                         "codConfirmed": {
                           "nullable": true,
-                          "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                          "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                           "type": "object",
                           "properties": {
                             "amount": {
@@ -34916,21 +36338,25 @@
                           "enum": ["sender", "recipient"]
                         },
                         "weightGrams": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "lengthMm": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "widthMm": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
                         },
                         "heightMm": {
+                          "nullable": true,
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 9007199254740991
@@ -35043,6 +36469,7 @@
                       },
                       "required": [
                         "id",
+                        "origin",
                         "status",
                         "providerCode",
                         "providerService",
@@ -35170,26 +36597,16 @@
         "x-fluxkit-permission": "orders.write"
       }
     },
-    "/admin/orders/{id}/shipments/{shipmentId}/reconcile": {
+    "/admin/orders/{id}/shipments/manual": {
       "post": {
-        "description": "Asks the carrier for the waybill created with our order number within an instant window (the shipment's creation minus 5 minutes to now plus 5 minutes): found makes the shipment `created`, none makes it `failed` (then a new create is allowed) once the shipment is at least 5 minutes old; a younger one stays as it is and answers 409 `reconcile_too_early` with `Retry-After`. For an `unknown` shipment, or a `pending` one older than 2 minutes (left by a crash). A carrier failure changes nothing (503 `shipping_provider_unavailable` or 409 `carrier_*`).",
-        "operationId": "ShipmentsController_reconcile",
+        "description": "For an awaiting manual COD order before its dispatch deadline. The operator re-enters the order total and currency as set for collection in the carrier cabinet. Records the waybill as created, holds stock and writes its journal and audit entry. No carrier call. The number must be unique for that carrier.",
+        "operationId": "ShipmentsController_recordManual",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
             "description": "Order id.",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "name": "shipmentId",
-            "required": true,
-            "in": "path",
-            "description": "Shipment id.",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -35206,9 +36623,45 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "trackingNumber": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "codAmount": {
+                    "description": "COD amount entered in the carrier cabinet, in minor units. Must equal the order total and currency.",
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "description": "Integer minor units of the order currency."
+                      },
+                      "currency": {
+                        "type": "string",
+                        "description": "ISO 4217 code; must be the order currency."
+                      }
+                    },
+                    "required": ["amount", "currency"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["trackingNumber", "codAmount"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "The settled shipment.",
+          "201": {
+            "description": "The recorded shipment.",
             "content": {
               "application/json": {
                 "schema": {
@@ -35217,6 +36670,10 @@
                     "id": {
                       "type": "string",
                       "format": "uuid"
+                    },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
                     },
                     "status": {
                       "type": "string",
@@ -35261,6 +36718,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35314,7 +36772,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35353,21 +36811,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -35480,6 +36942,424 @@
                   },
                   "required": [
                     "id",
+                    "origin",
+                    "status",
+                    "providerCode",
+                    "providerService",
+                    "trackingNumber",
+                    "carrierStatusCode",
+                    "carrierStatusAt",
+                    "clientReference",
+                    "declaredValue",
+                    "carrierCost",
+                    "cod",
+                    "codConfirmed",
+                    "operation",
+                    "payer",
+                    "weightGrams",
+                    "lengthMm",
+                    "widthMm",
+                    "heightMm",
+                    "seats",
+                    "createdBy",
+                    "createdAt",
+                    "updatedAt",
+                    "cancelledAt",
+                    "deliveredAt",
+                    "nextTrackAt",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the role lacks the route's permission, or the X-Fluxkit-CSRF header or JSON content type is missing on a state-changing request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict: unique value taken, record in use, or a rule/transition is violated (see code).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Record a manual cash-on-delivery waybill",
+        "tags": ["admin-orders"],
+        "x-fluxkit-permission": "orders.write"
+      }
+    },
+    "/admin/orders/{id}/shipments/{shipmentId}/reconcile": {
+      "post": {
+        "description": "Asks the carrier for the waybill created with our order number within an instant window (the shipment's creation minus 5 minutes to now plus 5 minutes): found makes the shipment `created`, none makes it `failed` (then a new create is allowed) once the shipment is at least 5 minutes old; a younger one stays as it is and answers 409 `reconcile_too_early` with `Retry-After`. For an `unknown` shipment, or a `pending` one older than 2 minutes (left by a crash). A carrier failure changes nothing (503 `shipping_provider_unavailable` or 409 `carrier_*`). Manual shipments return 409 `shipment_not_unknown` without a carrier call.",
+        "operationId": "ShipmentsController_reconcile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Order id.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "shipmentId",
+            "required": true,
+            "in": "path",
+            "description": "Shipment id.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Fluxkit-CSRF",
+            "in": "header",
+            "required": true,
+            "description": "Must be `1` on every state-changing admin request, the sign-in included, also for anonymous callers (CSRF defence, ADR 0009). Requests with a body also need `Content-Type: application/json`.",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settled shipment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "unknown",
+                        "created",
+                        "in_transit",
+                        "arrived",
+                        "delivered",
+                        "returning",
+                        "returned",
+                        "cancelled",
+                        "failed"
+                      ]
+                    },
+                    "providerCode": {
+                      "type": "string"
+                    },
+                    "providerService": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "trackingNumber": {
+                      "nullable": true,
+                      "description": "Null until the carrier answered.",
+                      "type": "string"
+                    },
+                    "carrierStatusCode": {
+                      "nullable": true,
+                      "description": "The raw carrier code, never text.",
+                      "type": "string"
+                    },
+                    "carrierStatusAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "clientReference": {
+                      "type": "string",
+                      "description": "Our order number as sent to the carrier."
+                    },
+                    "declaredValue": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "carrierCost": {
+                      "nullable": true,
+                      "description": "The carrier's price of the waybill: informational, never charged.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "cod": {
+                      "nullable": true,
+                      "description": "Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect (the order total); null for a shipment without COD.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "codConfirmed": {
+                      "nullable": true,
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
+                      "type": "object",
+                      "properties": {
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000000000,
+                          "description": "Minor units of the order currency."
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["amount", "currency"],
+                      "additionalProperties": false
+                    },
+                    "operation": {
+                      "nullable": true,
+                      "description": "The open carrier operation claim of a COD shipment (ADR 0063 §6): a create or cancel in flight or uncertain; null when none. Overdue claims are listed by `GET /admin/cod-attention`.",
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["create", "cancel"]
+                        },
+                        "claimedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "ISO 8601, UTC."
+                        }
+                      },
+                      "required": ["kind", "claimedAt"],
+                      "additionalProperties": false
+                    },
+                    "payer": {
+                      "type": "string",
+                      "enum": ["sender", "recipient"]
+                    },
+                    "weightGrams": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "lengthMm": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "widthMm": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "heightMm": {
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "seats": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "createdBy": {
+                      "nullable": true,
+                      "description": "Null once that admin user was deleted.",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "cancelledAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "deliveredAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "nextTrackAt": {
+                      "nullable": true,
+                      "description": "When the tracking job asks the carrier next; null when it does not (no waybill yet, terminal, or given up after 30 days).",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "fromStatus": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "unknown",
+                              "created",
+                              "in_transit",
+                              "arrived",
+                              "delivered",
+                              "returning",
+                              "returned",
+                              "cancelled",
+                              "failed"
+                            ]
+                          },
+                          "toStatus": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "unknown",
+                              "created",
+                              "in_transit",
+                              "arrived",
+                              "delivered",
+                              "returning",
+                              "returned",
+                              "cancelled",
+                              "failed"
+                            ]
+                          },
+                          "carrierStatusCode": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "actorType": {
+                            "type": "string",
+                            "enum": ["admin", "system"]
+                          },
+                          "actorAdminId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "ISO 8601, UTC."
+                          }
+                        },
+                        "required": [
+                          "fromStatus",
+                          "toStatus",
+                          "carrierStatusCode",
+                          "actorType",
+                          "actorAdminId",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -35589,7 +37469,7 @@
     },
     "/admin/orders/{id}/shipments/{shipmentId}/cancel": {
       "post": {
-        "description": "Only a `created` shipment (the carrier allows it until the parcel is handed over). Never touches the order or its stock. A carrier failure changes nothing.",
+        "description": "Only a `created` shipment. For a manual waybill, cancel it in the carrier cabinet first: this route updates local state without calling the carrier. A COD shipment can only be cancelled before dispatch. Successful COD cancellation clears stock holds and expires the order if its deadline has passed.",
         "operationId": "ShipmentsController_cancel",
         "parameters": [
           {
@@ -35635,6 +37515,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -35678,6 +37562,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35731,7 +37616,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -35770,21 +37655,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -35897,6 +37786,7 @@
                   },
                   "required": [
                     "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -36070,6 +37960,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -36113,6 +38007,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36166,7 +38061,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36205,21 +38100,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -36332,6 +38231,7 @@
                   },
                   "required": [
                     "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -36431,7 +38331,7 @@
     },
     "/admin/orders/{id}/shipments/{shipmentId}/refresh": {
       "post": {
-        "description": "What the tracking job does, now, for one shipment with a waybill that is still on its way; a new status is journalled with this admin as the actor. A carrier failure changes nothing.",
+        "description": "What the tracking job does, now, for one shipment with a waybill that is still on its way; a new status is journalled with this admin as the actor. A carrier failure changes nothing. A pinned cabinet waybill stops being tracked when its COD order is settled or closed.",
         "operationId": "ShipmentsController_refresh",
         "parameters": [
           {
@@ -36477,6 +38377,10 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "origin": {
+                      "type": "string",
+                      "enum": ["api", "manual"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": [
@@ -36520,6 +38424,7 @@
                       "description": "Our order number as sent to the carrier."
                     },
                     "declaredValue": {
+                      "nullable": true,
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36573,7 +38478,7 @@
                     },
                     "codConfirmed": {
                       "nullable": true,
-                      "description": "The COD amount the carrier echoed back when it accepted the waybill (ADR 0063 §8); null until confirmed and without COD.",
+                      "description": "The COD amount the carrier confirmed, or the operator re-entered for a manual waybill. Null until confirmed or without COD.",
                       "type": "object",
                       "properties": {
                         "amount": {
@@ -36612,21 +38517,25 @@
                       "enum": ["sender", "recipient"]
                     },
                     "weightGrams": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "lengthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "widthMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
                     },
                     "heightMm": {
+                      "nullable": true,
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 9007199254740991
@@ -36739,6 +38648,7 @@
                   },
                   "required": [
                     "id",
+                    "origin",
                     "status",
                     "providerCode",
                     "providerService",
@@ -36848,7 +38758,7 @@
     },
     "/admin/orders/{id}/shipments/{shipmentId}/label": {
       "get": {
-        "description": "Fetched from the carrier by the API and passed on as a download (`Content-Disposition: attachment`, `no-store`, `nosniff`, at most 10 MiB, checked to be a PDF); a carrier label URL never reaches the browser. 503 when the carrier cannot be reached or answers anything but a PDF.",
+        "description": "Fetched from the carrier by the API and passed on as a download (`Content-Disposition: attachment`, `no-store`, `nosniff`, at most 10 MiB, checked to be a PDF); a carrier label URL never reaches the browser. For a manual waybill, print it in the cabinet (409 `label_not_available`). 503 when the carrier cannot be reached or answers anything but a PDF.",
         "operationId": "ShipmentsController_label",
         "parameters": [
           {
@@ -46142,7 +48052,7 @@
     },
     "/admin/integrations/{id}/activate": {
       "post": {
-        "description": "Selects a complete stored email/payment/shipping credential for new work when enablement is delegated. Email requires EMAIL_FROM; payment requires supported shop currency, a public storefront URL, merchant enrollment when declared, and no open legacy work. Shipping requires a complete client and no open null-bound legacy shipments. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
+        "description": "Selects a complete stored email/payment/shipping credential for new work when enablement is delegated. Email requires EMAIL_FROM; payment requires supported shop currency, a public storefront URL, merchant enrollment when declared, and no open legacy work. Shipping requires a complete client and no open null-bound API shipments. Asks for the owner's current password. Other 409 rules: `integration_env_override`, `integration_storage_disabled`, `integration_sender_required`, `integration_route_unset`, `integration_not_activatable`, `integration_revision_stale`.",
         "operationId": "IntegrationsController_activate",
         "parameters": [
           {
@@ -47532,9 +49442,11 @@
                           "type": "string"
                         },
                         "firstName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "lastName": {
+                          "nullable": true,
                           "type": "string"
                         },
                         "isActive": {
@@ -48456,6 +50368,139 @@
                       "type": "object",
                       "additionalProperties": {}
                     },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["address"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "address": {
+                                "type": "object",
+                                "properties": {
+                                  "countryCode": {
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "type": "string"
+                                  },
+                                  "city": {
+                                    "type": "string"
+                                  },
+                                  "postalCode": {
+                                    "type": "string"
+                                  },
+                                  "line1": {
+                                    "type": "string"
+                                  },
+                                  "line2": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["countryCode", "city", "line1"],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "address"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": ["pickup_point"]
+                              },
+                              "isDefault": {
+                                "type": "boolean"
+                              },
+                              "lastUsedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "pickupPoint": {
+                                "type": "object",
+                                "properties": {
+                                  "providerCode": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": ["branch", "locker"]
+                                  },
+                                  "cityName": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "providerCode",
+                                  "number",
+                                  "kind",
+                                  "cityName",
+                                  "description"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "isDefault",
+                              "lastUsedAt",
+                              "createdAt",
+                              "updatedAt",
+                              "pickupPoint"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
                     "orders": {
                       "type": "array",
                       "items": {
@@ -48530,6 +50575,7 @@
                     "generatedAt",
                     "subject",
                     "account",
+                    "addresses",
                     "orders",
                     "mail",
                     "emailSuppressions",
@@ -63875,7 +65921,10 @@
               "shipping_provider_unavailable",
               "payment_provider_unavailable",
               "search_unavailable",
-              "discount_unavailable"
+              "discount_unavailable",
+              "saved_address_duplicate",
+              "saved_address_limit",
+              "shipping_provider_not_offered"
             ]
           },
           "detail": {
@@ -63898,6 +65947,11 @@
           "rule": {
             "type": "string",
             "description": "Core rule code of a rule_violation or invalid_transition."
+          },
+          "existingId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The existing entry of a saved_address_duplicate problem."
           },
           "cart": {
             "type": "object",

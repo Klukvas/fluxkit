@@ -28,6 +28,16 @@ describe("payment method migration: reversible only without stored intent (real 
     };
     const when = journal.entries.find((entry) => entry.tag === tag)?.when;
     expect(when).toBeTypeOf("number");
+    const guestOrderAttachDown = await readFile(
+      `${folder}/0035_guest_order_attach.down.sql`,
+      "utf8",
+    );
+    const addressDown = await readFile(`${folder}/0034_customer_address.down.sql`, "utf8");
+    const optionalNamesDown = await readFile(
+      `${folder}/0033_customer_optional_names.down.sql`,
+      "utf8",
+    );
+    const manualDown = await readFile(`${folder}/0032_manual_cod.down.sql`, "utf8");
     const bankPinsDown = await readFile(`${folder}/0031_cod_bank_profile_pins.down.sql`, "utf8");
     const bankProfileDown = await readFile(
       `${folder}/0030_cod_bank_profile_version.down.sql`,
@@ -47,21 +57,32 @@ describe("payment method migration: reversible only without stored intent (real 
           "0029_cash_on_delivery",
           "0030_cod_bank_profile_version",
           "0031_cod_bank_profile_pins",
+          "0032_manual_cod",
+          "0033_customer_optional_names",
+          "0034_customer_address",
+          "0035_guest_order_attach",
         ].includes(entry.tag),
       )
       .map((entry) => entry.when);
-    expect(newerWhens).toHaveLength(5);
+    expect(newerWhens).toHaveLength(9);
     const before = await pool.query<{ created_at: string }>(
       "select created_at from drizzle.__drizzle_migrations where created_at <> all($1) order by created_at",
       [[when, ...newerWhens]],
     );
-    for (let pass = 0; pass < 2; pass += 1) {
-      // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+    // The newer migrations go first: the migrator re-applies only what follows the newest journal row.
+    async function rollBackNewerMigrations() {
+      await pool.query(guestOrderAttachDown);
+      await pool.query(addressDown);
+      await pool.query(optionalNamesDown);
+      await pool.query(manualDown);
       await pool.query(bankPinsDown);
       await pool.query(bankProfileDown);
       await pool.query(cashOnDeliveryDown);
       await pool.query(orderDiscountsDown);
       await pool.query(refundResolutionDown);
+    }
+    for (let pass = 0; pass < 2; pass += 1) {
+      await rollBackNewerMigrations();
       await pool.query(down);
       expect(
         (
@@ -81,13 +102,11 @@ describe("payment method migration: reversible only without stored intent (real 
     }
     const orderId = randomUUID();
     await pool.query(
-      `insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at,payment_method)
-      values($1,'7K3M-9QX2','awaiting_payment','uk','UAH',100,0,0,0,100,now(),$2,repeat('a',64),now()+interval '1 hour','cod')`,
+      `insert into sales_order(id,number,status,locale,currency,subtotal_amount,shipping_total,discount_total,tax_total,total_amount,contact_erased_at,idempotency_key,request_fingerprint,expires_at,payment_method,cod_collection)
+      values($1,'7K3M-9QX2','awaiting_payment','uk','UAH',100,0,0,0,100,now(),$2,repeat('a',64),now()+interval '1 hour','cod','carrier')`,
       [orderId, randomUUID()],
     );
-    await pool.query(cashOnDeliveryDown);
-    await pool.query(orderDiscountsDown);
-    await pool.query(refundResolutionDown);
+    await rollBackNewerMigrations();
     const client = await pool.connect();
     try {
       await expect(client.query(down)).rejects.toThrow(/stored payment intent/);

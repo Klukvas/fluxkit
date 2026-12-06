@@ -15,6 +15,7 @@ import {
   shipment,
   shipmentStatusChange,
 } from "../database/schema/index.js";
+import { hasGuestAccessSql } from "./guest-access.js";
 
 export type OrderRow = typeof salesOrder.$inferSelect;
 export type NewOrder = typeof salesOrder.$inferInsert;
@@ -58,7 +59,7 @@ export interface AdminOrderFilter {
   readonly number?: string;
   /** Normalized (trimmed, lower case) email. */
   readonly email?: string;
-  /** Exactly this customer account (`sales_order_customer_id_placed_at_idx`); guest orders never match. */
+  /** Exactly this current owner, including attached guest orders (`sales_order_customer_id_placed_at_idx`). */
   readonly customerId?: string;
 }
 
@@ -113,7 +114,7 @@ const GUEST_EMAIL_LOCK_NAMESPACE = "fluxkit:open-orders:guest-email:";
  * an order by a request value (number, key) is keyed by that value alone; ownership (customer id, access token) is
  * decided by the caller's WHERE clause or hash comparison, never after loading someone else's order into a response.
  *
- * Lock order of the order module (ADR 0015, 0024): cart -> guest email advisory lock (guests only) -> product -> variant
+ * Lock order for placement (ADR 0015, 0024): cart -> guest email advisory lock (guest placement only) -> product -> variant
  * -> level for placement; `sales_order`
  * (`FOR UPDATE`) -> level rows (sorted) -> reservation rows for every later change.
  */
@@ -200,7 +201,7 @@ export class OrdersRepository {
   }
 
   /**
-   * How many unpaid orders the customer holds (`MAX_OPEN_ORDERS`, ADR 0024). Served by
+   * How many unpaid orders the customer placed while signed in (`MAX_OPEN_ORDERS`, ADR 0024 and 0070). Served by
    * `sales_order_customer_id_placed_at_idx` (its first key is `customer_id`); a customer has a handful of orders in
    * practice and at most `MAX_OPEN_ORDERS` unpaid ones, so filtering the status on those rows is cheap.
    */
@@ -208,12 +209,18 @@ export class OrdersRepository {
     const [row] = await tx
       .select({ total: sql<number>`count(*)::int` })
       .from(salesOrder)
-      .where(and(eq(salesOrder.customerId, customerId), eq(salesOrder.status, "awaiting_payment")));
+      .where(
+        and(
+          eq(salesOrder.customerId, customerId),
+          isNull(salesOrder.customerAttachedAt),
+          eq(salesOrder.status, "awaiting_payment"),
+        ),
+      );
     return row?.total ?? 0;
   }
 
   /**
-   * How many unpaid GUEST orders (no customer) carry the normalized email. Served by `sales_order_email_idx`: the
+   * How many unpaid orders without a customer or attached after placement carry the normalized email. Served by `sales_order_email_idx`: the
    * column is stored lower-cased and trimmed (CHECK), so an equality on the normalized address is an index lookup.
    */
   async countOpenOfGuestEmail(tx: Transaction, email: string): Promise<number> {
@@ -223,7 +230,7 @@ export class OrdersRepository {
       .where(
         and(
           eq(salesOrder.email, email),
-          isNull(salesOrder.customerId),
+          or(isNull(salesOrder.customerId), sql`${salesOrder.customerAttachedAt} IS NOT NULL`),
           eq(salesOrder.status, "awaiting_payment"),
         ),
       );
@@ -231,9 +238,9 @@ export class OrdersRepository {
   }
 
   /**
-   * Serializes the checkouts of one guest email until the transaction ends (`pg_advisory_xact_lock` on a 64-bit hash of
-   * the normalized address with a fixed prefix, so it cannot meet the constant keys of the other advisory locks). A hash collision of two different emails only makes them wait for
-   * each other. Taken after the cart row and before the catalog rows (lock order, ADR 0024); no other code takes it.
+   * Serializes guest checkouts of an address after the cart lock (ADR 0024). Verification also takes it after the
+   * customer row, before selecting orders in a fresh statement, so neither side misses a concurrent commit (ADR 0070).
+   * A collision of the namespaced hash only makes unrelated transactions wait for each other.
    */
   async lockGuestEmail(tx: Transaction, email: string): Promise<void> {
     await tx.execute(
@@ -539,17 +546,21 @@ export class OrdersRepository {
   async renewGuestAccess(
     tx: Transaction,
     orderId: string,
+    fingerprint: string,
     hash: string,
     expiresAt: Date,
-  ): Promise<OrderRow> {
+  ): Promise<OrderRow | undefined> {
     const [row] = await tx
       .update(salesOrder)
       .set({ accessTokenHash: hash, accessExpiresAt: expiresAt })
-      .where(eq(salesOrder.id, orderId))
+      .where(
+        and(
+          eq(salesOrder.id, orderId),
+          eq(salesOrder.requestFingerprint, fingerprint),
+          hasGuestAccessSql,
+        ),
+      )
       .returning();
-    if (row === undefined) {
-      throw new Error("A renewed order was not returned.");
-    }
     return row;
   }
 }

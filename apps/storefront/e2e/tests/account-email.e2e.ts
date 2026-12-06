@@ -1,4 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
+import { StoreApi } from "../support/api.ts";
+import { E2E_ORIGIN, clientMarker } from "../support/env.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import { waitForHydration } from "../support/flows.ts";
 import { inLocale, linksTo, mailCount, newestLink } from "../support/mailbox.ts";
@@ -22,6 +25,61 @@ async function confirmVerificationLink(page: Page, url: string): Promise<void> {
 async function mainText(page: Page): Promise<string> {
   return (await page.locator("main").innerText()).replace(/\s+/g, " ").trim();
 }
+
+test("verification brings past and later guest orders into the account without breaking the guest link", async ({
+  browser,
+  page,
+  shopper,
+}, testInfo) => {
+  const email = uniqueEmail(testInfo, "attach");
+  async function placeGuest(api: StoreApi) {
+    const item = await api.variantBySku("demo-screwdriver", "DEMO-SCREWDRIVER");
+    await api.addToCart(item.id, 1);
+    return api.checkout({ email, idempotencyKey: randomUUID(), shipping: true });
+  }
+
+  const first = await placeGuest(shopper);
+  if (first.accessToken === undefined) throw new Error("Missing guest access token");
+  const guestLink = `/en/order/${first.number}#t=${first.accessToken}`;
+  await shopper.register(email, OLD_PASSWORD);
+  await confirmVerificationLink(page, inLocale(await newestLink(email, "verify-email"), "en"));
+  const orders = page.getByRole("link", {
+    name: "Orders you placed as a guest with this email now appear in your orders.",
+  });
+  await expect(orders).toBeVisible();
+  await orders.click();
+  await expect(page).toHaveURL(/\/en\/account\/orders$/);
+  const orderLink = (number: string) =>
+    page.getByRole("link", { name: `Order ${number}`, exact: true });
+  await expect(orderLink(first.number)).toBeVisible();
+
+  const guestContext = await browser.newContext({
+    baseURL: E2E_ORIGIN,
+    extraHTTPHeaders: {
+      "x-e2e-client": clientMarker(testInfo.testId, testInfo.retry, "guest-link"),
+    },
+  });
+  try {
+    const guestPage = await guestContext.newPage();
+    await guestPage.goto(guestLink);
+    await expect(
+      guestPage.getByRole("heading", {
+        level: 1,
+        name: `Order ${first.number}`,
+      }),
+    ).toBeVisible();
+
+    const later = await placeGuest(new StoreApi(guestPage.request));
+    expect(later.accessToken).toBeDefined();
+    // Keep the account session open so only the post-checkout task can attach this order.
+    await expect(async () => {
+      await page.reload();
+      await expect(orderLink(later.number)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+  } finally {
+    await guestContext.close();
+  }
+});
 
 test("forgot password, reset link, new password, sign in: the old password stops working and the link works once", async ({
   page,
@@ -215,7 +273,7 @@ test("email verification: the notice, send again, the newest link confirms, the 
   await expect(
     page.getByRole("heading", { level: 1, name: "Email address confirmed" }),
   ).toBeVisible();
-  // Even the replaced link is harmless now that the address is confirmed (the API answers 204 for a confirmed customer).
+  // The API also treats a replaced link as used once its own account is session-confirmed.
   await confirmVerificationLink(page, inLocale(first, "en"));
   await expect(
     page.getByRole("heading", { level: 1, name: "Email address confirmed" }),
@@ -223,10 +281,8 @@ test("email verification: the notice, send again, the newest link confirms, the 
   expect(linksTo(email, "verify-email")).toHaveLength(2);
 });
 
-test("a verification link opened by a guest or with an unknown token explains itself and offers to sign in", async ({
-  page,
-}) => {
-  await confirmVerificationLink(page, `/en/account/verify-email#t=${UNKNOWN_TOKEN}`);
+test("a missing verification link offers to sign in and request a new one", async ({ page }) => {
+  await page.goto("/en/account/verify-email");
   await expect(
     page.getByRole("heading", { level: 1, name: "This link does not work" }),
   ).toBeVisible();
@@ -235,6 +291,116 @@ test("a verification link opened by a guest or with an unknown token explains it
     "href",
     /^\/en\/account\/login/,
   );
+  await expect(page).toHaveURL(/\/en\/account\/verify-email$/);
+});
+
+async function signInForVerification(page: Page, email: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Sign in", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Sign in", exact: true })).toBeFocused();
+  await dialog.getByLabel("Email", { exact: true }).fill(email);
+  await dialog.getByLabel("Password", { exact: true }).fill(OLD_PASSWORD);
+  await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible();
+}
+
+function verificationResponse(page: Page) {
+  return page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/store/account/verify-email" &&
+      response.request().method() === "POST",
+  );
+}
+
+test("a signed-out shopper can switch from the wrong account and confirm after opening the link only once", async ({
+  page,
+  shopper,
+}, testInfo) => {
+  const rightEmail = uniqueEmail(testInfo, "verify-right");
+  const wrongEmail = uniqueEmail(testInfo, "verify-wrong");
+  await shopper.register(rightEmail, OLD_PASSWORD);
+  await shopper.logout();
+  await shopper.register(wrongEmail, OLD_PASSWORD);
+  await shopper.logout();
+  const link = await newestLink(rightEmail, "verify-email");
+  const ingress = inLocale(link, "en");
+  const scrubbed = new URL("/en/account/verify-email", ingress).href;
+  const navigatedUrls: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) navigatedUrls.push(frame.url());
+  });
+  let documentRequests = 0;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      documentRequests += 1;
+  });
+
+  await page.goto(ingress);
+  const dialog = page.getByRole("dialog", { name: "Sign in", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Sign in", exact: true })).toBeFocused();
+  await expect(page).toHaveURL(scrubbed);
+  await expect(dialog.getByRole("link", { name: "Create an account" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const signInHeading = page.getByRole("heading", { name: "Sign in to confirm your email" });
+  await expect(signInHeading).toBeFocused();
+  await page.locator("main").getByRole("button", { name: "Sign in", exact: true }).click();
+
+  await signInForVerification(page, wrongEmail);
+  await expect(page.getByRole("heading", { name: "Confirm your email address" })).toBeFocused();
+  const wrong = verificationResponse(page);
+  await page.getByRole("button", { name: "Confirm my email address" }).click();
+  expect((await wrong).status()).toBe(400);
+  await expect(page.getByRole("heading", { name: "This link does not work" })).toBeFocused();
+
+  await page.getByRole("button", { name: "Not you? Sign out" }).click();
+  await signInForVerification(page, rightEmail);
+  const right = verificationResponse(page);
+  await page.getByRole("button", { name: "Confirm my email address" }).click();
+  expect((await right).status()).toBe(204);
+  await expect(page.getByRole("heading", { name: "Email address confirmed" })).toBeFocused();
+  await expect(page).toHaveURL(scrubbed);
+
+  // Next can replace the current URL with the same ingress during hydration. No second document request is allowed,
+  // and once the page reports the scrubbed URL, any reappearance of the token is a failure.
+  const firstScrub = navigatedUrls.indexOf(scrubbed);
+  expect(firstScrub, "observed the fragment scrub in the main frame").toBeGreaterThanOrEqual(0);
+  for (const [index, url] of navigatedUrls.entries()) {
+    if (url.includes(link.token)) {
+      expect(index < firstScrub && url === ingress, `token in navigation #${String(index)}`).toBe(
+        true,
+      );
+    }
+  }
+  expect(documentRequests).toBe(1);
+  const cdp = await page.context().newCDPSession(page);
+  const { entries } = await cdp.send("Page.getNavigationHistory");
+  for (const entry of entries) expect(entry.url).not.toContain(link.token);
+  const browserState = await page.evaluate(() => ({
+    historyState: history.state as unknown,
+    localStorage: { ...localStorage },
+    sessionStorage: { ...sessionStorage },
+  }));
+  expect(JSON.stringify(browserState)).not.toContain(link.token);
+});
+
+test("a 401 during verification opens sign-in again without losing the link", async ({
+  page,
+  shopper,
+}, testInfo) => {
+  const email = uniqueEmail(testInfo, "verify-expired-session");
+  await shopper.register(email, OLD_PASSWORD);
+  const link = await newestLink(email, "verify-email");
+  await page.goto(inLocale(link, "en"));
+  await expect(page.getByText(`Signed in as ${email}`, { exact: true })).toBeVisible();
+
+  // Terminate the cookie's session outside the page, so its next protected request discovers the 401.
+  await shopper.logout();
+  const expired = verificationResponse(page);
+  await page.getByRole("button", { name: "Confirm my email address" }).click();
+  expect((await expired).status()).toBe(401);
+  await signInForVerification(page, email);
+  await page.getByRole("button", { name: "Confirm my email address" }).click();
+  await expect(page.getByRole("heading", { name: "Email address confirmed" })).toBeFocused();
   await expect(page).toHaveURL(/\/en\/account\/verify-email$/);
 });
 

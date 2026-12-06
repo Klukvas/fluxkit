@@ -21,7 +21,7 @@ Validated by `validateSettings` (unknown keys refused): `senderName` (1 to 100 c
 ## What each operation does
 | Port | Nova Post | Notes |
 |---|---|---|
-| `searchCities` | `GET /settlements?countryCodes[]=UA&textSearch=&limit=` | `Accept-language` `uk` or `en` (without it names are Latin); region = "district, oblast" |
+| `searchCities` | `GET /settlements?countryCodes[]=UA&textSearch=&limit=` | `Accept-language` `uk` or `en` (without it names are Latin); region = "district, oblast"; a query shorter than 3 characters (`NOVA_POST_CITY_SEARCH_MIN_LENGTH`) answers no cities without a call: production refused two-letter searches with `422 textSearch` (2026-12-02) |
 | `listPickupPoints` | `GET /divisions?settlementIds[]=&divisionCategories[]=&limit=100&page=` | `branch` = `PostBranch` + `CargoBranch`, `locker` = `Postomat`; `PUDO` not offered; points that do not issue skipped; the first branch and locker pages together, then branches first, at most 15 pages per call, 4 in flight, and a time budget: no page is started after 3.5 s from the call's start (a JWT included) and a page still in flight at 4.5 s is abandoned, both below the API's 5 s lookup limit; a cut list answers the points read and is logged (see Limits) |
 | `findPickupPoint` | `GET /divisions?ids[]=<id>` | undocumented filter (observed); anything but exactly that division throws (never another point) |
 | `estimate` | `POST /shipments/calculations` | pickup points only, UAH shops only (the answer names no currency); sum of `services[].cost` in hryvnias; never answered `200` in the spike: unverified |
@@ -57,9 +57,11 @@ How to remove: delete `packages/providers/nova-post`, remove `nova_post` from `S
 
 ## Cash on delivery (PR3b, stub only)
 
-- Ordinary env and managed clients cannot send a collection request, including in sandbox. The API blocks COD on Nova Post methods, checkout and label creation even after the owner saves a payout account. Freight and its settings are unchanged. There is no configuration bypass.
+- Ordinary env and managed clients cannot send a collection request, including in sandbox. The API blocks carrier-mode COD on Nova Post methods, checkout and label creation even after the owner saves a payout account. Freight and its settings are unchanged. There is no configuration bypass.
 - `src/cod-wire.spec.ts` injects an in-process protocol with a loopback-only origin, invented service ID `771001`, whole-shipment row `null`, domestic fixture branch `700005`, default freight service `null` and a 50,000-minor-unit fixture cap. Both collection amount fields use exact integer UAH minor units **in the fixture only**. This does not establish a live scale or limit.
 - The fixture maps one `COD` / `PaymentControl` service from the server total and exact pinned profile. It keeps freight payer and declared value separate. The stub fixture fixes `commissionPayer` to `Recipient`. The payer is not configurable and changing that needs the owner's approval. Merchant tax IDs stay strings. CREATE and FIND independently confirm only the carrier’s amount and currency. Missing or inconsistent echoes do not confirm a payout amount. Tracking never settles COD.
+
+Manual COD ([ADR 0066](../../../docs/adr/0066-manual-cash-on-delivery.md)) needs no change in this package. The S1 gate is unchanged.
 
 ### S1 conditions for live activation
 

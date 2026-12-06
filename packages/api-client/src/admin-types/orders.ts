@@ -1,3 +1,4 @@
+import type { AdminShippingCodMode } from "./shipping.js";
 import type {
   Address,
   Money,
@@ -17,6 +18,8 @@ import type { AdminShipment } from "./shipments.js";
 
 export interface AdminOrderSummary extends OrderDiscountTotals {
   paymentMethod?: string | null;
+  /** Collection mode snapshotted at checkout, or null for a non-COD order. */
+  codCollection: AdminShippingCodMode | null;
   id: string;
   number: string;
   status: OrderStatus;
@@ -101,6 +104,8 @@ export interface AdminOrder extends OrderDiscountTotals {
   currency: string;
   customerId: string | null;
   isGuest: boolean;
+  /** Null if never attached. Absent on older servers. */
+  customerAttachedAt?: string | null;
   contact: OrderContact;
   /** ISO 8601: when the contact data was anonymised; null for a live contact. */
   contactErasedAt: string | null;
@@ -132,6 +137,7 @@ export interface AdminOrder extends OrderDiscountTotals {
   paymentReference: string | null;
   /** Cash on delivery (ADR 0063): the shipment the order was dispatched on; null before dispatch and for other orders. */
   codShipmentId: string | null;
+  codCollection: AdminShippingCodMode | null;
   /** A closed COD order: `returned` or `lost`; null otherwise. */
   codClosureDisposition: AdminCodClosureDisposition | null;
   /** A closed COD order: the carrier's return or loss confirmation; null otherwise and after anonymisation. */
@@ -177,13 +183,13 @@ export interface AdminCodAttention {
 }
 
 /**
- * `GET /admin/cod-attention`: open items, oldest first, plus two derived lists: the orders past their dispatch deadline
- * with a live waybill, and the COD shipments whose carrier operation claim has been open for 15 minutes or more.
+ * `GET /admin/cod-attention`: open items, oldest first, plus derived tasks such as overdue work and missing waybills.
  */
 export interface AdminCodAttentionList extends Paginated<
   AdminCodAttention & { orderId: string; orderNumber: string }
 > {
   pastDispatchDeadline: { orderId: string; orderNumber: string; expiresAt: string }[];
+  manualWaybillsNeeded: { orderId: string; orderNumber: string; expiresAt: string }[];
   overdueClaims: {
     orderId: string;
     orderNumber: string;

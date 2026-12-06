@@ -97,7 +97,10 @@ export function AccountGate({
   const protectedPath = useRef(pathname);
   const behindSignIn = isAccountGateBehindSignIn({
     pathname,
-    loginPath: localizedHref(locale, sessionLinks.signIn),
+    authPaths: [
+      localizedHref(locale, sessionLinks.signIn),
+      localizedHref(locale, sessionLinks.register),
+    ],
     modalActive: navigation?.active ?? false,
   });
   // The query string (`?page=3`) is read in the browser only, after hydration: the server render has none, and the link must

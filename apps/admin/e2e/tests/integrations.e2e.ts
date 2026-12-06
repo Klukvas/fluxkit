@@ -161,9 +161,15 @@ test("the owner stores, replaces nothing by accident and removes a provider key;
   const passwordInput = dialog.getByLabel("Your current password", { exact: true });
   await expect(keyInput).toHaveAttribute("type", "password");
   await expect(keyInput).toHaveAttribute("autocomplete", "off");
+  await expect(keyInput).toHaveValue("");
   await expect(passwordInput).toHaveAttribute("type", "password");
   await expect(passwordInput).toHaveAttribute("autocomplete", "off");
   await keyInput.fill("not-a-key-of-this-provider");
+  await dialog.getByRole("button", { name: "Show key", exact: true }).click();
+  await expect(keyInput).toHaveAttribute("type", "text");
+  await expect(keyInput).toHaveValue("not-a-key-of-this-provider");
+  await dialog.getByRole("button", { name: "Hide key", exact: true }).click();
+  await expect(keyInput).toHaveAttribute("type", "password");
   await passwordInput.fill(account.password);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
@@ -429,7 +435,7 @@ test("the COD payout dialog discards stale drafts, rereads uncertain saves and w
   await open.click();
   const dialog = page.getByRole("dialog", { name: title });
   const contract = dialog.getByLabel("COD contract number");
-  const password = dialog.getByLabel("Your current password");
+  const password = dialog.getByLabel("Your current password", { exact: true });
   const save = dialog.getByRole("button", { name: "Save payout account" });
   await contract.fill("Synthetic discarded draft");
   await password.fill("synthetic-step-up");

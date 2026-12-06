@@ -22,6 +22,7 @@ export function toShippingMethodResponse(row: ShippingMethodRow): ShippingMethod
     isActive: row.isActive,
     position: row.position,
     codEnabled: row.codEnabled,
+    codMode: row.codMode,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

@@ -92,6 +92,9 @@ export const shippingMethod = pgTable(
     position: integer("position").notNull().default(0),
     // Offers cash on delivery at checkout (ADR 0063 §7); the admin sets it only when the provider declares the capability.
     codEnabled: boolean("cod_enabled").notNull().default(false),
+    codMode: text("cod_mode", { enum: ["carrier", "manual"] })
+      .notNull()
+      .default("carrier"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -136,6 +139,7 @@ export const shippingMethod = pgTable(
     ),
     check("shipping_method_position_check", sql`${t.position} >= 0`),
     // A carrier collects the money: never a method without a provider, never store pickup (ADR 0063 §7).
+    check("shipping_method_cod_mode_check", sql`${t.codMode} IN ('carrier', 'manual')`),
     check(
       "shipping_method_cod_enabled_check",
       sql`NOT ${t.codEnabled} OR (${t.providerCode} IS NOT NULL AND ${t.kind} <> 'store_pickup')`,
@@ -280,15 +284,18 @@ export const shipment = pgTable(
     providerRef: text("provider_ref"),
     // Our order number sent to the carrier, to find the waybill after a lost answer (`reconcile`).
     clientReference: text("client_reference").notNull(),
-    declaredValueAmount: money("declared_value_amount").notNull(),
+    origin: text("origin", { enum: ["api", "manual"] })
+      .notNull()
+      .default("api"),
+    declaredValueAmount: money("declared_value_amount"),
     currency: text("currency").notNull(),
     // The carrier's own price of this waybill; informational, never charged.
     carrierCostAmount: money("carrier_cost_amount"),
     payer: text("payer").notNull(),
-    weightGrams: integer("weight_grams").notNull(),
-    lengthMm: integer("length_mm").notNull(),
-    widthMm: integer("width_mm").notNull(),
-    heightMm: integer("height_mm").notNull(),
+    weightGrams: integer("weight_grams"),
+    lengthMm: integer("length_mm"),
+    widthMm: integer("width_mm"),
+    heightMm: integer("height_mm"),
     seats: integer("seats").notNull().default(SEATS_PER_SHIPMENT),
     // SET NULL when the admin user is deleted.
     createdBy: uuid("created_by"),
@@ -327,6 +334,15 @@ export const shipment = pgTable(
     check(
       "shipment_provider_service_check",
       sql`${t.providerService} IS NULL OR char_length(${t.providerService}) BETWEEN 1 AND ${sql.raw(`${CODE_MAX_LENGTH}`)}`,
+    ),
+    check("shipment_origin_check", sql`${t.origin} IN ('api', 'manual')`),
+    check(
+      "shipment_manual_origin_check",
+      sql`${t.origin} = 'api' OR (${t.codAmount} IS NOT NULL AND ${t.operation} IS NULL AND ${t.providerRef} IS NULL)`,
+    ),
+    check(
+      "shipment_api_parcel_check",
+      sql`${t.origin} = 'manual' OR (${t.weightGrams} IS NOT NULL AND ${t.lengthMm} IS NOT NULL AND ${t.widthMm} IS NOT NULL AND ${t.heightMm} IS NOT NULL AND ${t.declaredValueAmount} IS NOT NULL)`,
     ),
     check("shipment_status_check", sql`${t.status} IN (${sql.raw(SHIPMENT_STATUS_LIST)})`),
     check(

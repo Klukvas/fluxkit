@@ -195,6 +195,15 @@ export const ADMIN_OPERATIONS = {
   createShipment: operation("POST", "/admin/orders/{id}/shipments", [201], "orders.write", {
     body: "json",
   }),
+  recordManualShipment: operation(
+    "POST",
+    "/admin/orders/{id}/shipments/manual",
+    [201],
+    "orders.write",
+    {
+      body: "json",
+    },
+  ),
   reconcileShipment: operation(
     "POST",
     "/admin/orders/{id}/shipments/{shipmentId}/reconcile",

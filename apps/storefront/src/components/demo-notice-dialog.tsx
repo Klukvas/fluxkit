@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Dialog } from "@fluxkit/ui";
+import { Button, CloseButton, Dialog } from "@fluxkit/ui";
 import { useEffect, useState } from "react";
 import { demoNoticeUrls } from "../config/demo-notice";
 import { useI18n } from "./i18n-provider";
@@ -33,6 +33,7 @@ export function DemoNoticeDialog() {
       onClose={close}
       title={t("demo.title")}
       description={t("demo.body")}
+      className="fixed [&_h2]:min-h-11 [&_h2]:content-center [&_h2]:pe-12 [&_h2]:wrap-anywhere"
       footer={
         <>
           <a
@@ -40,16 +41,16 @@ export function DemoNoticeDialog() {
             target="_blank"
             rel="noopener noreferrer"
             className={secondaryLinkButton}
+            data-autofocus=""
             onClick={close}
           >
             {t("demo.order")}
           </a>
-          <Button className="min-h-11" onClick={close}>
-            {t("demo.explore")}
-          </Button>
+          <Button onClick={close}>{t("demo.explore")}</Button>
         </>
       }
     >
+      <CloseButton label={t("demo.close")} className="absolute end-6 top-6" onClick={close} />
       <p>{t("demo.cta")}</p>
     </Dialog>
   );

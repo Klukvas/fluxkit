@@ -1,17 +1,25 @@
 import { Button, createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { phoneFailure, phonePlaceholder } from "../lib/phone";
+import { checkoutConfig } from "../config/checkout";
 import { formatDate } from "../lib/date";
 import { clientFailure, failureFromResult, missingRequired, type Failure } from "../lib/failure";
 import { customer } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
+import { pickClientMessages } from "../lib/client-messages";
 import { currentAccountLink } from "../layout/navigation";
 import { AccountGateView } from "./account-gate";
 import { AccountNavView } from "./account-nav";
 import { AccountOverviewView } from "./account-overview";
-import { AlreadySignedInView, LoginFormView, type LoginFormViewProps } from "./login-form";
-import { PasswordFormView, ProfileFormView } from "./profile-forms";
-import { RegisterFormView, type RegisterFormViewProps } from "./register-form";
+import {
+  AlreadySignedInView,
+  LoginForm,
+  LoginFormView,
+  type LoginFormViewProps,
+} from "./login-form";
+import { PasswordFormView, ProfileForm, ProfileFormView, ProfilePage } from "./profile-forms";
+import { RegisterForm, RegisterFormView, type RegisterFormViewProps } from "./register-form";
 import { CartNoticesView } from "./session-notices";
 import {
   findElements,
@@ -20,6 +28,82 @@ import {
   textAttributes,
   textOf,
 } from "./test-helpers";
+import type { FormEvent, SetStateAction } from "react";
+import { createAccountStore } from "../lib/account-store";
+import { immediateClient, json } from "../lib/test-fetch";
+import { AccountStoreContext } from "./session-provider";
+import { I18nProvider } from "./i18n-provider";
+
+// Persist only the profile controller's hooks between server renders; nested views use React normally.
+const profileHooks = vi.hoisted(() => ({
+  active: false,
+  slots: [] as unknown[],
+  cursor: 0,
+  effects: [] as (() => void)[],
+}));
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return {
+    ...react,
+    useState: <T,>(initial: T) => {
+      if (!profileHooks.active) return react.useState(initial);
+      const index = profileHooks.cursor++;
+      if (!(index in profileHooks.slots)) profileHooks.slots[index] = initial;
+      return [
+        profileHooks.slots[index],
+        (next: SetStateAction<T>) => {
+          profileHooks.slots[index] =
+            typeof next === "function"
+              ? (next as (previous: T) => T)(profileHooks.slots[index] as T)
+              : next;
+        },
+      ];
+    },
+    useRef: <T,>(initial: T) => {
+      if (!profileHooks.active) return react.useRef(initial);
+      const index = profileHooks.cursor++;
+      if (!(index in profileHooks.slots)) profileHooks.slots[index] = { current: initial };
+      return profileHooks.slots[index];
+    },
+    useEffect: (effect: () => void, deps: readonly unknown[]) => {
+      if (!profileHooks.active) return react.useEffect(effect, deps);
+      const index = profileHooks.cursor++;
+      const previous = profileHooks.slots[index] as readonly unknown[] | undefined;
+      if (
+        previous === undefined ||
+        deps.some((value, position) => !Object.is(value, previous[position]))
+      )
+        profileHooks.effects.push(effect);
+      profileHooks.slots[index] = deps;
+    },
+  };
+});
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/en/account/profile",
+  useRouter: () => ({}),
+}));
+const { accountState } = vi.hoisted(() => ({ accountState: { isGuest: false } }));
+// Partial mock: the profile phone harness renders inside a real AccountStoreContext and needs the real hook;
+// everything else gets the canned session below.
+vi.mock("./session-provider", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./session-provider")>();
+  const { useContext } = await import("react");
+  return {
+    ...actual,
+    useAccount: () => {
+      if (useContext(actual.AccountStoreContext) !== null) return actual.useAccount();
+      return {
+        state: {
+          session: accountState.isGuest
+            ? { status: "guest" }
+            : { status: "signedIn", customer: customer({ firstName: null, lastName: null }) },
+        },
+        store: {},
+      };
+    },
+  };
+});
 
 const { uk, en } = messagesByLocale;
 
@@ -44,6 +128,7 @@ function failed(status: number, code: string, extra: Record<string, unknown> = {
 const loginProps = (overrides: Partial<LoginFormViewProps> = {}): LoginFormViewProps => ({
   t,
   values: { email: "", password: "" },
+  fieldIds: { email: "login-email", password: "login-password" },
   onValueChange: vi.fn(),
   onSubmit: vi.fn(),
   pending: false,
@@ -55,7 +140,8 @@ const loginProps = (overrides: Partial<LoginFormViewProps> = {}): LoginFormViewP
 
 const registerProps = (overrides: Partial<RegisterFormViewProps> = {}): RegisterFormViewProps => ({
   t,
-  values: { email: "", password: "", firstName: "", lastName: "", phone: "" },
+  values: { email: "", password: "" },
+  fieldIds: { email: "register-email", password: "register-password" },
   onValueChange: vi.fn(),
   onSubmit: vi.fn(),
   pending: false,
@@ -141,25 +227,20 @@ describe("LoginFormView", () => {
 describe("RegisterFormView", () => {
   const html = renderToStaticMarkup(<RegisterFormView {...registerProps()} />);
 
-  it("gives every input its autocomplete token", () => {
+  it("asks only for email and password, with the password-manager autocomplete tokens", () => {
     expect(inputOf(html, "register-email")).toContain('autoComplete="email"');
     expect(inputOf(html, "register-password")).toContain('autoComplete="new-password"');
-    expect(inputOf(html, "register-first-name")).toContain('autoComplete="given-name"');
-    expect(inputOf(html, "register-last-name")).toContain('autoComplete="family-name"');
-    expect(inputOf(html, "register-phone")).toContain('autoComplete="tel"');
-    expect(inputOf(html, "register-phone")).toContain('type="tel"');
     expect(inputOf(html, "register-password")).toContain('type="password"');
+    expect(html.match(/<input\b/g)).toHaveLength(2);
   });
 
-  it("states the password rules as a hint linked to the field, and marks the phone optional", () => {
+  it("states the password rules as a hint linked to the field, and keeps the password required", () => {
     expect(html).toContain("§account.password.rules");
     expect(inputOf(html, "register-password")).toContain(
       'aria-describedby="register-password-hint"',
     );
     expect(html).toContain('id="register-password-hint"');
-    expect(html).toContain("§account.field.phoneOptional");
-    expect(inputOf(html, "register-phone")).not.toContain("required");
-    expect(inputOf(html, "register-first-name")).toContain("required");
+    expect(inputOf(html, "register-password")).toContain("required");
   });
 
   it("shows the API's password and email errors from errors.field.* and a taken email in plain words", () => {
@@ -187,10 +268,68 @@ describe("RegisterFormView", () => {
   });
 });
 
+it.each([
+  ["register", <RegisterForm next={undefined} />],
+  ["login", <LoginForm next={undefined} emailDelivery={false} />],
+] as const)("gives two mounted %s forms distinct input IDs with their own labels", (_, form) => {
+  accountState.isGuest = true;
+  try {
+    const markup = renderToStaticMarkup(
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
+        <main>{form}</main>
+        <dialog>{form}</dialog>
+      </I18nProvider>,
+    );
+    const ids = [...markup.matchAll(/<input[^>]*\sid="([^"]+)"/g)].map((match) => match[1]);
+    const labels = [...markup.matchAll(/<label[^>]*\sfor="([^"]+)"/g)].map((match) => match[1]);
+    expect(new Set(ids).size).toBe(4);
+    expect(labels).toEqual(ids);
+  } finally {
+    accountState.isGuest = false;
+  }
+});
+
+it.each([false, true])("replaces history only for an in-dialog switch (inModal=%s)", (inModal) => {
+  for (const [view, href] of [
+    [LoginFormView(loginProps({ inModal })), loginProps().registerHref],
+    [RegisterFormView(registerProps({ inModal })), registerProps().loginHref],
+  ] as const) {
+    const [link] = findElements(view, (element) => element.props["href"] === href);
+    expect(link).toBeDefined();
+    expect(link?.props["replace"]).toBe(inModal);
+  }
+});
+
+it("falls back to the email in the already-signed-in view when there is no first name", () => {
+  const account = customer({ firstName: null, lastName: null });
+  const html = renderToStaticMarkup(
+    <AlreadySignedInView
+      t={createTranslator(en, "en")}
+      locale="en"
+      session={{ status: "signedIn", customer: account }}
+    />,
+  );
+  expect(html).toContain(`Signed in as ${account.email}`);
+});
+
 describe("ProfileFormView and PasswordFormView", () => {
+  it("renders a nameless customer's profile with blank, optional name fields", () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
+        <ProfilePage />
+      </I18nProvider>,
+    );
+    for (const id of ["profile-first-name", "profile-last-name"]) {
+      const input = inputOf(html, id);
+      expect(input).toContain('value=""');
+      expect(input).not.toContain("required");
+    }
+  });
+
   it("edit the profile with the names and phone autocomplete tokens", () => {
     const html = renderToStaticMarkup(
       <ProfileFormView
+        locale="uk"
         {...formBase}
         values={{ firstName: "Ada", lastName: "S", phone: "" }}
         onValueChange={vi.fn()}
@@ -203,6 +342,7 @@ describe("ProfileFormView and PasswordFormView", () => {
     expect(html).not.toContain("§account.profile.saved");
     const saved = renderToStaticMarkup(
       <ProfileFormView
+        locale="uk"
         {...formBase}
         saved
         values={{ firstName: "A", lastName: "S", phone: "" }}
@@ -315,6 +455,20 @@ describe("AccountOverviewView", () => {
     expect(html).toContain("October 1, 2026");
   });
 
+  it("shows a translated fallback for each missing name", () => {
+    const html = renderToStaticMarkup(
+      <AccountOverviewView
+        customer={customer({ firstName: null, lastName: null })}
+        t={t}
+        locale="en"
+        pending={false}
+        failure={null}
+        onLogout={vi.fn()}
+      />,
+    );
+    expect(html.match(/§account\.overview\.noName/g)).toHaveLength(2);
+  });
+
   it("signs out through the logout button and links to the profile page", () => {
     const onLogout = vi.fn();
     const view = (
@@ -416,6 +570,7 @@ describe("account views: language and text", () => {
     register: <RegisterFormView {...registerProps({ t: translator })} />,
     profile: (
       <ProfileFormView
+        locale={locale}
         {...formBase}
         t={translator}
         saved
@@ -452,9 +607,21 @@ describe("account views: language and text", () => {
     for (const [name, element] of Object.entries(views(t, "uk"))) {
       // The member-since date is formatted data, like a price.
       const html = renderToStaticMarkup(element).replaceAll(formatDate(createdAt, "uk"), "");
-      expect(leftoverText(html), name).toBe("");
+      // Calling codes are formatted phone data, like dates and prices.
+      expect(
+        leftoverText(
+          html
+            .replace(/<select[^>]*id="[^"]*phone-country"[\s\S]*?<\/select>/g, "")
+            .replace(/<span aria-hidden="true">[\p{Regional_Indicator} ]+\+\d+<\/span>/gu, ""),
+        ),
+        name,
+      ).toBe("");
       for (const value of textAttributes(html))
-        expect(value.startsWith("§"), `${name}: ${value}`).toBe(true);
+        expect(
+          value.startsWith("§") ||
+            (name === "profile" && value === phonePlaceholder(checkoutConfig.phoneDefaultCountry)),
+          `${name}: ${value}`,
+        ).toBe(true);
     }
   });
 
@@ -463,7 +630,9 @@ describe("account views: language and text", () => {
       [uk, "uk"],
       [en, "en"],
     ] as const) {
-      for (const element of Object.values(views(createTranslator(messages, locale), locale))) {
+      for (const element of Object.values(
+        views(createTranslator(pickClientMessages(messages), locale), locale),
+      )) {
         expect(() => renderToStaticMarkup(element)).not.toThrow();
       }
     }
@@ -484,6 +653,7 @@ describe("account menu of the account pages (side menu on desktop, tabs on a pho
       ["/uk/account", "§nav.account.overview"],
       ["/uk/account/orders", "§nav.account.orders"],
       ["/uk/account/profile", "§nav.account.profile"],
+      ["/uk/account/addresses", "§savedAddresses.title"],
       ["/uk/account/data", "§nav.account.privacy"],
     ]);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
@@ -499,6 +669,7 @@ describe("account menu of the account pages (side menu on desktop, tabs on a pho
   it("marks the overview only on /account itself and each section on its own pages", () => {
     expect(currentAccountLink("/account")).toBe("/account");
     expect(currentAccountLink("/account/profile")).toBe("/account/profile");
+    expect(currentAccountLink("/account/addresses")).toBe("/account/addresses");
     expect(currentAccountLink("/account/data")).toBe("/account/data");
     expect(currentAccountLink("/account/orders")).toBe("/account/orders");
     expect(currentAccountLink("/account/ordersx")).toBeNull();
@@ -518,5 +689,159 @@ describe("account menu of the account pages (side menu on desktop, tabs on a pho
     expect(en["nav.account.privacy"]).toBe("Privacy and data");
     expect(en["account.data.title"]).toBe("Privacy and data");
     expect(uk["nav.account.privacy"]).toBe("Конфіденційність і дані");
+  });
+});
+
+// The suite has no DOM dependency: capture the real form's submit handler during an actual React server render.
+// This exercises useForm and the account store/API boundary without replacing either implementation.
+function profileHarness(phone: string | null, firstName = "Ada") {
+  profileHooks.slots = [];
+  profileHooks.effects = [];
+  const who = customer({ phone, firstName });
+  const { client, calls } = immediateClient(() => json({ customer: who }));
+  const store = createAccountStore({ client, onSessionChanged: vi.fn() });
+  const submit: { current: ((event: FormEvent<HTMLFormElement>) => void) | null } = {
+    current: null,
+  };
+  let change: Parameters<typeof ProfileFormView>[0]["onValueChange"];
+  function Probe() {
+    profileHooks.cursor = 0;
+    profileHooks.active = true;
+    let view: ReturnType<typeof ProfileForm>;
+    try {
+      view = ProfileForm({ customer: who });
+    } finally {
+      profileHooks.active = false;
+    }
+    submit.current = view.props.onSubmit;
+    change = view.props.onValueChange;
+    return view;
+  }
+  const render = () =>
+    renderToStaticMarkup(
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
+        <AccountStoreContext.Provider value={store}>
+          <Probe />
+        </AccountStoreContext.Provider>
+      </I18nProvider>,
+    );
+  return {
+    html: render(),
+    render,
+    change(name: "firstName" | "lastName" | "phone", value: string) {
+      change(name, value);
+    },
+    flushEffects() {
+      const effects = profileHooks.effects.splice(0);
+      for (const effect of effects) effect();
+    },
+    calls,
+    async submit() {
+      if (submit.current === null) throw new Error("Profile form did not render");
+      await submit.current({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>);
+    },
+  };
+}
+
+describe("profile phone submission with real useForm/account store", () => {
+  it.each(["Ada", ""])(
+    "dismisses the stale phone summary without moving focus; an empty first name is not an error (firstName=%j)",
+    async (firstName) => {
+      let focused = "profile-phone";
+      vi.stubGlobal("document", {
+        getElementById: (id: string) => ({
+          focus() {
+            focused = id;
+          },
+        }),
+      });
+      try {
+        const profile = profileHarness("12", firstName);
+        profile.flushEffects();
+        await profile.submit();
+        const invalid = profile.render();
+        profile.flushEffects();
+        // Names are optional (ADR 0068), so the phone is the only invalid field either way.
+        expect(focused).toBe("profile-phone");
+        expect(invalid).toContain('href="#profile-phone"');
+        expect(invalid).toContain("The number is too short");
+        expect(invalid).not.toContain('href="#profile-first-name"');
+        focused = "profile-phone";
+        profile.change("phone", "(50) 123-45-67");
+        const edited = profile.render();
+        profile.flushEffects();
+        expect(edited).not.toContain('href="#profile-phone"');
+        expect(edited).not.toContain("The number is too short");
+        expect(edited).not.toContain('role="alert"');
+        expect(focused).toBe("profile-phone");
+        profile.change("phone", "(1");
+        profile.render();
+        await profile.submit();
+        expect(profile.render()).toContain('href="#profile-phone"');
+        profile.flushEffects();
+        expect(focused).toBe("profile-phone");
+        expect(profile.calls).toHaveLength(0);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it("shows stored E.164 as national text and sends E.164", async () => {
+    const profile = profileHarness("+380501234567");
+    expect(inputOf(profile.html, "profile-phone")).toContain('value="(50) 123-45-67"');
+    expect(profile.html).toContain('aria-label="Phone country"');
+    expect(profile.html).not.toContain('id="profile-phone-hint"');
+    await profile.submit();
+    expect(profile.calls).toHaveLength(1);
+    expect(profile.calls[0]).toMatchObject({
+      method: "PATCH",
+      url: "/store/account/me",
+      body: { phone: "+380501234567" },
+    });
+  });
+
+  it.each([
+    ["+48512345678", "512 345 678"],
+    ["+4915112345678", "15112345678"],
+    ["+12025550100", "(202) 555-0100"],
+  ])("submits a selected foreign country as E.164: %s", async (e164, text) => {
+    const profile = profileHarness(null);
+    profile.change("phone", e164);
+    expect(inputOf(profile.render(), "profile-phone")).toContain(`value="${text}"`);
+    await profile.submit();
+    expect(profile.calls[0]?.body).toMatchObject({ phone: e164 });
+  });
+
+  it("keeps a foreign country code in the request", async () => {
+    const profile = profileHarness("+12025550100");
+    expect(inputOf(profile.html, "profile-phone")).toContain('value="(202) 555-0100"');
+    await profile.submit();
+    expect(profile.calls[0]?.body).toMatchObject({ phone: "+12025550100" });
+  });
+
+  it("refuses a short phone before any API call; its failure has a linked field message", async () => {
+    const profile = profileHarness("12");
+    await profile.submit();
+    expect(profile.calls).toHaveLength(0);
+    const html = renderToStaticMarkup(
+      <ProfileFormView
+        locale="uk"
+        {...formBase}
+        failure={phoneFailure("phone", "too_short")}
+        values={{ firstName: "Ada", lastName: "S", phone: "(12)" }}
+        onValueChange={vi.fn()}
+      />,
+    );
+    expect(inputOf(html, "profile-phone")).toContain('aria-invalid="true"');
+    expect(html).toContain("§checkout.field.phone.error.too_short");
+    expect(html).toContain('href="#profile-phone"');
+  });
+
+  it("sends null for an empty phone", async () => {
+    const profile = profileHarness(null);
+    expect(inputOf(profile.html, "profile-phone")).toContain('value=""');
+    await profile.submit();
+    expect(profile.calls[0]?.body).toMatchObject({ phone: null });
   });
 });

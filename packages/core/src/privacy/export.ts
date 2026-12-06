@@ -1,3 +1,9 @@
+import {
+  savedAddressPlace,
+  type SavedAddressPlace,
+  type SavedPickupPoint,
+} from "../customers/saved-address.js";
+
 /*
  * The personal-data export document `fluxkit.personal-data-export/v1` (ADR 0033 decision 7; a public contract, see
  * `docs/contracts/personal-data-export.md`). `buildPersonalDataExport` takes facts the API has already selected for one
@@ -75,11 +81,12 @@ export interface ExportContactFacts {
 
 export interface ExportAccountFacts {
   readonly email: string;
-  readonly firstName: string;
-  readonly lastName: string;
+  readonly firstName: string | null;
+  readonly lastName: string | null;
   readonly phone: string | null;
   readonly isActive: boolean;
   readonly emailVerifiedAt: Date | null;
+  readonly emailConfirmedInSessionAt: Date | null;
   readonly lastLoginAt: Date | null;
   readonly passwordChangedAt: Date | null;
   readonly createdAt: Date;
@@ -209,6 +216,7 @@ export interface ExportOrderFacts {
   readonly placedAt: Date;
   readonly expiresAt: Date;
   readonly paidAt: Date | null;
+  readonly customerAttachedAt: Date | null;
   readonly fulfilledAt: Date | null;
   readonly cancelledAt: Date | null;
   readonly expiredAt: Date | null;
@@ -268,10 +276,46 @@ export interface ExportProcessorFacts {
   readonly name: string;
 }
 
+type ExportSavedAddressPlace =
+  | { readonly kind: "address"; readonly address: SavedAddressPlace }
+  | {
+      readonly kind: "pickup_point";
+      readonly pickupPoint: Pick<
+        SavedPickupPoint,
+        "number" | "kind" | "cityName" | "description"
+      > & { readonly providerCode: string };
+    };
+
+export type ExportSavedAddressFacts = ExportSavedAddressPlace & {
+  readonly isDefault: boolean;
+  readonly lastUsedAt: Date;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+};
+
+function savedAddress(facts: ExportSavedAddressFacts) {
+  const dates = {
+    isDefault: facts.isDefault,
+    lastUsedAt: iso(facts.lastUsedAt),
+    createdAt: iso(facts.createdAt),
+    updatedAt: iso(facts.updatedAt),
+  };
+  if (facts.kind === "address") {
+    return { kind: facts.kind, ...dates, address: savedAddressPlace(facts.address) };
+  }
+  const { providerCode, number, kind, cityName, description } = facts.pickupPoint;
+  return {
+    kind: facts.kind,
+    ...dates,
+    pickupPoint: { providerCode, number, kind, cityName, description },
+  };
+}
+
 export interface PersonalDataExportFacts {
   readonly generatedAt: Date;
   readonly subject: { readonly kind: "customer" | "email" };
   readonly account: ExportAccountFacts | null;
+  readonly addresses?: readonly ExportSavedAddressFacts[];
   readonly orders: readonly ExportOrderFacts[];
   readonly mail: readonly ExportMailFacts[];
   readonly emailSuppressions?: readonly ExportEmailSuppressionFacts[];
@@ -390,6 +434,7 @@ function order(facts: ExportOrderFacts) {
     placedAt: iso(facts.placedAt),
     expiresAt: iso(facts.expiresAt),
     paidAt: isoOrNull(facts.paidAt),
+    customerAttachedAt: isoOrNull(facts.customerAttachedAt),
     fulfilledAt: isoOrNull(facts.fulfilledAt),
     cancelledAt: isoOrNull(facts.cancelledAt),
     expiredAt: isoOrNull(facts.expiredAt),
@@ -500,11 +545,13 @@ export function buildPersonalDataExport(facts: PersonalDataExportFacts) {
             phone: facts.account.phone,
             isActive: facts.account.isActive,
             emailVerifiedAt: isoOrNull(facts.account.emailVerifiedAt),
+            emailConfirmedInSessionAt: isoOrNull(facts.account.emailConfirmedInSessionAt),
             lastLoginAt: isoOrNull(facts.account.lastLoginAt),
             passwordChangedAt: isoOrNull(facts.account.passwordChangedAt),
             createdAt: iso(facts.account.createdAt),
             updatedAt: iso(facts.account.updatedAt),
           },
+    addresses: facts.account === null ? [] : (facts.addresses ?? []).map(savedAddress),
     orders: facts.orders.map(order),
     mail: facts.mail.map((mail) => ({
       templateKey: mail.templateKey,

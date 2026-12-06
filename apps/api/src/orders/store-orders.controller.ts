@@ -61,7 +61,7 @@ export class StoreOrdersController {
   @ApiOperation({
     summary: "Read a guest order with its access token",
     description:
-      "404 for an unknown number, a wrong or expired token and an order of a signed-in customer alike.",
+      "A valid guest token still works after attachment to an account. Unknown numbers, invalid or expired tokens and orders placed while signed in all answer 404.",
   })
   @ApiQuery(LOCALE_QUERY)
   @ApiZodBody(guestOrderBodySchema)

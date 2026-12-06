@@ -29,6 +29,7 @@ const TOTAL = UAH(3998);
 function waybill(overrides: Partial<AdminShipment> = {}): AdminShipment {
   return {
     id: "s1",
+    origin: "api",
     status: "created",
     providerCode: "fake",
     providerService: null,

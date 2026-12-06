@@ -1,3 +1,4 @@
+import { exportSavedAddress } from "../store-shapes/addresses.js";
 // Admin API shapes of privacy requests. Test-only; the admin contract specs compare them with `docs/api/openapi.json`.
 
 import type * as Admin from "../../admin-types.js";
@@ -36,8 +37,8 @@ export const privacyLookup: Shape<Admin.AdminPrivacyLookup> = {
         object: {
           id: "string",
           email: "string",
-          firstName: "string",
-          lastName: "string",
+          firstName: { nullable: "string" },
+          lastName: { nullable: "string" },
           isActive: "boolean",
           createdAt: "string",
           orderCount: "integer",
@@ -79,12 +80,15 @@ export const erasurePreview: Shape<Admin.AdminErasurePreview> = {
   },
 };
 export const exportRecord = { record: "any" } as const;
-export const personalDataExport: Shape<PersonalDataExport> = {
+export const personalDataExport: Shape<
+  PersonalDataExport & Required<Pick<PersonalDataExport, "addresses">>
+> = {
   object: {
     format: { enum: ["fluxkit.personal-data-export/v1"] },
     generatedAt: "string",
     subject: { object: { kind: { enum: ["customer", "email"] } } },
     account: { nullable: exportRecord },
+    addresses: { array: exportSavedAddress },
     orders: { array: exportRecord },
     mail: { array: exportRecord },
     emailSuppressions: {

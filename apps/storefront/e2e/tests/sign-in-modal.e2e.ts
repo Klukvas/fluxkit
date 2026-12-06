@@ -106,19 +106,145 @@ test("query-only Back before sign-in leaves dismissal correct after Forward reop
 });
 
 for (const path of ["/en", "/en/catalog", "/en/delivery-and-payment"]) {
-  test(`opens over ${path} and Register clears the slot`, async ({ page }) => {
+  test(`switching account forms over ${path} keeps one modal entry`, async ({ page }) => {
     await page.goto(path);
-    const dialog = await openSignIn(page);
-    await expect(page.locator("main h1")).toHaveCount(1);
-    await expect(page.locator("main")).toBeVisible();
-    await dialog.getByRole("link", { name: "Create an account", exact: true }).click();
+    const origin = page.url();
+    const background = page.locator("main h1");
+    await expect(background).toHaveCount(1);
+    const before = await background.elementHandle();
+    const signIn = await openSignIn(page);
+    await signIn.getByRole("link", { name: "Create an account", exact: true }).click();
+    const register = page.getByRole("dialog", { name: "Create an account", exact: true });
     await expect(page).toHaveURL(/\/en\/account\/register$/);
-    await expect(dialog).toHaveCount(0);
-    await expect(
-      page.getByRole("heading", { name: "Create an account", exact: true }),
-    ).toBeFocused();
+    await expect(register).toBeVisible();
+    await expect(register.getByRole("heading", { level: 1 })).toBeFocused();
+    expect(await before?.evaluate((element) => element.isConnected)).toBe(true);
+
+    await register.getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/en\/account\/login$/);
+    await expect(signIn).toBeVisible();
+    await expect(signIn.getByRole("heading", { level: 1 })).toBeFocused();
+    expect(await before?.evaluate((element) => element.isConnected)).toBe(true);
+
+    if (path === "/en") {
+      // Escape from registration also returns directly to the background.
+      await signIn.getByRole("link", { name: "Create an account", exact: true }).click();
+      await expect(register).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else {
+      await signIn.getByRole("button", { name: "Close", exact: true }).click();
+    }
+    await expect(page).toHaveURL(origin);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(background).toBeVisible();
   });
 }
+
+test('the header "Create an account" link opens a modal, while a direct visit is a full page', async ({
+  page,
+}) => {
+  await page.goto("/en/catalog");
+  await waitForHydration(page);
+  await openAccountMenu(page);
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true })
+    .click();
+  const register = page.getByRole("dialog", { name: "Create an account", exact: true });
+  await expect(register).toBeVisible();
+  await register.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/catalog$/);
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Account menu" }),
+  ).toBeFocused();
+
+  const response = await page.goto("/en/account/register");
+  expect(response?.status()).toBe(200);
+  expect(await response?.text()).not.toMatch(/<dialog[\s>]/);
+  await waitForHydration(page);
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.locator('main input[name="email"]')).toBeVisible();
+
+  await openAccountMenu(page);
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true })
+    .click();
+  await waitForHydration(page);
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.locator('input[name="email"]')).toHaveCount(1);
+});
+
+for (const { from, link, to, title, dismiss } of [
+  {
+    from: "/en/account/login?next=%2Fen%2Fcheckout",
+    link: "Create an account",
+    to: "/en/account/register?next=%2Fen%2Fcheckout",
+    title: "Create an account",
+    dismiss: "Close",
+  },
+  {
+    from: "/en/account/register",
+    link: "Sign in",
+    to: "/en/account/login",
+    title: "Sign in",
+    dismiss: "Escape",
+  },
+] as const) {
+  test(`${dismiss} returns to the full-page form that opened ${title}`, async ({ page }) => {
+    await page.goto(from);
+    await waitForHydration(page);
+    const origin = page.url();
+    const opener = page.getByRole("main").getByRole("link", { name: link, exact: true });
+    await opener.click();
+    const dialog = page.getByRole("dialog", { name: title, exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(to);
+
+    if (dismiss === "Escape") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page).toHaveURL(origin);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+}
+
+test("empty modal registration focuses its own email over the full-page registration form", async ({
+  page,
+}) => {
+  await page.goto("/en/account/register");
+  const signIn = await openSignIn(page);
+  await signIn.getByRole("link", { name: "Create an account", exact: true }).click();
+  const register = page.getByRole("dialog", { name: "Create an account", exact: true });
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
+  const email = register.locator('input[name="email"]');
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(email).toBeFocused();
+  await expect(register.getByLabel("Email", { exact: true })).toBeFocused();
+  const backgroundEmail = page.locator('main input[name="email"]');
+  await expect(backgroundEmail).toHaveCount(1);
+  await expect(backgroundEmail).not.toHaveAttribute(
+    "id",
+    await email.evaluate((field) => field.id),
+  );
+});
+
+test("Catalog receives heading focus after closing Sign in onto full-page registration", async ({
+  page,
+}) => {
+  await page.goto("/en/account/register");
+  await openSignIn(page);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/en/account/register");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("button", { name: "Account menu" })).toBeFocused();
+
+  await header.getByRole("button", { name: "Categories", exact: true }).click();
+  await header.getByRole("link", { name: "Catalog", exact: true }).click();
+  await expect(page).toHaveURL("/en/catalog");
+  await expect(page.locator("main h1")).toBeFocused();
+});
 
 for (const width of [320, 360, 390]) {
   test(`Ukrainian dialog fits a short dark viewport at ${String(width)}`, async ({
@@ -145,10 +271,49 @@ for (const width of [320, 360, 390]) {
     const close = dialog.getByRole("button", { name: "Закрити", exact: true });
     await close.scrollIntoViewIfNeeded();
     await expect(close).toBeInViewport();
+    const closeBox = await close.boundingBox();
+    const headingBox = await dialog.getByRole("heading", { level: 1 }).boundingBox();
+    if (closeBox === null || headingBox === null) throw new Error("Missing dialog controls");
+    expect(closeBox.width).toBeGreaterThanOrEqual(44);
+    expect(closeBox.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(closeBox.y - headingBox.y)).toBeLessThan(1);
+    await expect(close).toHaveText("");
     await close.click();
     await expect(dialog).toHaveCount(0);
   });
 }
+
+test("the password eye reveals and masks the same field without submitting", async ({ page }) => {
+  await page.goto("/en/catalog");
+  const dialog = await openSignIn(page);
+  const form = dialog.locator("form");
+  await form.evaluate((element) => {
+    element.addEventListener("submit", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      element.setAttribute("data-submitted", "");
+    });
+  });
+  await dialog.getByLabel("Email", { exact: true }).fill("fixture@example.test");
+  const input = dialog.getByLabel("Password", { exact: true });
+  await input.fill(PASSWORD);
+  const show = dialog.getByRole("button", { name: "Show password", exact: true });
+  await expect(show).toHaveAttribute("aria-controls", await input.evaluate((field) => field.id));
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  await expect(input).toHaveAttribute("type", "password");
+  await show.click();
+  const hide = dialog.getByRole("button", { name: "Hide password", exact: true });
+  await expect(hide).toHaveAttribute("aria-pressed", "true");
+  await expect(input).toHaveAttribute("type", "text");
+  await expect(input).toHaveAttribute("autocomplete", "current-password");
+  await expect(input).toHaveValue(PASSWORD);
+  await expect(hide).toBeFocused();
+  await hide.press("Space");
+  await expect(input).toHaveAttribute("type", "password");
+  await expect(input).toHaveValue(PASSWORD);
+  await expect(show).toHaveAttribute("aria-pressed", "false");
+  expect(await form.getAttribute("data-submitted")).toBeNull();
+});
 
 test("direct visits and reload keep the canonical full page, including next", async ({ page }) => {
   for (const path of ["/uk/account/login", "/en/account/login?next=%2Fen%2Fcheckout"]) {
@@ -157,20 +322,20 @@ test("direct visits and reload keep the canonical full page, including next", as
     expect(await response?.text()).not.toMatch(/<dialog[\s>]/);
     await waitForHydration(page);
     await expect(page.locator("dialog")).toHaveCount(0);
-    await expect(page.locator("main #login-email")).toBeVisible();
+    await expect(page.locator('main input[name="email"]')).toBeVisible();
   }
   // Activating the header link on the canonical login page never duplicates the form.
   await openAccountMenu(page);
   await page.getByRole("banner").getByRole("link", { name: "Sign in", exact: true }).click();
   await waitForHydration(page);
   await expect(page.locator("dialog")).toHaveCount(0);
-  await expect(page.locator("#login-email")).toHaveCount(1);
+  await expect(page.locator('input[name="email"]')).toHaveCount(1);
   await page.goto("/en/catalog");
   await openSignIn(page);
   await page.reload();
   await waitForHydration(page);
   await expect(page.locator("dialog")).toHaveCount(0);
-  await expect(page.locator("main #login-email")).toBeVisible();
+  await expect(page.locator('main input[name="email"]')).toBeVisible();
 });
 
 test("failed sign-in keeps its error summary and focus inside the modal", async ({
@@ -206,16 +371,18 @@ for (const dismissal of ["Close", "Back"] as const) {
     const loginUrl = page.url();
     const historyLength = await page.evaluate(() => window.history.length);
     await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
-    const emailLink = dialog.locator('a[href$="#login-email"]');
+    const email = dialog.getByLabel("Email", { exact: true });
+    const emailId = await email.evaluate((field) => field.id);
+    const emailLink = dialog.locator(`a[href$="#${emailId}"]`);
     await expect(emailLink).toBeVisible();
     if (dismissal === "Back") {
       // Exercise an absolute same-document URL as well as the form's normal fragment-only href.
       await emailLink.evaluate((anchor) => {
-        anchor.setAttribute("href", new URL("#login-email", window.location.href).href);
+        if (anchor instanceof HTMLAnchorElement) anchor.setAttribute("href", anchor.href);
       });
     }
     await emailLink.click();
-    await expect(dialog.getByLabel("Email", { exact: true })).toBeFocused();
+    await expect(email).toBeFocused();
     await expect(page).toHaveURL(loginUrl);
     expect(await page.evaluate(() => window.history.length)).toBe(historyLength);
     if (dismissal === "Close") {
@@ -239,10 +406,11 @@ test("Close can be retried when a legacy fragment entry retains the dialog after
   const dialog = await openSignIn(page);
   const loginUrl = page.url();
   // Simulate a pre-existing fragment entry; new in-dialog anchor activations no longer create one.
-  await page.evaluate(() => {
-    window.location.hash = "login-email";
-  });
-  await expect(page).toHaveURL(`${loginUrl}#login-email`);
+  const emailId = await dialog.getByLabel("Email", { exact: true }).evaluate((field) => field.id);
+  await page.evaluate((id) => {
+    window.location.hash = id;
+  }, emailId);
+  await expect(page).toHaveURL(new URL(`#${emailId}`, loginUrl).href);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL(loginUrl);
   await expect(dialog).toBeVisible();
@@ -270,27 +438,22 @@ test("successful header sign-in uses the form destination and updates the shared
   await expect(page.locator("main h1")).toBeFocused();
 });
 
-test("history reopening after registration labels the already-signed-in view", async ({
+test("successful modal registration does not leave an auth form in the back history", async ({
   page,
 }, testInfo) => {
   await page.goto("/en/catalog");
-  const dialog = await openSignIn(page);
-  await dialog.getByRole("link", { name: "Create an account", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await page.getByLabel("Email", { exact: true }).fill(uniqueEmail(testInfo, "modal-register"));
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("First name", { exact: true }).fill("Mina");
-  await page.getByLabel("Last name", { exact: true }).fill("Example");
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  const signIn = await openSignIn(page);
+  await signIn.getByRole("link", { name: "Create an account", exact: true }).click();
+  const register = page.getByRole("dialog", { name: "Create an account", exact: true });
+  await expect(register).toBeVisible();
+  await register.getByLabel("Email", { exact: true }).fill(uniqueEmail(testInfo, "modal-register"));
+  await register.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/account$/);
+  await expect(register).toHaveCount(0);
   await page.goBack();
-  const signedIn = page.getByRole("dialog", { name: "You are signed in", exact: true });
-  await expect(signedIn).toBeVisible();
-  await expect(signedIn.getByRole("heading", { level: 1 })).toBeFocused();
-  await expect(signedIn.locator("#login-email")).toHaveCount(0);
-  await signedIn.getByRole("link", { name: "Go to my account", exact: true }).click();
-  await expect(page).toHaveURL(/\/en\/account$/);
-  await expect(signedIn).toHaveCount(0);
+  await expect(page).toHaveURL(/\/en\/catalog$/);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
 test("checkout sign-in preserves its explicit return destination", async ({
@@ -348,7 +511,7 @@ test("without JavaScript a direct login visit has the full form and no dialog", 
     const response = await page.goto("/uk/account/login");
     expect(response?.status()).toBe(200);
     await expect(page.locator("dialog")).toHaveCount(0);
-    await expect(page.locator("main #login-email")).toBeVisible();
+    await expect(page.locator('main input[name="email"]')).toBeVisible();
     await expect(page.locator('main form[method="post"]')).toHaveCount(1);
   } finally {
     await context.close();

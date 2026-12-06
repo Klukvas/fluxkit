@@ -37,6 +37,7 @@ import {
   offeredMethods,
   toShippingOption,
 } from "./shipping-options.service.js";
+import { pickupDestination, type PickupDestination } from "./pickup-point-resolver.js";
 import { SHIPPING_STORE_LIMITS } from "./shipping-store-limits.js";
 import type { ShippingChanged, ShippingOption } from "./shipping-store.schemas.js";
 import {
@@ -275,10 +276,17 @@ export class ShippingCheckoutService {
     orderId: string,
     decision: Extract<ShippingDecision, { kind: "priced" }>,
     discountAmount = 0,
-    pinnedCod = false,
-  ): Promise<void> {
+    cod = false,
+  ): Promise<PickupDestination | null> {
     const { method, point, adjustment } = decision;
-    if (pinnedCod) await this.recheckCodMethod(tx, method, point);
+    const destination = point === null ? null : pickupDestination(point);
+    if (cod) {
+      await this.recheckCodMethod(
+        tx,
+        method,
+        point?.countryCode ?? decision.shippingAddress?.countryCode,
+      );
+    }
     try {
       await this.repository.insertOrderShipping(tx, {
         orderId,
@@ -293,17 +301,7 @@ export class ShippingCheckoutService {
         currency: decision.price.currency,
         payer: decision.payer,
         estimatedCarrierAmount: decision.estimate?.amount ?? null,
-        destination:
-          point === null
-            ? null
-            : {
-                providerRef: point.ref,
-                number: point.number,
-                kind: point.kind,
-                cityRef: point.cityRef,
-                cityName: point.cityName,
-                description: point.description,
-              },
+        destination,
       });
     } catch (error) {
       // The method was deleted after it was read (an admin delete never waits for a checkout that has not inserted yet).
@@ -321,25 +319,27 @@ export class ShippingCheckoutService {
       includedInPrice: adjustment.includedInPrice,
       source: adjustment.source,
     });
+    return destination;
   }
 
   private async recheckCodMethod(
     tx: Transaction,
     priced: StoreShippingMethodRow,
-    point: PickupPoint | null,
+    countryCode: string | undefined,
   ): Promise<void> {
     // Stay last in the checkout lock order, after the inventory writes. Any refusal rolls back the placement and pin.
     const current = await this.repository.lockMethodForCodSnapshot(tx, priced.id);
     if (
       current?.isActive !== true ||
       !current.codEnabled ||
+      current.codMode !== priced.codMode ||
       current.code !== priced.code ||
       current.providerCode !== priced.providerCode ||
       current.providerService !== priced.providerService ||
       current.kind !== priced.kind ||
       current.currency !== priced.currency ||
-      point === null ||
-      !current.countryCodes.includes(point.countryCode)
+      countryCode === undefined ||
+      !current.countryCodes.includes(countryCode)
     ) {
       throw ruleViolation(
         "This payment method is not available for this order.",

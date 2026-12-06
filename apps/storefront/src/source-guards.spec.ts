@@ -50,7 +50,7 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
       expect(code, file.path).not.toMatch(/\bcookieStore\b|\.cookies\s*\.\s*set\b/);
     }
     const builder = readFileSync(join(root, "lib", "theme-mode.ts"), "utf8");
-    expect(builder).toMatch(/`\$\{THEME_COOKIE\}=\$\{mode\}`/);
+    expect(builder).toMatch(/`\$\{THEME_COOKIE\}=\$\{choice\}`/);
   });
 
   it('gives every <form> method="post", so a submit before hydration never puts a password or personal data into a URL', () => {
@@ -288,7 +288,7 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
 
   it("uses sessionStorage only for checkout/payment attempts, hand-off and draft; localStorage only for the demo seen key; no other cookies", () => {
     const storage = sources.filter((file) => /\bsessionStorage\b/.test(code(file.text)));
-    // Each of these three islands makes its storage once, through the probing helper, in the browser; the checkout draft
+    // The islands obtain storage through the probing helper in the browser; the checkout draft
     // (review SQ-05) is reached only through `browserCheckoutDraftStorage` of `lib/checkout-draft.ts`.
     expect(storage.map((file) => file.path).sort()).toEqual(
       [
@@ -466,11 +466,9 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
         join("components", "use-fragment-token.ts"),
       ].sort(),
     );
-    // The scrub keeps the history entry's own state and never writes the fragment back.
+    // Next's native-history integration preserves its own routing state without keeping the fragment.
     const lib = sources.find((file) => file.path === join("lib", "fragment-token.ts"));
-    expect(code(lib?.text ?? "")).toMatch(
-      /replaceState\(win\.history\.state, "", `\$\{pathname\}\$\{search\}`\)/,
-    );
+    expect(code(lib?.text ?? "")).toMatch(/replaceState\(null, "", `\$\{pathname\}\$\{search\}`\)/);
   });
 
   it("sends a link's token only through the confirm calls of one module, in the body (never in a URL)", () => {
@@ -488,15 +486,13 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
         name,
       ).toEqual([join("lib", "account-email-flows.ts")]);
     }
-    // The only template literal that holds a token is the in-memory map key of the settled confirmations.
+    // A verification token is never interpolated into a location or other template.
     const templates = tokenFiles.flatMap((file) =>
       [...code(file.text).matchAll(/`[^`]*\$\{token\}[^`]*`/g)].map(
         (match) => `${file.path}: ${match[0]}`,
       ),
     );
-    expect(templates).toEqual([
-      `${join("lib", "account-email-flows.ts")}: \`confirmEmail:\${token}\``,
-    ]);
+    expect(templates).toEqual([]);
     for (const file of tokenFiles) {
       // No navigation, link or history call may take the token.
       expect(code(file.text), file.path).not.toMatch(
@@ -552,6 +548,7 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
         join("components", "payment-return-page.tsx"),
         join("components", "payment-section.tsx"),
         join("lib", "payment-attempt.ts"),
+        join("lib", "payment-autostart.ts"),
         join("lib", "payment-handoff.ts"),
         join("lib", "payment-method-change.ts"),
         join("lib", "payment-method-name.ts"),
@@ -626,9 +623,11 @@ describe("source guards (AGENTS.md sections 2.3 and 11)", () => {
     expect(callers.map((file) => file.path).sort()).toEqual(
       [join("components", "order-payment.tsx"), join("lib", "payment-redirect.ts")].sort(),
     );
-    // The island passes the url the store hands it (the store got it from the API's answer or the order view).
+    // While active, the island passes the URL the store hands it unchanged (from the API's answer or the order view).
     const island = sources.find((file) => file.path === join("components", "order-payment.tsx"));
-    expect(code(island?.text ?? "")).toMatch(/navigate: \(url\) => goToProvider\(window, url\)/);
+    expect(code(island?.text ?? "")).toMatch(
+      /navigate: \(url\) => active && goToProvider\(window, url\)/,
+    );
     expect(code(island?.text ?? "")).not.toMatch(
       /location\.(search|hash)|URLSearchParams|useSearchParams/,
     );

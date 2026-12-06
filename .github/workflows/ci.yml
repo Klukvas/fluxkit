@@ -33,6 +33,45 @@ env:
   ORDER_TOKEN_SECRET: ci-order-token-secret-0123456789-abcdef
 
 jobs:
+  # Docs-only pull requests (every changed file is Markdown, renames counted as a deletion plus an addition) skip the jobs
+  # Markdown cannot affect: the client builds, the three light feature-matrix groups, e2e and deploy-smoke. `verify` and the
+  # `deleted` and `providers-deleted` groups always run, because unit specs read docs (docs/HANDOFF.md, docs/customization.md,
+  # docs/api/*.md, package READMEs) and those two groups rerun the specs on a tree without the features or providers. Pushes
+  # and manual runs always run everything. If this job fails or answers nothing, the gated jobs run (only `heavy=false`
+  # skips them); cancelling the workflow still cancels everything. The matrix job is gated per step, not per job: a
+  # skipped matrix job would report its unexpanded name, not the required check names.
+  changes:
+    name: Code or docs-only?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.decide.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "heavy=true" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # -z: real file names (no quoting of unusual characters); --no-renames: a file renamed to .md also counts its old path.
+          # A failing git diff yields no files, and no files means heavy=true.
+          heavy=false
+          count=0
+          while IFS= read -r -d '' file; do
+            count=$((count + 1))
+            printf '%s\n' "$file"
+            case "$file" in *.md) ;; *) heavy=true ;; esac
+          done < <(git diff --name-only --no-renames -z "origin/$BASE_REF...HEAD")
+          [ "$count" -gt 0 ] || heavy=true
+          echo "heavy=$heavy" | tee -a "$GITHUB_OUTPUT"
+
   verify:
     name: Lint, types, boundaries, tests
     runs-on: ubuntu-latest
@@ -110,8 +149,8 @@ jobs:
 
   client:
     name: Client build (${{ matrix.client }})
-    needs: clients-list
-    if: needs.clients-list.outputs.clients != '[]'
+    needs: [clients-list, changes]
+    if: ${{ !cancelled() && needs.clients-list.result == 'success' && needs.clients-list.outputs.clients != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -125,7 +164,7 @@ jobs:
       E2E_DATABASE_URL: postgres://fluxkit:ci-postgres@localhost:5432/fluxkit_e2e_test
     services:
       postgres:
-        image: postgres:17-alpine
+        image: ${{ needs.changes.outputs.heavy != 'false' && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_USER: fluxkit
           POSTGRES_PASSWORD: ci-postgres
@@ -134,26 +173,34 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U fluxkit -d fluxkit_e2e_test" --health-interval 5s --health-timeout 3s --health-retries 10
       redis:
-        image: redis:8-alpine
+        image: ${{ needs.changes.outputs.heavy != 'false' && 'redis:8-alpine' || '' }}
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: ${{ needs.changes.outputs.heavy != 'false' && 'getmeili/meilisearch:v1.55.0' || '' }}
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
           MEILI_NO_ANALYTICS: "true"
         ports: ["7700:7700"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Docs-only change, client build skipped
+        if: needs.changes.outputs.heavy == 'false'
+        run: echo "Only Markdown changed; client builds run on code changes and on every push to main."
+      - if: needs.changes.outputs.heavy != 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.changes.outputs.heavy != 'false'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: needs.changes.outputs.heavy != 'false'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Wait for Meilisearch
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.heavy != 'false'
+        name: Wait for Meilisearch
         run: |
           for _ in $(seq 1 60); do
             curl -fsS "$MEILI_URL/health" && exit 0
@@ -161,36 +208,50 @@ jobs:
           done
           echo "Meilisearch did not become healthy" >&2
           exit 1
-      - name: Create the unit-test database (separate from e2e)
+      - if: needs.changes.outputs.heavy != 'false'
+        name: Create the unit-test database (separate from e2e)
         env:
           PGPASSWORD: ci-postgres
         run: psql -h localhost -U fluxkit -d postgres -c 'CREATE DATABASE fluxkit_test'
-      - run: pnpm client:apply
-      - run: rm -rf clients
-      - run: pnpm build
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm check:boundaries
-      - run: pnpm --filter @fluxkit/theme test
-      - run: pnpm --filter @fluxkit/storefront test
-      - run: pnpm --filter @fluxkit/admin test
-      - run: pnpm --filter @fluxkit/seeds test
-      - run: pnpm notices
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm client:apply
+      - if: needs.changes.outputs.heavy != 'false'
+        run: rm -rf clients
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm build
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm lint
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm typecheck
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm check:boundaries
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/theme test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/storefront test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/admin test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/seeds test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm notices
+      - if: always() && needs.changes.outputs.heavy != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: third-party-notices-${{ matrix.client }}
           path: third-party/THIRD_PARTY_NOTICES.md
       # Chromium only, the browser revision that belongs to the pinned @playwright/test (no cache: a restored browser of
       # another revision would be a silent mismatch; the download is a few seconds). The admin suite pins the same
       # version, so this one browser serves both suites.
-      - name: Install Chromium
+      - if: needs.changes.outputs.heavy != 'false'
+        name: Install Chromium
         run: pnpm --filter @fluxkit/storefront exec playwright install --with-deps chromium
       # The storefront suite, then the admin suite, on the applied client tree (default run, no optional feature; the feature
-      # runs stay in the template's `e2e` job).
-      - run: pnpm test:e2e
+      # runs stay in the template's `e2e-storefront` and `e2e-admin` jobs).
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm test:e2e
       - name: Upload the Playwright report and traces
-        if: failure()
+        if: failure() && needs.changes.outputs.heavy != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.client }}
@@ -202,44 +263,25 @@ jobs:
           retention-days: 7
 
   feature-matrix:
-    name: Feature matrix (${{ matrix.mode }})
+    name: Feature matrix (${{ matrix.group }})
+    needs: changes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # The `deleted` mode (history fixture, then lint, types, boundaries and the whole test suite without features) takes 27 to 28 minutes on main (2026-12-02), so 30 left no headroom.
+    # `deleted` is still the longest (~28 min); light groups run 7-8 modes sequentially with clean services before each.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        mode:
-          [
-            on,
-            off,
-            deleted,
-            providers-on,
-            providers-off,
-            providers-deleted,
-            providers-nova-post,
-            providers-email-fake,
-            providers-email-none,
-            providers-email-resend,
-            providers-email-brevo,
-            providers-email-failover,
-            providers-email-failover-exhausted,
-            providers-email-failover-pinned,
-            providers-email-suppression,
-            providers-payment-fake,
-            providers-payment-none,
-            providers-payment-monobank,
-            providers-payment-liqpay,
-            providers-payment-wayforpay,
-            payment-cod-on,
-            payment-cod-off,
-            payment-cod-ineligible,
-            search-on,
-            search-off,
-          ]
+        group: [core, providers-email, providers-payment-shipping, deleted, providers-deleted]
+        # These two rerun the unit specs (which read docs) on a tree without the features or providers: never skipped.
+        include:
+          - group: deleted
+            reads_docs: true
+          - group: providers-deleted
+            reads_docs: true
     services:
       postgres:
-        image: postgres:17-alpine
+        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_USER: fluxkit
           POSTGRES_PASSWORD: ci-postgres
@@ -248,26 +290,34 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U fluxkit -d fluxkit_test" --health-interval 5s --health-timeout 3s --health-retries 10
       redis:
-        image: redis:8-alpine
+        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'redis:8-alpine' || '' }}
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: ${{ (needs.changes.outputs.heavy != 'false' || matrix.reads_docs) && 'getmeili/meilisearch:v1.55.0' || '' }}
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
           MEILI_NO_ANALYTICS: "true"
         ports: ["7700:7700"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Docs-only change, matrix skipped
+        if: needs.changes.outputs.heavy == 'false' && !matrix.reads_docs
+        run: echo "Only Markdown changed; this group runs on code changes and on every push to main."
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Wait for Meilisearch
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        name: Wait for Meilisearch
         run: |
           for _ in $(seq 1 60); do
             curl -fsS "$MEILI_URL/health" && exit 0
@@ -275,16 +325,20 @@ jobs:
           done
           echo "Meilisearch did not become healthy" >&2
           exit 1
-      - run: bash scripts/feature-matrix.sh ${{ matrix.mode }}
+      - if: needs.changes.outputs.heavy != 'false' || matrix.reads_docs
+        run: bash scripts/feature-matrix.sh group ${{ matrix.group }}
 
-  e2e:
-    name: End-to-end (Playwright, Chromium)
+  e2e-storefront:
+    name: End-to-end storefront (Playwright, Chromium)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-latest
-    # The default run, then the blog scenarios of both suites with the feature on.
+    # The storefront suite: the default run, then its scenarios with optional features on (split from the admin suite so the
+    # two run in parallel, each on its own services).
     timeout-minutes: 45
     env:
-      # Both suites (storefront, then admin) WIPE this database at the start of their run (apps/storefront/e2e/README.md,
-      # apps/admin/e2e/README.md): a dedicated one, never the verify job's.
+      # The suite WIPES this database at the start of each run (apps/storefront/e2e/README.md): a dedicated one, never the verify
+      # job's.
       E2E_DATABASE_URL: postgres://fluxkit:ci-postgres@localhost:5432/fluxkit_e2e_test
     services:
       postgres:
@@ -326,26 +380,19 @@ jobs:
           exit 1
       - run: pnpm build
       # Chromium only, the browser revision that belongs to the pinned @playwright/test (no cache: a restored browser of
-      # another revision would be a silent mismatch; the download is a few seconds). The admin suite pins the same
-      # version, so this one browser serves both suites.
+      # another revision would be a silent mismatch; the download is a few seconds).
       - name: Install Chromium
         run: pnpm --filter @fluxkit/storefront exec playwright install --with-deps chromium
-      # The storefront suite, then the admin suite; the first failure stops the step and pnpm names the failing package.
       # The default run is the template's (no feature): it also checks the blog and the coupons switched off (blog-off.e2e.ts,
-      # coupons-off.e2e.ts; blog.e2e.ts and coupons.e2e.ts skip themselves; the admin's blog.e2e.ts and coupons.e2e.ts check
-      # their feature off).
-      - run: pnpm test:e2e
-      # The optional blog (ADR 0049) switched on: each suite again with its API on FEATURES_ENABLED=blog (and the blog's
+      # coupons-off.e2e.ts; blog.e2e.ts and coupons.e2e.ts skip themselves).
+      - run: pnpm --filter @fluxkit/storefront test:e2e
+      # The optional blog (ADR 0049) switched on: the storefront suite again with its API on FEATURES_ENABLED=blog (and the blog's
       # migration), its blog files only (the other files are written for the template without a feature link in the header).
-      # Both wipe E2E_DATABASE_URL at their start like the default run.
+      # It wipes E2E_DATABASE_URL at its start like the default run.
       - name: Storefront blog scenarios (E2E_FEATURES=blog)
         env:
           E2E_FEATURES: blog
         run: pnpm --filter @fluxkit/storefront test:e2e blog
-      - name: Admin blog scenarios (ADMIN_E2E_FEATURES=blog)
-        env:
-          ADMIN_E2E_FEATURES: blog
-        run: pnpm --filter @fluxkit/admin test:e2e blog
       # The optional coupons (discounts plan 13, PR 4): the storefront suite again with its API on FEATURES_ENABLED=coupons
       # (and the coupons' migration), its coupon files only (coupons.e2e.ts; coupons-off.e2e.ts skips itself and runs in the
       # default run above). Two of its scenarios start a second API on the same database (feature off, Redis cut).
@@ -353,6 +400,79 @@ jobs:
         env:
           E2E_FEATURES: coupons
         run: pnpm --filter @fluxkit/storefront test:e2e coupons
+      - name: Upload the Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-storefront
+          path: |
+            apps/storefront/playwright-report
+            apps/storefront/test-results
+          retention-days: 7
+
+  e2e-admin:
+    name: End-to-end admin (Playwright, Chromium)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
+    runs-on: ubuntu-latest
+    # The admin suite: the default run, then its scenarios with optional features on (split from the storefront suite so
+    # the two run in parallel, each on its own services).
+    timeout-minutes: 45
+    env:
+      # The suite WIPES this database at the start of each run (apps/admin/e2e/README.md): a dedicated one, never the verify
+      # job's.
+      E2E_DATABASE_URL: postgres://fluxkit:ci-postgres@localhost:5432/fluxkit_e2e_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: fluxkit
+          POSTGRES_PASSWORD: ci-postgres
+          POSTGRES_DB: fluxkit_e2e_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fluxkit -d fluxkit_e2e_test" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+      meilisearch:
+        image: getmeili/meilisearch:v1.55.0
+        env:
+          MEILI_ENV: development
+          MEILI_MASTER_KEY: ci-meili-master-key-0123456789
+          MEILI_NO_ANALYTICS: "true"
+        ports: ["7700:7700"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Wait for Meilisearch
+        run: |
+          for _ in $(seq 1 60); do
+            curl -fsS "$MEILI_URL/health" && exit 0
+            sleep 1
+          done
+          echo "Meilisearch did not become healthy" >&2
+          exit 1
+      - run: pnpm build
+      # Chromium only, the browser revision that belongs to the pinned @playwright/test (no cache: a restored browser of
+      # another revision would be a silent mismatch; the download is a few seconds).
+      - name: Install Chromium
+        run: pnpm --filter @fluxkit/admin exec playwright install --with-deps chromium
+      # The default run is the template's (no feature): its blog.e2e.ts and coupons.e2e.ts check their feature off.
+      - run: pnpm --filter @fluxkit/admin test:e2e
+      # The optional blog (ADR 0049) switched on: the admin suite again with its API on FEATURES_ENABLED=blog (and the blog's
+      # migration), its blog files only. It wipes E2E_DATABASE_URL at its start like the default run.
+      - name: Admin blog scenarios (ADMIN_E2E_FEATURES=blog)
+        env:
+          ADMIN_E2E_FEATURES: blog
+        run: pnpm --filter @fluxkit/admin test:e2e blog
       # The coupons' admin slice (discounts plan 13, PR 5): the admin suite again with its API on FEATURES_ENABLED=coupons,
       # its coupon file only (coupons.e2e.ts; its default-run part checks the feature off in the default run above). One
       # scenario seeds 9 101 discounted orders by SQL for the report above 2^53 (e2e/support/coupons.ts).
@@ -371,10 +491,8 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-admin
           path: |
-            apps/storefront/playwright-report
-            apps/storefront/test-results
             apps/admin/playwright-report
             apps/admin/test-results
           retention-days: 7
@@ -435,6 +553,8 @@ jobs:
 
   deploy-smoke:
     name: Production images and Compose example (smoke)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.heavy != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -442,7 +562,17 @@ jobs:
       # Builds the api, storefront and edge targets of the root Dockerfile (nothing is pushed), starts
       # infra/docker-compose.prod.yml with a throwaway env file and a self-signed certificate, checks routing, headers,
       # TLS, the webhook route, an upload and the per-client rate limit through the edge, then removes everything.
+      # The image layers come from and go to the GitHub Actions cache (scopes smoke-api, smoke-storefront, smoke-edge): a
+      # docker-container builder, not made the default, so the script's other `docker build` calls keep the local image store.
+      - id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          use: false
+      - uses: ./.github/actions/expose-actions-runtime
       - run: bash scripts/deploy-smoke.sh
+        env:
+          SMOKE_BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
+          SMOKE_GHA_CACHE_SCOPE: smoke
 
   # Visual comparison of the storefront (plan docs/plans/2026-11-08-design-changeability.md, section 7;
   # apps/storefront/e2e/README.md, "Visual comparison"). Two builds and two runs of the stack: too slow for every PR, so a

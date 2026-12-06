@@ -5,8 +5,8 @@ import type { Paginated } from "./common.js";
 export interface AdminCustomerSummary {
   id: string;
   email: string;
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   createdAt: string;

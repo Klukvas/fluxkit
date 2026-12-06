@@ -13,9 +13,40 @@ import {
   mergeFieldFailures,
   missingRequired,
   retryAfterSeconds,
+  withoutFieldErrors,
 } from "./failure";
 
 const { uk, en } = messagesByLocale;
+
+describe("withoutFieldErrors", () => {
+  it("removes every error at the exact path and preserves other fields and metadata immutably", () => {
+    const failure = {
+      ...clientFailure("errors.validation_failed", [
+        { path: "phone", code: "too_short", messageKey: "checkout.field.phone.error.too_short" },
+        { path: "firstName", code: "required", messageKey: "errors.field.required" },
+        { path: "phone", code: "invalid", messageKey: "errors.field.invalid_format" },
+        { path: "phone.extension", code: "invalid", messageKey: "errors.field.invalid_format" },
+      ]),
+      status: 400,
+      code: "validation_failed",
+      retryAfterSeconds: 30,
+    };
+    expect(withoutFieldErrors(failure, "phone")).toEqual({
+      ...failure,
+      fieldErrors: [failure.fieldErrors[1], failure.fieldErrors[3]],
+    });
+    expect(failure.fieldErrors).toHaveLength(4);
+  });
+
+  it("clears the last field failure and leaves absent paths and general failures unchanged", () => {
+    const failure = missingRequired({ phone: "" }, ["phone"]);
+    expect(withoutFieldErrors(failure, "phone")).toBeNull();
+    expect(withoutFieldErrors(failure, "firstName")).toBe(failure);
+    const general = clientFailure("errors.network");
+    expect(withoutFieldErrors(general, "phone")).toBe(general);
+    expect(withoutFieldErrors(null, "phone")).toBeNull();
+  });
+});
 
 function failed(
   status: number,

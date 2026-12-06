@@ -19,7 +19,7 @@ Publishing this design requires the client's consent. Client folders contain des
 | Fonts | Montserrat headings (100–900), Golos Text body (400–900), self-hosted variable WOFF2 with Cyrillic; SIL OFL 1.1, owner-approved 2026-12-01; client-folder use approved 2026-12-02 | `apps/storefront/src/config/fonts.ts`, `config/fonts/` (provenance README, OFL texts), `brand-overrides.css` |
 | Header | mint announcement bar in `header.top` (from `lg`); below `sm` the language list sits in the menu's panel (like the theme switch) and the text logo wraps to two lines, so "Heisenberg Ice" shows whole at 320, 375 and 414 px | `config/slots.tsx`, `components/client/announcement-bar.tsx`; phone wrapping and menu language controls are supplied by the template |
 | Admin | named "Heisenberg Ice · Адмін" / "Heisenberg Ice · Admin" (`docs/customization.md` step 10) | `apps/admin/src/messages-overrides/` |
-| Home | dark pine hero band (`freshHero`: eyebrow, title, "Order ice" and catalog links, decorative ice shapes), "How we deliver" strip under it (`deliverySteps`), categories, newest products, admin banners, trust bar, about | `config/home.ts`, `config/custom-sections.ts`, `components/client/` |
+| Home | dark pine hero band (`freshHero`: eyebrow, title, decorative ice shapes), "How we deliver" strip under it (`deliverySteps`), categories, newest products, admin banners, trust bar, about | Hero CTA targets live in `freshHeroLinks` in `config/home.ts`. Sections are registered in `config/custom-sections.ts`. |
 | Product cards | the `grid` card is the client's soft card (1px border, card shadow, raised on hover, price above a full-width action); the `list` card stays the template's | `components/cards/custom.ts`, `components/cards/fresh-grid-card.tsx` |
 | Texts | shop name, title, about, trust line; `custom.*` keys, uk and en | `messages-overrides/`, `messages-extra/` |
 | Catalog seed | dataset `heisenberg`: the coffee demo's supplies with the client's ice line (Classic and Premium cubes, crushed, block), an `ice_shape` attribute, label-free ice placeholders, an ice banner first; fresh database only | `seeds/src/heisenberg/`, `seeds/assets/heisenberg/`, `scripts/generate-heisenberg-images.mjs`; `pnpm seed -- --dataset heisenberg` |
@@ -29,13 +29,30 @@ How the dark hero and the mint bar stay token-only: each carries `data-theme="da
 tokens to that element (CSS variables cascade). Every colour pair there is a listed pair checked in dark mode. This relies on the selectors of the
 token rules, not on a documented contract (see candidate core improvements).
 
+## Delivery copy
+
+The overlay updates the following storefront copy in uk and en (owner decision, 2026-12-04) for city courier or pickup and Nova Post across Ukraine.
+
+- `messages-overrides/`: `trust.delivery`, `shopPages.delivery.description`, `shopPages.delivery.summary` (product note), `shopPages.delivery.methods.courier.{method,time,cost}`,
+  `shopPages.delivery.methods.note`, `shopPages.delivery.tracking.body`, `shopPages.faq.delivery.{question,answer}` and `shopPages.about.who.body`.
+- `messages-extra/`: `custom.deliverySteps.deliver.text` (home delivery strip).
+
+No delivery prices, deadlines, zones or addresses are specified. Checkout shows available methods and how to pay for shipping. Nova Post delivery
+may be paid to the carrier on receipt. The product note keeps its returns sentence. The copy does not configure shipping methods at checkout.
+
+The template's demo delivery copy checks (`shop-pages-demo-copy.upstream.spec.tsx`, `shop-pages-demo-copy.e2e.ts`) are removed through `removes` in
+`client.json`; the structural shop page checks still run. The delivery table keeps the template's single row, which now names all three ways.
+
+Legal texts are excluded from the overlay. Before release, review the template's terms of sale delivery section (`legal.terms.section.delivery.body`),
+including its estimates and tracking wording, for the city courier, pickup and Nova Post offer. Provision the reviewed legal texts privately.
+
 ## Placeholders (replace before launch)
 
 - Pictures: the four ice products and the ice banner use neutral, label-free drawings (`seeds/assets/heisenberg/`). The hero shows decorative
   ice shapes where D has a photo. The other products and banners are the coffee demo's (invented demo brands such as Cuplia, Milkora, Brew School,
   Cleanbrew on their packs), and the demo catalog still contains coffee, tea, gift cards and a PDF guide.
 - Logo: text logo from `site.name` (no image logo yet). Admin favicon: none configured.
-- Contacts, legal identity (`legal-identity.json`), shop pages, legal texts, delivery zones and the demo shipping methods are the template's placeholders.
+- Contacts, legal identity (`legal-identity.json`), remaining demo shop-page copy, legal texts, delivery zones and demo shipping methods are template placeholders.
 - Copy that the client must confirm: prices and descriptions of the ice (supplied by the source design), the hero and about texts
   ("filtered water", "slow melting"), the announcement line. The delivery strip and the ice banner say nothing about hours or documents on purpose.
 
@@ -45,8 +62,7 @@ token rules, not on a documented contract (see candidate core improvements).
 - Product photographs: each ice product and pack size; a hero photograph (D's mood: clear ice in a glass with mint, morning light, greenery).
 - The real catalog: consumables they sell (cups, lids, milk), prices, pack sizes, stock; which demo categories to drop.
 - Contacts and legal data: company form (ФОП or ТОВ), tax id, address, phone, email, social links.
-- Delivery: zones, order cut-off time and delivery window (D mentions "order by 20:00, delivered from 7:00": unconfirmed), own courier vs
-  carriers, minimum order, whether invoices and delivery notes travel with the goods.
+- Delivery: zones, order cut-off time and delivery window, minimum order, and whether invoices and delivery notes travel with the goods.
 - Eco claims they can prove (for an "Eco" badge, see below), and a lawyer-reviewed offer, privacy and cookie texts.
 
 ## Candidate core improvements (backlog)
@@ -67,7 +83,7 @@ token rules, not on a documented contract (see candidate core improvements).
 - Split listing order: the cards of one product follow the opaque `listingKey`, not the option value's position, so crushed ice shows 20 kg before 5 kg in
   the category. Ordering a product's cards by value position would read naturally.
 - Seeder: never updates existing product types or options, so a dataset that extends a type (like `heisenberg` over `coffee`) needs a fresh database.
-- Commerce gaps (design canvas tech map): per-product shipping restriction (ice only by own courier), wholesale prices, delivery time windows, standing orders, reorder.
+- Commerce gaps (design canvas tech map): per-product shipping restrictions, wholesale prices, delivery time windows, standing orders, reorder.
 
 ## Known limits
 
@@ -81,6 +97,7 @@ token rules, not on a documented contract (see candidate core improvements).
 These replaced template files are outside the fork-owned set and need reconciliation when their template bases change:
 
 - `apps/storefront/src/config/home.ts` — home sections and order.
+- `apps/storefront/src/config/checkout-preferences.ts` — address-book checkbox default.
 - `packages/theme/src/email-theme.ts` — literal mail colours and font fallbacks.
 - `packages/theme/src/theme-color.ts` — literal browser theme colour.
 - `seeds/src/index.ts` — dataset registration.
@@ -89,6 +106,8 @@ These replaced template files are outside the fork-owned set and need reconcilia
 
 `client.json` records the current template SHA-256 and git blob for every replaced or removed file.
 On drift, reconcile the client copy against the recorded base and current template before updating the manifest.
+
+Owner's decision for this shop (2026-12-03): the save-address box is ticked by default ('Yes, tick it'); the template default stays unticked (ADR 0069, lawful basis documented by the shop).
 
 ## Use the design
 

@@ -29,10 +29,24 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
   let pinsDown: string;
+  let guestOrderAttachDown: string;
+  let optionalNamesDown: string;
+  let addressDown: string;
+  let manualDown: string;
   let when: string;
 
   beforeAll(async () => {
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
+    guestOrderAttachDown = await readFile(
+      `${migrationsFolder}/0035_guest_order_attach.down.sql`,
+      "utf8",
+    );
+    addressDown = await readFile(`${migrationsFolder}/0034_customer_address.down.sql`, "utf8");
+    optionalNamesDown = await readFile(
+      `${migrationsFolder}/0033_customer_optional_names.down.sql`,
+      "utf8",
+    );
+    manualDown = await readFile(`${migrationsFolder}/0032_manual_cod.down.sql`, "utf8");
     pinsDown = await readFile(`${migrationsFolder}/0031_cod_bank_profile_pins.down.sql`, "utf8");
     const journal = JSON.parse(
       await readFile(`${migrationsFolder}/meta/_journal.json`, "utf8"),
@@ -46,6 +60,10 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(guestOrderAttachDown);
+    await pool.query(addressDown);
+    await pool.query(optionalNamesDown);
+    await pool.query(manualDown);
     await pool.query(pinsDown);
   });
 
@@ -56,6 +74,10 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
 
   async function migrateToProfile(executor: pg.Pool | pg.PoolClient): Promise<void> {
     await migrate(drizzle(executor), { migrationsFolder });
+    await executor.query(guestOrderAttachDown);
+    await executor.query(addressDown);
+    await executor.query(optionalNamesDown);
+    await executor.query(manualDown);
     await executor.query(pinsDown);
   }
 

@@ -11,10 +11,16 @@ import { useFocusAfterCommit } from "../../lib/use-focus-after-commit";
 import { useUnsavedChangesGuard } from "../../router/unsaved-changes";
 import { UnsavedChangesDialog } from "../../router/unsaved-changes-dialog";
 import { NoteDialog } from "./cod-dialogs";
-import { planConfirmAbsent } from "./cod-forms";
+import {
+  EMPTY_MANUAL_WAYBILL,
+  MANUAL_WAYBILL_FIELDS,
+  planConfirmAbsent,
+  planManualWaybill,
+  type ManualWaybillIssues,
+} from "./cod-forms";
 import { browserDownloadEnvironment, downloadBlob, labelFileName } from "./label-download";
 import { DialogError, focusClass } from "./order-parts";
-import { moneyText, type MoneyContext } from "./order-view";
+import { moneyText, snapshotText, type MoneyContext } from "./order-view";
 import {
   SHIPMENT_FIELDS,
   isShipmentDirty,
@@ -26,11 +32,17 @@ import {
 import {
   createFieldErrors,
   createNotice,
+  describeManualWaybillProblem,
   describeShipmentProblem,
   reconcileNotice,
   type ShipmentNotice,
 } from "./shipment-outcome";
-import { CreateWaybillForm, ShipmentNoticeView, ShipmentPanel } from "./shipment-panel";
+import {
+  CreateWaybillForm,
+  ManualWaybillForm,
+  ShipmentNoticeView,
+  ShipmentPanel,
+} from "./shipment-panel";
 import { createGate, offeredShipmentActions, type ShipmentAction } from "./shipment-view";
 
 /**
@@ -46,6 +58,7 @@ interface SectionError {
 
 export function ShipmentSection({
   order,
+  dispatchDeadlinePassed,
   config,
   permissions,
   meId,
@@ -53,6 +66,7 @@ export function ShipmentSection({
   onChanged,
 }: {
   order: AdminOrder;
+  dispatchDeadlinePassed: boolean;
   config: AdminConfig;
   permissions: readonly string[] | null;
   meId: string;
@@ -66,6 +80,8 @@ export function ShipmentSection({
   const [defaults] = useState(() => shipmentFormDefaults(order, exponent));
   const [values, setValues] = useState<ShipmentFormValues>(defaults);
   const [issues, setIssues] = useState<ShipmentIssues>({});
+  const [manualValues, setManualValues] = useState(EMPTY_MANUAL_WAYBILL);
+  const [manualIssues, setManualIssues] = useState<ManualWaybillIssues>({});
   const [summary, setSummary] = useState<MessageDescriptor[]>([]);
   const [notice, setNotice] = useState<{ value: ShipmentNotice; n: number } | null>(null);
   const [error, setError] = useState<SectionError | null>(null);
@@ -84,9 +100,11 @@ export function ShipmentSection({
   const dialogErrorRef = useRef<HTMLDivElement>(null);
   const focusAfterCommit = useFocusAfterCommit();
 
-  const gate = createGate(order, permissions);
+  const gate = createGate(order, permissions, dispatchDeadlinePassed);
   const blocker = useUnsavedChangesGuard(
     ((gate.kind === "ready" && isShipmentDirty(values, defaults)) ||
+      (gate.kind === "manual_ready" &&
+        MANUAL_WAYBILL_FIELDS.some((field) => manualValues[field] !== "")) ||
       (absent !== null && absent.reason !== "")) &&
       !busy,
   );
@@ -174,6 +192,48 @@ export function ShipmentSection({
       refused(outcome.status, outcome.problem, outcome.retryAfter);
     } else {
       announce({ kind: "lost", action });
+    }
+    onChanged();
+  }
+
+  async function submitManual(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (gate.kind !== "manual_ready" || flight.pending()) return;
+    if (Date.parse(order.expiresAt) <= Date.now()) return;
+    setNotice(null);
+    setError(null);
+    const plan = planManualWaybill(manualValues, order.currency, exponent);
+    if (!plan.ok) {
+      setManualIssues(plan.issues);
+      setSummary([{ key: "shipment.error.checkFields" }]);
+      focusAfterCommit(summaryRef);
+      return;
+    }
+    setManualIssues({});
+    setSummary([]);
+    const body = plan.body;
+    const outcome = await send(() => adminClient.recordManualShipment(order.id, body));
+    if (outcome === null || outcome.kind === "aborted") return;
+    if (outcome.kind === "ok") {
+      announce({ kind: "manualRecorded", trackingNumber: body.trackingNumber });
+      setManualValues(EMPTY_MANUAL_WAYBILL);
+    } else if (outcome.kind === "problem") {
+      if (outcome.status === 400) {
+        const mapped = createFieldErrors(outcome.problem, MANUAL_WAYBILL_FIELDS);
+        setManualIssues(mapped.fields);
+        setSummary([{ key: "shipment.error.checkFields" }, ...mapped.other]);
+        focusAfterCommit(summaryRef);
+      } else {
+        setError({
+          descriptor: describeManualWaybillProblem(
+            outcome.status,
+            outcome.problem,
+            outcome.retryAfter,
+          ),
+        });
+      }
+    } else {
+      announce({ kind: "lostManualRecord" });
     }
     onChanged();
   }
@@ -274,7 +334,13 @@ export function ShipmentSection({
         order={order}
         money={money}
         shipments={order.shipments}
-        actionsFor={(shipment) => offeredShipmentActions(shipment, permissions, now, order.status)}
+        actionsFor={(shipment) =>
+          shipment.origin === "manual" &&
+          shipment.id === order.codShipmentId &&
+          (order.status === "fulfilled" || order.codClosureDisposition !== null)
+            ? []
+            : offeredShipmentActions(shipment, permissions, now, order.status)
+        }
         onAction={onAction}
         busy={busy}
         meId={meId}
@@ -282,21 +348,41 @@ export function ShipmentSection({
         now={now}
         statusLine={statusLine}
         createForm={
-          <CreateWaybillForm
-            t={t}
-            gate={gate}
-            carrier={order.shipping?.providerCode ?? null}
-            codAmountText={order.paymentMethod === "cod" ? moneyText(order.total, money) : null}
-            currency={order.currency}
-            exponent={exponent}
-            values={values}
-            onChange={setValues}
-            issues={issues}
-            summary={summary}
-            summaryRef={summaryRef}
-            busy={busy}
-            onSubmit={(event) => void submitCreate(event)}
-          />
+          gate.kind === "manual_ready" && order.shipping !== null ? (
+            <ManualWaybillForm
+              t={t}
+              methodTitle={
+                snapshotText(order.shipping.title, locale, order.locale) ||
+                order.shipping.methodCode
+              }
+              totalText={moneyText(order.total, money)}
+              currency={order.currency}
+              exponent={exponent}
+              values={manualValues}
+              onChange={setManualValues}
+              issues={manualIssues}
+              summary={summary}
+              summaryRef={summaryRef}
+              busy={busy}
+              onSubmit={(event) => void submitManual(event)}
+            />
+          ) : (
+            <CreateWaybillForm
+              t={t}
+              gate={gate}
+              carrier={order.shipping?.providerCode ?? null}
+              codAmountText={order.paymentMethod === "cod" ? moneyText(order.total, money) : null}
+              currency={order.currency}
+              exponent={exponent}
+              values={values}
+              onChange={setValues}
+              issues={issues}
+              summary={summary}
+              summaryRef={summaryRef}
+              busy={busy}
+              onSubmit={(event) => void submitCreate(event)}
+            />
+          )
         }
       />
       <ConfirmDialog
@@ -304,7 +390,9 @@ export function ShipmentSection({
         tone="danger"
         busy={busy}
         title={t("shipment.cancel.title", { tracking: cancelling?.trackingNumber ?? "" })}
-        description={t("shipment.cancel.body")}
+        description={t(
+          cancelling?.origin === "manual" ? "shipment.cancel.manualBody" : "shipment.cancel.body",
+        )}
         confirmLabel={busy ? t("order.dialog.sending") : t("shipment.cancel.confirm")}
         cancelLabel={t("shipment.cancel.keep")}
         onClose={closeDialog}

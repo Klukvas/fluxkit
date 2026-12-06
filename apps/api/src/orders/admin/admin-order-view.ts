@@ -190,12 +190,18 @@ function closureDisposition(value: string | null): AdminOrderDetail["codClosureD
 export type StaffOnlyOrderMember = "codClosureEvidence" | "codAttention";
 
 /** The order view a plugin reads through `OrderReadPort`. */
-export type PluginOrderView = Omit<AdminOrderDetail, StaffOnlyOrderMember>;
+export type PluginOrderView = Omit<
+  AdminOrderDetail,
+  StaffOnlyOrderMember | "customerAttachedAt"
+> & {
+  customerAttachedAt: string | null;
+};
 
 /** The cash-on-delivery members a plugin may read too (ADR 0063 §9): admin and plugins, never in a store view. */
 function pluginCodView(parts: AdminOrderParts) {
   const { order, codPayout } = parts;
   return {
+    codCollection: order.codCollection,
     codShipmentId: order.codShipmentId,
     codClosureDisposition: closureDisposition(order.codClosureDisposition),
     codPayout:
@@ -244,8 +250,8 @@ export function buildPluginOrderView(parts: AdminOrderParts): PluginOrderView {
     locale: order.locale,
     currency: order.currency,
     customerId: order.customerId,
-    // A customer order has no token (CHECK), and keeps none when its customer is deleted: only a guest order has one.
-    isGuest: order.customerId === null && order.accessTokenHash !== null,
+    customerAttachedAt: instant(order.customerAttachedAt),
+    isGuest: parts.history.some((row) => row.fromStatus === null && row.actorType === "guest"),
     contact: {
       email: order.email,
       phone: order.phone,
@@ -275,6 +281,7 @@ export function toAdminOrderSummary(
     id: order.id,
     number: order.number,
     paymentMethod: order.paymentMethod,
+    codCollection: order.codCollection,
     status: status(order.status),
     placedAt: order.placedAt.toISOString(),
     expiresAt: order.expiresAt.toISOString(),

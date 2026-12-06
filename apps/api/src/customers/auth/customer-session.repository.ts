@@ -38,8 +38,9 @@ export class CustomerSessionRepository {
 
   async findWithCustomerByTokenHash(
     tokenHash: string,
+    executor: DbExecutor = this.db,
   ): Promise<CustomerSessionWithCustomer | undefined> {
-    const [row] = await this.db
+    const [row] = await executor
       .select({
         sessionId: customerSession.id,
         createdAt: customerSession.createdAt,

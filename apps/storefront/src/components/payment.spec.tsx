@@ -188,6 +188,7 @@ describe("PaymentSectionView", () => {
     const during = section({ pay, now: 10_000 });
     const markup = html(during);
     expect(markup).toContain("§payment.wait:30");
+    expect(markup).toContain('class="mt-1 tabular-nums" id="order-payment-wait"');
     expect(markup).toContain("§payment.error.providerWait");
     const [check] = buttons(during);
     expect(check?.props["disabled"]).toBe(true);

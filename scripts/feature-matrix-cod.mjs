@@ -1,10 +1,10 @@
-// HTTP steps of the cash-on-delivery matrix modes (ADR 0063; scripts/feature-matrix-cod.sh starts the API and checks the
+// HTTP steps of the cash-on-delivery matrix modes (ADRs 0063 and 0066; scripts/feature-matrix-cod.sh starts the API and checks the
 // database). Test only: talks to the API on 127.0.0.1 through its public and admin routes, never to the database.
-// Usage: node scripts/feature-matrix-cod.mjs <on|off-prepare|off-drain|ineligible|nova-post-profile> <port> <state file>
+// Usage: node scripts/feature-matrix-cod.mjs <on|off-prepare|off-drain|ineligible|manual-prepare|manual-complete|nova-post-profile> <port> <state file>
 // The admin's credentials come from MATRIX_COD_ADMIN_EMAIL and MATRIX_COD_ADMIN_PASSWORD (never argv, never printed);
 // MATRIX_COD_TTL_HOURS is the ORDER_COD_DISPATCH_TTL_HOURS the API was started with.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [phase, port, stateFile] = process.argv.slice(2);
@@ -76,8 +76,12 @@ async function signIn() {
 }
 
 /** An active address method (flat 0) of `providerCode`; `expected` other than 201 asserts the refusal's rule. */
-async function createMethod(admin, { providerCode, codEnabled, kind = "address" }, expected = 201) {
-  const code = `matrix_${kind}_${String(providerCode)}_${codEnabled ? "cod" : "plain"}_${Date.now().toString(36)}`;
+async function createMethod(
+  admin,
+  { providerCode, codEnabled, codMode, kind = "address" },
+  expected = 201,
+) {
+  const code = `matrix_${kind}_${String(providerCode)}_${codMode ?? (codEnabled ? "cod" : "plain")}_${Date.now().toString(36)}`;
   const result = await admin.send("POST", "/admin/shipping/methods", {
     body: {
       code,
@@ -88,9 +92,10 @@ async function createMethod(admin, { providerCode, codEnabled, kind = "address" 
       countryCodes: ["UA"],
       isActive: true,
       codEnabled,
+      codMode,
     },
   });
-  const label = `create method ${kind}/${String(providerCode)} codEnabled=${String(codEnabled)}`;
+  const label = `create method ${kind}/${String(providerCode)} codEnabled=${String(codEnabled)} codMode=${codMode ?? "default"}`;
   if (expected === 201) return expectStatus(result, 201, label);
   expectRule(result, expected, label);
   return undefined;
@@ -139,8 +144,8 @@ function place(shopper, method, paymentMethod) {
 }
 
 /** Places a COD order of one screwdriver and returns its admin id, number and total. */
-async function placeCod(admin, method) {
-  const shopper = await cart(1);
+async function placeCod(admin, method, discoveredShopper) {
+  const shopper = discoveredShopper ?? (await cart(1));
   const placed = expectStatus(await place(shopper, method, "cod"), 201, "place cod");
   assert.equal(placed.order.paymentMethod, "cod");
   assert.equal(placed.order.payment.canPay, false, "a COD order has no online payment");
@@ -151,6 +156,7 @@ async function placeCod(admin, method) {
   );
   const [summary] = list.items.filter((item) => item.number === placed.order.number);
   assert.ok(summary, "the placed order is listed");
+  if (method.codMode === "manual") assert.equal(summary.codCollection, "manual");
   return { id: summary.id, number: placed.order.number, total: shopper.total };
 }
 
@@ -331,6 +337,63 @@ async function ineligible() {
   expectRule(await place(three, cod, "cod"), "cod_amount_limit", "place cod above the cap");
 }
 
+async function manualPrepare() {
+  const admin = await signIn();
+  // An address needs no directory lookup. A Nova Post branch needs a provider-resolved pickup point.
+  const settings = { providerCode: "nova_post", kind: "address", codEnabled: true };
+  await createMethod(admin, { ...settings, codMode: "carrier" }, "carrier_no_cod");
+  const method = await createMethod(admin, { ...settings, codMode: "manual" });
+  assert.equal(method.codMode, "manual");
+  const shopper = await cart(1);
+  const answer = expectStatus(await discover(shopper, method), 200, "manual COD discovery");
+  assert.deepEqual(answer, {
+    methods: [{ code: "cod", kind: "cod", labelKey: "payment.method.cod" }],
+    manualFallback: false,
+    reasons: [],
+  });
+  const order = await placeCod(admin, method, shopper);
+  const placed = await adminOrder(admin, order);
+  assert.equal(placed.status, "awaiting_payment");
+  assert.equal(placed.codCollection, "manual");
+  const path = `/admin/orders/${order.id}/shipments`;
+  expectRule(
+    await admin.send("POST", path, { body: PARCEL }),
+    "cod_manual_waybill",
+    "create an API waybill for a manual COD order",
+  );
+  const trackingNumber = String(randomInt(10_000_000_000_000, 100_000_000_000_000));
+  expectRule(
+    await admin.send("POST", `${path}/manual`, {
+      body: { trackingNumber, codAmount: { amount: order.total - 1, currency: "UAH" } },
+    }),
+    "cod_amount_mismatch",
+    "record the wrong COD amount",
+  );
+  writeFileSync(stateFile, JSON.stringify({ orderId: order.id, order, trackingNumber }));
+}
+
+async function manualComplete() {
+  const { order, trackingNumber } = JSON.parse(readFileSync(stateFile, "utf8"));
+  const admin = await signIn();
+  const codAmount = { amount: order.total, currency: "UAH" };
+  const shipment = expectStatus(
+    await admin.send("POST", `/admin/orders/${order.id}/shipments/manual`, {
+      body: { trackingNumber, codAmount },
+    }),
+    201,
+    "record the cabinet waybill",
+  );
+  assert.equal(shipment.origin, "manual");
+  assert.equal(shipment.status, "created");
+  assert.equal(shipment.providerCode, "nova_post");
+  assert.equal(shipment.trackingNumber, trackingNumber);
+  assert.equal(shipment.operation, null);
+  assert.deepEqual(shipment.cod, codAmount);
+  assert.deepEqual(shipment.codConfirmed, codAmount);
+  await dispatch(admin, order, shipment);
+  await settle(admin, order);
+}
+
 /** Exercise the real env-mode adapter and the ID-only response without making any carrier call. */
 async function assertNovaPostProfileGate(admin) {
   const settingsPath = "/admin/shipping/providers/nova_post/settings";
@@ -390,6 +453,8 @@ const phases = {
   "off-prepare": offPrepare,
   "off-drain": offDrain,
   ineligible,
+  "manual-prepare": manualPrepare,
+  "manual-complete": manualComplete,
   "nova-post-profile": async () => assertNovaPostProfileGate(await signIn()),
 };
 const run = phases[phase];

@@ -6,7 +6,12 @@ import type {
   RefundReason,
 } from "../payments/reasons.js";
 import type { PaymentStatus, RefundStatus } from "../payments/status.js";
-import type { ShippingMethodKind, ShippingPayer } from "../shipping/limits.js";
+import type {
+  CodMode,
+  ShipmentOrigin,
+  ShippingMethodKind,
+  ShippingPayer,
+} from "../shipping/limits.js";
 import type { PickupPointKind } from "../shipping/provider-port.js";
 import type { ShipmentActor, ShipmentPayer, ShipmentStatus } from "../shipping/shipment-status.js";
 import type { Address } from "./contact.js";
@@ -168,6 +173,7 @@ export interface AdminOrderShipmentHistoryEntry {
  */
 export interface AdminOrderShipmentView {
   readonly id: string;
+  readonly origin: ShipmentOrigin;
   readonly status: ShipmentStatus;
   readonly providerCode: string;
   readonly providerService: string | null;
@@ -177,12 +183,12 @@ export interface AdminOrderShipmentView {
   readonly carrierStatusAt: string | null;
   /** Our order number as sent to the carrier. */
   readonly clientReference: string;
-  readonly declaredValue: AdminOrderMoney;
+  readonly declaredValue: AdminOrderMoney | null;
   /** The carrier's own price of the waybill: informational, never charged. */
   readonly carrierCost: AdminOrderMoney | null;
   /** Cash on delivery (ADR 0063 §6): the amount the carrier is asked to collect; null without COD. */
   readonly cod?: AdminOrderMoney | null;
-  /** The COD amount the carrier confirmed when it accepted the waybill (ADR 0063 §8); null until then. */
+  /** Carrier echo for API waybills, staff-entered evidence for manual ones, or null until confirmed. */
   readonly codConfirmed?: AdminOrderMoney | null;
   /** The open carrier operation claim of a COD shipment (ADR 0063 §6); null when none. Never the fencing token. */
   readonly operation?: {
@@ -190,10 +196,10 @@ export interface AdminOrderShipmentView {
     readonly claimedAt: string;
   } | null;
   readonly payer: ShipmentPayer;
-  readonly weightGrams: number;
-  readonly lengthMm: number;
-  readonly widthMm: number;
-  readonly heightMm: number;
+  readonly weightGrams: number | null;
+  readonly lengthMm: number | null;
+  readonly widthMm: number | null;
+  readonly heightMm: number | null;
   readonly seats: number;
   /** Null once that admin user was deleted. */
   readonly createdBy: string | null;
@@ -293,9 +299,11 @@ export interface AdminOrderView {
   /** The locale the order was placed in (for notifications). */
   readonly locale: string;
   readonly currency: string;
-  /** Null when the customer account was deleted afterwards or the order was placed as a guest. */
+  /** Null when the order has no current customer account. */
   readonly customerId: string | null;
-  /** Placed without an account: the shopper holds a guest access token. */
+  /** ISO 8601, UTC: when a guest order joined an account, or null if never attached. */
+  readonly customerAttachedAt: string | null;
+  /** Placed without an account, even if later attached or erased. */
   readonly isGuest: boolean;
   /** All four are null once the contact was erased (`contactErasedAt` set, ADR 0033 decision 5); never mail or ship then. */
   readonly contact: {
@@ -339,6 +347,8 @@ export interface AdminOrderView {
   readonly paymentReference: string | null;
   /** Cash on delivery (ADR 0063 §9): the shipment the order was dispatched on; null before dispatch and for other orders. */
   readonly codShipmentId?: string | null;
+  /** The checkout snapshot of COD collection mode; null when not a COD order. */
+  readonly codCollection: CodMode | null;
   /** A closed COD order: `returned` or `lost`; null otherwise. */
   readonly codClosureDisposition?: "returned" | "lost" | null;
   /** The payout line of a settled COD order; null otherwise. */

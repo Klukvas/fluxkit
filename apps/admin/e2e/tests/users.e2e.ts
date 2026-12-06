@@ -8,7 +8,7 @@ async function fillNewUser(page: Page, email: string, password: string): Promise
   const main = page.getByRole("main");
   await main.getByRole("textbox", { name: "Email" }).fill(email);
   await main.getByRole("radio", { name: /Manager/ }).check();
-  await main.getByLabel("Initial password").fill(password);
+  await main.getByLabel("Initial password", { exact: true }).fill(password);
 }
 
 test("the owner creates a manager: password policy feedback, the password never shown again, duplicate email", async ({
@@ -29,6 +29,16 @@ test("the owner creates a manager: password policy feedback, the password never 
   await main.getByRole("link", { name: "Create an admin user" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New admin user" })).toBeVisible();
 
+  const initialPassword = main.getByLabel("Initial password", { exact: true });
+  await expect(initialPassword).toHaveAttribute("type", "password");
+  await main.getByRole("button", { name: "Generate a password", exact: true }).click();
+  await expect(initialPassword).not.toHaveValue("");
+  await expect(initialPassword).toHaveAttribute("type", "text");
+  const hide = main.getByRole("button", { name: "Hide password", exact: true });
+  await expect(hide).toHaveAttribute("aria-controls", "user-password");
+  await hide.click();
+  await expect(initialPassword).toHaveAttribute("type", "password");
+
   // Live policy feedback, and a too short password is refused before anything is sent.
   await fillNewUser(page, email, "short");
   await expect(
@@ -42,14 +52,14 @@ test("the owner creates a manager: password policy feedback, the password never 
   });
   await main.getByRole("button", { name: "Create user" }).click();
   await expect(main.getByText("This value is too short.")).toBeVisible();
-  await expect(main.getByLabel("Initial password")).toBeFocused();
+  await expect(main.getByLabel("Initial password", { exact: true })).toBeFocused();
   expect(created, "nothing sent for a password the policy refuses").toEqual([]);
-  await main.getByLabel("Initial password").fill(email);
+  await main.getByLabel("Initial password", { exact: true }).fill(email);
   await expect(
     main.getByRole("listitem").filter({ hasText: "Not met: Not the user's email address" }),
   ).toBeVisible();
 
-  await main.getByLabel("Initial password").fill(password);
+  await main.getByLabel("Initial password", { exact: true }).fill(password);
   await expect(
     main
       .getByRole("listitem")
@@ -87,7 +97,7 @@ test("the owner creates a manager: password policy feedback, the password never 
     "aria-invalid",
     "true",
   );
-  await expect(main.getByLabel("Initial password")).toHaveValue("");
+  await expect(main.getByLabel("Initial password", { exact: true })).toHaveValue("");
   expect(created).toHaveLength(2);
 
   // The list shows the new user once.
@@ -119,6 +129,6 @@ test("the owner creates a user: a refused form focuses its field at once, so wha
   await email.focus();
   await page.keyboard.type("-more", { delay: 40 });
   await expect(email).toHaveValue(`e2e-late-${u}@example.com-more`);
-  await expect(main.getByLabel("Initial password")).toHaveValue("short");
+  await expect(main.getByLabel("Initial password", { exact: true })).toHaveValue("short");
   await expect(email).toBeFocused();
 });

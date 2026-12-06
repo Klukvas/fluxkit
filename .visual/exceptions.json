@@ -21,7 +21,7 @@
     "page": "cart",
     "selector": "cart.checkout-bar",
     "property": "screenshot",
-    "reason": "PR 261 (plan 2026-11-11-improve-ui-uk-cart-checkout-label): the uk checkout link reads \"Оформлення\" instead of \"Оформити замовлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
+    "reason": "UI audit plan D (owner decision 2026-12-04): the uk cart checkout link reads \"Перейти до оформлення\" instead of \"Оформлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
   },
   {
     "page": "*",
@@ -33,7 +33,7 @@
     "page": "*",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-legal-texts: the footer's legal links get longer titles and may wrap, so the footer element shot changes size and is left out; its computed styles are still recorded (no difference) and the link texts are checked by the storefront unit tests and e2e"
+    "reason": "UI audit plan E: in the columns footer the contacts column spans the row below lg and the <br> between phone and email no longer draws an empty row, so the footer (on every page) changes height; computed styles are recorded as usual and show no difference"
   },
   {
     "page": "legal-privacy",
@@ -2112,7 +2112,7 @@
     "page": "*",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-legal-texts: the legal pages get real titles, so the footer's legal links get longer (uk «Політика конфіденційності», «Публічна оферта», «Політика щодо файлів cookie»; en \"Privacy policy\", \"Terms of sale\", \"Cookie policy\") and may wrap, the checkout and register notice links are renamed, and the privacy page carries the full default text; every page carries the footer, so every full-page frame may change height and only a whole-page mask can declare it; computed styles show no difference (the legal links keep their styles), and the copy is pinned by the storefront unit tests and e2e"
+    "reason": "UI audit plan E: in the columns footer the contacts column spans the row below lg and the <br> between phone and email no longer draws an empty row, so the footer (on every page) changes height; computed styles are recorded as usual and show no difference"
   },
   {
     "page": "home",
@@ -2948,39 +2948,33 @@
     "page": "cart",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
-  },
-  {
-    "page": "checkout",
-    "selector": "page.body",
-    "property": "screenshot",
-    "reason": "plan 2026-11-27-payment-choice, PR1: the checkout form gains the payment method section (a radio group of the enabled methods, or a loading/none notice) above the submit, so the page grows (390: about 120 px, 1280: about 70 px) and only a whole-page mask can declare it; the section's controls are token-styled UI components and the other checkout selectors' computed styles are unchanged"
+    "reason": "Storefront UI audit: Plan A changes the phone bottom-bar shadow outside its box, and the Plan B owner decision moves the desktop cart summary and checkout to a second column, changing the full-page cart height. Both need the existing whole-page screenshot mask; computed styles remain checked."
   },
   {
     "page": "en-register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "storefront UI audit plan A (finding 1): the default Button (md) gets min-h-11, so the 40 px registration submit is 44 px and everything below it moves down 4 px; only a whole-page mask can declare the shift, computed styles are unchanged"
   },
   {
     "page": "legal-privacy",
     "theme": "dark",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "ADR 0069 Phase B: the address-book privacy paragraph adds lines to the page and moves the sections and footer below it. A full-page mask is needed for the height change. Computed styles are still checked."
   },
   {
     "page": "legal-privacy",
     "theme": "light",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "ADR 0069 Phase B: the address-book privacy paragraph adds lines to the page and moves the sections and footer below it. A full-page mask is needed for the height change. Computed styles are still checked."
   },
   {
     "page": "login",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "storefront UI audit plan A (docs/plans/2026-12-03-storefront-ui-audit.md, finding 1): the default Button (md) gets min-h-11, so the 40 px sign-in submit is 44 px and everything below it moves down 4 px; only a whole-page mask can declare the shift, computed styles are unchanged"
   },
   {
     "page": "not-found",
@@ -2992,13 +2986,13 @@
     "page": "product",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "storefront UI audit plan A (finding 8): the phone sticky buy bar uses shadow-overlay instead of shadow-card (the token contract's role for bars over the page); the shadow falls outside the bar's box, so only a whole-page mask can declare it"
   },
   {
     "page": "register",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "storefront UI audit plan A (finding 1): the default Button (md) gets min-h-11, so the 40 px registration submit is 44 px and everything below it moves down 4 px; only a whole-page mask can declare the shift, computed styles are unchanged"
   },
   {
     "page": "home",
@@ -3083,5 +3077,59 @@
     "selector": "header.first-link",
     "property": "letter-spacing",
     "reason": "client folders plan PR 1 (phone header): below sm a long text logo wraps to at most two lines, so the logo link takes text-base, tight leading and tracking (the link keeps its 44 px min height)"
+  },
+  {
+    "page": "checkout",
+    "selector": "main.button",
+    "property": "*",
+    "reason": "docs/plans/2026-12-02-checkout-sections.md section 7: the first visible main button is now the Contact accordion header instead of Place the order; token-styled heading control with min-h-11 and focusRing."
+  },
+  {
+    "page": "checkout",
+    "selector": "form.select",
+    "property": "presence",
+    "reason": "Phone country picker PR (replaces the checkout-sections PR's reason for the same key, which declared the select gone while Delivery starts closed): the phone field's native country select (transparent over its flag and dial-code box) is now the first visible select of the checkout's main content, so form.select is present again on first render; every other computed style of the page is unchanged"
+  },
+  {
+    "page": "login",
+    "selector": "main.button",
+    "property": "*",
+    "reason": "close-icon/password-eye PR: the password field's show/hide toggle is now the first visible button of the form, so `main.button` samples the ghost toggle instead of the submit button; the submit button itself is still guarded by `button.primary`"
+  },
+  {
+    "page": "login",
+    "selector": "form.password",
+    "property": "screenshot",
+    "reason": "close-icon/password-eye PR: the show/hide eye toggle is drawn inside the password field; only that field is masked, the rest of the form stays pixel-compared"
+  },
+  {
+    "page": "register",
+    "selector": "main.button",
+    "property": "*",
+    "reason": "close-icon/password-eye PR: the password field's show/hide toggle is now the first visible button of the form, so `main.button` samples the ghost toggle instead of the submit button; the submit button itself is still guarded by `button.primary`"
+  },
+  {
+    "page": "register",
+    "selector": "form.password",
+    "property": "screenshot",
+    "reason": "close-icon/password-eye PR: the show/hide eye toggle is drawn inside the password field; only that field is masked, the rest of the form stays pixel-compared"
+  },
+  {
+    "page": "login",
+    "selector": "form.password",
+    "property": "padding-right",
+    "reason": "close-icon/password-eye PR: the password field gains end padding (12px to 48px) so typed text never runs under the show/hide toggle drawn inside it; its height and every other style are unchanged"
+  },
+  {
+    "page": "register",
+    "selector": "form.password",
+    "property": "padding-right",
+    "reason": "close-icon/password-eye PR: the password field gains end padding (12px to 48px) so typed text never runs under the show/hide toggle drawn inside it; its height and every other style are unchanged"
+  },
+  {
+    "page": "en-register",
+    "selector": "button.primary",
+    "property": "screenshot",
+    "reason": "UI audit plan D: the en registration submit reads \"Create an account\" instead of \"Create account\" (full-width button, same box); computed styles stay identical"
   }
 ]

@@ -2,7 +2,11 @@
 
 Dumb, token-styled components: props in, markup out. No fetching, no API types, no hardcoded user-facing strings (labels and aria texts come from props), semantic Tailwind utilities only (guarded by `packages/theme/src/design-guard.spec.ts`). Radii are roles since 2026-11-09: `rounded-control` (`button.tsx`, `controlBase` in `styles.ts`, fields, chips), `rounded-card`, `rounded-panel` (`alert.tsx`, the `trust-bar.tsx` list container, the `data-table.tsx` scroll hint), `rounded-overlay` (`dialog.tsx`), `rounded-media` (`product-image.tsx`, `skeleton.tsx`); `checkbox.tsx`, `badge.tsx` and `price-text.tsx` keep `rounded-sm` (0.25rem) as listed guard exceptions (`docs/contracts/theme-tokens.md`, "Radius roles").
 
-- `src/index.ts` - public entry point, including additive `IconButton`/`IconButtonProps` exports; other packages import only from here.
+- `src/index.ts` - public entry point, including `IconButton`, `CloseButton` and `PasswordInput`; other packages import only from here.
+- `src/close-button.tsx` - borderless, 44 px dismiss button with a decorative X, supplied accessible name, and native button props.
+- `src/close-button.spec.tsx` - guards the accessible name, styling, and native button prop forwarding.
+- `src/password-input.tsx` - client-side native `Input` wrapper with a visibility toggle inside the field (drawn 40 px inside the border, 44 px hit area, so the field keeps the height of other inputs; `hidden` until hydration), supplied show/hide labels, forwarded input props/ref, optional controlled visibility; defaults to no autocapitalization/autocorrection/spell check and hides Edge's native reveal.
+- `src/password-input.spec.tsx` - guards visibility states, native input attributes and defaults, disabled behavior, the pre-hydration `hidden` toggle and input/toggle association.
 - `src/cn.ts`, `src/styles.ts` - class joiner; shared focus ring (`outline-ring`) and form-control classes.
 - `src/i18n.ts` - `locales`, `defaultLocale`, `isLocale`, `createTranslator(messages, locale?)` (`t(key, values)` with `{name}` interpolation, `t.plural(key, count, values)` with `<key>.<one|few|many|other>` forms from `Intl.PluralRules`; a missing key, form or placeholder value throws), `messagePlaceholders`.
 - `src/button.tsx`, `src/card.tsx`, `src/container.tsx` - primitives.
@@ -14,7 +18,7 @@ Dumb, token-styled components: props in, markup out. No fetching, no API types, 
 - `src/quantity-input.tsx` - number input with labelled minus/plus buttons, `min`/`max`, optional `stepMax` (where the buttons stop, e.g. a stock hint; a typed number is clamped to `max` only), `clampQuantity`.
 - `src/pagination.tsx` (`aria-current`, disabled previous/next, `pageItems`), `src/breadcrumbs.tsx` (last item is `aria-current="page"`; links at least 24 px high, 44 px on `pointer: coarse`).
 - `src/checkbox.tsx` `fullWidth` (2026-11-03): the label, the hit area, takes the whole row; `src/button.tsx` takes `ref` as a prop (React 19, `ComponentPropsWithRef<"button">`).
-- `src/product-image.tsx` - lazy image with a token-styled placeholder when `src` is missing or fails. Image and placeholder use `rounded-media`. A client component (`"use client"`): the failing-image fallback needs state and `onError`. `Dialog` and `Tabs` are the other two.
+- `src/product-image.tsx` - lazy image with a token-styled placeholder when `src` is missing or fails. Image and placeholder use `rounded-media`. A client component (`"use client"`): the failing-image fallback needs state and `onError`.
 - `src/option-picker.tsx` - radio group per product option in a `fieldset`/`legend`; disabled values are struck through, not only dimmed.
 - `src/skip-link.tsx`, `src/visually-hidden.tsx` - accessibility helpers.
 - Admin components (admin UI plan step 4a; props in, markup out, no fetching, labels and aria texts from props):
@@ -38,7 +42,7 @@ Dumb, token-styled components: props in, markup out. No fetching, no API types, 
 - `src/button.tsx` also has a `danger` variant (outlined with the danger token; the theme has no on-danger text color).
 - Design kit (design batch A, 2026-11-03, plan `docs/plans/2026-11-03-storefront-design-a.md`):
   - `src/styles.ts` `textStyles` - text roles as class strings (`pageTitle`, `pageTitleCompact`, `sectionTitle`, `subsectionTitle`, `itemTitle`, `cardTitle`, `dialogTitle`, `navGroupTitle`, `meta`; 2026-11-08), built from the type-scale and colour tokens; `font-display` only on `pageTitle` and `sectionTitle`. Every heading and legend of ui and the storefront starts from a role (design guard); `design-kit.spec.tsx` checks the roles, not exact strings.
-  - `src/button.tsx` - `size` (`md` default, unchanged; `lg` 48 px) and a hover state only while enabled (`enabled:hover:`); no colour transition (it would animate the focus ring).
+  - `src/button.tsx` - `size` (`md` default, 44 px minimum; `lg` 48 px) and a hover state only while enabled (`enabled:hover:`); no colour transition (it would animate the focus ring).
   - `src/price-text.tsx` - optional `discount` (`{text, label}`: the visible badge is `aria-hidden`, the label is read); only with a compare-at price. Computes nothing.
   - `src/option-picker.tsx` - `soldOut` values: struck through and muted but selectable; `soldOutLabel` is the radio's description (`aria-describedby` to a hidden element outside the label), so the value's name stays the same.
   - `src/trust-bar.tsx` - `TrustBar`: a labelled list of decorative icon + text items; renders nothing without items.
@@ -52,7 +56,7 @@ Dumb, token-styled components: props in, markup out. No fetching, no API types, 
 - `src/raw-html-guard.spec.ts` - fails when any source or spec of the library sets raw HTML (`dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`); blog plan section 8.
 - Built with `tsc` to `dist/` (bundler resolution, consumed by Next and Vite).
 
-- `src/icons.tsx`, `src/icons.spec.tsx` - 23 replaceable named decorative 24×24 line icons; fixed colour/accessibility invariants and token sizing, no copy or dependencies. `ExtensionIcon` is the generic admin feature-navigation icon; a manifest `icon` field is a possible later contract addition, not implemented.
+- `src/icons.tsx`, `src/icons.spec.tsx` - replaceable named decorative 24×24 line icons, including close and visibility glyphs; fixed colour/accessibility invariants and token sizing, no copy or dependencies. `ExtensionIcon` is the generic admin feature-navigation icon; a manifest `icon` field is a possible later contract addition, not implemented.
 - `src/side-nav.tsx`, `src/admin-nav.spec.tsx` - optional icons, `collapsed` and `currentTone` with compatible defaults; hidden names, uniquely labelled groups and collapsed separators; router props stay intact.
 - `src/side-nav-tooltip.tsx` - client-only native top-layer popover for collapsed icon labels; hover/focus, Escape, inline-end placement and scroll/resize cleanup, no portal.
 

@@ -93,6 +93,16 @@ describe("legal pages configuration", () => {
 });
 
 describe("the cookie statement", () => {
+  it("discloses the signed-in draft owner marker and its tab-only purpose in both locales", () => {
+    const key = "legal.cookies.section.storage.body";
+    expect(en[key]).toMatch(
+      /random account identifier[^.]*only in this tab[^.]*only to the account that created it/i,
+    );
+    expect(uk[key]).toMatch(
+      /випадковий ідентифікатор акаунта[^.]*лише в цій вкладці[^.]*лише в тому акаунті/i,
+    );
+  });
+
   it("lists exactly the cookies the API sets for a shopper, by the names its cookie modules define, and the storefront's theme cookie", () => {
     const apiSource = (file: string) =>
       readFileSync(join(srcRoot, "..", "..", "api", "src", file), "utf8");

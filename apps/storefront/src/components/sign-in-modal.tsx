@@ -1,9 +1,10 @@
 "use client";
 
-import { Button } from "@fluxkit/ui";
+import { CloseButton } from "@fluxkit/ui";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, type ReactNode, type Ref } from "react";
 import { localizedHref } from "../lib/locale-path";
+import { focusPageHeading } from "../lib/navigation-focus";
 import {
   focusSignInDestination,
   isSameDocumentFragment,
@@ -53,7 +54,7 @@ export function SignInModalView({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={`fk-sign-in-modal m-auto max-w-md rounded-overlay border border-border bg-background p-6 text-foreground shadow-card ${backdrop}`}
+      className={`fk-sign-in-modal fixed m-auto max-w-md rounded-overlay border border-border bg-background p-6 text-foreground shadow-card ${backdrop} [&_h1]:min-h-11 [&_h1]:content-center [&_h1]:pe-12 [&_h1]:wrap-anywhere`}
       onClickCapture={(event) => {
         if (
           event.defaultPrevented ||
@@ -98,22 +99,27 @@ export function SignInModalView({
       }}
       onClose={(event) => onNativeClose(event.currentTarget)}
     >
-      <div className="mb-4 flex justify-end">
-        <Button type="button" variant="secondary" onClick={onDismiss}>
-          {closeLabel}
-        </Button>
-      </div>
+      <CloseButton label={closeLabel} className="absolute end-6 top-6" onClick={onDismiss} />
       {children}
     </dialog>
   );
 }
 
-export function SignInModal({ children }: { children: ReactNode }) {
+export function SignInModal({
+  children,
+  onDismissInPlace,
+}: {
+  children: ReactNode;
+  /** The verification page owns this dialog and stays mounted even after sign-in. */
+  onDismissInPlace?: () => void;
+}) {
   const { locale, t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const coordinator = useSignInNavigation()?.coordinator ?? null;
+  const navigation = useSignInNavigation();
+  const inPlace = onDismissInPlace !== undefined;
+  const coordinator = inPlace ? null : (navigation?.coordinator ?? null);
   const { store } = useAccount();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const mounted = useRef(false);
@@ -139,11 +145,13 @@ export function SignInModal({ children }: { children: ReactNode }) {
     coordinator?.setPostSignInHeading(false);
     let sessionStatus = store.getState().session.status;
     let signedIn = false;
-    const stopSessionWatch = store.subscribe(() => {
-      const nextStatus = store.getState().session.status;
-      if (sessionStatus !== "signedIn" && nextStatus === "signedIn") signedIn = true;
-      sessionStatus = nextStatus;
-    });
+    const stopSessionWatch = inPlace
+      ? undefined
+      : store.subscribe(() => {
+          const nextStatus = store.getState().session.status;
+          if (sessionStatus !== "signedIn" && nextStatus === "signedIn") signedIn = true;
+          sessionStatus = nextStatus;
+        });
     const bindHeading = createSignInHeadingBinding(
       () => dialog.querySelector("h1"),
       titleId,
@@ -162,12 +170,16 @@ export function SignInModal({ children }: { children: ReactNode }) {
     document.documentElement.classList.add("fk-sign-in-open");
     return () => {
       mounted.current = false;
-      stopSessionWatch();
+      stopSessionWatch?.();
       observer.disconnect();
       document.documentElement.classList.remove("fk-sign-in-open");
       if (dialog.open) dialog.close();
       // Strict-mode effect replay closes and reopens a connected dialog, without a real unmount.
       if (dialog.isConnected) return;
+      if (inPlace) {
+        focusPageHeading(document);
+        return;
+      }
       // A successful form navigation belongs to RouteFocus; all other exits belong to this dialog.
       const focusAfterSignIn = signedIn && !closing.current;
       coordinator?.setPostSignInHeading(focusAfterSignIn);
@@ -183,10 +195,14 @@ export function SignInModal({ children }: { children: ReactNode }) {
         });
       });
     };
-  }, [titleId, coordinator, store]);
+  }, [titleId, coordinator, store, inPlace]);
   const dismiss = () => {
     if (!mounted.current || closing.current) return;
     closing.current = true;
+    if (onDismissInPlace) {
+      onDismissInPlace();
+      return;
+    }
     const browser = window as typeof window & { navigation?: { canGoBack: boolean } };
     const action = signInCloseAction(browser.navigation?.canGoBack);
     if (action === "back") router.back();

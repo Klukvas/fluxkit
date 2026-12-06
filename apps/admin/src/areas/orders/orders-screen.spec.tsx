@@ -136,6 +136,7 @@ function order(overrides: Partial<AdminOrder> = {}): AdminOrder {
     cancellationReason: null,
     paymentReference: null,
     codShipmentId: null,
+    codCollection: null,
     codClosureDisposition: null,
     codClosureEvidence: null,
     codPayout: null,
@@ -185,6 +186,7 @@ const summary: AdminOrderSummary = {
   email: "guest@example.com",
   itemCount: 2,
   paymentMethod: null,
+  codCollection: null,
   discountTotal: { amount: 0, currency: "UAH" },
   discounts: [],
   merchandiseDiscountTotal: { amount: 0, currency: "UAH" },
@@ -261,6 +263,29 @@ describe("order list screen", () => {
     expect(html).toContain("§order.list.noAccount");
     expect(html).toContain("UAH 39.98");
     expect(html).toContain('<th scope="row"');
+  });
+
+  it("labels manual COD as a payment type in both locales, regardless of status", async () => {
+    const pending: AdminOrderSummary = {
+      ...summary,
+      paymentMethod: "cod",
+      codCollection: "manual",
+      status: "awaiting_payment",
+    };
+    const renderRow = (t: Translator, row: AdminOrderSummary) =>
+      results(t, { status: "ready", data: { items: [row], total: 1, limit: 20, offset: 0 } });
+    for (const [locale, label] of [
+      ["en", "COD by hand"],
+      ["uk", "Накладений платіж вручну"],
+    ] as const) {
+      const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
+      expect(renderRow(t, pending)).toContain(label);
+      expect(renderRow(t, { ...pending, codCollection: "carrier" })).not.toContain(label);
+      for (const status of ["fulfilled_unpaid", "fulfilled", "cancelled", "expired"] as const) {
+        expect(renderRow(t, { ...pending, status })).toContain(label);
+      }
+      expect(renderRow(t, { ...summary, status: "awaiting_payment" })).not.toContain(label);
+    }
   });
 
   it("tells an empty shop from no match, and offers the detail for an order id search", () => {
@@ -362,14 +387,29 @@ describe("order detail screen", () => {
       new RegExp(`<a[^>]*href="/admin-ui/customers/${CUSTOMER}"[^>]*>shopper@example.com</a>`),
     );
     expect(html).toContain(`href="/admin-ui/orders?customerId=${CUSTOMER}"`);
-    // The link never carries the email, and a guest order or a deleted account has no customer link at all.
+    // The link never carries the email. An unattached guest order or a deleted account has no customer link.
     expect(html).not.toContain("customers/shopper");
     const guest = detail(sentinel, order({ customerId: null, isGuest: true }), null);
     expect(guest).toContain("§order.detail.guestOrder");
+    expect(guest).not.toContain("§order.detail.customerAttachedAt");
     expect(guest).not.toContain("customerId=");
     expect(guest).not.toContain('href="/admin-ui/customers');
     const deleted = detail(sentinel, order({ customerId: null, isGuest: false }), null);
     expect(deleted).not.toContain('href="/admin-ui/customers');
+  });
+
+  it("keeps the guest placement label and shows the localized attachment date for an attached order", async () => {
+    const t = createTranslator(await messagesForArea("en", MESSAGE_FILES), "en");
+    const attachedAt = "2026-12-03T19:24:00.000Z";
+    const html = detail(t, order({ isGuest: true, customerAttachedAt: attachedAt }), null);
+    expect(html).toContain("Placed as a guest");
+    expect(html).toContain(
+      `Added to the customer’s account on ${formatDateTime(attachedAt, "en")}`,
+    );
+    expect(html).toContain(`href="/admin-ui/customers/${CUSTOMER}"`);
+    expect(detail(t, order({ isGuest: true, customerAttachedAt: null }), null)).not.toContain(
+      "Added to the customer’s account",
+    );
   });
 
   it("shows a line image only for a plain https address, lazily and without a referrer", () => {

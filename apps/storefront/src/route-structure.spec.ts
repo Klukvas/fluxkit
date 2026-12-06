@@ -114,13 +114,18 @@ describe("route structure", () => {
       expect(readFileSync(join(slot, name), "utf8")).toMatch(/return null;/);
     }
     expect(loadingFiles(slot)).toEqual([]);
-    const intercepted = join(slot, "(.)account/login/page.tsx");
-    expect(loadingFilesAbove(intercepted)).toEqual([]);
-    const source = readFileSync(intercepted, "utf8");
-    expect(source).toContain("await ensureStorefrontLocales()");
-    expect(source).toContain("return privateMetadata(");
-    expect(source).toContain("<LoginForm");
-    expect(source).toContain("<SignInModal>");
+    for (const [route, form] of [
+      ["login", "LoginForm"],
+      ["register", "RegisterForm"],
+    ]) {
+      const intercepted = join(slot, `(.)account/${route}/page.tsx`);
+      expect(loadingFilesAbove(intercepted)).toEqual([]);
+      const source = readFileSync(intercepted, "utf8");
+      expect(source).toContain("await ensureStorefrontLocales()");
+      expect(source).toContain("return privateMetadata(");
+      expect(source).toContain(`<${form}`);
+      expect(source).toContain("<SignInModal>");
+    }
     expect(existsSync(join(localeRoot, "default.tsx"))).toBe(false);
   });
 
@@ -207,6 +212,7 @@ describe("route structure", () => {
         ),
     );
     expect(personal.map((page) => relative(localeRoot, page)).sort()).toEqual([
+      "(site)/account/addresses/page.tsx",
       "(site)/account/data/page.tsx",
       "(site)/account/deleted/page.tsx",
       "(site)/account/forgot-password/page.tsx",

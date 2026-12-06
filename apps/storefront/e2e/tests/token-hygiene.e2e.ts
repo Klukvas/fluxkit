@@ -7,6 +7,7 @@ import {
   waitForHydration,
   openLanguageMenu,
 } from "../support/flows.ts";
+import { stubUnavailablePayment } from "../support/payment-pages.ts";
 
 const pathOf = (url: string): string => new URL(url).pathname;
 
@@ -16,6 +17,7 @@ interface Seen {
   url: string;
   headers: Record<string, string>;
   body: string | null;
+  method: string;
 }
 
 test("the guest order token never appears in a URL, a header, the page source, the title, storage or the console", async ({
@@ -32,12 +34,17 @@ test("the guest order token never appears in a URL, a header, the page source, t
   // failed or is still in flight when recording stops is judged with `headers()` (what Playwright itself knows, without
   // Referer and Cookie) and is counted, so the loss of coverage is visible. The token is in no cookie (checked below with
   // `context.cookies()`) and a Referer never has a fragment, so those two headers cannot carry it either way.
-  const inFlight = new Map<Request, Pick<Seen, "phase" | "url" | "body">>();
+  const inFlight = new Map<Request, Omit<Seen, "headers">>();
   const pending: Promise<void>[] = [];
   let withoutRawHeaders = 0;
   let phase: Seen["phase"] = "flow";
   const onRequest = (request: Request) => {
-    inFlight.set(request, { phase, url: request.url(), body: request.postData() });
+    inFlight.set(request, {
+      phase,
+      url: request.url(),
+      body: request.postData(),
+      method: request.method(),
+    });
   };
   const judgeWithoutRawHeaders = async (request: Request, failed: boolean): Promise<void> => {
     const started = inFlight.get(request);
@@ -93,12 +100,17 @@ test("the guest order token never appears in a URL, a header, the page source, t
     .getByRole("dialog", { name: /^Cart/ })
     .getByRole("link", { name: "View cart", exact: true })
     .click();
-  await page.getByRole("link", { name: "Checkout" }).click();
+  await page.getByRole("link", { name: "Go to checkout", exact: true }).click();
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "hygiene") });
+  // Browser-level refusal still exercises the create request without writing the return hand-off.
+  await stubUnavailablePayment(page);
   await page.getByRole("button", { name: "Place the order" }).click();
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=[A-Za-z0-9_-]{16,}$/);
   const token = tokenOf(page.url());
   const number = await orderNumberOnPage(page);
+  await expect(page.locator("#order-payment-message")).toContainText(
+    "Online payment is not available",
+  );
 
   // Loading the order page again from the address bar, the way a bookmark does: the server HTML is the reference.
   phase = "after-reload";
@@ -137,6 +149,14 @@ test("the guest order token never appears in a URL, a header, the page source, t
   // Positive control: the token IS sent, in the body of a POST, so the checks below look at real traffic.
   expect(lookups.length).toBeGreaterThanOrEqual(2);
   for (const lookup of lookups) expect(lookup.body).toContain(token);
+  const creates = requests.filter((seen) => pathOf(seen.url) === "/store/orders/payments");
+  expect(creates).toHaveLength(1);
+  expect(creates[0]).toMatchObject({ method: "POST", phase: "flow" });
+  expect(JSON.parse(creates[0]?.body ?? "null")).toEqual({
+    number,
+    accessToken: token,
+    locale: "en",
+  });
   // `Referrer-Policy` belongs to a DOCUMENT: after a hard load of the order page (the bookmark case) its own requests carry
   // no Referer at all. (Straight after the checkout the page is reached by a client-side navigation, so the policy of the
   // checkout document still applies until the next hard load; a Referer never has a fragment, so the token is safe either way.)
@@ -153,7 +173,12 @@ test("the guest order token never appears in a URL, a header, the page source, t
   for (const seen of requests) {
     expect(seen.url, "request URL").not.toContain(token);
     expect(JSON.stringify(seen.headers), `headers of ${seen.url}`).not.toContain(token);
-    if (!["/store/orders/lookup", "/store/orders/cancel"].includes(pathOf(seen.url))) {
+    if (
+      seen.method !== "POST" ||
+      !["/store/orders/lookup", "/store/orders/cancel", "/store/orders/payments"].includes(
+        pathOf(seen.url),
+      )
+    ) {
       expect(seen.body ?? "", `body of ${seen.url}`).not.toContain(token);
     }
   }

@@ -19,7 +19,14 @@ const codWork = classified("pseudonymous", "D14", "excluded", "keep", COD_WORK);
 export const fulfilmentTables: Inventory = {
   shipment: {
     // The COD operation claim (ADR 0063 §6): an operation code and its time, no personal data; the token is internal.
-    ...none("D13", "next_track_at", "tracking_attempts", "operation", "operation_claimed_at"),
+    ...none(
+      "D13",
+      "origin",
+      "next_track_at",
+      "tracking_attempts",
+      "operation",
+      "operation_claimed_at",
+    ),
     ...many(
       keptInternal,
       "id",

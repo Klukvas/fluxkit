@@ -1,4 +1,4 @@
-import { classified, many } from "./builders.js";
+import { classified, many, none } from "./builders.js";
 import type { Inventory } from "./types.js";
 
 const ACCOUNTING = "Accounting record (ADR 0017): orders are anonymised, never deleted.";
@@ -16,6 +16,7 @@ const DISCOUNT_SOURCE_ID =
 /** Orders and their lines, adjustments, discount snapshot, journal and shipping snapshot (plan rows D6 to D12). */
 export const orderTables: Inventory = {
   sales_order: {
+    ...none("D8", "cod_collection"),
     ...many(
       classified("personal", "D6", "included", "anonymise"),
       "email",
@@ -43,6 +44,7 @@ export const orderTables: Inventory = {
       "placed_at",
       "expires_at",
       "paid_at",
+      "customer_attached_at",
       "fulfilled_at",
       "cancelled_at",
       "expired_at",

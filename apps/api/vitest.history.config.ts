@@ -9,5 +9,12 @@ import base from "./vitest.config.js";
  */
 export default defineConfig({
   ...base,
-  test: { ...base.test, include: ["src/test/discount-history.check.ts"] },
+  test: {
+    ...base.test,
+    globalSetup: [],
+    setupFiles: [],
+    fileParallelism: false,
+    maxWorkers: 1,
+    include: ["src/test/discount-history.check.ts"],
+  },
 });

@@ -35,7 +35,6 @@ const categories = [
 function renderShell(children = "§child") {
   return renderToStaticMarkup(
     <SiteShell
-      themeMode="light"
       locale="uk"
       messages={sentinelMessages}
       t={t}
@@ -101,7 +100,6 @@ describe("SiteShell landmarks and accessibility", () => {
   it("renders without categories when the API could not be read", () => {
     const degraded = renderToStaticMarkup(
       <SiteShell
-        themeMode="light"
         locale="en"
         messages={sentinelMessages}
         t={t}
@@ -151,7 +149,6 @@ describe("header and footer size (a loose sanity cap, ADR 0048)", () => {
     }));
     const html = renderToStaticMarkup(
       <SiteShell
-        themeMode="light"
         locale="uk"
         messages={sentinelMessages}
         t={t}
@@ -173,7 +170,6 @@ describe("header and footer size (a loose sanity cap, ADR 0048)", () => {
   it("uses the legal page titles for the footer links with real messages", () => {
     const html = renderToStaticMarkup(
       <SiteShell
-        themeMode="light"
         locale="en"
         messages={en}
         t={createTranslator(en, "en")}
@@ -197,7 +193,6 @@ describe("header and footer size (a loose sanity cap, ADR 0048)", () => {
   it("keeps the footer under 4 000 bytes", () => {
     const html = renderToStaticMarkup(
       <SiteShell
-        themeMode="system"
         locale="uk"
         messages={sentinelMessages}
         t={t}
@@ -277,6 +272,13 @@ describe("header islands", () => {
       expect(signedIn).toContain(`href="${href}"`);
       expect(signedIn).toContain(key);
     }
+    const nameless = slot({
+      status: "signedIn",
+      customer: customer({ firstName: null, lastName: null }),
+    });
+    expect(nameless).toContain('aria-label="§nav.account.account"');
+    expect(nameless).toContain('href="/en/account/orders"');
+    expect(nameless).not.toContain("§nav.account.named");
     expect(signedIn).toContain("§sign-out-item");
     expect(signedIn).not.toContain('href="/en/account/login"');
     expect(slot({ status: "error" })).toContain('href="/en/account"');

@@ -30,6 +30,8 @@ export interface CartState {
   failure: Failure | null;
   /** Variant ids with a write in flight, `CART_BUSY_KEY` for a whole-cart write, `LOAD_BUSY_KEY` for a read. */
   busy: readonly string[];
+  /** Accepted line removals, including while they wait for a read or a queued quantity save. */
+  removing: readonly string[];
   /** What the last user action did, for the live region; a plain read sets none. */
   announcement: CartAnnouncement | null;
   /** The number of the newest request whose answer was applied. */
@@ -54,6 +56,7 @@ export const initialCartState: CartState = {
   cart: null,
   failure: null,
   busy: [],
+  removing: [],
   announcement: null,
   appliedSeq: 0,
   extensionWriteApplied: false,
@@ -61,6 +64,7 @@ export const initialCartState: CartState = {
 
 export type CartAction =
   | { type: "started"; key: string }
+  | { type: "removalStarted" | "removalEnded"; variantId: string }
   | {
       type: "applied";
       seq: number;
@@ -87,10 +91,19 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
     case "started":
       return { ...state, busy: [...state.busy, action.key] };
+    case "removalStarted":
+      return { ...state, removing: [...state.removing, action.variantId] };
+    case "removalEnded":
+      return { ...state, removing: withoutOne(state.removing, action.variantId) };
     case "released":
       return { ...state, busy: withoutOne(state.busy, action.key) };
     case "identityChanged":
-      return { ...initialCartState, busy: state.busy, appliedSeq: state.appliedSeq };
+      return {
+        ...initialCartState,
+        busy: state.busy,
+        removing: state.removing,
+        appliedSeq: state.appliedSeq,
+      };
     case "dismissed":
       return state.failure === null && state.announcement === null
         ? state
@@ -131,6 +144,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
 export type CartOutcome =
   { status: "ok"; cart: Cart; previousIdentity?: true } | { status: "failed"; failure: Failure };
 
+type CartApplication = Extract<CartAction, { type: "applied" }>;
+
 type CartClient = Pick<
   StoreClient,
   | "getCart"
@@ -157,6 +172,17 @@ export interface CartStoreOptions {
 
 export interface CartStore {
   getState(): CartState;
+  /** Changes at the start of an identity refresh, including while its read is still pending. */
+  getIdentityVersion(): number;
+  /** Changes on ordinary writes to this variant and resets when all pending removals are invalidated. */
+  getUndoVersion(variantId: string): number;
+  beginRemoval(variantId: string): boolean;
+  endRemoval(variantId: string): void;
+  restoreRemovedLine(
+    variantId: string,
+    quantity: number,
+    canRestore: () => boolean,
+  ): Promise<CartOutcome | undefined>;
   subscribe(listener: () => void): () => void;
   /** Reads the cart once (idempotent) and starts following cart-changed events from other publishers. */
   start(): void;
@@ -214,6 +240,39 @@ function validQuantity(quantity: number): boolean {
   );
 }
 
+export function nextCartChange(store: CartStore): Promise<void> {
+  return new Promise((resolve) => {
+    const unsubscribe = store.subscribe(() => {
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
+type UnappliedQuantity = { quantity: number; confirmedAt: number };
+type LineChange = { variantId: string; nextQuantity: (previous: number) => number };
+
+function matchesExpectedQuantities(
+  cart: Cart,
+  baseline: Cart,
+  localChanges: ReadonlyMap<string, UnappliedQuantity>,
+  lineChange?: LineChange,
+): boolean {
+  const expected = new Map(baseline.lines.map((line) => [line.variantId, line.quantity]));
+  if (lineChange !== undefined) {
+    const { variantId, nextQuantity } = lineChange;
+    const next = nextQuantity(expected.get(variantId) ?? 0);
+    if (next === 0) expected.delete(variantId);
+    else expected.set(variantId, next);
+  }
+  for (const { variantId, quantity } of cart.lines) {
+    if (expected.get(variantId) !== quantity && localChanges.get(variantId)?.quantity !== quantity)
+      return false;
+    expected.delete(variantId);
+  }
+  return [...expected.keys()].every((variantId) => localChanges.get(variantId)?.quantity === 0);
+}
+
 export function createCartStore(options: CartStoreOptions): CartStore {
   const { client, locale, events } = options;
   const call = { locale, fetchOptions: NO_STORE };
@@ -221,12 +280,16 @@ export function createCartStore(options: CartStoreOptions): CartStore {
   let lastSeq = 0;
   /** Requests numbered below it belong to the previous identity (`refreshIdentity`). */
   let identitySeq = 0;
+  let latestWriteSeq = 0;
   /** The number of the newest applied `writeExtension` answer. */
   let appliedExtensionSeq = 0;
   let started = false;
   let stopListening: (() => void) | null = null;
   let publishing = false;
   const listeners = new Set<() => void>();
+  const variantWrites = new Map<string, number>();
+  const unappliedQuantities = new Map<string, UnappliedQuantity>();
+  const hasPendingWrite = () => state.busy.some((key) => key !== LOAD_BUSY_KEY);
 
   function dispatch(action: CartAction): void {
     const next = cartReducer(state, action);
@@ -245,6 +308,36 @@ export function createCartStore(options: CartStoreOptions): CartStore {
     }
   }
 
+  function applyAnswer(action: CartApplication, read: boolean, lineChange?: LineChange): boolean {
+    if (action.seq <= state.appliedSeq) {
+      dispatch({ type: "released", key: action.key });
+      return false;
+    }
+    // Check reads and writes before publishing: a write explains only the expected change to its own line.
+    // Out-of-order overlapping removals can show a removed line again and lose both Undos rather than risk a restore.
+    if (hasUnexpectedQuantities(action.cart, lineChange)) {
+      variantWrites.clear();
+      unappliedQuantities.clear();
+    } else if (read) {
+      // A read already in flight when the write was confirmed may still show the old quantities.
+      for (const [variantId, change] of unappliedQuantities) {
+        if (action.seq > change.confirmedAt) unappliedQuantities.delete(variantId);
+      }
+    }
+    dispatch(action);
+    if (state.appliedSeq !== action.seq) return false;
+    if (action.key === EXTENSION_BUSY_KEY) appliedExtensionSeq = action.seq;
+    publish(action.cart);
+    return true;
+  }
+
+  function hasUnexpectedQuantities(cart: Cart, lineChange?: LineChange): boolean {
+    return (
+      state.cart !== null &&
+      !matchesExpectedQuantities(cart, state.cart, unappliedQuantities, lineChange)
+    );
+  }
+
   /**
    * One numbered request. `reportFailure` false keeps a failure out of the shared state (the caller shows it). The answer is
    * applied only when its number beats the applied one; only an applied answer is published.
@@ -254,8 +347,21 @@ export function createCartStore(options: CartStoreOptions): CartStore {
     announcement: CartAnnouncement | null,
     request: () => Promise<StoreResult<Cart>>,
     reportFailure: boolean,
+    options?: {
+      undo?: boolean;
+      acceptCart?: () => boolean;
+      nextQuantity?: LineChange["nextQuantity"];
+    },
   ): Promise<CartOutcome> {
     const seq = (lastSeq += 1);
+    const write = key !== LOAD_BUSY_KEY;
+    const startedDuringWrite = !write && hasPendingWrite();
+    if (write) {
+      latestWriteSeq = seq;
+      if (!options?.undo && key !== CART_BUSY_KEY && key !== EXTENSION_BUSY_KEY) {
+        variantWrites.set(key, seq);
+      }
+    }
     dispatch({ type: "started", key });
     let result: StoreResult<Cart>;
     try {
@@ -283,20 +389,60 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         dispatch({ type: "released", key });
         return outcome.status === "ok" ? { ...outcome, previousIdentity: true } : outcome;
       }
-      dispatch({
-        type: "applied",
-        seq,
-        key,
-        cart,
-        announcement: result.ok ? announcement : null,
-        // A 409 with a fresh cart is both: the cart replaces the state and the reason is still shown.
-        failure: reportFailure ? failure : null,
-        extensionWrite: key === EXTENSION_BUSY_KEY && result.ok,
-      });
-      if (state.appliedSeq === seq) {
-        if (key === EXTENSION_BUSY_KEY) appliedExtensionSeq = seq;
-        publish(cart);
-      } else if (supersededByExtensionWrite(key, seq)) {
+      if (seq > state.appliedSeq && options?.acceptCart?.() === false) {
+        dispatch({ type: "released", key });
+        return outcome;
+      }
+      if (
+        !write &&
+        seq > state.appliedSeq &&
+        (startedDuringWrite || latestWriteSeq > seq) &&
+        variantWrites.size > 0 &&
+        hasUnexpectedQuantities(cart)
+      ) {
+        // A read overlapping a write can see either side of that write. Consult a fresh snapshot once it settles.
+        try {
+          while (hasPendingWrite() && seq > state.appliedSeq && !ofPreviousIdentity(seq)) {
+            await nextCartChange(store);
+          }
+          if (ofPreviousIdentity(seq))
+            return outcome.status === "ok" ? { ...outcome, previousIdentity: true } : outcome;
+          if (seq > state.appliedSeq)
+            return run(key, announcement, request, reportFailure, options);
+          return outcome;
+        } finally {
+          dispatch({ type: "released", key });
+        }
+      }
+      if (write && result.ok && key !== EXTENSION_BUSY_KEY && key !== CART_BUSY_KEY) {
+        if (seq <= state.appliedSeq) {
+          // A dropped write can explain a change to its own line on the reconciliation read, not to other lines.
+          unappliedQuantities.set(key, {
+            quantity: cart.lines.find((line) => line.variantId === key)?.quantity ?? 0,
+            confirmedAt: lastSeq,
+          });
+        } else {
+          unappliedQuantities.delete(key);
+        }
+      }
+      const applied = applyAnswer(
+        {
+          type: "applied",
+          seq,
+          key,
+          cart,
+          announcement: result.ok ? announcement : null,
+          // A 409 with a fresh cart is both: the cart replaces the state and the reason is still shown.
+          failure: reportFailure ? failure : null,
+          extensionWrite: key === EXTENSION_BUSY_KEY && result.ok,
+        },
+        !write || announcement === "cleared",
+        result.ok && options?.nextQuantity !== undefined
+          ? { variantId: key, nextQuantity: options.nextQuantity }
+          : undefined,
+      );
+      if (!applied && ((write && result.ok) || supersededByExtensionWrite(key, seq))) {
+        // A newer response may have been produced before this write committed.
         void store.refresh();
       }
       return outcome;
@@ -326,9 +472,57 @@ export function createCartStore(options: CartStoreOptions): CartStore {
   }
 
   const invalidQuantity = () => clientFailure("errors.field.invalid_quantity");
+  const readCart = (reportFailure: boolean, acceptCart?: () => boolean) =>
+    run(LOAD_BUSY_KEY, null, () => client.getCart(call), reportFailure, { acceptCart });
+
+  function addLine(variantId: string, quantity: number, undo = false): Promise<CartOutcome> {
+    if (!validQuantity(quantity)) return Promise.resolve(refuse(invalidQuantity(), false));
+    return run(
+      variantId,
+      "updated",
+      () => client.addCartItem({ variantId, quantity }, call),
+      false,
+      {
+        undo,
+        nextQuantity: (previous) => previous + quantity,
+      },
+    );
+  }
 
   const store: CartStore = {
     getState: () => state,
+    getIdentityVersion: () => identitySeq,
+    getUndoVersion: (variantId) => variantWrites.get(variantId) ?? 0,
+    beginRemoval(variantId) {
+      if (state.removing.includes(variantId)) return false;
+      dispatch({ type: "removalStarted", variantId });
+      return true;
+    },
+    endRemoval: (variantId) => dispatch({ type: "removalEnded", variantId }),
+    async restoreRemovedLine(variantId, quantity, canRestore) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        while (canRestore() && (state.busy.length > 0 || state.removing.length > 0)) {
+          await nextCartChange(store);
+        }
+        if (!canRestore()) return undefined;
+        const writeSeq = latestWriteSeq;
+        const interrupted = () => latestWriteSeq !== writeSeq || state.removing.length > 0;
+        const readSeq = lastSeq + 1;
+        const fresh = await readCart(false, () => canRestore() && !interrupted());
+        if (!canRestore()) return undefined;
+        if (interrupted() || state.appliedSeq > readSeq || state.busy.includes(LOAD_BUSY_KEY))
+          continue;
+        if (fresh.status === "failed") return fresh;
+        // The additive POST cannot check the quantities atomically with the restore.
+        if (
+          state.appliedSeq !== readSeq ||
+          fresh.cart.lines.some((line) => line.variantId === variantId)
+        )
+          return undefined;
+        return addLine(variantId, quantity, true);
+      }
+      return undefined;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -351,21 +545,15 @@ export function createCartStore(options: CartStoreOptions): CartStore {
       stopListening?.();
       stopListening = null;
     },
-    refresh: () => run(LOAD_BUSY_KEY, null, () => client.getCart(call), true),
+    refresh: () => readCart(true),
     refreshIdentity() {
-      identitySeq = lastSeq + 1;
+      identitySeq = ++lastSeq;
+      variantWrites.clear();
+      unappliedQuantities.clear();
       dispatch({ type: "identityChanged" });
       return store.refresh();
     },
-    add(variantId, quantity) {
-      if (!validQuantity(quantity)) return Promise.resolve(refuse(invalidQuantity(), false));
-      return run(
-        variantId,
-        "updated",
-        () => client.addCartItem({ variantId, quantity }, call),
-        false,
-      );
-    },
+    add: addLine,
     setQuantity(variantId, quantity, options) {
       const report = options?.reportFailure ?? true;
       if (!validQuantity(quantity)) return Promise.resolve(refuse(invalidQuantity(), report));
@@ -374,12 +562,17 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         "updated",
         () => client.setCartItemQuantity(variantId, { quantity }, call),
         report,
+        { nextQuantity: () => quantity },
       );
     },
     remove: (variantId) =>
-      run(variantId, "removed", () => client.removeCartItem(variantId, call), true),
-    clear: () =>
-      run(
+      run(variantId, "removed", () => client.removeCartItem(variantId, call), true, {
+        nextQuantity: () => 0,
+      }),
+    clear() {
+      variantWrites.clear();
+      unappliedQuantities.clear();
+      return run(
         CART_BUSY_KEY,
         "cleared",
         async () => {
@@ -387,7 +580,8 @@ export function createCartStore(options: CartStoreOptions): CartStore {
           return cleared.ok ? client.getCart(call) : cleared;
         },
         true,
-      ),
+      );
+    },
     acknowledge: () => run(CART_BUSY_KEY, "acknowledged", () => client.acknowledgeCart(call), true),
     async writeExtension(request) {
       const outcome = await run(
@@ -396,13 +590,15 @@ export function createCartStore(options: CartStoreOptions): CartStore {
         () => request({ locale, fetchOptions: NO_STORE }),
         false,
       );
-      if (outcome.status === "ok" && state.cart !== outcome.cart) void store.refresh();
+      if (outcome.status === "ok" && outcome.previousIdentity) void store.refresh();
       return outcome;
     },
     applyCart(cart) {
       const seq = (lastSeq += 1);
-      dispatch({ type: "applied", seq, key: APPLY_KEY, cart, announcement: null, failure: null });
-      if (state.appliedSeq === seq) publish(cart);
+      applyAnswer(
+        { type: "applied", seq, key: APPLY_KEY, cart, announcement: null, failure: null },
+        true,
+      );
     },
     dismissFailure: () => dispatch({ type: "dismissed" }),
   };

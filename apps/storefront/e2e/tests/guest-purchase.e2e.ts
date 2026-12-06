@@ -2,11 +2,13 @@ import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import {
   chooseOptions,
   fillCheckoutForm,
+  openCheckoutSection,
   orderNumberOnPage,
   rowValue,
   tokenOf,
   waitForHydration,
 } from "../support/flows.ts";
+import { stubUnavailablePayment } from "../support/payment-pages.ts";
 
 test("a guest buys a T-shirt from the home page and manages the order through its private link", async ({
   page,
@@ -49,18 +51,23 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await expect(line).toContainText("Color: White");
   await expect(line).toContainText("Size: M");
 
-  await page.getByRole("link", { name: "Checkout" }).click();
+  await page.getByRole("link", { name: "Go to checkout", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   // The cart ships, so the address is asked for.
-  await expect(page.getByRole("heading", { name: "Shipping address" })).toBeVisible();
+  await expect(page.getByLabel("Street and house number", { exact: true })).toBeAttached();
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "guest") });
-  await expect(page.getByRole("region", { name: "Payment", exact: true })).toContainText(
+  await openCheckoutSection(page, "Delivery");
+  await expect(page.getByRole("heading", { name: "Shipping address" })).toBeVisible();
+  await openCheckoutSection(page, "Payment");
+  await expect(page.getByRole("region", { name: /^(?:\d+\. )?Payment$/ })).toContainText(
     "Test payment provider (test only)",
   );
   const placement = page.waitForRequest(
     (request) =>
       request.method() === "POST" && new URL(request.url()).pathname === "/store/checkout",
   );
+  // Browser-level refusal keeps the order eligible for the real method-change assertions below.
+  await stubUnavailablePayment(page);
   await page.getByRole("button", { name: "Place the order" }).click();
   expect((await placement).postDataJSON()).toMatchObject({ paymentMethod: "fake" });
 
@@ -69,6 +76,9 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   const link = page.url();
   const token = tokenOf(link);
   const number = await orderNumberOnPage(page);
+  await expect(page.locator("#order-payment-message")).toContainText(
+    "Online payment is not available",
+  );
   await expect(page).toHaveURL(new RegExp(`/en/order/${number}#t=`));
   await expect(page.getByText("Awaiting payment", { exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Items of the order" })).toContainText(

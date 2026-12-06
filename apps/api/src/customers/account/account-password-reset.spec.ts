@@ -539,13 +539,18 @@ describe("customer password reset (ADR 0031 decision 10)", () => {
     it("allows 10 confirmations per client address in 10 minutes (shared with verify-email), then 429", async () => {
       const limited = await AccountEmailWorld.start();
       try {
+        const account = await limited.customer();
+        const cookie = await customerLoginCookie(limited.baseUrl, account.email, account.password);
         for (let attempt = 0; attempt < 5; attempt += 1) {
           expect((await limited.confirmReset("B".repeat(43))).status).toBe(400);
-          expect((await limited.verify("C".repeat(43))).status).toBe(400);
+          expect((await limited.verify("C".repeat(43), cookie)).status).toBe(400);
         }
         const refused = await limited.confirmReset("B".repeat(43));
         expect(refused.status).toBe(429);
-        expect((await limited.verify("C".repeat(43))).status).toBe(429);
+        expect(
+          (await limited.post("/store/account/verify-email", { token: "C".repeat(43) })).status,
+        ).toBe(401);
+        expect((await limited.verify("C".repeat(43), cookie)).status).toBe(429);
       } finally {
         await limited.stop();
       }

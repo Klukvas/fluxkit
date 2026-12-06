@@ -1,10 +1,10 @@
-import { Button } from "@fluxkit/ui";
+import { Button, createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { FormEvent } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
 import { messagesByLocale } from "../messages";
-import { createTranslator } from "@fluxkit/ui";
+import { pickClientMessages } from "../lib/client-messages";
 import { checkoutPaymentContext } from "../lib/checkout-payment";
 import { initialPaymentMethodsState, type PaymentMethodsState } from "../lib/payment-methods-store";
 import { initialCartState, type CartState } from "../lib/cart-store";
@@ -14,7 +14,14 @@ import { initialCheckoutState, type CheckoutState } from "../lib/checkout-store"
 import { clientFailure, failureFromResult } from "../lib/failure";
 import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
-import { CheckoutPageView, phoneTypingValue, type CheckoutPageViewProps } from "./checkout-page";
+import { CheckoutPage, CheckoutPageView, type CheckoutPageViewProps } from "./checkout-page";
+import { I18nProvider } from "./i18n-provider";
+import { SessionProvider } from "./session-provider";
+import * as formModule from "./use-form";
+import * as checkoutModule from "../lib/checkout-store";
+import { phoneFailure, phonePlaceholder } from "../lib/phone";
+import { CheckoutSummary } from "./checkout-summary";
+import { CheckoutSection } from "./checkout-section";
 import {
   findElements,
   leftoverText,
@@ -22,6 +29,8 @@ import {
   textAttributes,
   textOf,
 } from "./test-helpers";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 const { uk, en } = messagesByLocale;
 
@@ -115,11 +124,14 @@ function props(overrides: Partial<CheckoutPageViewProps> = {}): CheckoutPageView
 
 /** Data in the markup (amounts formatted by Intl, the country name from Intl.DisplayNames), not text of the template. */
 function withoutData(html: string): string {
-  let rest = html;
+  // Phone picker labels/flags/dial codes are library/Intl data; exclude only that control and its display.
+  let rest = html
+    .replace(/<select[^>]*id="[^"]*phone-country"[\s\S]*?<\/select>/g, "")
+    .replace(/<span aria-hidden="true">[\p{Regional_Indicator} ]+\+\d+<\/span>/gu, "");
   for (const amount of [1000, 2000, 4321]) {
     rest = rest.split(formatMoney({ amount, currency: "UAH" }, 2, "uk")).join(" ");
   }
-  return rest.split("Україна").join(" ");
+  return rest.split("Україна").join(" ").replaceAll("+380", " ");
 }
 
 const render = (overrides: Partial<CheckoutPageViewProps> = {}) =>
@@ -155,12 +167,18 @@ describe("checkout page: states of the cart", () => {
     expect(render({ cartState })).not.toContain("§demo.checkout");
   });
 
-  it("shows a busy skeleton while the cart loads, with one h1", () => {
+  it("matches the three section headers and responsive summary while the cart loads", () => {
     const html = render({ cartState: initialCartState });
-    expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("§checkout.loading");
+    expect(html).toContain('class="grid gap-8 lg:grid-cols-3" aria-busy="true"');
+    expect(html).toContain('class="flex flex-col gap-4 lg:col-start-3 lg:row-start-1"');
+    expect(html).toContain(
+      'class="flex flex-col gap-6 lg:col-span-2 lg:col-start-1 lg:row-start-1"',
+    );
+    expect(html.match(/size-8 shrink-0 rounded-full/g)).toHaveLength(3);
+    expect(html).toMatch(/<span class="sr-only" role="status">§checkout\.loading<\/span>/);
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).not.toContain("<form");
+    expect(html).not.toContain("animate-spin");
   });
 
   it("shows a retry when the cart could not be read", () => {
@@ -206,6 +224,13 @@ describe("checkout page: the form", () => {
     }
     expect(tagOf(html, "checkout-email")).toContain('type="email"');
     expect(tagOf(html, "checkout-phone")).toContain('type="tel"');
+    expect(tagOf(html, "checkout-phone")).toContain('placeholder="(__) ___-__-__"');
+    expect(tagOf(html, "checkout-phone")).not.toContain("aria-describedby=");
+    expect(tagOf(html, "checkout-phone-country")).toContain(
+      'aria-label="§checkout.field.phone.country"',
+    );
+    expect(html).toContain("🇺🇦 +380</span>");
+
     expect(html).toContain("<form");
     expect(html).toContain("noValidate");
   });
@@ -395,6 +420,7 @@ describe("checkout page: blocks and confirmations", () => {
     const [ok] = findElements(
       element,
       (node) => node.type === Button && textOf(node.props.children as never) === "§cart.banner.ok",
+      [CheckoutSummary],
     );
     (ok?.props.onClick as () => void)();
     expect(onAcknowledge).toHaveBeenCalledTimes(1);
@@ -411,6 +437,7 @@ describe("checkout page: blocks and confirmations", () => {
       element,
       (node) =>
         node.type === Button && textOf(node.props.children as never) === "§checkout.confirm.button",
+      [CheckoutSummary],
     );
     (confirm?.props.onClick as () => void)();
     expect(onConfirmTotal).toHaveBeenCalledTimes(1);
@@ -576,7 +603,10 @@ describe("checkout page: money and text", () => {
     ] satisfies Partial<CheckoutPageViewProps>[]) {
       const html = render(overrides);
       expect(leftoverText(withoutData(html))).toBe("");
-      for (const attribute of textAttributes(html)) expect(leftoverText(attribute)).toBe("");
+      for (const attribute of textAttributes(html))
+        expect(
+          leftoverText(attribute.replace(phonePlaceholder(checkoutConfig.phoneDefaultCountry), "")),
+        ).toBe("");
       expect(html.match(/<h1/g)).toHaveLength(1);
     }
     const headings = [...render().matchAll(/<h([1-6])/g)].map((match) => Number(match[1]));
@@ -592,12 +622,18 @@ describe("checkout page: money and text", () => {
       ["en", en],
     ] as const) {
       const html = renderToStaticMarkup(
-        <CheckoutPageView {...props({ t: createTranslator(messages, locale), locale })} />,
+        <CheckoutPageView
+          {...props({ t: createTranslator(pickClientMessages(messages), locale), locale })}
+        />,
       );
       expect(html).toContain(messages["checkout.submit"]);
       const stock = renderToStaticMarkup(
         <CheckoutPageView
-          {...props({ t: createTranslator(messages, locale), locale, cartState: ready(stockCart) })}
+          {...props({
+            t: createTranslator(pickClientMessages(messages), locale),
+            locale,
+            cartState: ready(stockCart),
+          })}
         />,
       );
       expect(stock).toContain(messages["checkout.stock.title"]);
@@ -606,27 +642,178 @@ describe("checkout page: money and text", () => {
   });
 });
 
-describe("phone field while typing (national format, caret never fights the shopper)", () => {
-  it("formats when a digit is added at the end", () => {
-    expect(phoneTypingValue("050123456", { value: "0501234567", selectionStart: 10 })).toBe(
-      "050 123 4567",
-    );
-    expect(phoneTypingValue("050 123 456", { value: "050 123 4567", selectionStart: 12 })).toBe(
-      "050 123 4567",
-    );
+describe("checkout accordion markup", () => {
+  it("exposes the automatic opening signal only after the section choice settles", () => {
+    expect(render()).not.toContain("data-sections-ready");
+    expect(render({ sectionsSettled: false })).not.toContain("data-sections-ready");
+    expect(render({ sectionsSettled: true })).toMatch(/<form[^>]*data-sections-ready="true"/);
   });
 
-  it("formats a paste that replaced the whole text (review m2 of PR 211)", () => {
-    expect(phoneTypingValue("050 999", { value: "0501234567", selectionStart: 10 })).toBe(
-      "050 123 4567",
-    );
+  it("keeps exactly one panel open, with labelled regions and hidden mounted content", () => {
+    const html = render();
+    const headers = [
+      ...html.matchAll(
+        /<button[^>]*id="checkout-section-(contact|delivery|payment)-header"[^>]*>/g,
+      ),
+    ].map((match) => match[0]);
+    expect(headers).toHaveLength(3);
+    expect(headers.filter((header) => header.includes('aria-expanded="true"'))).toHaveLength(1);
+    for (const id of ["contact", "delivery", "payment"]) {
+      const header = headers.find((tag) => tag.includes(`checkout-section-${id}-header`));
+      expect(header).toContain(`aria-controls="checkout-section-${id}-content"`);
+      expect(html).toMatch(
+        new RegExp(
+          `<div id="checkout-section-${id}-content" role="region" aria-labelledby="checkout-section-${id}-header"[^>]*${id === "contact" ? ">" : "hidden"}`,
+        ),
+      );
+      expect(header).toContain('aria-disabled="true"'); // open Contact cannot collapse; later sections are locked
+      expect(header).toContain("min-h-11");
+    }
+    expect(tagOf(html, "checkout-shippingAddress-city")).toContain('name="shippingAddress.city"');
+    expect(html).toContain('id="checkout-section-delivery-locked" class="sr-only"');
+    expect(html).not.toContain('id="checkout-section-delivery-summary"');
+    expect(headers[1]).toContain('aria-describedby="checkout-section-delivery-locked"');
   });
-
-  it("keeps the text as typed while deleting (a space can be removed) or editing in the middle", () => {
-    expect(phoneTypingValue("050 123 4567", { value: "050 123 456", selectionStart: 11 })).toBe(
-      "050 123 456",
+  it("includes visible Edit in a reachable closed header's name and describes it with its summary", () => {
+    const values = {
+      ...initialCheckoutValues(checkoutConfig),
+      email: "olena@example.test",
+      phone: "(50) 123-45-67",
+      firstName: "Olena",
+      lastName: "Shevchenko",
+      "shippingAddress.city": "Kyiv",
+      "shippingAddress.line1": "Street 1",
+    };
+    const html = render({
+      values,
+      openSection: "payment",
+      t: createTranslator(en, "en"),
+      locale: "en",
+    });
+    expect(html).toMatch(
+      /id="checkout-section-contact-header"[^>]*aria-describedby="checkout-section-contact-summary"[^>]*>[\s\S]*?<span[^>]*>Contact details<\/span><span[^>]*>Edit<\/span>/,
     );
-    expect(phoneTypingValue("050 123", { value: "050123", selectionStart: 3 })).toBe("050123");
-    expect(phoneTypingValue("050 123", { value: "0590 123", selectionStart: 3 })).toBe("0590 123");
+    expect(html).toContain("Olena Shevchenko, +380 (50) 123-45-67, olena@example.test");
+    expect(html).toContain("Street 1, Kyiv");
+    expect(html).toMatch(/id="checkout-section-payment-header" aria-expanded="true"/);
+    expect(html).not.toContain('id="checkout-section-payment-locked"');
+  });
+  it("renders loading and incomplete summaries, with attention only for entered values", () => {
+    const blank = render({ openSection: "payment" });
+    expect(blank).toContain("§checkout.section.notFilled");
+    const attention = render({
+      openSection: "payment",
+      values: { ...initialCheckoutValues(checkoutConfig), phone: "123" },
+    });
+    expect(attention).toMatch(/text-warning[^>]*>§checkout.section.attention/);
+    const loading = render({ shipping: { ...noMethods, pending: true } });
+    expect(loading).toContain("§checkout.shipping.loading");
+    expect(loading).not.toMatch(/text-warning[^>]*>§checkout.section.attention/);
+  });
+  it("numbers shown sections consecutively, checks completed badges and names the actual Continue destination", () => {
+    const values = {
+      ...initialCheckoutValues(checkoutConfig),
+      email: "shopper@example.test",
+      phone: "(50) 123-45-67",
+      firstName: "Olena",
+      lastName: "Shopper",
+      "shippingAddress.city": "Kyiv",
+      "shippingAddress.line1": "Street 1",
+    };
+    const real = createTranslator(en, "en");
+    const complete = render({ values, t: real, locale: "en" });
+    expect(complete).toContain("Continue to payment"); // completed Delivery is skipped
+    expect(complete).not.toContain("Continue to delivery");
+    const digital = render({
+      values,
+      t: real,
+      locale: "en",
+      openSection: "payment",
+      cartState: ready(cartOf([cartLine("a")], { requiresShipping: false })),
+    });
+    expect(digital).toContain(
+      '<span class="sr-only">2. </span><span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3"><span>Payment</span>',
+    );
+    expect(digital).not.toContain("checkout-section-delivery-header");
+    expect(digital).toContain('<path d="m5 12 4 4 10-10"');
+    const prompt = complete.indexOf(real("checkout.signInPrompt"));
+    expect(prompt).toBeGreaterThan(complete.indexOf("<form"));
+    expect(prompt).toBeLessThan(complete.indexOf('id="checkout-section-contact-header"'));
+    expect(complete).toContain("grid gap-4 sm:grid-cols-2");
+  });
+  it("disables headers and Continue while pending, and describes a loading Delivery Continue", () => {
+    const html = render({ pending: true });
+    expect(
+      [...html.matchAll(/<button[^>]*id="checkout-section-\w+-header"[^>]*>/g)].every((match) =>
+        match[0].includes('disabled=""'),
+      ),
+    ).toBe(true);
+    const view = CheckoutPageView(
+      props({ openSection: "delivery", shipping: { ...noMethods, pending: true } }),
+    );
+    const continues = findElements(
+      view,
+      (node) =>
+        node.type === Button &&
+        textOf(node.props.children as never).startsWith("§checkout.section.continue."),
+      [CheckoutSection],
+    );
+    const delivery = continues.find(
+      (node) => node.props["aria-describedby"] === "checkout-section-delivery-loading",
+    );
+    expect(delivery?.props.disabled).toBe(true);
+    expect(delivery?.props["aria-disabled"]).toBe(true);
+  });
+});
+
+describe("checkout phone controller", () => {
+  afterEach(() => vi.restoreAllMocks());
+  it.each([
+    ["(50) 123-45-67", "+380501234567"],
+    ["+48 512 345 678", "+48512345678"],
+    ["+49 151 12345678", "+4915112345678"],
+    ["+1 (202) 555-0100", "+12025550100"],
+  ])("validates and sends the field entry %s as E.164", async (phone, e164) => {
+    const submit = vi.fn<ReturnType<typeof formModule.useForm>["submit"]>();
+    const setValue = vi.fn();
+    const dismissFieldError = vi.fn();
+    const place = vi.fn().mockResolvedValue({ kind: "cartEmpty", href: "/en/cart" });
+    const originalForm = formModule.useForm;
+    const originalCheckout = checkoutModule.createCheckoutStore;
+    vi.spyOn(formModule, "useForm").mockImplementation((options) => ({
+      ...originalForm(options),
+      failure: phoneFailure("phone", "too_short"),
+      submit,
+      setValue,
+      dismissFieldError,
+    }));
+    vi.spyOn(checkoutModule, "createCheckoutStore").mockImplementation((options) => ({
+      ...originalCheckout(options),
+      submit: place,
+    }));
+    let view = <CheckoutPageView {...props()} />;
+    function Probe() {
+      view = CheckoutPage({ exponent: 2 });
+      return null;
+    }
+    renderToStaticMarkup(
+      <I18nProvider locale="en" messages={pickClientMessages(en)}>
+        <SessionProvider locale="en" children={<Probe />} />
+      </I18nProvider>,
+    );
+    const controller = view.props;
+    controller.onValueChange("phone", phone);
+    expect(dismissFieldError).toHaveBeenCalledWith("phone");
+    controller.onSubmit({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>);
+    const config = submit.mock.calls[0]?.[1];
+    if (config === undefined) throw new Error("Missing checkout submit configuration");
+    const values = { ...initialCheckoutValues(checkoutConfig), phone };
+    expect(config.required).toContain("phone");
+    expect(config.check?.({ ...values, phone: "" })).toBeNull();
+    expect(config.check?.(values)).toBeNull();
+    expect(await config.run(values)).toBeNull();
+    expect(place).toHaveBeenCalledWith(expect.objectContaining({ phone: e164 }), {
+      signedIn: false,
+    });
   });
 });

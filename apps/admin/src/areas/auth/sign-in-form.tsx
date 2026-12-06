@@ -1,4 +1,4 @@
-import { Alert, Button, Field, Input, type Translator } from "@fluxkit/ui";
+import { Alert, Button, Field, Input, PasswordInput, type Translator } from "@fluxkit/ui";
 import { useRef, useState, type FormEvent, type Ref } from "react";
 import { describeFailure, type MessageDescriptor } from "../../lib/problem-messages";
 import { createSingleFlight } from "../../lib/single-flight";
@@ -87,10 +87,11 @@ export function SignInFormView({
       </Field>
       <Field id={`${idPrefix}-password`} label={t("auth.login.password")} required>
         {(control) => (
-          <Input
+          <PasswordInput
             {...control}
             ref={passwordRef}
-            type="password"
+            showLabel={t("common.password.show")}
+            hideLabel={t("common.password.hide")}
             name="password"
             autoComplete="current-password"
             maxLength={1024}
