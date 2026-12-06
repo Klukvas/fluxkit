@@ -49,7 +49,17 @@ for (const width of [360, 375, 390, 768, 1024, 1280]) {
         expect(await page.evaluate(() => history.scrollRestoration)).toBe("auto");
         if (run === "warm reload") break;
 
-        await page.mouse.wheel(0, 3000);
+        // Scroll a below-the-fold home section near the viewport top, so every overlay leaves an anchor in view.
+        const delta = await page.evaluate(() => {
+          const sections = [...document.querySelectorAll("main [data-home-section-id]")];
+          const below = sections
+            .map((section) => section.getBoundingClientRect().top + window.scrollY)
+            .filter((top) => top > window.innerHeight);
+          const target = below[0];
+          if (target === undefined) throw new Error("No home section below the first screen");
+          return target - window.scrollY - 80;
+        });
+        await page.mouse.wheel(0, delta);
         await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
         // Let wheel scrolling and entry updates settle before reloading; no scroll reset or init-script scroll emulation.
         await page.waitForTimeout(800);
