@@ -437,7 +437,6 @@ describe("the guest order page on the server", () => {
     const messages = Object.fromEntries(Object.keys(uk).map((key) => [key, `§${key}`]));
     const html = renderToStaticMarkup(
       <SiteShell
-        themeMode="light"
         locale="uk"
         messages={messages}
         t={t}
@@ -487,7 +486,7 @@ describe("AccountOrdersView", () => {
       />,
     );
     expect(html).toContain('href="/uk/account/orders/AAAA-0001"');
-    expect(html).toContain("§order.status.paid");
+    expect(html).toContain('text-success">§order.status.paid</span>');
     expect(html).toContain("§account.orders.items:3");
     expect(html).toContain("§account.orders.total");
     expect(html).toContain('href="/uk/account/orders?page=3"');
@@ -505,8 +504,9 @@ describe("AccountOrdersView", () => {
             items: [
               { ...summary, status: "awaiting_payment", paymentMethod: "cod" },
               { ...summary, number: "AAAA-0002", status: "awaiting_payment", paymentMethod: null },
+              { ...summary, number: "AAAA-0003", status: "fulfilled_unpaid", paymentMethod: "cod" },
             ],
-            total: 2,
+            total: 3,
             limit: 24,
             offset: 0,
           },
@@ -519,8 +519,13 @@ describe("AccountOrdersView", () => {
         onRetry={vi.fn()}
       />,
     );
-    expect(html).toContain("§order.status.cod.awaiting_payment");
-    expect(html).toContain("§order.status.awaiting_payment");
+    expect(html).toContain('text-warning">§order.status.cod.awaiting_payment</span>');
+    expect(html).toContain('text-warning">§order.status.awaiting_payment</span>');
+    const unpaidOrder = anOrder({ status: "fulfilled_unpaid", paymentMethod: "cod" });
+    const detailHtml = renderToStaticMarkup(details(unpaidOrder));
+    const shippedBadge = 'text-warning">§order.status.cod.fulfilled_unpaid</span>';
+    expect(html).toContain(shippedBadge);
+    expect(detailHtml).toContain(shippedBadge);
   });
 
   it("has empty, out-of-range, loading and error states", () => {

@@ -150,7 +150,7 @@ jobs:
   client:
     name: Client build (${{ matrix.client }})
     needs: [clients-list, changes]
-    if: ${{ !cancelled() && needs.clients-list.result == 'success' && needs.clients-list.outputs.clients != '[]' && needs.changes.outputs.heavy != 'false' }}
+    if: ${{ !cancelled() && needs.clients-list.result == 'success' && needs.clients-list.outputs.clients != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -164,7 +164,7 @@ jobs:
       E2E_DATABASE_URL: postgres://fluxkit:ci-postgres@localhost:5432/fluxkit_e2e_test
     services:
       postgres:
-        image: postgres:17-alpine
+        image: ${{ needs.changes.outputs.heavy != 'false' && 'postgres:17-alpine' || '' }}
         env:
           POSTGRES_USER: fluxkit
           POSTGRES_PASSWORD: ci-postgres
@@ -173,26 +173,34 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U fluxkit -d fluxkit_e2e_test" --health-interval 5s --health-timeout 3s --health-retries 10
       redis:
-        image: redis:8-alpine
+        image: ${{ needs.changes.outputs.heavy != 'false' && 'redis:8-alpine' || '' }}
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       meilisearch:
-        image: getmeili/meilisearch:v1.55.0
+        image: ${{ needs.changes.outputs.heavy != 'false' && 'getmeili/meilisearch:v1.55.0' || '' }}
         env:
           MEILI_ENV: development
           MEILI_MASTER_KEY: ci-meili-master-key-0123456789
           MEILI_NO_ANALYTICS: "true"
         ports: ["7700:7700"]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Docs-only change, client build skipped
+        if: needs.changes.outputs.heavy == 'false'
+        run: echo "Only Markdown changed; client builds run on code changes and on every push to main."
+      - if: needs.changes.outputs.heavy != 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.changes.outputs.heavy != 'false'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: needs.changes.outputs.heavy != 'false'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Wait for Meilisearch
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm install --frozen-lockfile
+      - if: needs.changes.outputs.heavy != 'false'
+        name: Wait for Meilisearch
         run: |
           for _ in $(seq 1 60); do
             curl -fsS "$MEILI_URL/health" && exit 0
@@ -200,36 +208,50 @@ jobs:
           done
           echo "Meilisearch did not become healthy" >&2
           exit 1
-      - name: Create the unit-test database (separate from e2e)
+      - if: needs.changes.outputs.heavy != 'false'
+        name: Create the unit-test database (separate from e2e)
         env:
           PGPASSWORD: ci-postgres
         run: psql -h localhost -U fluxkit -d postgres -c 'CREATE DATABASE fluxkit_test'
-      - run: pnpm client:apply
-      - run: rm -rf clients
-      - run: pnpm build
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm check:boundaries
-      - run: pnpm --filter @fluxkit/theme test
-      - run: pnpm --filter @fluxkit/storefront test
-      - run: pnpm --filter @fluxkit/admin test
-      - run: pnpm --filter @fluxkit/seeds test
-      - run: pnpm notices
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm client:apply
+      - if: needs.changes.outputs.heavy != 'false'
+        run: rm -rf clients
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm build
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm lint
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm typecheck
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm check:boundaries
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/theme test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/storefront test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/admin test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm --filter @fluxkit/seeds test
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm notices
+      - if: always() && needs.changes.outputs.heavy != 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: third-party-notices-${{ matrix.client }}
           path: third-party/THIRD_PARTY_NOTICES.md
       # Chromium only, the browser revision that belongs to the pinned @playwright/test (no cache: a restored browser of
       # another revision would be a silent mismatch; the download is a few seconds). The admin suite pins the same
       # version, so this one browser serves both suites.
-      - name: Install Chromium
+      - if: needs.changes.outputs.heavy != 'false'
+        name: Install Chromium
         run: pnpm --filter @fluxkit/storefront exec playwright install --with-deps chromium
       # The storefront suite, then the admin suite, on the applied client tree (default run, no optional feature; the feature
       # runs stay in the template's `e2e-storefront` and `e2e-admin` jobs).
-      - run: pnpm test:e2e
+      - if: needs.changes.outputs.heavy != 'false'
+        run: pnpm test:e2e
       - name: Upload the Playwright report and traces
-        if: failure()
+        if: failure() && needs.changes.outputs.heavy != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.client }}

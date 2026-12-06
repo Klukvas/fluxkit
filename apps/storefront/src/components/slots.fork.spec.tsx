@@ -56,7 +56,6 @@ const footer = renderToStaticMarkup(
       locale={locale}
       t={t}
       year={2026}
-      themeMode="light"
       showThemeSwitch
       shopLinks={shopLinks}
       contacts={contacts}
@@ -68,7 +67,7 @@ const footer = renderToStaticMarkup(
 const header = renderToStaticMarkup(
   <I18nProvider locale={locale} messages={messages}>
     <SessionProvider locale={locale}>
-      <SiteHeader locale={locale} t={t} categories={[]} searchEnabled themeMode="light" />
+      <SiteHeader locale={locale} t={t} categories={[]} searchEnabled />
     </SessionProvider>
   </I18nProvider>,
 );

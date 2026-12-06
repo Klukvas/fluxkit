@@ -66,7 +66,7 @@ function renderHeader(): string {
     renderToStaticMarkup(
       <I18nProvider locale="uk" messages={sentinelMessages}>
         <SessionProvider locale="uk">
-          <SiteHeader locale="uk" t={t} categories={[]} searchEnabled themeMode="light" />
+          <SiteHeader locale="uk" t={t} categories={[]} searchEnabled />
         </SessionProvider>
       </I18nProvider>,
     ),
@@ -91,7 +91,6 @@ function renderFooter(): string {
           locale="uk"
           t={t}
           year={2026}
-          themeMode="light"
           showThemeSwitch
           // The template's footer leaves the switch to the template header's `theme` control (round 4).
           themeInHeader={headerHasThemeControl(headerConfig)}

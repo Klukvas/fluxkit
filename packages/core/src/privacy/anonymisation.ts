@@ -49,6 +49,7 @@ export const ORDER_COLUMNS_KEPT_ON_ANONYMISATION: readonly string[] = Object.fre
   "number",
   "status",
   "customer_id",
+  "customer_attached_at",
   "locale",
   "currency",
   "subtotal_amount",

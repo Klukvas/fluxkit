@@ -3,6 +3,7 @@ import type { Page, Route } from "@playwright/test";
 import type { StoreApi } from "../support/api.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
 import { fillCheckoutForm, orderNumberOnPage, tabTo, waitForHydration } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 const FAKE_LABEL = "Test payment provider (test only)";
 const DISCOVERY = "**/store/checkout/payment-methods";
@@ -161,7 +162,9 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
     expect(placements).toBe(1);
     await reselect.click();
     await expect(place(page)).toBeEnabled();
+    await stubProviderPages(page);
     await place(page).click();
+    await returnFromProvider(page);
     await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
     await orderNumberOnPage(page);
     expect(placements).toBe(2);

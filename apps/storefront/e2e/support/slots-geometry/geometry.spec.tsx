@@ -61,7 +61,6 @@ function footer(locale: Locale): string {
         locale={locale}
         t={t}
         year={2026}
-        themeMode="light"
         showThemeSwitch
         config={fourColumnFooter}
         contacts={contactsView({

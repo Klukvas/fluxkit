@@ -1,6 +1,6 @@
 import { Button, Container, Skeleton, Spinner, textStyles, type Translator } from "@fluxkit/ui";
 import Link from "next/link";
-import { linkButton } from "./styles";
+import { linkButton, secondaryLinkButton } from "./styles";
 
 /** Error state of a route. Shows the digest (a reference to the server log), never the error's own text. */
 export function ErrorView({
@@ -8,12 +8,15 @@ export function ErrorView({
   digest,
   homeHref,
   onRetry,
+  reloadHome = false,
 }: {
   t: Translator;
   digest: string | undefined;
   homeHref: string;
   onRetry: () => void;
+  reloadHome?: boolean;
 }) {
+  const HomeLink = reloadHome ? "a" : Link;
   return (
     <Container className="flex flex-col items-start gap-3 py-12">
       <h1 className={textStyles.pageTitleCompact}>{t("error.title")}</h1>
@@ -23,9 +26,9 @@ export function ErrorView({
       )}
       <div className="mt-2 flex flex-wrap gap-3">
         <Button onClick={onRetry}>{t("error.retry")}</Button>
-        <Link href={homeHref} className={linkButton}>
+        <HomeLink href={homeHref} className={secondaryLinkButton}>
           {t("error.home")}
-        </Link>
+        </HomeLink>
       </div>
     </Container>
   );

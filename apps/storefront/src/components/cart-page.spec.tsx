@@ -7,6 +7,7 @@ import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
 import { CartLineView, CartPageView, LineQuantityView, type CartPageViewProps } from "./cart-page";
+import { CartLineSkeleton } from "./cart-line-skeleton";
 import { idleAutosave } from "../lib/quantity-autosave";
 import { EmptyCartIllustration } from "./empty-cart-illustration";
 import {
@@ -136,6 +137,9 @@ describe("CartPageView: states", () => {
     expect(html).toContain("§cart.title");
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("§cart.loading");
+    const skeleton = renderToStaticMarkup(<CartLineSkeleton />);
+    expect(skeleton).toContain("rounded-card");
+    expect(html.split(skeleton)).toHaveLength(3);
     expect(html).not.toContain("<ul");
     expect(html).not.toContain("§cart.checkout");
   });
@@ -363,16 +367,25 @@ describe("CartPageView: lines and notices", () => {
   });
 });
 
-describe("CartPageView on a phone (mobile batch, review D-09)", () => {
-  it("keeps the total and the checkout control in one bar that sticks to the bottom below md", () => {
-    const html = view(ready(cartOf([cartLine("a", { title: "§a" })])));
-    const bar =
-      /<div class="fk-sticky-bottom fk-bottom-bar[^"]*max-md:sticky max-md:bottom-0[^"]*">(.*?)<\/div><ul aria-label="§trust\.label"/.exec(
-        html,
-      );
-    expect(bar).not.toBeNull();
-    expect(bar?.[1]).toContain("§cart.summary.total");
-    expect(bar?.[1]).toContain('href="/uk/checkout"');
+describe("CartPageView content order", () => {
+  it("keeps notices and lines before the named summary, and the total and checkout after the code control", () => {
+    const state = ready(cartOf([cartLine("changed", { notices: priceChanged() })]));
+    const html = renderToStaticMarkup(
+      <CartPageView {...props(state)} codeControl={<p>Code control</p>} />,
+    );
+    expect(html).toMatch(
+      /role="status".*§cart\.banner\.title.*aria-label="§cart\.lines\.label".*<aside[^>]* aria-labelledby="cart-summary-heading"[^>]*>/,
+    );
+    expect(html).toMatch(
+      /<aside[^>]*>.*id="cart-summary-heading".*Code control.*§cart\.summary\.total.*id="cart-delivery-note".*href="\/uk\/checkout".*<\/aside>/,
+    );
+    expect(html.match(/aria-labelledby="cart-summary-heading"/g)).toHaveLength(1);
+  });
+
+  it("does not render a summary for loading or empty carts", () => {
+    for (const state of [initialCartState, ready(cartOf([]))]) {
+      expect(view(state)).not.toContain("<aside");
+    }
   });
 });
 

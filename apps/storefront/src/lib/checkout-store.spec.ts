@@ -115,6 +115,33 @@ async function sentCheckouts(calls: PendingCall[], count: number): Promise<Pendi
 const keyOf = (call: PendingCall | undefined) => call?.headers.get("Idempotency-Key");
 
 describe("checkout store: one attempt per body", () => {
+  it("keeps a full-book suppression across reload but does not suppress a new non-full attempt", async () => {
+    const { storage } = memoryStorage();
+    const first = await setup({ storage });
+    const checked = values({ saveAddress: "true" });
+    const pending = first.checkout.submit(checked, { signedIn: true, addressBookFull: true });
+    const [sent] = await sentCheckouts(first.calls, 1);
+    expect(sent?.body).not.toHaveProperty("saveAddress");
+    sent?.fail(new TypeError("Failed to fetch"));
+    expect(await pending).toMatchObject({ kind: "retry" });
+
+    const reloaded = await setup({ storage });
+    const retry = reloaded.checkout.submit(checked, { signedIn: true });
+    const [retried] = await sentCheckouts(reloaded.calls, 1);
+    expect(retried?.body).toEqual(sent?.body);
+    expect(keyOf(retried)).toBe(keyOf(sent));
+    retried?.fail(new TypeError("Failed to fetch"));
+    await retry;
+
+    const differentStreet = values({ ...checked, "shippingAddress.line1": "Another street" });
+    const next = reloaded.checkout.submit(differentStreet, { signedIn: true });
+    const [, newRequest] = await sentCheckouts(reloaded.calls, 2);
+    expect(newRequest?.body).toMatchObject({ saveAddress: true });
+    expect(keyOf(newRequest)).not.toBe(keyOf(sent));
+    newRequest?.answer(json({ order }, 201));
+    expect(await next).toMatchObject({ kind: "placed" });
+  });
+
   it("sends ONE request for a double submit, with the CSRF header, the key and the latest total", async () => {
     const { calls, checkout } = await setup();
     const first = checkout.submit(values(), { signedIn: false });

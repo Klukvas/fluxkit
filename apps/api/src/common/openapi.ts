@@ -107,6 +107,11 @@ export class ProblemDetailsDoc {
   constraint?: string;
   @ApiPropertyOptional({ description: "Core rule code of a rule_violation or invalid_transition." })
   rule?: string;
+  @ApiPropertyOptional({
+    format: "uuid",
+    description: "The existing entry of a saved_address_duplicate problem.",
+  })
+  existingId?: string;
   // Placeholder: `documentStoreContract` replaces it with the full cart schema (a decorator cannot carry `required`).
   @ApiPropertyOptional({
     description:

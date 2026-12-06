@@ -7,6 +7,7 @@ import type {
 } from "@fluxkit/api-client";
 import type { AddressFieldName, CheckoutConfig } from "../config/checkout";
 import type { CountryCode } from "libphonenumber-js/min";
+import { SAVE_ADDRESS_FIELD, wantsToSaveAddress } from "./checkout-save-address";
 import { phoneFieldText } from "./phone";
 import type { DeliveryMode } from "./shipping-model";
 
@@ -135,6 +136,7 @@ export function prefillFromCustomer(
   customer: Customer,
   /** `checkoutConfig.phoneDefaultCountry`: the shop's config decides, never a default here. */
   phoneCountry: CountryCode,
+  editedFields?: ReadonlySet<string>,
 ): CheckoutValues {
   const fromAccount: CheckoutValues = {
     email: customer.email,
@@ -144,7 +146,7 @@ export function prefillFromCustomer(
   };
   const next = { ...values };
   for (const [path, value] of Object.entries(fromAccount)) {
-    if ((next[path] ?? "") === "") next[path] = value;
+    if (!editedFields?.has(path) && (next[path] ?? "") === "") next[path] = value;
   }
   return next;
 }
@@ -211,6 +213,13 @@ export function buildCheckoutBody(
         }),
   };
   const delivery = context.requiresShipping ? (context.delivery ?? null) : null;
+  if (
+    wantsToSaveAddress(
+      { ...context, deliveryMode: delivery?.kind ?? "none" },
+      values[SAVE_ADDRESS_FIELD],
+    )
+  )
+    body.saveAddress = true;
   // The API refuses an address together with a pickup point (the point is the address) and takes none for a store pickup.
   if (context.requiresShipping && (delivery === null || delivery.kind === "address")) {
     const address: AddressInput = { countryCode: value(values, COUNTRY_FIELD) };

@@ -95,6 +95,7 @@ export const order: Shape<AdminOrder & { paymentMethod: string | null }> = {
     currency: "string",
     customerId: { nullable: "string" },
     isGuest: "boolean",
+    customerAttachedAt: { optional: { nullable: "string" } },
     contact,
     contactErasedAt: { nullable: "string" },
     shippingAddress: { nullable: address },

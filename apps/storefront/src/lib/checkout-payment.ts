@@ -7,8 +7,18 @@ import {
   SHIPPING_POINT_FIELD,
   type CheckoutValues,
 } from "./checkout-form";
-import type { PaymentContext } from "./payment-methods-store";
+import type { PaymentContext, PaymentMethodsState } from "./payment-methods-store";
 import { deliveryPlan, type ShippingState } from "./shipping-model";
+
+/** Use the submitted discovery choice, not the shop-wide online payment hint. */
+export function isOnlineCheckoutChoice(state: PaymentMethodsState): boolean {
+  return (
+    state.answer?.manualFallback === false &&
+    state.answer.methods.some(
+      (method) => method.code === state.selected && method.kind === "online",
+    )
+  );
+}
 
 /** Only delivery context is sent. A partially entered address waits rather than showing an API validation failure. */
 export function checkoutPaymentContext(

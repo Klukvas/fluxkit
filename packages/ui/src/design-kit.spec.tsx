@@ -12,9 +12,9 @@ import { first, render, tags, text } from "./test-helpers";
 // The design kit of review D-19 and recommendations 1, 3, 5 (plan 2026-11-03-storefront-design-a.md).
 
 describe("Button sizes and hover", () => {
-  it("keeps the default size of before and adds a 48 px large size", () => {
+  it("uses a 44 px default and a 48 px large size", () => {
     expect(String(first(render(<Button>Go</Button>), "button").attributes.class)).toContain(
-      "px-4 py-2",
+      "min-h-11 px-4 py-2",
     );
     const large = String(first(render(<Button size="lg">Go</Button>), "button").attributes.class);
     expect(large).toContain("min-h-12");

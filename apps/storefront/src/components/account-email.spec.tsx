@@ -26,6 +26,8 @@ import {
   VerifyEmailDoneView,
   VerifyEmailErrorView,
   VerifyEmailInvalidView,
+  VerifyEmailSessionView,
+  VerifyEmailSignInView,
 } from "./account-verify-email";
 import {
   ResendVerificationView,
@@ -38,11 +40,13 @@ import { ResetPasswordPage } from "./account-reset-password";
 import { VerifyEmailPage } from "./account-verify-email";
 import { AccountOverviewView } from "./account-overview";
 import { I18nProvider } from "./i18n-provider";
-import { LoginFormView, type LoginFormViewProps } from "./login-form";
+import { LoginForm, LoginFormView, type LoginFormViewProps } from "./login-form";
 import { AccountStoreContext, StoreClientContext } from "./session-provider";
 import { leftoverText, sentinelTranslator, textAttributes } from "./test-helpers";
 
 const { uk, en } = messagesByLocale;
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 const t = sentinelTranslator();
 /** Every message key a rendered page names (`§key`), to compare with the message files. */
@@ -257,6 +261,38 @@ describe("the outcome states of the reset page", () => {
 });
 
 describe("the states of the verify page", () => {
+  it("explains that sign-in is required and opens it with a button, not navigation", () => {
+    const html = render(<VerifyEmailSignInView t={t} onSignIn={vi.fn()} />);
+    expect(html).toContain("§account.verify.signIn.title");
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>§account\.verify\.signIn<\/button>/);
+    expect(html).not.toContain("href=");
+    expect(html).not.toContain("§account.verify.confirm");
+  });
+
+  it("names the signed-in email and offers an in-place sign-out even on a refused link", () => {
+    const real = createTranslator(en as Messages, "en");
+    const html = render(
+      <VerifyEmailInvalidView t={real}>
+        <VerifyEmailSessionView
+          t={real}
+          email="ada@example.test"
+          failure={null}
+          onSignOut={vi.fn()}
+        />
+      </VerifyEmailInvalidView>,
+    );
+    expect(html).toContain("Signed in as ada@example.test");
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>Not you\? Sign out<\/button>/);
+    expect(html).not.toContain("href=");
+  });
+
+  it("disables confirmation while pending and announces the request", () => {
+    const html = render(<VerifyEmailConfirmView t={t} onConfirm={vi.fn()} pending />);
+    expect(html).toMatch(/<button[^>]*disabled=""/);
+    expect(html).toMatch(/role="status"[^>]*>§account\.verify\.confirming<\/p>/);
+  });
+
   it("ready: explains what the button does and confirms nothing until it is pressed (email review F4)", () => {
     const html = render(<VerifyEmailConfirmView t={t} onConfirm={vi.fn()} />);
     expect(html).toMatch(/<h1[^>]*tabindex="-1"[^>]*>§account\.verify\.ready\.title/);
@@ -265,10 +301,15 @@ describe("the states of the verify page", () => {
     expect(html).not.toContain("<form");
   });
 
-  it("verified: heading, status message, link to the account", () => {
-    const html = render(<VerifyEmailDoneView t={t} accountHref="/en/account" />);
+  it("verified: explains where guest orders appear and links to them", () => {
+    const html = render(
+      <VerifyEmailDoneView t={t} accountHref="/en/account" ordersHref="/en/account/orders" />,
+    );
     expect(html).toMatch(/<h1[^>]*tabindex="-1"[^>]*>§account\.verify\.done\.title/);
     expect(html).toContain('href="/en/account"');
+    expect(html).toMatch(
+      /<a[^>]*href="\/en\/account\/orders"[^>]*>§account\.verify\.done\.guestOrders<\/a>/,
+    );
   });
 
   it("invalid: one heading, one message, and whatever the caller adds for this visitor", () => {
@@ -344,6 +385,14 @@ describe("the sign-in page link and the account notice depend on emailDelivery",
       </I18nProvider>,
     );
   }
+
+  it("offers registration in the regular sign-in modal but not in verification's in-place form", () => {
+    const next = "/en/account/verify-email";
+    expect(inShell(<LoginForm next={next} emailDelivery inModal />)).toContain("Create an account");
+    const inPlace = inShell(<LoginForm next={next} emailDelivery inModal stayOnPage />);
+    expect(inPlace).not.toContain("Create an account");
+    expect(inPlace).not.toContain("/en/account/register");
+  });
 
   it("hides the notice with emailDelivery false and for a verified customer; shows it with a send-again button otherwise", () => {
     const unverified = customer({ emailVerified: false, email: "ada@example.test" });
@@ -422,7 +471,7 @@ describe("translation and theming of the emailed-link views", () => {
     <ResetPasswordFormView key="3" {...resetProps()} />,
     <ResetPasswordDoneView key="4" t={t} signInHref="/uk" />,
     <ResetPasswordInvalidView key="5" t={t} requestHref="/uk" />,
-    <VerifyEmailDoneView key="6" t={t} accountHref="/uk" />,
+    <VerifyEmailDoneView key="6" t={t} accountHref="/uk/account" ordersHref="/uk/account/orders" />,
     <VerifyEmailInvalidView key="7" t={t} />,
     <VerifyEmailErrorView
       key="8"
@@ -433,6 +482,14 @@ describe("translation and theming of the emailed-link views", () => {
     <EmailUnavailableView key="9" t={t} signInHref="/uk" />,
     <ResendVerificationView key="10" t={t} state={{ status: "sent" }} onSend={vi.fn()} />,
     <VerifyEmailConfirmView key="11" t={t} onConfirm={vi.fn()} />,
+    <VerifyEmailSignInView key="12" t={t} onSignIn={vi.fn()} />,
+    <VerifyEmailSessionView
+      key="13"
+      t={t}
+      email="ada@example.test"
+      failure={null}
+      onSignOut={vi.fn()}
+    />,
   ];
 
   it("hardcodes no words: after removing the sentinels no text or text attribute is left", () => {

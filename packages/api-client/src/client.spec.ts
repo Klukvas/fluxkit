@@ -69,6 +69,11 @@ const INVOCATIONS: Record<keyof StoreClient, (client: StoreClient) => Promise<un
   register: (c) => c.register({ email: "a@b.c", password: "pw", firstName: "A", lastName: "B" }),
   login: (c) => c.login({ email: "a@b.c", password: "pw" }),
   logout: (c) => c.logout(),
+  listSavedAddresses: (c) => c.listSavedAddresses({ locale: "en" }),
+  createSavedAddress: (c) =>
+    c.createSavedAddress({ kind: "pickup_point", providerCode: "fake", pickupPointRef: "point-1" }),
+  patchSavedAddress: (c) => c.patchSavedAddress(VARIANT_ID, { isDefault: true }),
+  deleteSavedAddress: (c) => c.deleteSavedAddress(VARIANT_ID),
   getAccount: (c) => c.getAccount(),
   updateAccount: (c) => c.updateAccount({ firstName: "N" }),
   changePassword: (c) => c.changePassword({ currentPassword: "a", newPassword: "b" }),

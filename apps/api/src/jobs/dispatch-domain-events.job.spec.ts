@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.factory.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
 import { startApp, type RunningApp } from "../test/app.js";
@@ -370,17 +370,27 @@ describe("dispatchDomainEvents and the handler discovery (real Postgres, injecte
       for (let index = 0; index < 3; index += 1) {
         await insertEvent({ createdAt: at(index) });
       }
-      handlerA.behaviour = () => new Promise((resolve) => setTimeout(resolve, 120));
-      const reports = await running.app.get(JobsRunner).runAll(at(10), { budgetMs: 50 });
-      const report = reports.find((entry) => entry.name === "dispatch-events");
-      expect(report?.ok).toBe(true);
-      expect(report?.ok && report.result).toMatchObject({
-        scanned: 1,
-        dispatched: 1,
-        truncated: true,
-      });
-      // The rest waits for the next tick; nothing was attempted twice.
-      expect(handlerA.calls).toHaveLength(1);
+      // The budget reads the monotonic clock. Here it moves only inside the handler, so the test does not depend on how
+      // long opening the lease connection and listing the events take: under CI load they once used up a real 50 ms alone.
+      let monotonicMs = 0;
+      const monotonicClock = vi.spyOn(performance, "now").mockImplementation(() => monotonicMs);
+      handlerA.behaviour = async () => {
+        monotonicMs += 120;
+      };
+      try {
+        const reports = await running.app.get(JobsRunner).runAll(at(10), { budgetMs: 50 });
+        const report = reports.find((entry) => entry.name === "dispatch-events");
+        expect(report?.ok).toBe(true);
+        expect(report?.ok && report.result).toMatchObject({
+          scanned: 1,
+          dispatched: 1,
+          truncated: true,
+        });
+        // The rest waits for the next tick; nothing was attempted twice.
+        expect(handlerA.calls).toHaveLength(1);
+      } finally {
+        monotonicClock.mockRestore();
+      }
     });
   });
 

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { sessionAttemptStorage, webAttemptCrypto } from "../lib/checkout-attempt";
 import { createPaymentAttemptManager, type PaymentAttemptManager } from "../lib/payment-attempt";
+import { shouldAutostartPayment, takePaymentAutostart } from "../lib/payment-autostart";
 import { selectedPaymentProvider, type PaymentSectionModel } from "../lib/payment-model";
 import { goToProvider } from "../lib/payment-redirect";
 import { paymentReturnHref } from "../lib/payment-return";
@@ -72,7 +73,12 @@ export function OrderPayment({
   const [methodPending, setMethodPending] = useState(false);
   const [chosenProvider, setChosenProvider] = useState<string | null>(null);
   const provider = model.paymentMethod ?? selectedPaymentProvider(model.providers, chosenProvider);
-  const [store, setStore] = useState<PayStore | null>(null);
+  const [payment, setPayment] = useState<{
+    store: PayStore;
+    orderNumber: string;
+  } | null>(null);
+  const store = payment?.store ?? null;
+  const checkedAutostart = useRef(false);
   const callbacks = useRef({ onOrderChanged, onSignedOut, makeSource });
   callbacks.current = { onOrderChanged, onSignedOut, makeSource };
 
@@ -90,7 +96,8 @@ export function OrderPayment({
     const source = { ...original, identity: { ...original.identity, provider } };
     const storage = sessionAttemptStorage(() => window.sessionStorage);
     let manager: PaymentAttemptManager | null = null;
-    setStore(
+    let active = true;
+    const makeStore = () =>
       createPayStore({
         source,
         // Made on the first use: Web Crypto exists only in a secure context, and the store reports its absence.
@@ -102,11 +109,29 @@ export function OrderPayment({
           return manager;
         },
         returnStorage: storage,
-        navigate: (url) => goToProvider(window, url),
+        navigate: (url) => active && goToProvider(window, url),
         onOrderChanged: () => callbacks.current.onOrderChanged(),
         onSignedOut: () => callbacks.current.onSignedOut?.(),
-      }),
-    );
+      });
+    let activeStore = makeStore();
+    const publish = () =>
+      setPayment({ store: activeStore, orderNumber: source.identity.orderNumber });
+    publish();
+
+    // Back may restore the old document, including its redirecting state, instead of mounting a fresh order page.
+    const refreshOnReturn = async (event: PageTransitionEvent) => {
+      if (!event.persisted || activeStore.getState().phase !== "redirecting") return;
+      await callbacks.current.onOrderChanged();
+      if (!active) return;
+      activeStore = makeStore();
+      publish();
+    };
+    const onPageShow = (event: PageTransitionEvent) => void refreshOnReturn(event);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      active = false;
+      window.removeEventListener("pageshow", onPageShow);
+    };
   }, [provider, model.paymentMethod]);
 
   const state = useSyncExternalStore(
@@ -116,6 +141,14 @@ export function OrderPayment({
   );
   const now = useNow(state.waitUntil);
   usePayFocus(state);
+
+  useEffect(() => {
+    if (payment === null || checkedAutostart.current) return;
+    checkedAutostart.current = true;
+    if (takePaymentAutostart(payment.orderNumber, Date.now()) && shouldAutostartPayment(model)) {
+      void payment.store.pay();
+    }
+  }, [payment, model]);
 
   return (
     <div className="flex flex-col gap-3">

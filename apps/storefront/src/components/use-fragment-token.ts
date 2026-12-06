@@ -13,8 +13,7 @@ export interface FragmentTokenRead {
  *
  * `token` is `undefined` while the fragment has not been read yet (the server render and the first client render), `null`
  * when the link has no usable token, else the token. A later `hashchange` (a second link pasted into the same tab) is read
- * the same way and counts as a new read even when it holds the same token. A strict-mode double effect is harmless: the
- * second read finds no fragment and keeps what the first one found.
+ * the same way and counts as a new read even when it holds the same token.
  */
 export function useFragmentTokenRead(): FragmentTokenRead {
   const [state, setState] = useState<FragmentTokenRead>({ token: undefined, reads: 0 });
@@ -31,9 +30,16 @@ export function useFragmentTokenRead(): FragmentTokenRead {
         );
       }
     }
-    read();
+    // Let the App Router finish installing its native-history integration before we replace the URL.
+    let active = true;
+    queueMicrotask(() => {
+      if (active) read();
+    });
     window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    return () => {
+      active = false;
+      window.removeEventListener("hashchange", read);
+    };
   }, []);
   return state;
 }

@@ -1,8 +1,9 @@
 import { Container, textStyles } from "@fluxkit/ui";
 import Link from "next/link";
+import { freshHeroLinks } from "../../config/home";
 import type { CustomSectionProps } from "../../lib/custom-sections";
 import { localizedHref } from "../../lib/locale-path";
-import { focusRing, linkButton } from "../styles";
+import { linkButton, secondaryLinkButton } from "../styles";
 
 /**
  * Direction D's pine opening band, scoped to dark tokens even on light pages. The decorative ice is a placeholder for the
@@ -21,9 +22,7 @@ export function FreshHero({ id, headingId, locale, t }: CustomSectionProps) {
       <Container>
         <div className="grid items-center gap-10 lg:grid-cols-2">
           <div className="flex flex-col items-start gap-5">
-            <p className="bg-muted text-sm font-bold text-primary">
-              {t("custom.freshHero.eyebrow")}
-            </p>
+            <p className="text-sm font-bold text-primary">{t("custom.freshHero.eyebrow")}</p>
             <h2 id={headingId} className={`${textStyles.displayTitle} text-balance sm:text-4xl`}>
               {t("custom.freshHero.title")}
             </h2>
@@ -31,12 +30,12 @@ export function FreshHero({ id, headingId, locale, t }: CustomSectionProps) {
               {t("custom.freshHero.text")}
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link href={localizedHref(locale, "/c/ice")} className={linkButton}>
+              <Link href={localizedHref(locale, freshHeroLinks.primary)} className={linkButton}>
                 {t("custom.freshHero.cta")}
               </Link>
               <Link
-                href={localizedHref(locale, "/catalog")}
-                className={`inline-flex min-h-11 items-center justify-center rounded-control border border-primary bg-muted px-4 py-2 font-medium text-foreground ${focusRing}`}
+                href={localizedHref(locale, freshHeroLinks.secondary)}
+                className={secondaryLinkButton}
               >
                 {t("custom.freshHero.catalog")}
               </Link>
@@ -50,10 +49,7 @@ export function FreshHero({ id, headingId, locale, t }: CustomSectionProps) {
               <rect x="44" y="104" width="130" height="130" rx="24" opacity="0.9" />
               <rect x="196" y="40" width="116" height="116" rx="22" opacity="0.85" />
               <rect x="232" y="178" width="92" height="92" rx="18" opacity="0.8" />
-              <path
-                d="M130 78c0-28 22-48 52-48-5 30-22 48-52 48Z"
-                className="bg-background text-primary"
-              />
+              <path d="M130 78c0-28 22-48 52-48-5 30-22 48-52 48Z" className="text-primary" />
             </svg>
           </div>
         </div>

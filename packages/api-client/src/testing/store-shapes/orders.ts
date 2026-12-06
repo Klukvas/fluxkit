@@ -152,6 +152,7 @@ export const orderList: Shape<
 
 export const checkoutBody: Shape<CheckoutBody> = {
   object: {
+    saveAddress: { optional: "boolean" },
     paymentMethod: { optional: "string" },
     email: { optional: "string" },
     phone: "string",

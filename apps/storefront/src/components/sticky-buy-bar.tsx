@@ -80,7 +80,7 @@ export function StickyBuyBar(props: StickyBuyBarProps) {
     <div
       aria-hidden="true"
       data-testid="buy-bar"
-      className={`fk-bottom-bar fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-4 pt-3 shadow-card motion-safe:transition-transform md:hidden ${
+      className={`fk-bottom-bar fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-4 pt-3 shadow-overlay motion-safe:transition-transform md:hidden ${
         props.visible ? "translate-y-0" : "invisible translate-y-full"
       }`}
     >
