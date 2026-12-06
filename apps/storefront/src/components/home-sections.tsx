@@ -40,7 +40,7 @@ import {
 import type { HomeSectionResult } from "../lib/home-data";
 import { localizedHref } from "../lib/locale-path";
 import { CategoryIcon } from "./icons";
-import { GridCardSkeleton, gridCardListClassName } from "./cards/grid-card";
+import { GridCardSkeleton } from "./cards/grid-card";
 import { LocalPicture } from "./local-picture";
 import { ProductGrid } from "./product-grid";
 import { StoreImage } from "./store-image";
@@ -539,7 +539,7 @@ export function HomeSectionSkeleton({
           ))}
         </div>
       ) : (
-        <div className={gridCardListClassName}>
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: count }, (_, index) => (
             <GridCardSkeleton key={index} />
           ))}

@@ -13,11 +13,6 @@
  * Unlayered CSS would beat EVERY layer: that is how the header's search icon stayed visible on desktop (review B1 of PR 216).
  */
 @layer components {
-  /* The same two-line title slot in loaded grid cards and skeletons, measured in the current font's line-height. */
-  .fk-grid-card-title {
-    min-block-size: 2lh;
-  }
-
   /*
    * Flags of the language menu (`src/config/locale-flags.ts`): decorative pictures from `public/flags`, drawn as a background
    * so they stay out of the accessibility tree and out of the component markup. Flag colours are content, not theme tokens.
