@@ -1,7 +1,7 @@
 # infra
 
 Docker Compose services for local development and CI: PostgreSQL 17, Redis 8 (AGPLv3, unmodified, see `docs/dependencies.md`),
-Meilisearch v1.55.0 (Community Edition).
+Meilisearch v1.58.0 (Community Edition).
 
 ## Start
 ```
