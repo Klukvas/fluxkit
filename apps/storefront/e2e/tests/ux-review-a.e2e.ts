@@ -9,6 +9,7 @@ import {
   waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
+import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 /**
  * The UX review fixes, batch A (plan `docs/plans/2026-11-02-storefront-ux-review-a.md`): one price text on the server and
@@ -189,7 +190,9 @@ test("the checkout draft is gone once the order is placed (SQ-05)", async ({
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutDraft")),
   ).not.toBeNull();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\//);
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutDraft")),
@@ -202,12 +205,15 @@ test("registration flags a bad email and a short password in the first pass (D-0
   await page.goto("/en/catalog");
   await waitForHydration(page);
   await openAccountMenu(page);
-  await page.getByRole("banner").getByRole("link", { name: "Register", exact: true }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Create an account", exact: true })
+    .click();
   const register = page.getByRole("dialog", { name: "Create an account", exact: true });
   await expect(register).toBeVisible();
   await register.getByLabel("Email", { exact: true }).fill("bad");
   await register.getByLabel("Password", { exact: true }).fill("short");
-  await register.getByRole("button", { name: "Create account" }).click();
+  await register.getByRole("button", { name: "Create an account", exact: true }).click();
   await expect(
     register.getByText("Enter an email address like name@example.com.").first(),
   ).toBeVisible();

@@ -21,6 +21,10 @@
       "sha256": "2961be8d51fb4009a9a1932bf53a823f57f333b5841bba7acc300d42a60a2d38",
       "blob": "a747ffea9b25be58858205becf0c00182525f197"
     },
+    "apps/storefront/src/config/checkout-preferences.ts": {
+      "sha256": "ff64a76ccf460732ccda4d81457e811b275c83ac7642e7cde8506677820178e1",
+      "blob": "cbdbff6e655d78e336ad0d03d3af3a7c722126be"
+    },
     "apps/storefront/src/config/slots.tsx": {
       "sha256": "72f888d434547821737811a96a34016d89936ea648550cc1cb5b907faf43fe97",
       "blob": "2c923dda7d8b6a3bd1cb723f5ea5e59574f8b36e"
@@ -96,8 +100,8 @@
       "blob": "39af6a58174182edfad3f3bb3f387e90dfeafe27"
     },
     "apps/storefront/e2e/tests/design-b.e2e.ts": {
-      "sha256": "c13063d11a09ad1cca22f1cc2fd14ea1148fc5d4688e5b02f8fd70f9fb7c350e",
-      "blob": "941e306f3f0907c47b4bb98d00afcf9013fa2140"
+      "sha256": "23df5925bdddbfa46bdd68cb1e1749e02c752e2a12543a7f3fad468eabc8de08",
+      "blob": "598ca74fe2fb04d32c20c9a1b3cc1a6f518bb18f"
     },
     "apps/storefront/e2e/tests/home-banners.e2e.ts": {
       "sha256": "d9fbcd2361d494069ef94f4402711007cd6c32599bc151c0bc2d023ed125ba83",
@@ -106,6 +110,14 @@
     "apps/storefront/e2e/tests/playful-home.e2e.ts": {
       "sha256": "131a64e1d895501e208081a51587d9064b05e9e020d095d80eb9227fdd57c8ec",
       "blob": "71e699fa7745e7cd9a61f9c48065b062ce2506c9"
+    },
+    "apps/storefront/src/components/shop-pages-demo-copy.upstream.spec.tsx": {
+      "sha256": "99ce1a26c0d18a2c32ad74983273b1f0f9ec66a5ef0fcb2f4ee3a8ad8204f680",
+      "blob": "6a74344a2971962e0a5a58ba79bd3a1686c7cdad"
+    },
+    "apps/storefront/e2e/tests/shop-pages-demo-copy.e2e.ts": {
+      "sha256": "5c7bd7db89960298d413a272c9d592643766f221cc1759d1b6943e6dbef205eb",
+      "blob": "313a5a82571e6991854140e00dd8ef3fa681f061"
     }
   }
 }

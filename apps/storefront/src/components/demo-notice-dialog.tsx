@@ -46,9 +46,7 @@ export function DemoNoticeDialog() {
           >
             {t("demo.order")}
           </a>
-          <Button className="min-h-11" onClick={close}>
-            {t("demo.explore")}
-          </Button>
+          <Button onClick={close}>{t("demo.explore")}</Button>
         </>
       }
     >

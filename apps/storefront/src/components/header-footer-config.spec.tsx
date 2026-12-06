@@ -1,3 +1,4 @@
+import type { Locale } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { messagesByLocale } from "../messages";
@@ -14,10 +15,11 @@ import { leftoverText, sentinelTranslator, textAttributes } from "./test-helpers
 // render. Where the slots render, and that empty slots add nothing, is `slot-places.spec.tsx`; filled slots, the fork run.
 vi.mock("../config/slots", () => import("../test-support/template-defaults"));
 
+const route = vi.hoisted(() => ({ url: new URL("https://storefront.example/en") }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => "/en",
-  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => route.url.pathname,
+  useSearchParams: () => route.url.searchParams,
 }));
 
 const t = sentinelTranslator();
@@ -42,22 +44,34 @@ function header(
   config: HeaderConfig,
   searchEnabled = true,
   navigationCategories: readonly NavigationCategory[] = categories,
+  { locale = "en", url = `/${locale}` }: { locale?: Locale; url?: string } = {},
 ): string {
+  route.url = new URL(url, route.url.origin);
   return renderToStaticMarkup(
-    <I18nProvider locale="en" messages={sentinelMessages}>
-      <SessionProvider locale="en">
+    <I18nProvider locale={locale} messages={sentinelMessages}>
+      <SessionProvider locale={locale}>
         <SiteHeader
-          locale="en"
+          locale={locale}
           t={t}
           categories={navigationCategories}
           searchEnabled={searchEnabled}
-          themeMode="light"
           showThemeSwitch
           config={config}
         />
       </SessionProvider>
     </I18nProvider>,
   );
+}
+
+function currentPageLinks(
+  html: string,
+): { href: string | undefined; className: string | undefined }[] {
+  return (html.match(/<a [^>]+>/g) ?? [])
+    .filter((link) => link.includes('aria-current="page"'))
+    .map((link) => ({
+      href: / href="([^"]+)"/.exec(link)?.[1],
+      className: / class="([^"]+)"/.exec(link)?.[1],
+    }));
 }
 
 /** `themeInHeader` false: the footer's own theme switch checks run as for a header without the `theme` control. */
@@ -72,7 +86,6 @@ function footer(
       locale="en"
       t={t}
       year={2026}
-      themeMode="light"
       showThemeSwitch={showThemeSwitch}
       themeInHeader={themeInHeader}
       shopLinks={shopLinks}
@@ -351,6 +364,52 @@ describe("SiteHeader: the picker display and the theme control (round 4)", () =>
     },
   };
 
+  it.each(["uk", "en"] as const)(
+    "marks the %s desktop row and menu links on a catalog query page",
+    (locale) => {
+      const config: HeaderConfig = {
+        ...picker,
+        navigation: { ...picker.navigation, display: "row" },
+      };
+      const href = `/${locale}/catalog`;
+      const html = header(config, true, tree, { locale, url: `${href}?page=2` });
+      expect(currentPageLinks(html)).toEqual([
+        { href, className: "fk-menu-item" },
+        { href, className: "fk-nav-link" },
+      ]);
+    },
+  );
+
+  it.each([
+    ["/en/catalog?brand=demo", "/en/catalog", 2],
+    ["/en/c/shoes", "/en/c/shoes", 2],
+    ["/en/c/boots", "/en/c/boots", 1],
+    ["/en/c/shoes/boots", null, 0],
+    ["/en/p/shoes", null, 0],
+    ["/uk/catalog", null, 0],
+  ] as const)(
+    "marks only exact localized destinations in the picker and menu for %s",
+    (url, href, count) => {
+      expect(currentPageLinks(header(picker, true, tree, { url }))).toEqual(
+        Array.from({ length: count }, () => ({ href, className: "fk-menu-item" })),
+      );
+    },
+  );
+
+  it.each([
+    ["/catalog/", "/en/catalog"],
+    ["/catalog?sort=price", "/en/catalog"],
+    ["/catalog#x", "/en/catalog"],
+    ["/c/взуття", "/en/c/взуття"],
+    ["/", "/en/"],
+  ])("marks configured link %s as current at %s", (href, url) => {
+    const config: HeaderConfig = {
+      ...picker,
+      navigation: { ...picker.navigation, links: [{ labelKey: "nav.catalog", href }] },
+    };
+    expect(currentPageLinks(header(config, true, tree, { url }))).toHaveLength(2);
+  });
+
   it("renders the phone menu in the menu's place and the picker, named by its visible text, after the logo (owner's decision 2026-11-15)", () => {
     const html = header(picker, true, tree);
     // The top-level links twice (the phone menu and the picker; one of them is `display: none` at every width, as in the
@@ -379,28 +438,39 @@ describe("SiteHeader: the picker display and the theme control (round 4)", () =>
     expect(html).not.toContain('role="menu');
   });
 
-  it("renders the theme control with both icons and the no-script form, and its phone copy in the menu's panel", () => {
+  it("renders the theme control as a toggle (two buttons, CSS shows one) with the no-script form, and its phone copy as rows", () => {
     const html = header(picker, true, tree);
-    const control = html.slice(html.indexOf('aria-label="§theme.label"'));
-    expect(html).toMatch(
-      /<details class="group relative max-sm:hidden"><summary role="button" aria-expanded="false" aria-label="§theme\.label"/,
+    const control = html.slice(html.indexOf('class="fk-theme-control max-sm:hidden"'));
+    expect(control).toMatch(
+      /^class="fk-theme-control max-sm:hidden" action="\/theme" method="post">/,
     );
-    expect(control).toMatch(/class="fk-icon fk-light-only".*class="fk-icon fk-dark-only"/);
-    expect(control).toContain('<form class="fk-theme-menu" action="/theme" method="post">');
-    expect(control.match(/class="fk-theme-item"/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(control).toContain(
-      'value="light" aria-pressed="true" class="fk-theme-item" name="mode">§theme.light</button>',
+    // The sun names the switch to dark, the moon the switch to light; no aria-pressed (the name says what a click does).
+    expect(control).toMatch(
+      /<button type="submit" value="dark" aria-label="§theme\.toDark" class="fk-header-button fk-light-only" name="mode"><svg[^>]*class="fk-icon"><circle/,
     );
-    // Two forms in all: the control's and the copy in the menu's panel (`sm:hidden`).
+    expect(control).toMatch(
+      /<button type="submit" value="light" aria-label="§theme\.toLight" class="fk-header-button fk-dark-only" name="mode"><svg[^>]*class="fk-icon"><path/,
+    );
+    expect(html).not.toContain("aria-pressed");
+    expect(html).not.toContain("§theme.label");
+    // Two forms in all: the control's and the copy in the menu's panel (`sm:hidden`), whose rows show the names as text.
     expect(html.match(/action="\/theme"/g)).toHaveLength(2);
     expect(html.indexOf('class="fk-menu-theme"')).toBeLessThan(html.indexOf("fk-header-end"));
+    const menuCopy = html.slice(
+      html.indexOf('class="fk-menu-theme"'),
+      html.indexOf("fk-header-end"),
+    );
+    expect(menuCopy).toMatch(
+      /value="dark" class="fk-theme-row fk-light-only" name="mode"><svg.*?<\/svg>§theme\.toDark<\/button>/,
+    );
+    expect(menuCopy).toMatch(
+      /value="light" class="fk-theme-row fk-dark-only" name="mode"><svg.*?<\/svg>§theme\.toLight<\/button>/,
+    );
   });
 
   it("keeps the theme control on a phone when the header has no menu", () => {
     const html = header({ ...picker, blocks: ["logo", "search", "controls"] }, true, tree);
-    expect(html).toMatch(
-      /<details class="group relative "><summary role="button" aria-expanded="false" aria-label="§theme\.label"/,
-    );
+    expect(html).toContain('<form class="fk-theme-control" action="/theme" method="post">');
     expect(html).not.toContain("fk-menu-theme");
     expect(html.match(/action="\/theme"/g)).toHaveLength(1);
   });
@@ -462,7 +532,6 @@ describe("SiteFooter: the columns layout (round 4)", () => {
         locale="en"
         t={t}
         year={2026}
-        themeMode="light"
         showThemeSwitch
         themeInHeader
         shopLinks={[]}

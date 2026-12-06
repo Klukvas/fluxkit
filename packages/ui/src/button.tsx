@@ -3,7 +3,7 @@ import { cn } from "./cn";
 import { focusRing } from "./styles";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
-/** `md` is the default size; `lg` is the 48 px call to action (product page, mobile bars). */
+/** `md` is the 44 px default size; `lg` is the 48 px call to action (product page, mobile bars). */
 export type ButtonSize = "md" | "lg";
 
 /** `ref` is a plain prop in React 19: it reaches the `<button>` (the product page observes its add button). */
@@ -23,7 +23,7 @@ export const buttonVariantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  md: "px-4 py-2",
+  md: "min-h-11 px-4 py-2",
   lg: "min-h-12 px-6 py-2 text-lg",
 };
 

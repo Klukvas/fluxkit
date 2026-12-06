@@ -15,15 +15,42 @@ test.skip(
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-/** Every script the page loads, with its text, from now on. */
-function scriptsOf(page: Page): { url: string; text: Promise<string> }[] {
-  const scripts: { url: string; text: Promise<string> }[] = [];
+/**
+ * Every script the page loads from now on, read inside the response handler. Chromium drops a response body once the page
+ * navigates on, so a read left pending across a `goto` rejects ("No resource with given identifier"): `settled()` is awaited
+ * before each navigation. A body that still cannot be read is recorded as unread (unless the same URL was read on another
+ * load: chunk URLs carry content hashes) and fails the test, so no script goes unchecked.
+ */
+function scriptsOf(page: Page): {
+  settled(): Promise<{ bodies: ReadonlyMap<string, string>; unread: readonly string[] }>;
+} {
+  const bodies = new Map<string, string>();
+  const failed = new Set<string>();
+  const reads: Promise<void>[] = [];
   page.on("response", (response: Response) => {
-    if (response.request().resourceType() === "script") {
-      scripts.push({ url: response.url(), text: response.text() });
-    }
+    if (response.request().resourceType() !== "script") return;
+    const url = response.url();
+    reads.push(
+      response.text().then(
+        (text) => {
+          bodies.set(url, text);
+        },
+        () => {
+          failed.add(url);
+        },
+      ),
+    );
   });
-  return scripts;
+  return {
+    async settled() {
+      // A script requested while the reads ran is read too.
+      for (let count = -1; count !== reads.length;) {
+        count = reads.length;
+        await Promise.all(reads);
+      }
+      return { bodies, unread: [...failed].filter((url) => !bodies.has(url)) };
+    },
+  };
 }
 
 test("the API has no coupons: the config does not list it and the code route answers 404", async ({
@@ -46,20 +73,26 @@ test("the cart and the checkout have no promo code control, none of its texts an
   await shopper.addToCart(product.variants[0]?.id ?? "", 1);
   const scripts = scriptsOf(page);
   // The summary of each page, where an enabled control would render (`cart.code`, `checkout.code`).
-  for (const [path, summary] of [
-    ["/en/cart", "Order summary"],
-    ["/uk/checkout", "Ваше замовлення"],
+  // The cart's summary is its aside (complementary), the checkout's a section (region).
+  for (const [path, role, summary] of [
+    ["/en/cart", "complementary", "Order summary"],
+    ["/uk/checkout", "region", "Ваше замовлення"],
   ] as const) {
+    // Read the previous page's scripts before navigating away from it.
+    await scripts.settled();
     const response = await page.goto(path);
     const html = (await response?.text()) ?? "";
     await waitForHydration(page);
-    await expect(page.getByRole("region", { name: summary })).toBeVisible();
+    await expect(page.getByRole(role, { name: summary })).toBeVisible();
     expect(html, path).not.toContain("features.coupons");
     expect(html, path).not.toContain("data-feature-control");
     await expect(page.locator("[data-feature-control]")).toHaveCount(0);
     await expect(page.getByRole("group", { name: /^(Promo code|Промокод)$/ })).toHaveCount(0);
   }
-  for (const script of scripts) {
-    expect(await script.text, script.url).not.toContain("/store/cart/coupon");
+  const { bodies, unread } = await scripts.settled();
+  expect(unread, "scripts whose body could not be read").toEqual([]);
+  expect(bodies.size).toBeGreaterThan(0);
+  for (const [url, text] of bodies) {
+    expect(text, url).not.toContain("/store/cart/coupon");
   }
 });

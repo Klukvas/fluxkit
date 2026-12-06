@@ -5,6 +5,7 @@ import {
   waitForCheckoutSections,
   waitForHydration,
 } from "../support/flows.ts";
+import { stubUnavailablePayment } from "../support/payment-pages.ts";
 
 test("the whole purchase works with the keyboard alone (Tab, Enter, Space and typing; no mouse)", async ({
   page,
@@ -28,7 +29,7 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   await expect(page.getByRole("list", { name: "Items in the cart" })).toContainText(
     "Demo Screwdriver",
   );
-  await tabTo(page, page.getByRole("link", { name: "Checkout" }));
+  await tabTo(page, page.getByRole("link", { name: "Go to checkout", exact: true }));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   await waitForCheckoutSections(page);
@@ -84,12 +85,15 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   // Discovery must not remove this Tab stop; activate only once the current payment context is ready.
   await expect(submit).toBeEnabled();
   await expect(submit).toBeFocused();
+  // Browser-level refusal exercises the keyboard-only order-page fallback without leaving the shop.
+  await stubUnavailablePayment(page);
   await page.keyboard.press("Space");
 
   // The order page, and the cancel with its confirmation, also by keyboard. Focus must follow the shopper: the button that
   // was pressed disappears, and a keyboard user must not be dropped back at the top of the page.
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
+  await expect(page.locator("#order-payment-message")).toBeFocused();
   const ask = page.getByRole("button", { name: "Cancel the order" });
   const keep = page.getByRole("button", { name: "Keep the order" });
   await tabTo(page, ask);

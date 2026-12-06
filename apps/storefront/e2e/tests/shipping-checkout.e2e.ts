@@ -9,6 +9,11 @@ import {
   tokenOf,
   uah,
 } from "../support/flows.ts";
+import {
+  returnFromProvider,
+  stubProviderPages,
+  stubUnavailablePayment,
+} from "../support/payment-pages.ts";
 
 /*
  * The delivery step against the real stack (shipping plan step 10): a flat-rate courier, a pickup point of the fake provider
@@ -68,8 +73,10 @@ test("a flat-rate courier order: the total on the page is the total of the order
       posts.push(request);
     }
   });
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
 
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
   // The browser sent the server's total of the option, with the method and the address.
@@ -79,7 +86,7 @@ test("a flat-rate courier order: the total on the page is the total of the order
   expect(sent.shipping).toEqual({ methodCode: `courier_${String(testInfo.retry)}` });
 
   const totals = page.getByRole("region", { name: "Totals" });
-  await expect(rowValue(totals, "Shipping")).toHaveText(uah(5000));
+  await expect(rowValue(totals, "Delivery")).toHaveText(uah(5000));
   await expect(rowValue(totals, "Total")).toHaveText(uah(expectedTotal));
   const deliverySection = page.getByRole("region", { name: "Delivery" });
   await expect(deliverySection).toContainText("Courier");
@@ -163,11 +170,16 @@ test("a pickup point of the fake provider chosen with the keyboard, an order wit
       posts.push(request);
     }
   });
+  // Browser-level refusal keeps the browser on the shop and the order ready for manual settlement below.
+  await stubUnavailablePayment(page);
   await page.getByRole("button", { name: "Place the order" }).click();
 
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   const link = page.url();
   await orderNumberOnPage(page);
+  await expect(page.locator("#order-payment-message")).toContainText(
+    "Online payment is not available",
+  );
   expect(posts).toHaveLength(1);
   const sent = bodyOf(posts[0] as Request) as Record<string, unknown>;
   expect(sent["shipping"]).toEqual({
@@ -234,10 +246,12 @@ test("a store pickup needs no address and is free; the order page says Free", as
     .getByRole("region", { name: /^(?:\d+\. )?Delivery$/ })
     .getByRole("button", { name: /^Continue to / })
     .click();
+  await stubProviderPages(page);
   await page.getByRole("button", { name: "Place the order" }).click();
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
-  await expect(rowValue(page.getByRole("region", { name: "Totals" }), "Shipping")).toHaveText(
+  await expect(rowValue(page.getByRole("region", { name: "Totals" }), "Delivery")).toHaveText(
     "Free",
   );
   await expect(page.getByRole("region", { name: "Delivery" })).toContainText(
@@ -297,8 +311,10 @@ test("a delivery price changed behind the shopper's back is shown and agreed to 
   await page.getByRole("button", { name: "I agree to the new price" }).click();
   await expect(place).toBeEnabled();
   expect(posts).toHaveLength(1);
+  await stubProviderPages(page);
   await place.click();
 
+  await returnFromProvider(page);
   await expect(page).toHaveURL(/\/en\/order\/[^#?]+#t=/);
   await orderNumberOnPage(page);
   expect(posts).toHaveLength(2);

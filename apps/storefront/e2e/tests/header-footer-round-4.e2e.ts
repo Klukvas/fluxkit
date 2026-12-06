@@ -6,15 +6,18 @@ import { tabTo, waitForHydration } from "../support/flows.ts";
 
 /**
  * Storefront UI round 4, part A (plan `docs/plans/2026-11-13-storefront-ui-round-4.md`): the header's "Categories" picker and
- * `theme` control (both native `<details>` disclosures: Tab, Enter, Escape with the focus back on the summary, an outside
- * click), the switch inside the phone menu, the theme icon that follows the resolved theme by CSS, and the footer columns.
+ * `theme` toggle (the picker a native `<details>` disclosure: Tab, Enter, Escape with the focus back on the summary, an outside
+ * click; the toggle one button, plan 2026-12-03-theme-toggle.md), the toggle inside the phone menu, the toggle's icon that
+ * follows the resolved theme by CSS, and the footer columns.
  * The test fixture's categories: Clothing (Tops, Shirts), Tools, Digital goods.
  */
 
 const DESKTOP = { width: 1280, height: 800 };
 const PHONE = { width: 390, height: 844 };
 
-async function box(locator: Locator): Promise<{ x: number; y: number; width: number }> {
+async function box(
+  locator: Locator,
+): Promise<{ x: number; y: number; width: number; height: number }> {
   const value = await locator.boundingBox();
   if (value === null) throw new Error("no box");
   return value;
@@ -122,6 +125,36 @@ test.describe("desktop", () => {
     await nav.getByRole("link", { name: "Tops", exact: true }).click();
     await expect(page).toHaveURL(/\/en\/c\/demo-clothing-tops$/);
     await expect(picker).toHaveAttribute("aria-expanded", "false");
+    await picker.click();
+    const tops = nav.getByRole("link", { name: "Tops", exact: true });
+    await expect(tops).toHaveAttribute("aria-current", "page");
+    await expect(tops).toHaveCSS("text-decoration-line", "underline");
+    await expect(clothing).not.toHaveAttribute("aria-current", "page");
+  });
+
+  test.describe("without JavaScript", () => {
+    test.use({ javaScriptEnabled: false, viewport: { width: 1440, height: 800 } });
+
+    test("the Ukrainian picker marks the catalog and category in the first HTML", async ({
+      page,
+    }) => {
+      await page.goto("/uk/catalog");
+      const banner = page.getByRole("banner");
+      const picker = banner.getByRole("button", { name: "Категорії", exact: true });
+      const panel = banner.locator(".fk-picker-panel");
+      const catalog = panel.locator('a[href="/uk/catalog"]');
+      const category = panel.locator('a[href="/uk/c/demo-clothing"]');
+      await picker.click();
+      await expect(catalog).toBeVisible();
+      await expect(catalog).toHaveAttribute("aria-current", "page");
+
+      await category.click();
+      await expect(page).toHaveURL(/\/uk\/c\/demo-clothing$/);
+      await picker.click();
+      await expect(category).toBeVisible();
+      await expect(category).toHaveAttribute("aria-current", "page");
+      await expect(catalog).not.toHaveAttribute("aria-current", "page");
+    });
   });
 
   test("the header reads logo, Categories, search, controls: the Tab order is the order on screen (owner's decision 2026-11-15)", async ({
@@ -139,7 +172,7 @@ test.describe("desktop", () => {
       "Search products",
       "Search",
       "Site language: English",
-      "Theme",
+      "Switch to dark theme",
       "Cart0 items in the cart",
       "Account menu",
     ]);
@@ -152,35 +185,31 @@ test.describe("desktop", () => {
     await expect(nav).toHaveCount(1);
   });
 
-  test("the theme control: Tab and Enter open it, a choice applies in place, Escape closes it and returns the focus", async ({
+  test("the theme toggle: Tab and Enter switch in place, the icon follows and the focus stays on the toggle", async ({
     page,
   }) => {
     await page.goto("/uk/catalog");
     await waitForHydration(page);
-    const control = page.getByRole("banner").getByRole("button", { name: "Тема", exact: true });
-    const group = page.getByRole("group", { name: "Тема" });
-    await tabTo(page, control, 30);
-    await page.keyboard.press("Enter");
-    await expect(control).toHaveAttribute("aria-expanded", "true");
-    await expect(group.getByRole("button")).toHaveCount(3);
-    await tabTo(page, group.getByRole("button", { name: "Темна" }), 5);
+    const banner = page.getByRole("banner");
+    const toDark = banner.getByRole("button", { name: "Увімкнути темну тему", exact: true });
+    const toLight = banner.getByRole("button", { name: "Увімкнути світлу тему", exact: true });
+    await tabTo(page, toDark, 30);
     await page.keyboard.press("Enter");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(group.getByRole("button", { name: "Темна" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    // The icon follows at once: the moon shows, the sun is hidden.
-    await expect(control.locator(".fk-dark-only")).toBeVisible();
-    await expect(control.locator(".fk-light-only")).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(control).toHaveAttribute("aria-expanded", "false");
-    await expect(control).toBeFocused();
-    // The footer has no switch of its own in the template.
+    // The moon shows at once in place of the sun, and the focus moved onto it.
+    await expect(toLight).toBeVisible();
+    await expect(toDark).toBeHidden();
+    await expect(toLight).toBeFocused();
+    await expect(toLight.locator("svg circle")).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(toDark).toBeFocused();
+    await expect(toDark.locator("svg circle")).toHaveCount(1);
+    // The footer has no toggle of its own in the template.
     await expect(page.getByRole("contentinfo").getByRole("button")).toHaveCount(0);
   });
 
-  test("the theme icon shows the resolved theme without a script, the system mode following the device", async ({
+  test("the toggle shows the resolved theme without a script, a first visit following the device", async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -190,15 +219,17 @@ test.describe("desktop", () => {
       colorScheme: "dark",
     });
     const page = await context.newPage();
-    const control = page.getByRole("banner").getByRole("button", { name: "Theme", exact: true });
+    const banner = page.getByRole("banner");
+    const toDark = banner.getByRole("button", { name: "Switch to dark theme", exact: true });
+    const toLight = banner.getByRole("button", { name: "Switch to light theme", exact: true });
     await page.goto("/en");
-    // System mode (no cookie) on a dark device: the moon.
-    await expect(control.locator(".fk-dark-only")).toBeVisible();
-    await expect(control.locator(".fk-light-only")).toBeHidden();
+    // Nothing stored on a dark device: the moon, offering the light theme.
+    await expect(toLight).toBeVisible();
+    await expect(toDark).toBeHidden();
     await setTheme(page, "light");
     await page.reload();
-    await expect(control.locator(".fk-light-only")).toBeVisible();
-    await expect(control.locator(".fk-dark-only")).toBeHidden();
+    await expect(toDark).toBeVisible();
+    await expect(toLight).toBeHidden();
     await context.close();
   });
 
@@ -216,6 +247,8 @@ test.describe("desktop", () => {
     );
     const contacts = footer.getByRole("heading", { level: 2, name: "Contacts", exact: true });
     await expect(contacts).toBeVisible();
+    // Measure the settled layout: the home page's later sections load after hydration and move the footer (ADR 0048).
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     // Side by side from `lg`: one row of columns.
     const [shopBox, legalBox, contactsBox] = await Promise.all([
       box(shop),
@@ -252,7 +285,7 @@ test.describe("phone", () => {
   test.use({ viewport: PHONE });
 
   for (const fixture of ["default", "announcement", "compact announcement"]) {
-    test(`a six-category menu fits a short phone with ${fixture}; scrolling and Tab reach the last theme choice`, async ({
+    test(`an eight-category menu fits a short phone with ${fixture}; scrolling and Tab reach the theme toggle`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: 320, height: 568 });
@@ -269,8 +302,8 @@ test.describe("phone", () => {
         if (row === null) throw new Error("Missing header row");
         const announcement = document.createElement("div");
         announcement.dataset.headerAnnouncement = "";
-        // The compact case needs a taller announcement to keep six smaller rows overflowing too.
-        announcement.className = fixture === "compact announcement" ? "h-32" : "min-h-11";
+        // The compact case needs a taller announcement to keep the smaller rows overflowing too.
+        announcement.className = fixture === "compact announcement" ? "h-48" : "min-h-11";
         announcement.textContent = "Announcement fixture";
         row.before(announcement);
       }, fixture);
@@ -280,27 +313,25 @@ test.describe("phone", () => {
       const panel = menu.locator("..").locator(":scope > .fk-menu-panel");
       await expect.poll(() => panel.evaluate((element) => element.style.maxHeight)).not.toBe("");
       const nav = panel.getByRole("navigation", { name: "Main navigation", exact: true });
-      // The seed has three top-level categories. Stage six rows in this browser only to exercise the real panel's scrolling.
+      // The seed has three top-level categories. Stage eight rows in this browser only to exercise the real panel's scrolling
+      // (six overflowed the short phone while the theme took three rows; the toggle takes one since 2026-12-03).
       await nav.locator("ul").evaluate((list) => {
         const categories = [...list.children].filter((item) =>
           item.querySelector('a[href*="/c/"]'),
         );
         const first = categories[0];
         if (first === undefined) throw new Error("Missing fixture category");
-        for (let count = categories.length; count < 6; count += 1) {
+        for (let count = categories.length; count < 8; count += 1) {
           const extra = first.cloneNode(true);
           list.insertBefore(extra, list.lastElementChild);
         }
       });
-      await expect(nav.getByRole("link")).toHaveCount(7);
+      await expect(nav.getByRole("link")).toHaveCount(9);
       await expect(nav.getByRole("link", { name: "Catalog", exact: true })).toHaveCount(1);
       await expect(
         panel.getByRole("navigation", { name: "Site language", exact: true }),
       ).toBeVisible();
-      const lastChoice = panel
-        .getByRole("group", { name: "Theme", exact: true })
-        .getByRole("button")
-        .last();
+      const lastChoice = panel.getByRole("button", { name: "Switch to dark theme", exact: true });
       const before = await panel.evaluate((element) => ({
         bottom: element.getBoundingClientRect().bottom,
         height: element.clientHeight,
@@ -395,7 +426,7 @@ test.describe("phone", () => {
   }
 
   for (const mode of ["light", "dark"] as const) {
-    test(`the pressed theme choice has a contrasting inset focus outline on a short phone in ${mode} mode`, async ({
+    test(`the theme toggle has a contrasting inset focus outline on a short phone in ${mode} mode`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: 320, height: 568 });
@@ -406,28 +437,21 @@ test.describe("phone", () => {
       await menu.focus();
       await page.keyboard.press("Enter");
       const panel = menu.locator("..").locator(":scope > .fk-menu-panel");
-      const pressedChoice = panel
-        .getByRole("group", { name: "Theme", exact: true })
-        .locator('button[aria-pressed="true"]');
-      await expect(pressedChoice).toHaveCount(1);
-      await expect(pressedChoice).toHaveText(mode === "light" ? "Light" : "Dark");
-      await tabTo(page, pressedChoice, 20);
-      await expect(pressedChoice).toBeFocused();
-      await expect(pressedChoice).toHaveCSS("outline-style", "solid");
-      await expect(pressedChoice).toHaveCSS("outline-width", "2px");
-      await expect(pressedChoice).toHaveCSS("outline-offset", "-2px");
-      const colors = await pressedChoice.evaluate((element) => {
+      const name = mode === "light" ? "Switch to dark theme" : "Switch to light theme";
+      const toggle = panel.getByRole("button", { name, exact: true });
+      await expect(toggle).toHaveText(name);
+      await tabTo(page, toggle, 20);
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveCSS("outline-style", "solid");
+      await expect(toggle).toHaveCSS("outline-width", "2px");
+      await expect(toggle).toHaveCSS("outline-offset", "-2px");
+      const colors = await toggle.evaluate((element) => {
         const style = getComputedStyle(element);
-        return {
-          outline: style.outlineColor,
-          foreground: style.color,
-          background: style.backgroundColor,
-        };
+        return { outline: style.outlineColor, background: style.backgroundColor };
       });
-      // The theme suite checks the foreground's contrast on the pressed background (packages/theme/src/contrast.spec.ts).
-      expect(colors.outline).toBe(colors.foreground);
+      // The ring token on the panel's background (packages/theme/src/contrast.spec.ts checks the ring's contrast).
       expect(colors.outline).not.toBe(colors.background);
-      await expect(pressedChoice).toBeInViewport({ ratio: 1 });
+      await expect(toggle).toBeInViewport({ ratio: 1 });
     });
   }
 
@@ -465,8 +489,8 @@ test.describe("phone", () => {
     await page.goto("/en");
     await waitForHydration(page);
     const banner = page.getByRole("banner");
-    // The theme control leaves the phone's row (room for the logo); the menu's panel carries the switch.
-    await expect(banner.getByRole("button", { name: "Theme", exact: true })).toBeHidden();
+    // The theme toggle leaves the phone's row (room for the logo); the menu's panel carries it.
+    await expect(banner.locator("form.fk-theme-control")).toBeHidden();
     await expect(banner.getByRole("button", { name: "Site language: English" })).toBeHidden();
     const menu = banner.getByRole("button", { name: "Menu", exact: true });
     await tabTo(page, menu, 10);
@@ -483,13 +507,19 @@ test.describe("phone", () => {
     const panel = await box(page.locator("header details[open] > div"));
     expect(panel.x).toBeGreaterThanOrEqual(0);
     expect(panel.x + panel.width).toBeLessThanOrEqual(PHONE.width);
-    const group = banner.getByRole("group", { name: "Theme" });
-    await group.getByRole("button", { name: "Dark" }).click();
+    const menuPanel = banner.locator("details[open] > .fk-menu-panel");
+    await menuPanel.getByRole("button", { name: "Switch to dark theme", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(
+      menuPanel.getByRole("button", { name: "Switch to light theme", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
 
+    // The home page's later sections load after hydration (`aria-busy`, ADR 0048) and push the footer down by about 3000 px
+    // on a phone: measured before they land, the two columns can be read from two different layouts (CI, PR 426).
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     const footer = page.getByRole("contentinfo");
     const shop = await box(footer.getByRole("navigation", { name: "Customer service" }));
     const legal = await box(footer.getByRole("navigation", { name: "Legal", exact: true }));
@@ -502,4 +532,72 @@ test.describe("phone", () => {
       ),
     ).toBe(0);
   });
+
+  test("the phone menu underlines the current page", async ({ page }) => {
+    await page.goto("/en/catalog");
+    await waitForHydration(page);
+    const banner = page.getByRole("banner");
+    await banner.getByRole("button", { name: "Menu", exact: true }).click();
+    const nav = banner.getByRole("navigation", { name: "Main navigation" });
+    const catalog = nav.getByRole("link", { name: "Catalog", exact: true });
+    await expect(catalog).toHaveAttribute("aria-current", "page");
+    await expect(catalog).toHaveCSS("text-decoration-line", "underline");
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`the footer keeps consecutive full-width contact rows at 320 px in ${mode}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await setTheme(page, mode);
+      await page.goto("/en");
+      await waitForHydration(page);
+      const grid = page.getByRole("contentinfo").locator(".fk-footer-grid");
+      const address = grid.locator("address");
+      // The contacts column is the address's own grid cell (Playwright's engine does not take `:has(> address)`).
+      const contacts = address.locator("xpath=..");
+      const phone = address.locator('a[href^="tel:"]').last();
+      const email = address.locator('a[href^="mailto:"]');
+      await expect(phone).toBeVisible();
+      await expect(email).toBeVisible();
+      const [gridBox, contactsBox, phoneBox, emailBox] = await Promise.all([
+        box(grid),
+        box(contacts),
+        box(phone),
+        box(email),
+      ]);
+      expect(contactsBox.x).toBeCloseTo(gridBox.x);
+      expect(contactsBox.width).toBeCloseTo(gridBox.width);
+      expect(phoneBox.height).toBeCloseTo(44);
+      expect(emailBox.y - phoneBox.y).toBeCloseTo(44);
+      expect(
+        await address.evaluate((element) => {
+          const { left, right } = element.getBoundingClientRect();
+          return (
+            left >= 0 && right <= window.innerWidth && element.scrollWidth <= element.clientWidth
+          );
+        }),
+      ).toBe(true);
+
+      // Check the configured email with the active storefront font, without assuming every email fits.
+      const { lines, singleLineWidth, availableWidth } = await email.evaluate((link) => {
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        const lines = range.getClientRects().length;
+        const address = link.closest("address");
+        if (address === null) throw new Error("Missing footer address");
+        const style = getComputedStyle(link);
+        const availableWidth =
+          address.getBoundingClientRect().width -
+          Number.parseFloat(style.paddingInlineStart) -
+          Number.parseFloat(style.paddingInlineEnd);
+        const whiteSpace = link.style.whiteSpace;
+        link.style.whiteSpace = "nowrap";
+        const singleLineWidth = range.getBoundingClientRect().width;
+        link.style.whiteSpace = whiteSpace;
+        return { lines, singleLineWidth, availableWidth };
+      });
+      if (singleLineWidth <= availableWidth) expect(lines).toBe(1);
+    });
+  }
 });

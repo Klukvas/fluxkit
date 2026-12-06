@@ -3,6 +3,8 @@ import { AUDIT_EVENT_RETENTION_DAYS, PRIVACY_REQUEST_RETENTION_DAYS } from "@flu
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrivacyRetentionService } from "../privacy/retention/privacy-retention.service.js";
 import type { PlacedForAdmin } from "../test/admin-orders-world.js";
+import { attachOrderForTest } from "../test/attach-order-for-test.js";
+import { createTestCustomer, deleteTestCustomers } from "../test/customer-fixtures.js";
 import { ShipmentWorld, TEST_POINT_REF } from "../test/shipment-world.js";
 import { anonymiseOrders, type AnonymiseOrdersDeps } from "./anonymise-orders.job.js";
 import { JobBudget } from "./job-budget.js";
@@ -120,6 +122,45 @@ describe("anonymise-orders (job 12; real Postgres, injected time)", () => {
     expect(await erased(atCutoff.id)).toBe(false);
     expect(await erased(recent.id)).toBe(false);
     expect(await erased(open.id)).toBe(false);
+  });
+
+  it("anonymises an attached guest order without removing its owner or attachment record", async () => {
+    const old = await closedAt(new Date(cutoff.getTime() - DAY));
+    const { db } = world.orders;
+    const account = await createTestCustomer(db, { email: old.email });
+    try {
+      const attachedAt = new Date(cutoff.getTime() - DAY);
+      await attachOrderForTest(world.pool, old.id, account.id, attachedAt);
+      expect(await row(old.id)).toMatchObject({
+        customer_id: account.id,
+        email: old.email,
+        access_token_hash: expect.any(String),
+        access_expires_at: expect.any(Date),
+      });
+
+      expect(await run(DAYS)).toMatchObject({ enabled: true, failures: [], truncated: false });
+      expect(await row(old.id)).toMatchObject({
+        customer_id: account.id,
+        customer_attached_at: attachedAt,
+        email: null,
+        phone: null,
+        first_name: null,
+        last_name: null,
+        cancellation_reason: null,
+        access_token_hash: null,
+        access_expires_at: null,
+        contact_erased_at: now,
+      });
+      const detail = await world.orders.detail(old.id);
+      expect(detail.status).toBe(200);
+      expect(detail.body).toMatchObject({
+        customerId: account.id,
+        customerAttachedAt: attachedAt.toISOString(),
+        isGuest: true,
+      });
+    } finally {
+      await deleteTestCustomers(db, [account.id]);
+    }
   });
 
   it("counts the newest refund as the final date", async () => {

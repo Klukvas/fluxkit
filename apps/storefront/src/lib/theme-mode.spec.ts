@@ -2,25 +2,24 @@ import { themeModes } from "@fluxkit/theme";
 import { describe, expect, it } from "vitest";
 import { themeConfig } from "../config/theme";
 import {
-  parseThemeMode,
+  parseThemeChoice,
   resolveThemeMode,
   safeThemeReturnPath,
-  storefrontThemeModes,
   THEME_COOKIE,
+  themeChoices,
   themeCookie,
 } from "./theme-mode";
 
 describe("theme mode", () => {
-  it("knows exactly the modes of @fluxkit/theme", () => {
-    expect([...storefrontThemeModes]).toEqual([...themeModes]);
+  it("offers the modes of @fluxkit/theme except `system`, which is no choice", () => {
+    expect([...themeChoices]).toEqual(themeModes.filter((mode) => mode !== "system"));
   });
 
-  it("parses the three modes and nothing else", () => {
-    expect(parseThemeMode("light")).toBe("light");
-    expect(parseThemeMode("dark")).toBe("dark");
-    expect(parseThemeMode("system")).toBe("system");
-    for (const value of ["", "Dark", "dark ", "auto", "<script>", undefined, null]) {
-      expect(parseThemeMode(value), String(value)).toBeNull();
+  it("parses light and dark and nothing else, `system` included", () => {
+    expect(parseThemeChoice("light")).toBe("light");
+    expect(parseThemeChoice("dark")).toBe("dark");
+    for (const value of ["system", "", "Dark", "dark ", "auto", "<script>", undefined, null]) {
+      expect(parseThemeChoice(value), String(value)).toBeNull();
     }
   });
 
@@ -30,11 +29,14 @@ describe("theme mode", () => {
     expect(resolveThemeMode("light", shown)).toBe("light");
     expect(resolveThemeMode(undefined, shown)).toBe("system");
     expect(resolveThemeMode("purple", shown)).toBe("system");
+    // A `system` cookie stored before the toggle (2026-12-03) is no choice: the page follows the device as on a first visit.
+    expect(resolveThemeMode("system", shown)).toBe("system");
+    expect(resolveThemeMode("system", { defaultMode: "dark", showToggle: true })).toBe("dark");
     const hidden = { defaultMode: "light", showToggle: false } as const;
     expect(resolveThemeMode("dark", hidden)).toBe("light");
   });
 
-  it("defaults to the system mode with the switch shown (owner to confirm)", () => {
+  it("follows the device on a first visit with the toggle shown (owner's decision 2026-12-03)", () => {
     expect(themeConfig).toEqual({ defaultMode: "system", showToggle: true });
   });
 
@@ -42,8 +44,8 @@ describe("theme mode", () => {
     expect(themeCookie("dark", { secure: false })).toBe(
       `${THEME_COOKIE}=dark; Path=/; Max-Age=31536000; SameSite=Lax`,
     );
-    expect(themeCookie("system", { secure: true })).toBe(
-      `${THEME_COOKIE}=system; Path=/; Max-Age=31536000; SameSite=Lax; Secure`,
+    expect(themeCookie("light", { secure: true })).toBe(
+      `${THEME_COOKIE}=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure`,
     );
     expect(THEME_COOKIE).toBe("fluxkit_theme");
   });

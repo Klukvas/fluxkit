@@ -192,7 +192,7 @@ export function SearchFilters({
       )}
       {/* Sticks to the bottom of the mobile sheet (and of the screen while the inline form is in view). */}
       <div className="fk-bottom-bar flex flex-wrap items-center gap-3 border-t border-border bg-background pt-3 max-lg:sticky max-lg:bottom-0 max-lg:z-10">
-        <Button type="submit" className="min-h-11 max-lg:flex-1">
+        <Button type="submit" className="max-lg:flex-1">
           {t("search.filters.apply")}
         </Button>
         {clearHref === null ? null : (

@@ -29,6 +29,7 @@ export const customerTables: Inventory = {
       classified("pseudonymous", "D2", "included", "delete_row"),
       "is_active",
       "email_verified_at",
+      "email_confirmed_in_session_at",
       "last_login_at",
       "password_changed_at",
       "created_at",
@@ -44,6 +45,44 @@ export const customerTables: Inventory = {
       ),
       "failed_login_count",
       "locked_until",
+    ),
+  },
+
+  customer_address: {
+    address: classified(
+      "personal",
+      "D27",
+      "included",
+      "cascade",
+      "A saved delivery place, without recipient details.",
+    ),
+    pickup_point: classified(
+      "personal",
+      "D27",
+      "included",
+      "cascade",
+      "A habitual branch can locate a person. Carrier refs are not exported.",
+    ),
+    ...many(
+      classified(
+        "pseudonymous",
+        "D27",
+        "excluded",
+        "cascade",
+        "Internal identifiers and the deduplication digest are never exported.",
+      ),
+      "id",
+      "customer_id",
+      "dedup_key",
+    ),
+    ...many(
+      classified("pseudonymous", "D27", "included", "cascade"),
+      "kind",
+      "provider_code",
+      "is_default",
+      "last_used_at",
+      "created_at",
+      "updated_at",
     ),
   },
 

@@ -60,10 +60,10 @@ const contacts = contactsView({
   mapHref: null,
 });
 
-/** uk: categories over the limit, search box on, light theme; en: no categories (API down), no search box, system theme. */
+/** uk: categories over the limit, search box on; en: no categories (API down), no search box. */
 const cases = {
-  uk: { categories, searchEnabled: true, themeMode: "light" },
-  en: { categories: null, searchEnabled: false, themeMode: "system" },
+  uk: { categories, searchEnabled: true },
+  en: { categories: null, searchEnabled: false },
 } as const;
 
 function renderFrame(locale: Locale): { header: string; footer: string } {
@@ -77,14 +77,12 @@ function renderFrame(locale: Locale): { header: string; footer: string } {
           t={t}
           categories={frame.categories}
           searchEnabled={frame.searchEnabled}
-          themeMode={frame.themeMode}
           showThemeSwitch
         />
         <SiteFooter
           locale={locale}
           t={t}
           year={2026}
-          themeMode={frame.themeMode}
           showThemeSwitch
           shopLinks={shopLinks}
           contacts={contacts}

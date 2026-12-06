@@ -163,11 +163,11 @@ export class StoreApi {
   }
 
   /**
-   * Places a guest order with the cart's discount code, echoing the consent as the storefront does (discounts plan 6.3): with
+   * Places an order with the cart's discount code, echoing the consent as the storefront does (discounts plan 6.3): with
    * `methodCode` the option's `total` and signed `discountTotal`, else the cart's `total` and `discountTotal`.
    */
   async checkoutWithCode(options: {
-    email: string;
+    email?: string;
     idempotencyKey: string;
     code: string;
     methodCode?: string;
@@ -192,7 +192,7 @@ export class StoreApi {
     const response = await this.context.post("/store/checkout", {
       headers: { ...CSRF, "Idempotency-Key": options.idempotencyKey },
       data: {
-        email: options.email,
+        ...(options.email === undefined ? {} : { email: options.email }),
         phone: "+380501234567",
         firstName: "Api",
         lastName: "Shopper",

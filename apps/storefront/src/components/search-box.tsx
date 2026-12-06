@@ -149,7 +149,7 @@ export function SearchBoxView(props: SearchBoxViewProps) {
             ))}
           </ul>
           {showStatus ? (
-            <p className="rounded-control border border-border bg-background px-3 py-2 text-sm text-muted-foreground shadow-card">
+            <p className="rounded-control border border-border bg-background px-3 py-2 text-sm text-muted-foreground shadow-overlay">
               {status === "loading" ? t("searchBox.loading") : null}
               {status === "ready" ? t("searchBox.empty") : null}
               {status === "error" && props.failure !== null ? failureText(t, props.failure) : null}
@@ -158,9 +158,7 @@ export function SearchBoxView(props: SearchBoxViewProps) {
         </div>
         <LiveRegion visuallyHidden>{searchBoxAnnouncement(t, props)}</LiveRegion>
       </div>
-      <Button type="submit" className="min-h-11">
-        {t("searchBox.submit")}
-      </Button>
+      <Button type="submit">{t("searchBox.submit")}</Button>
     </form>
   );
 }

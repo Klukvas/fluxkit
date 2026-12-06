@@ -259,7 +259,12 @@ test("the cart is stacked cards with 44 px controls, and its total and checkout 
   page,
   shopper,
 }) => {
-  for (const sku of ["DEMO-HOODIE-BLACK-S", "DEMO-HOODIE-BLUE-M"]) {
+  for (const sku of [
+    "DEMO-HOODIE-BLACK-S",
+    "DEMO-HOODIE-BLACK-M",
+    "DEMO-HOODIE-BLUE-L",
+    "DEMO-HOODIE-BLUE-M",
+  ]) {
     const variant = await shopper.variantBySku("demo-hoodie", sku);
     await shopper.addToCart(variant.id, 1);
   }
@@ -267,8 +272,8 @@ test("the cart is stacked cards with 44 px controls, and its total and checkout 
   await shopper.addToCart(tee.id, 1);
   await page.goto("/en/cart");
   await hydrated(page);
-  const checkout = page.getByRole("link", { name: "Checkout", exact: true });
-  // Three lines are taller than the screen: the checkout link is still on it, at the bottom.
+  const checkout = page.getByRole("link", { name: "Go to checkout", exact: true });
+  // The lines are taller than the screen: the checkout link is still on it, at the bottom.
   await expect(checkout).toBeInViewport();
   const linkBox = await box(checkout);
   expect(linkBox.y + linkBox.height).toBeGreaterThan(700);
@@ -281,6 +286,33 @@ test("the cart is stacked cards with 44 px controls, and its total and checkout 
   const sku = page.getByText("SKU: DEMO-HOODIE-BLACK-S");
   expect((await box(sku)).height).toBeLessThan(30);
   expect(await horizontalOverflow(page)).toBe(0);
+
+  const lines = page.getByRole("list", { name: "Items in the cart" });
+  await lines.evaluate((list) => {
+    const { top, height } = list.getBoundingClientRect();
+    window.scrollTo(0, window.scrollY + top + height / 2);
+  });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(checkout).toBeInViewport({ ratio: 1 });
+  expect((await box(checkout)).y).toBeCloseTo(linkBox.y, 0);
+});
+
+test.describe("desktop cart", () => {
+  test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false, isMobile: false });
+
+  test("the cart summary sits beside the first line at 1280 px", async ({ page, shopper }) => {
+    const tee = await shopper.variantBySku("demo-t-shirt", "DEMO-T-SHIRT-BLACK-M");
+    await shopper.addToCart(tee.id, 1);
+    await page.goto("/en/cart");
+    await hydrated(page);
+    const firstLine = page
+      .getByRole("list", { name: "Items in the cart" })
+      .getByRole("listitem")
+      .first();
+    const heading = page.getByRole("heading", { name: "Order summary" });
+    const lineBox = await box(firstLine);
+    expect((await box(heading)).x).toBeGreaterThan(lineBox.x + lineBox.width);
+  });
 });
 
 test("the checkout shows the order collapsed above the form and a sticky 'Place the order' with the total (D-03)", async ({

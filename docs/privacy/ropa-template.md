@@ -15,7 +15,7 @@ The columns "Data", "Systems" and "Retention in the template" state what exists 
 | Data protection officer or privacy contact (if any) | TODO(fluxkit): legal review |
 | Joint controllers | TODO(fluxkit): legal review |
 
-## Activities R1 to R8
+## Activities R1 to R9
 
 Each activity has the legal fields below, all left for counsel: purpose, legal basis, categories of recipients, transfers outside the country, security measures description (the code's own measures are listed in `docs/privacy/README.md` and the ADRs 0033 and 0035). Value for every one of them: `TODO(fluxkit): legal review`.
 
@@ -103,3 +103,13 @@ Each activity has the legal fields below, all left for counsel: purpose, legal b
 
 - Marketing, newsletters, analytics and reviews are not part of the core template. A feature module that stores personal data must add its tables to the inventory.
 - The operator's own processes (accounting, support mailbox, telephone): TODO(fluxkit): legal review.
+
+### R9 Saved delivery addresses
+
+- Data subjects: signed-in shoppers who save a delivery place.
+- Data (row D27): delivery address without recipient details, or a habitual carrier branch, and address-book metadata.
+- Systems: `customer_address`, `apps/api/src/customers/addresses`.
+- Purpose: address book for future orders.
+- Retention in the template: until the customer deletes the entry or the account.
+- Export and erasure: minimal place projection in both personal-data exports. Account erasure deletes the entries.
+- Legal basis, recipients, transfers and security measures: client to document (ADR 0069, plan Decision 1).

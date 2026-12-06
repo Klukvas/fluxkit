@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { initialAccountState, type SessionState } from "./account-store";
 import {
   CHECKOUT_DRAFT_KEY,
   CHECKOUT_DRAFT_TTL_MS,
@@ -113,12 +114,13 @@ describe("checkout draft (review SQ-05: the language switch must not wipe the fo
     expect(storage.entries.size).toBe(0);
     storage.setItem(
       CHECKOUT_DRAFT_KEY,
-      JSON.stringify({ savedAt: 0, values: { email: 5 }, methodCode: "x" }),
+      JSON.stringify({ owner: null, savedAt: 0, values: { email: 5 }, methodCode: "x" }),
     );
     expect(loadCheckoutDraft(storage, 0, "UA")).toEqual({ values: {}, methodCode: "x" });
     storage.setItem(
       CHECKOUT_DRAFT_KEY,
       JSON.stringify({
+        owner: null,
         savedAt: 0,
         values: { "bad name": "x", email: "y".repeat(1001) },
         methodCode: "",
@@ -127,41 +129,59 @@ describe("checkout draft (review SQ-05: the language switch must not wipe the fo
     expect(loadCheckoutDraft(storage, 0, "UA")).toEqual({ values: {}, methodCode: "" });
     storage.setItem(
       CHECKOUT_DRAFT_KEY,
-      JSON.stringify({ savedAt: 10, values: {}, methodCode: "" }),
+      JSON.stringify({ owner: null, savedAt: 10, values: {}, methodCode: "" }),
     );
     expect(loadCheckoutDraft(storage, 0, "UA")).toBeNull();
   });
 
   // PR 213 review m2: every way a session ends (sign-out, expiry or a 401 anywhere, account deletion) clears the draft.
   it("clears the draft whenever a signed-in session ends, and not for a guest", () => {
-    let status = "loading";
+    let session: SessionState = { status: "loading" };
     const listeners = new Set<() => void>();
     const account = {
-      getState: () => ({ session: { status } }),
+      getState: () => ({ ...initialAccountState, session }),
       subscribe: (listener: () => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
     };
-    const set = (next: string) => {
-      status = next;
+    const set = (next: SessionState) => {
+      session = next;
       for (const listener of [...listeners]) listener();
     };
     let cleared = 0;
     const stop = clearDraftWhenSessionEnds(account, () => (cleared += 1));
-    set("guest");
+    const signedIn = { status: "signedIn", customer: customer() } as const;
+    const guest = { status: "guest" } as const;
+    set(guest);
     expect(cleared).toBe(0);
-    set("signedIn");
-    set("signedIn");
+    set(signedIn);
+    set(signedIn);
     expect(cleared).toBe(0);
-    set("guest");
+    set({ status: "error" });
+    expect(cleared).toBe(0);
+    set({ status: "signedIn", customer: customer({ id: "another" }) });
     expect(cleared).toBe(1);
-    set("guest");
-    expect(cleared).toBe(1);
+    set(guest);
+    expect(cleared).toBe(2);
+    set(guest);
+    expect(cleared).toBe(2);
     stop();
-    set("signedIn");
-    set("guest");
-    expect(cleared).toBe(1);
+    set(signedIn);
+    set(guest);
+    expect(cleared).toBe(2);
+  });
+
+  it("does not restore signed-in data without the matching owner, including legacy unmarked drafts", () => {
+    const storage = memoryStorage();
+    saveCheckoutDraft(storage, draft, 1_000, "account-a");
+    expect(loadCheckoutDraft(storage, 2_000, "UA", "account-a")).toEqual(draft);
+    expect(loadCheckoutDraft(storage, 2_000, "UA")).toBeNull();
+    expect(storage.getItem(CHECKOUT_DRAFT_KEY)).toBeNull();
+    storage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify({ ...draft, savedAt: 1_000 }));
+    expect(loadCheckoutDraft(storage, 2_000, "UA", "account-a")).toBeNull();
+    saveCheckoutDraft(storage, draft, 1_000);
+    expect(loadCheckoutDraft(storage, 2_000, "UA", "account-a")).toEqual(draft);
   });
 
   // PR 213 review m3: the checkout restores the draft first, then the account prefill fills only what is still empty.

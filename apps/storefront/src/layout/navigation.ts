@@ -51,6 +51,7 @@ export const accountLinks: readonly NavigationLink[] = [
   { labelKey: "nav.account.overview", href: "/account" },
   { labelKey: "nav.account.orders", href: "/account/orders" },
   { labelKey: "nav.account.profile", href: "/account/profile" },
+  { labelKey: "savedAddresses.title", href: "/account/addresses" },
   { labelKey: "nav.account.privacy", href: "/account/data" },
 ];
 

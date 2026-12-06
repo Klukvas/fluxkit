@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localizedHref, switchLocalePath } from "./locale-path";
+import { isCurrentStorefrontPage, localizedHref, switchLocalePath } from "./locale-path";
 
 describe("switchLocalePath", () => {
   it.each([
@@ -73,4 +73,34 @@ describe("localizedHref", () => {
       expect(() => localizedHref("uk", href)).toThrow(RangeError);
     },
   );
+});
+
+describe("isCurrentStorefrontPage", () => {
+  const slug = "взуття";
+  const encoded = encodeURIComponent(slug);
+
+  it.each([
+    ["/en/catalog", "/en/catalog/"],
+    ["/en/catalog", "/en/catalog?sort=price"],
+    ["/en/catalog", "/en/catalog#x"],
+    [`/uk/c/${encoded}`, `/uk/c/${slug}/?sort=price#x`],
+    [`/uk/c/${slug}`, `/uk/c/${encoded}`],
+    [`/uk/%zz/${encoded}`, `/uk/%zz/${slug}`],
+    ["/en/c/a%3Fb%23c", "/en/c/a%3Fb%23c#x"],
+    ["/", "/#top"],
+    ["/en/", localizedHref("en", "/")],
+  ])("matches pathname %s with configured href %s", (pathname, href) => {
+    expect(isCurrentStorefrontPage(pathname, href)).toBe(true);
+  });
+
+  it.each([
+    ["/en/c/shoes/boots", "/en/c/shoes"],
+    ["/en/c/shoes/boots", "/en/c/shoes%2Fboots"],
+    ["/en/catalog", "/en/catalog//"],
+    ["/en/catalog", localizedHref("en", "/")],
+    ["/en", "/"],
+    [null, "/"],
+  ])("does not match pathname %s with configured href %s", (pathname, href) => {
+    expect(isCurrentStorefrontPage(pathname, href)).toBe(false);
+  });
 });

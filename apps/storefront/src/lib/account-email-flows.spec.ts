@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createAccountEmailFlows } from "./account-email-flows";
+import { createAccountStore } from "./account-store";
 import { immediateClient, json, problem, settle, stagedClient } from "./test-fetch";
+import { customer } from "./test-fixtures";
 
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde";
+const CUSTOMER = "customer-1";
+const OTHER_CUSTOMER = "customer-2";
 const noContent = () => new Response(null, { status: 204 });
 
 describe("password reset request: the neutral answer", () => {
@@ -174,8 +178,8 @@ describe("email verification confirm", () => {
   it("posts the token once for a page, even when asked twice (strict mode, a double effect)", async () => {
     const { client, calls } = stagedClient();
     const flows = createAccountEmailFlows(client);
-    const first = flows.confirmEmail(TOKEN);
-    const second = flows.confirmEmail(TOKEN);
+    const first = flows.confirmEmail(CUSTOMER, TOKEN);
+    const second = flows.confirmEmail(CUSTOMER, TOKEN);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe("/store/account/verify-email");
     expect(calls[0]?.body).toEqual({ token: TOKEN });
@@ -183,7 +187,7 @@ describe("email verification confirm", () => {
     expect(await first).toEqual({ status: "verified" });
     expect(await second).toEqual({ status: "verified" });
     // A settled success or a settled invalid link is not asked again.
-    expect(await flows.confirmEmail(TOKEN)).toEqual({ status: "verified" });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "verified" });
     expect(calls).toHaveLength(1);
   });
 
@@ -194,26 +198,108 @@ describe("email verification confirm", () => {
       }),
     );
     const flows = createAccountEmailFlows(client);
-    expect(await flows.confirmEmail(TOKEN)).toEqual({ status: "invalid" });
-    expect(await flows.confirmEmail(TOKEN)).toEqual({ status: "invalid" });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "invalid" });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "invalid" });
     expect(calls).toHaveLength(1);
+  });
+
+  it("scopes both pending and settled outcomes for the same token to the signed-in customer", async () => {
+    const { client, calls } = stagedClient();
+    const flows = createAccountEmailFlows(client);
+    const wrong = flows.confirmEmail(OTHER_CUSTOMER, TOKEN);
+    const right = flows.confirmEmail(CUSTOMER, TOKEN);
+    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.body)).toEqual([{ token: TOKEN }, { token: TOKEN }]);
+    calls[1]?.answer(noContent());
+    calls[0]?.answer(
+      problem(400, "validation_failed", {
+        errors: [{ path: "token", code: "invalid_or_expired" }],
+      }),
+    );
+    expect(await wrong).toEqual({ status: "invalid" });
+    expect(await right).toEqual({ status: "verified" });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "verified" });
+    expect(await flows.confirmEmail(OTHER_CUSTOMER, TOKEN)).toEqual({ status: "invalid" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("leaves a 401 retryable for the same customer after sign-in", async () => {
+    let answer = problem(401, "unauthorized");
+    const { client, calls } = immediateClient(() => answer);
+    const flows = createAccountEmailFlows(client);
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "signedOut" });
+    answer = noContent();
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "verified" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("does not reuse another tab's session mismatch after signing out and back in as the displayed account", async () => {
+    const displayed = customer({ id: CUSTOMER });
+    let cookieOwner = CUSTOMER;
+    const { client, calls } = immediateClient(({ url }) => {
+      switch (url) {
+        case "/store/account/me":
+          return json({ customer: displayed });
+        case "/store/account/logout":
+          cookieOwner = "";
+          return noContent();
+        case "/store/account/login":
+          cookieOwner = CUSTOMER;
+          return json({ customer: displayed, cartNotices: [] });
+        case "/store/account/verify-email":
+          return cookieOwner === CUSTOMER
+            ? noContent()
+            : problem(400, "validation_failed", {
+                errors: [{ path: "token", code: "invalid_or_expired" }],
+              });
+        default:
+          throw new Error(`Unexpected request: ${url}`);
+      }
+    });
+    const account = createAccountStore({ client });
+    const flows = createAccountEmailFlows(client, () => account.getState().sessionRevision);
+    await account.refresh();
+    cookieOwner = OTHER_CUSTOMER;
+    expect(account.getState().session).toEqual({ status: "signedIn", customer: displayed });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "invalid" });
+
+    expect(await account.logout()).toMatchObject({ status: "ok" });
+    expect(
+      await account.login({ email: displayed.email, password: "test password" }),
+    ).toMatchObject({
+      status: "ok",
+    });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "verified" });
+    expect(calls.filter(({ url }) => url === "/store/account/verify-email")).toHaveLength(2);
+  });
+
+  it("clears earlier settled outcomes when verification discovers a 401", async () => {
+    let answer = noContent();
+    const { client, calls } = immediateClient(() => answer);
+    const flows = createAccountEmailFlows(client);
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "verified" });
+    answer = problem(401, "unauthorized");
+    expect(await flows.confirmEmail(CUSTOMER, `${TOKEN}x`)).toEqual({ status: "signedOut" });
+    answer = noContent();
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "verified" });
+    expect(calls).toHaveLength(3);
   });
 
   it("allows a retry after a failure (429, network, 5xx) and after a different token", async () => {
     let answer = problem(429, "too_many_requests", {}, { "Retry-After": "5" });
     const { client, calls } = immediateClient(() => answer);
     const flows = createAccountEmailFlows(client);
-    expect(await flows.confirmEmail(TOKEN)).toMatchObject({ status: "failed" });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toMatchObject({ status: "failed" });
     answer = noContent();
-    expect(await flows.confirmEmail(TOKEN)).toEqual({ status: "verified" });
+    expect(await flows.confirmEmail(CUSTOMER, TOKEN)).toEqual({ status: "verified" });
     expect(calls).toHaveLength(2);
-    expect(await flows.confirmEmail(`${TOKEN}x`)).toEqual({ status: "verified" });
+    expect(await flows.confirmEmail(CUSTOMER, `${TOKEN}x`)).toEqual({ status: "verified" });
     expect(calls).toHaveLength(3);
   });
 
   it("is `unavailable` for 404", async () => {
     const { client } = immediateClient(() => problem(404, "not_found"));
-    expect(await createAccountEmailFlows(client).confirmEmail(TOKEN)).toEqual({
+    expect(await createAccountEmailFlows(client).confirmEmail(CUSTOMER, TOKEN)).toEqual({
       status: "unavailable",
     });
   });

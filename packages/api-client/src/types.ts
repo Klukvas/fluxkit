@@ -11,6 +11,7 @@ export type * from "./types/common.js";
 export type * from "./types/problems.js";
 export type * from "./types/cart.js";
 export type * from "./types/accounts.js";
+export type * from "./types/addresses.js";
 export type * from "./types/orders.js";
 export type * from "./types/payments.js";
 export type * from "./types/payment-methods.js";

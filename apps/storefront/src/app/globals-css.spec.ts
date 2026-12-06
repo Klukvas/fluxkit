@@ -42,8 +42,25 @@ describe("app/globals.css component classes", () => {
     expect(inside).toMatch(/\.fk-header-slot \{\s*@apply [^;]*\bmin-h-11 min-w-11\b/);
   });
 
+  it("removes the break's layout box only in the columns footer", () => {
+    expect(inside).toMatch(/\.fk-footer-grid address > br \{\s*display: none;/);
+  });
+
+  it("makes the contacts span both columns on narrow screens, then one column from lg", () => {
+    expect(inside).toMatch(
+      /\.fk-footer-grid > div:has\(> address\) \{\s*@apply col-span-2 lg:col-span-1;/,
+    );
+  });
+
   it("has no @apply outside a layer (an unlayered utility would beat the responsive ones)", () => {
     expect(outside).not.toContain("@apply");
+  });
+
+  it("sweeps the navigation bar only when reduced motion is not requested", () => {
+    expect(inside).toMatch(/\.fk-navigation-pending \{\s*@apply [^;]*bg-primary;/);
+    expect(inside).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\.fk-navigation-pending:not\(\[hidden\]\)::after \{[^}]*animation: fk-navigation-sweep calc\(var\(--fk-motion-duration-slow\)/,
+    );
   });
 });
 
