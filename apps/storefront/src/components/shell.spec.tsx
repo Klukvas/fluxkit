@@ -371,8 +371,8 @@ describe("header islands", () => {
 
   it("renders no fragment on the server: the island reads location.hash only in the browser", () => {
     const island = readFileSync(join(import.meta.dirname, "locale-switcher.tsx"), "utf8");
-    // The hash starts empty (server render and hydration) and is read inside an effect only.
-    expect(island).toMatch(/useState\(""\)/);
+    // The hash starts unknown (server render and hydration) and is read inside an effect only.
+    expect(island).toContain("useState<string | null>(null)");
     expect(island).toMatch(
       /useEffect\(\(\) => \{\s*const read = \(\) => setHash\(window\.location\.hash\)/,
     );
