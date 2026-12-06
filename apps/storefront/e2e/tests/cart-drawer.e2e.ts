@@ -42,7 +42,7 @@ test("card add opens the cart, saves quantity and continues to checkout", async 
   await expect(cartLink).toBeVisible();
   await cartLink.click();
   await expect(drawer).toBeVisible();
-  await drawer.getByRole("link", { name: "Checkout", exact: true }).click();
+  await drawer.getByRole("link", { name: "Go to checkout", exact: true }).click();
   await expect(page).toHaveURL(/\/en\/checkout$/);
 });
 

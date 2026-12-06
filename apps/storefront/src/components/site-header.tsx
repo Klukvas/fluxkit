@@ -1,6 +1,4 @@
-import type { ThemeMode } from "@fluxkit/theme";
 import { Container, type Locale, type Translator } from "@fluxkit/ui";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { headerConfig } from "../config/header";
 import { slots } from "../config/slots";
@@ -20,10 +18,11 @@ import { renderSlot } from "../lib/slots";
 import { AccountLink } from "./account-link";
 import { BrandLogo } from "./brand-logo";
 import { CartBadge } from "./cart-badge";
-import { HeaderDisclosure, menuItem } from "./header-menu";
+import { HeaderDisclosure, HeaderPageLink } from "./header-menu";
 import { HeaderSearchToggle } from "./header-search-toggle";
-import { ChevronDownIcon, MenuIcon, MoonIcon, SunIcon } from "./icons";
+import { ChevronDownIcon, MenuIcon } from "./icons";
 import { LocaleSwitcher, MenuLanguage } from "./locale-switcher";
+import { NavigationPendingBar } from "./navigation-feedback";
 import { SearchBox } from "./search-box";
 import { ThemeSwitch, type ThemeSwitchLabels } from "./theme-switch";
 
@@ -33,26 +32,20 @@ export type { NavigationCategory };
 interface HeaderContext {
   locale: Locale;
   t: Translator;
-  themeMode: ThemeMode;
 }
 
 function themeLabels(t: Translator): ThemeSwitchLabels {
-  return {
-    group: t("theme.label"),
-    light: t("theme.light"),
-    dark: t("theme.dark"),
-    system: t("theme.system"),
-  };
+  return { toDark: t("theme.toDark"), toLight: t("theme.toLight") };
 }
 
 /**
- * The theme switch inside the menu's panel, shown below `sm` only: there the `theme` control is hidden so the phone's row keeps
- * room for the logo (`themeInMenu`, `layout/header-layout.ts`).
+ * The theme toggle inside the menu's panel (a row with the icon and its name), shown below `sm` only: there the `theme` control
+ * is hidden so the phone's row keeps room for the logo (`themeInMenu`, `layout/header-layout.ts`).
  */
 function MenuTheme({ context }: { context: HeaderContext }) {
   return (
     <div className="fk-menu-theme">
-      <ThemeSwitch initialMode={context.themeMode} labels={themeLabels(context.t)} variant="menu" />
+      <ThemeSwitch labels={themeLabels(context.t)} variant="row" />
     </div>
   );
 }
@@ -60,9 +53,7 @@ function MenuTheme({ context }: { context: HeaderContext }) {
 function LinkItems({ links }: { links: readonly HeaderLink[] }) {
   return links.map((link) => (
     <li key={link.key}>
-      <Link href={link.href} className={menuItem}>
-        {link.label}
-      </Link>
+      <HeaderPageLink href={link.href}>{link.label}</HeaderPageLink>
     </li>
   ));
 }
@@ -134,9 +125,7 @@ function PickerBlock({
           <ul className="fk-picker">
             {categories.map((category) => (
               <li key={category.key}>
-                <Link href={category.href} className={menuItem}>
-                  {category.label}
-                </Link>
+                <HeaderPageLink href={category.href}>{category.label}</HeaderPageLink>
                 {category.children.length > 0 ? (
                   <ul>
                     <LinkItems links={category.children} />
@@ -157,24 +146,17 @@ function PickerBlock({
 }
 
 /**
- * The `theme` control: a disclosure whose icon is the sun or the moon of the theme `<html data-theme>` resolves to (CSS only,
- * `.fk-light-only` / `.fk-dark-only`; the system mode follows the device without a script, so nothing flashes), its panel the
- * three `aria-pressed` buttons, a `/theme` form without a script. Hidden below `sm` when the menu's panel carries the switch.
+ * The `theme` control (plan 2026-12-03-theme-toggle.md): one icon button, the sun in the light theme and the moon in the dark
+ * one, that switches to the other theme (`ThemeSwitch`; a first visit follows the device by CSS, so nothing flashes). Hidden
+ * below `sm` when the menu's panel carries the toggle.
  */
 function ThemeControl({ themeInMenu, context }: { themeInMenu: boolean; context: HeaderContext }) {
   return (
-    <HeaderDisclosure
-      label={context.t("theme.label")}
-      summary={
-        <>
-          <SunIcon className="fk-light-only" />
-          <MoonIcon className="fk-dark-only" />
-        </>
-      }
-      className={themeInMenu ? "max-sm:hidden" : ""}
-    >
-      <ThemeSwitch initialMode={context.themeMode} labels={themeLabels(context.t)} variant="menu" />
-    </HeaderDisclosure>
+    <ThemeSwitch
+      labels={themeLabels(context.t)}
+      variant="icon"
+      className={themeInMenu ? "fk-theme-control max-sm:hidden" : "fk-theme-control"}
+    />
   );
 }
 
@@ -184,9 +166,9 @@ function NavigationBlock({ links, t }: { links: readonly HeaderLink[]; t: Transl
       <ul className="fk-header-nav">
         {links.map((link) => (
           <li key={link.key}>
-            <Link href={link.href} className="fk-nav-link">
+            <HeaderPageLink href={link.href} className="fk-nav-link">
               {link.label}
-            </Link>
+            </HeaderPageLink>
           </li>
         ))}
       </ul>
@@ -284,7 +266,6 @@ export function SiteHeader({
   t,
   categories,
   searchEnabled,
-  themeMode,
   showThemeSwitch = themeConfig.showToggle,
   config = headerConfig,
   featureLinks = [],
@@ -295,8 +276,6 @@ export function SiteHeader({
   searchEnabled: boolean;
   /** The header links of the enabled feature slices (`features/registry.ts`), after the configured links; none by default. */
   featureLinks?: readonly NavigationLink[];
-  /** What `<html data-theme>` says (from the cookie or `config/theme.ts`); the theme control starts from it. */
-  themeMode: ThemeMode;
   /** `showToggle` of `config/theme.ts`; a prop for tests. */
   showThemeSwitch?: boolean;
   /** `config/header.ts`; a prop for tests. */
@@ -310,13 +289,13 @@ export function SiteHeader({
     showThemeSwitch,
     featureLinks,
   });
-  const context: HeaderContext = { locale, t, themeMode };
+  const context: HeaderContext = { locale, t };
   const row = (
     <Container className="fk-header-row">{blocks.map((view) => block(view, context))}</Container>
   );
-  // The `header.top` slot (`config/slots.tsx`) before the row. Empty, the header's only child stays the row: the same markup
-  // and the same React payload as without slots (no `null` child).
+  // The `header.top` slot (`config/slots.tsx`) before the row is omitted entirely when empty.
   const top = renderSlot("header.top", { locale, t }, slots);
+  // The pending bar is the header's own last child, so it sits at the header's lower edge whatever a client puts in the row.
   return (
     <header className="fk-site-header">
       {top === null ? (
@@ -327,6 +306,7 @@ export function SiteHeader({
           {row}
         </>
       )}
+      <NavigationPendingBar />
     </header>
   );
 }

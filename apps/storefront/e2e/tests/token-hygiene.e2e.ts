@@ -100,7 +100,7 @@ test("the guest order token never appears in a URL, a header, the page source, t
     .getByRole("dialog", { name: /^Cart/ })
     .getByRole("link", { name: "View cart", exact: true })
     .click();
-  await page.getByRole("link", { name: "Checkout" }).click();
+  await page.getByRole("link", { name: "Go to checkout", exact: true }).click();
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "hygiene") });
   // Browser-level refusal still exercises the create request without writing the return hand-off.
   await stubUnavailablePayment(page);

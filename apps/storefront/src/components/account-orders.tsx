@@ -16,7 +16,14 @@ import {
 } from "@fluxkit/ui";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { formatDate } from "../lib/date";
 import { failureText } from "../lib/failure";
 import { localizedHref } from "../lib/locale-path";
@@ -94,6 +101,56 @@ function OrderSummaryCard({
   );
 }
 
+function OrderListFrame({
+  t,
+  locale,
+  children,
+}: {
+  t: Translator;
+  locale: Locale;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h1 className={textStyles.pageTitle}>{t("account.orders.title")}</h1>
+        <Link
+          href={localizedHref(locale, "/account")}
+          className={`self-start underline underline-offset-4 ${focusRing}`}
+        >
+          {t("account.profile.back")}
+        </Link>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function OrderListSkeleton({ t }: { t: Translator }) {
+  return (
+    <div className="flex flex-col gap-4" aria-busy="true">
+      <Spinner label={t("account.orders.loading")} />
+      {/* Shaped like the order cards (number, date, items on the left; status and total on the right). */}
+      {[0, 1, 2].map((index) => (
+        <div
+          key={index}
+          className="flex items-center justify-between gap-4 rounded-card border-2 border-foreground p-4"
+        >
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-5 w-20" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The order history of the signed-in customer, newest first, 24 per page (the API's order). */
 export function AccountOrdersView({
   state,
@@ -111,37 +168,9 @@ export function AccountOrdersView({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className={textStyles.pageTitle}>{t("account.orders.title")}</h1>
-        <Link
-          href={localizedHref(locale, "/account")}
-          className={`self-start underline underline-offset-4 ${focusRing}`}
-        >
-          {t("account.profile.back")}
-        </Link>
-      </div>
+    <OrderListFrame t={t} locale={locale}>
       {state.status === "loading" || state.status === "signedOut" ? (
-        <div className="flex flex-col gap-4" aria-busy="true">
-          <Spinner label={t("account.orders.loading")} />
-          {/* Shaped like the order cards (number, date, items on the left; status and total on the right). */}
-          {[0, 1, 2].map((index) => (
-            <div
-              key={index}
-              className="flex items-center justify-between gap-4 rounded-card border-2 border-foreground p-4"
-            >
-              <div className="flex flex-1 flex-col gap-2">
-                <Skeleton className="h-6 w-40" />
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-4 w-20" />
-              </div>
-              <div className="flex flex-col items-end gap-2">
-                <Skeleton className="h-6 w-24" />
-                <Skeleton className="h-5 w-20" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <OrderListSkeleton t={t} />
       ) : null}
       {state.status === "error" ? (
         <Alert variant="danger" title={t("account.orders.error")}>
@@ -194,16 +223,14 @@ export function AccountOrdersView({
           />
         </>
       ) : null}
-    </div>
+    </OrderListFrame>
   );
 }
 
-function OrderList({ shop }: { shop: ShopMoney }) {
+function OrderListForPage({ shop, page }: { shop: ShopMoney; page: number | null }) {
   const { locale, t } = useI18n();
   const client = useStoreClient();
   const { store: account } = useAccount();
-  // A malformed or too large `?page` shows the "nothing on this page" state, never a silent page 1.
-  const page = parseOrdersPage(useSearchParams().get("page"));
   const [store, setStore] = useState<OrderListStore | null>(null);
   const state = useSyncExternalStore<OrderListState>(
     (listener) => store?.subscribe(listener) ?? (() => {}),
@@ -235,12 +262,26 @@ function OrderList({ shop }: { shop: ShopMoney }) {
   );
 }
 
+function OrderList({ shop }: { shop: ShopMoney }) {
+  // A malformed or too large `?page` shows the "nothing on this page" state, never a silent page 1.
+  const page = parseOrdersPage(useSearchParams().get("page"));
+  // A soft pagination must not render the previous page's order store before the new one starts.
+  return <OrderListForPage key={page ?? "outOfRange"} page={page} shop={shop} />;
+}
+
 /** `/{locale}/account/orders`, behind the account gate (a guest is sent to the sign-in page with this page as `next`). */
 export function AccountOrders({ shop }: { shop: ShopMoney }) {
+  const { locale, t } = useI18n();
   return (
     <AccountGate titleKey="account.orders.title">
       {() => (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <OrderListFrame t={t} locale={locale}>
+              <OrderListSkeleton t={t} />
+            </OrderListFrame>
+          }
+        >
           <OrderList shop={shop} />
         </Suspense>
       )}

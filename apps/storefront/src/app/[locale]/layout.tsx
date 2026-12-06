@@ -50,8 +50,8 @@ export async function generateMetadata({ params }: LocaleParams): Promise<Metada
 /**
  * The theme `<html data-theme>` is rendered in: the stored choice of the `fluxkit_theme` cookie (the only cookie this app reads,
  * `security-headers.spec.ts`) or the configured default. The theme is decided on the server, so the first paint already has it:
- * no script, no flash of the other theme. `system` leaves the choice to the CSS media query (`tokens.css`), which also works
- * without a script.
+ * no script, no flash of the other theme. `system` (the default while nothing is stored; never a stored choice since 2026-12-03)
+ * leaves the theme to the CSS media query (`tokens.css`), which also works without a script.
  */
 async function requestThemeMode(): Promise<ThemeMode> {
   return resolveThemeMode((await cookies()).get(THEME_COOKIE)?.value, themeConfig);
@@ -105,7 +105,6 @@ export default async function LocaleLayout({
           searchEnabled={searchEnabled}
           demoNotice={demoNotice}
           year={new Date().getFullYear()}
-          themeMode={themeMode}
           featureLinks={featureLinks}
         >
           {children}

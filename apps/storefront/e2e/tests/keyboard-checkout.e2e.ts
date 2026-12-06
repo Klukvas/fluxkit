@@ -29,7 +29,7 @@ test("the whole purchase works with the keyboard alone (Tab, Enter, Space and ty
   await expect(page.getByRole("list", { name: "Items in the cart" })).toContainText(
     "Demo Screwdriver",
   );
-  await tabTo(page, page.getByRole("link", { name: "Checkout" }));
+  await tabTo(page, page.getByRole("link", { name: "Go to checkout", exact: true }));
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   await waitForCheckoutSections(page);

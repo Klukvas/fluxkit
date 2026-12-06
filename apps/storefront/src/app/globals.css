@@ -41,10 +41,17 @@
    * menu entry cost about 3 KB of that budget (2026-11-02). Keep the header markup small.
    */
   .fk-menu-item {
-    @apply flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+    @apply flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground underline-offset-4 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+  }
+  /* The current page (`HeaderPageLink`, aria-current="page"): the hover surface plus an underline, so it is not colour alone. */
+  .fk-menu-item[aria-current="page"] {
+    @apply bg-muted text-foreground underline;
   }
   .fk-nav-link {
     @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+  }
+  .fk-nav-link[aria-current="page"] {
+    @apply underline;
   }
   /* The logo link, with the same focus ring as every other control (review A10: it showed the browser's default ring). A text
      logo takes the display face (`--fk-font-display`). Below `sm` it centres up to two lines in the touch target, clamped by
@@ -90,8 +97,8 @@
       max-height: calc(100dvh - var(--fk-space-unit) * 16 - env(safe-area-inset-top, 0px));
     }
     /* A compact spacing token can make p-1 smaller than the outward ring. Keep it inside the focused entry instead. */
-    details[open] > .fk-menu-panel :is(.fk-menu-item, .fk-theme-item) {
-      @apply focus-visible:-outline-offset-2 aria-pressed:focus-visible:outline-primary-foreground;
+    details[open] > .fk-menu-panel :is(.fk-menu-item, .fk-theme-row) {
+      @apply focus-visible:-outline-offset-2;
     }
   }
   /*
@@ -101,8 +108,28 @@
    * component change.
    */
   .fk-site-header {
-    @apply border-b border-border bg-background max-lg:sticky max-lg:top-0 max-lg:z-30;
+    @apply relative border-b border-border bg-background max-lg:sticky max-lg:top-0 max-lg:z-30;
     padding-top: env(safe-area-inset-top, 0);
+  }
+  /*
+   * A direct child of `.fk-site-header`. Below lg the header is sticky, so the bar sits at its lower edge, always in view.
+   * From lg the header scrolls away with the page, so the bar is pinned to the top of the viewport instead.
+   */
+  .fk-navigation-pending {
+    @apply pointer-events-none absolute inset-x-0 top-full z-10 h-0.5 overflow-hidden bg-primary;
+  }
+  @media (width >= 64rem) {
+    .fk-navigation-pending {
+      @apply fixed top-0 z-40;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .fk-navigation-pending:not([hidden])::after {
+      @apply absolute inset-y-0 start-0 w-1/3 bg-primary-foreground;
+      content: "";
+      animation: fk-navigation-sweep calc(var(--fk-motion-duration-slow) * 3)
+        var(--fk-motion-ease-standard) infinite;
+    }
   }
   /*
    * More single classes of the header (2026-11-05): the uk header plus the uk registration form passed the budget above and
@@ -157,13 +184,6 @@
   .fk-site-footer address a {
     @apply inline-flex min-h-11 items-center rounded-control px-2 whitespace-nowrap text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
   }
-  /* The theme switch's form and button group (`components/theme-switch.tsx`). */
-  .fk-theme-form {
-    @apply flex flex-wrap items-center gap-2;
-  }
-  .fk-theme-group {
-    @apply flex flex-wrap gap-1;
-  }
   /*
    * The `columns` footer layout (round 4, `site-footer.tsx`): link groups and contacts as columns, two on a phone and four from
    * `lg`, each with a heading (no class on the headings, lists and links, as above); the lists stack and their links may wrap
@@ -178,6 +198,9 @@
   .fk-footer-grid > div {
     @apply flex flex-col gap-1;
   }
+  .fk-footer-grid > div:has(> address) {
+    @apply col-span-2 lg:col-span-1;
+  }
   .fk-footer-grid h2 {
     @apply text-sm font-semibold text-foreground;
   }
@@ -185,44 +208,56 @@
   .fk-footer-grid address {
     @apply flex-col items-start gap-0;
   }
+  /* The links already stack here. Keep the break in the HTML for unstyled readers. */
+  .fk-footer-grid address > br {
+    display: none;
+  }
   .fk-footer-grid ul a,
   .fk-footer-grid address a {
     @apply whitespace-normal;
+  }
+  /* The contact row already has the container's end gutter below lg. Let its text use the full row. */
+  .fk-footer-grid address a {
+    @apply max-lg:pe-0;
   }
   .fk-footer-bottom {
     @apply flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border pt-4;
   }
   /*
-   * The header's `theme` control (round 4, `site-header.tsx`): its icon is the sun or the moon of the theme `<html data-theme>`
-   * resolves to, the system mode following the device as the tokens' system block does, so it is right before any script.
+   * The theme toggle (`components/theme-switch.tsx`): of its two buttons only the one of the theme `<html data-theme>` resolves to
+   * is shown, a first visit (`system`) following the device as the tokens' system block does, so it is right before any script.
+   * These rules only hide (`display: none`, which also takes the button out of the tab order and the accessibility tree) and
+   * never set a display, so the shown button keeps its own (`inline-flex` of `.fk-header-button`, `flex` of `.fk-theme-row`).
    */
-  .fk-dark-only,
-  [data-theme="dark"] .fk-light-only {
-    @apply hidden;
-  }
-  [data-theme="dark"] .fk-dark-only {
-    @apply inline-block;
+  [data-theme="dark"] .fk-light-only,
+  html:not([data-theme="dark"]):not([data-theme="system"]) .fk-dark-only {
+    display: none;
   }
   @media (prefers-color-scheme: dark) {
     [data-theme="system"] .fk-light-only {
-      @apply hidden;
+      display: none;
     }
+  }
+  @media not all and (prefers-color-scheme: dark) {
     [data-theme="system"] .fk-dark-only {
-      @apply inline-block;
+      display: none;
     }
   }
-  /* The switch inside a dropdown panel (`ThemeSwitch` variant `menu`): the group's name, then three 44 px rows. */
-  .fk-theme-menu,
-  .fk-theme-menu-group {
-    @apply flex flex-col;
+  /* The header control's form: a flex box, so the icon button keeps the 44 px of its siblings (no line box around it). */
+  .fk-theme-control {
+    @apply flex;
   }
-  .fk-theme-menu > span[id] {
-    @apply px-3 py-1 text-sm text-muted-foreground;
+  /*
+   * The toggle as a 44 px row with the icon and its name (`ThemeSwitch` variant `row`: the menu's panel and the footer). A block
+   * flex box, so it spans the menu's panel; the footer's form (`.fk-theme-form`) is only as wide as its row.
+   */
+  .fk-theme-form {
+    @apply w-fit;
   }
-  .fk-theme-item {
-    @apply flex min-h-11 w-full cursor-pointer items-center rounded-control px-3 text-start whitespace-nowrap text-foreground not-aria-pressed:hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground;
+  .fk-theme-row {
+    @apply flex min-h-11 cursor-pointer items-center gap-2 rounded-control px-3 text-start whitespace-nowrap text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
   }
-  /* The theme switch and language list in the menu's panel: only below `sm`, where their row controls are hidden. */
+  /* The theme toggle and language list in the menu's panel: only below `sm`, where their row controls are hidden. */
   .fk-menu-theme,
   .fk-menu-language {
     @apply mt-1 border-t border-border pt-1 sm:hidden;
@@ -267,6 +302,31 @@
   .fk-header-search:target,
   .fk-header-search.fk-open {
     @apply block;
+  }
+  /*
+   * The cart page's Undo notices (`cart-undo-notices.tsx`): between the sticky header and the phone checkout bar, from
+   * offsets the component measures (`--cart-undo-*`); without a script they never exist.
+   */
+  /* `top` and `bottom` live here, not in utilities: a utility (`@layer utilities`) would win over the phone offsets below. */
+  .fk-cart-undo-stack {
+    top: var(--cart-undo-header-height, env(safe-area-inset-top, 0px));
+    bottom: 0;
+  }
+  .fk-cart-undo-list > li {
+    flex-shrink: 0;
+  }
+  .fk-cart-undo-stack .fk-cart-undo-list {
+    padding-inline-start: max(calc(var(--fk-space-unit) * 4), env(safe-area-inset-left, 0px));
+    padding-inline-end: max(calc(var(--fk-space-unit) * 4), env(safe-area-inset-right, 0px));
+  }
+  .fk-cart-undo-drawer .fk-cart-undo-list {
+    max-height: 50dvh;
+  }
+  @media (width < 48rem) {
+    .fk-cart-undo-stack {
+      top: var(--cart-undo-phone-top, env(safe-area-inset-top, 0px));
+      bottom: var(--cart-undo-phone-bottom, 0px);
+    }
   }
   /* Anchors and focused fields stop below the sticky header, and above a sticky bottom bar while one is on the page. */
   @media (width < 64rem) {
@@ -330,14 +390,6 @@
       @apply -mx-2 px-2 py-1;
     }
   }
-  /*
-   * The footer's theme switch (`theme-switch.tsx`, design batch B). One class for its three buttons: the footer is part of the
-   * first HTML before a page's late section, so it counts against the same budget as the header (see `.fk-menu-item`).
-   * The pressed state follows `aria-pressed`, so it cannot drift from what assistive technology hears.
-   */
-  .fk-theme-option {
-    @apply inline-flex min-h-11 cursor-pointer items-center rounded-control border-2 border-foreground bg-background px-3 text-sm text-foreground not-aria-pressed:hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:font-semibold aria-pressed:text-primary-foreground;
-  }
   /* The sign-in card scrolls independently of its inert background. */
   html.fk-sign-in-open,
   html.fk-sign-in-open body {
@@ -398,5 +450,13 @@ body {
   }
   100% {
     --header-nav-fade: 0px;
+  }
+}
+@keyframes fk-navigation-sweep {
+  from {
+    inset-inline-start: -33.333%;
+  }
+  to {
+    inset-inline-start: 100%;
   }
 }

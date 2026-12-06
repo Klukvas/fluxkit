@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isCurrentStorefrontPage } from "../lib/locale-path";
 
 /**
  * A header dropdown (the menu, the language and the account): a native `<details>` with its `<summary>` as the button, so it
@@ -66,6 +68,28 @@ export function HeaderDisclosure({
  * `@apply`), one short class because the header is in every page's first HTML (see the note there).
  */
 export const menuItem = "fk-menu-item";
+
+/** Mark the current page in the first HTML and after navigation. */
+export function HeaderPageLink({
+  href,
+  className = menuItem,
+  children,
+}: {
+  href: string;
+  className?: string;
+  children: string;
+}) {
+  const pathname = usePathname();
+  return (
+    <Link
+      href={href}
+      className={className}
+      aria-current={isCurrentStorefrontPage(pathname, href) ? "page" : undefined}
+    >
+      {children}
+    </Link>
+  );
+}
 
 /** A filled header.top slot can move the phone panel down; measure the space left instead of assuming a header height. */
 function usePhonePanelHeight(ref: { current: HTMLDetailsElement | null }, open: boolean): void {

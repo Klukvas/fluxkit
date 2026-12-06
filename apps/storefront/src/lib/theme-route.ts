@@ -1,11 +1,11 @@
-import { parseThemeMode, safeThemeReturnPath, themeCookie } from "./theme-mode";
+import { parseThemeChoice, safeThemeReturnPath, themeCookie } from "./theme-mode";
 
 /**
- * The answer of `POST /theme` (`app/theme/route.ts`): the footer's theme switch without a script
+ * The answer of `POST /theme` (`app/theme/route.ts`): the theme toggle without a script
  * (`components/theme-switch.tsx`; with a script it applies the choice in the browser and never posts). Stores the choice in
  * the `fluxkit_theme` cookie and sends the shopper back to the page they were on (`303`, a checked path of this storefront
- * only). A form posted from another site or origin is refused with `403` (`isCrossOrigin`); anything but the form's own
- * values with `400`; with the switch hidden in `config/theme.ts` the route does not exist (`404`). Refusals carry no body:
+ * only). A form posted from another site or origin is refused with `403` (`isCrossOrigin`); anything but the toggle's own
+ * values with `400`; with the toggle hidden in `config/theme.ts` the route does not exist (`404`). Refusals carry no body:
  * the shop's own form never gets one, and a body would be untranslated text.
  */
 export async function themeFormResponse(
@@ -43,15 +43,15 @@ export async function themeFormResponse(
     throw error;
   }
   const value = form.get("mode");
-  const mode = parseThemeMode(typeof value === "string" ? value : null);
-  if (mode === null) {
+  const choice = parseThemeChoice(typeof value === "string" ? value : null);
+  if (choice === null) {
     return new Response(null, { status: 400 });
   }
   return new Response(null, {
     status: 303,
     headers: {
       Location: safeThemeReturnPath(form.get("return")),
-      "Set-Cookie": themeCookie(mode, { secure: await options.secure() }),
+      "Set-Cookie": themeCookie(choice, { secure: await options.secure() }),
       "Cache-Control": "no-store",
     },
   });
