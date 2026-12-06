@@ -51,6 +51,7 @@ const hosts = ["cdn.example.com"];
  * change at defaults"). A deliberate change of the grid card updates this copy in the same PR, with its reason.
  * Changed 2026-11-13 (owner design, add to cart from a card): the purchase action at the bottom, after the price block.
  * Changed 2026-11-15 (Playful motion): tilt class and a rounded clipping frame around the hopping image.
+ * Changed 2026-12-06 (home reload CLS): a shared two-line title slot in loaded cards and their skeletons.
  */
 const PRODUCT_OFFER: CardOffer = { kind: "product" };
 function LegacyProductCard({
@@ -117,7 +118,10 @@ function LegacyProductCard({
           {product.brand.name}
         </Link>
       )}
-      <Heading className={`${textStyles.cardTitle} line-clamp-2`} title={product.title}>
+      <Heading
+        className={`${textStyles.cardTitle} fk-grid-card-title line-clamp-2`}
+        title={product.title}
+      >
         <Link
           href={href}
           className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none"

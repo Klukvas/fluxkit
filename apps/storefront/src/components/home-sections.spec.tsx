@@ -18,8 +18,10 @@ import {
 import { storeBannerViews } from "../lib/home-banners";
 import { isTemplateHomeComposition, TEMPLATE_DEFAULT_ONLY } from "../lib/home-template-default";
 import type { HomeSectionResult } from "../lib/home-data";
+import { cardDisplay } from "../lib/product-card-model";
 import { category, summary } from "../lib/test-fixtures";
 import { HomeSectionsView, pageHeadingId, type HomeContext } from "./home-sections";
+import { GridCard } from "./cards/grid-card";
 import { leftoverText, sentinelTranslator, textAttributes } from "./test-helpers";
 
 // The home page of design batch B (plan 2026-11-03-storefront-design-b.md, review D-18): sections from `config/home.ts`.
@@ -212,6 +214,39 @@ describe("home data sections: empty, error and loading", () => {
     // A config limit above a row still shows one row of tile skeletons.
     expect(render([{ ...tiles, limit: 6 }], {}).match(/aspect-video/g)).toHaveLength(3);
     expect(html.match(/aspect-square/g)).toHaveLength(8);
+  });
+
+  it("reserves the grid card's brand line and purchase action while products stream", () => {
+    const html = render([row], {});
+    // A shorter skeleton clamps native scroll restoration near the footer before the real cards arrive.
+    expect(html.match(/min-h-6/g)).toHaveLength(row.limit);
+    expect(html.match(/min-h-11 flex-col/g)).toHaveLength(row.limit);
+  });
+
+  it("reserves both clamped title lines in the skeleton and the two-column phone cards", () => {
+    const html = render([row], {});
+    // Check the built-in card even when a fork's registry overrides the default kind.
+    const card = cardDisplay({
+      product: summary("a", { title: "§Демо лляна сорочка — Білий" }),
+      locale: "uk",
+      t,
+      exponent: 2,
+      imageHosts: context.imageHosts,
+      brandPath: "/catalog?brand=demo-brand",
+    });
+    const loadedTitleClass = renderToStaticMarkup(
+      <GridCard card={card} headingLevel="h3" eager={false} locale="uk" t={t} />,
+    ).match(/<h3 class="([^"]+)"/)?.[1];
+    expect(loadedTitleClass).toContain("fk-grid-card-title");
+    expect(loadedTitleClass).toContain("line-clamp-2");
+    expect(html.split(`<div class="${loadedTitleClass}">`)).toHaveLength(row.limit + 1);
+    // Text uses its line-height, not spacing-unit heights: a phone title has two lines, even after a font rebrand.
+    expect(html.match(/h-lh w-3\/4/g)).toHaveLength(row.limit);
+    expect(html.match(/h-lh w-1\/2/g)).toHaveLength(row.limit * 2);
+    const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.fk-grid-card-title\s*\{\s*min-block-size:\s*2lh;\s*\}/);
+    // No breakpoint approximation: the real and loading title slots share this rule at every grid width.
+    expect(css.match(/\.fk-grid-card-title\b/g)).toHaveLength(1);
   });
 });
 

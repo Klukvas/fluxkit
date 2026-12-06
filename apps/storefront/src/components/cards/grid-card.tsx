@@ -1,4 +1,4 @@
-import { Badge, PriceText, textStyles, VisuallyHidden } from "@fluxkit/ui";
+import { Badge, PriceText, Skeleton, textStyles, VisuallyHidden } from "@fluxkit/ui";
 import Link from "next/link";
 import { slots } from "../../config/slots";
 import { renderSlot } from "../../lib/slots";
@@ -6,6 +6,34 @@ import { StoreImage } from "../store-image";
 import { focusRing } from "../styles";
 import { CardPurchaseAction } from "./card-purchase";
 import type { CardProps } from "./types";
+
+export const gridCardListClassName = "grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4";
+
+// The loading card uses these same slots so streamed content cannot change the grid's title geometry.
+const frameClass =
+  "flex h-full flex-col gap-2 rounded-card border-2 border-foreground bg-background p-3";
+const brandHeightClass = "min-h-6";
+const titleClass = "fk-grid-card-title line-clamp-2";
+const priceClass = "mt-auto flex flex-col gap-1 pt-1";
+const purchaseClass = "flex min-h-11 flex-col";
+
+/** Text follows the card's line-height; title space covers its two-line clamp even in a two-column phone grid. */
+export function GridCardSkeleton() {
+  return (
+    <div className={frameClass}>
+      <Skeleton className="aspect-square w-full" />
+      <Skeleton className={`h-lh ${brandHeightClass} w-1/3 text-sm`} />
+      <div className={`${textStyles.cardTitle} ${titleClass}`}>
+        <Skeleton className="h-lh w-3/4" />
+        <Skeleton className="h-lh w-1/2" />
+      </div>
+      <div className={priceClass}>
+        <Skeleton className="h-lh w-1/2" />
+      </div>
+      <Skeleton className={purchaseClass} />
+    </div>
+  );
+}
 
 /**
  * The `grid` card kind (the default): one product in a grid of cards. The whole card is one click target (the title link
@@ -58,7 +86,9 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
       </Badge>
     ) : null;
   return (
-    <article className="group relative flex h-full flex-col gap-2 rounded-card border-2 border-foreground bg-background p-3 fk-card-tilt hover:shadow-raised focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring motion-reduce:transition-none">
+    <article
+      className={`group relative ${frameClass} fk-card-tilt hover:shadow-raised focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring motion-reduce:transition-none`}
+    >
       {badges === null ? (
         imageBlock
       ) : (
@@ -75,14 +105,14 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
         // still reach the brand link.
         <Link
           href={card.brand.href}
-          className={`relative z-10 inline-flex min-h-6 w-fit items-center rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline pointer-coarse:pointer-events-none ${focusRing}`}
+          className={`relative z-10 inline-flex ${brandHeightClass} w-fit items-center rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline pointer-coarse:pointer-events-none ${focusRing}`}
         >
           {card.brand.name}
         </Link>
       )}
       {/* The full title as a tooltip where two lines cut it (review m5 of PR 217); on the heading, not the link, so the
           link's name is not repeated as its description. */}
-      <Heading className={`${textStyles.cardTitle} line-clamp-2`} title={card.title}>
+      <Heading className={`${textStyles.cardTitle} ${titleClass}`} title={card.title}>
         <Link
           href={card.href}
           className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none"
@@ -91,17 +121,15 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
         </Link>
       </Heading>
       {/* Pushed to the bottom: in a row of equal-height cards the prices share one line whatever the titles' length. */}
-      <div className="mt-auto flex flex-col gap-1 pt-1">
+      <div className={priceClass}>
         {card.note === null ? null : <p className="text-sm text-muted-foreground">{card.note}</p>}
         <PriceText price={card.price} priceLabel={card.priceLabel} />
         {availability !== null && !availability.badge ? (
           <VisuallyHidden>{availability.text}</VisuallyHidden>
         ) : null}
       </div>
-      {/* The action's slot has one height in every card of a row, so the prices share one line: room for a label wrapped onto
-          two lines in the two-column phone grid (60 px), one line from `md` (44 px). Empty when there is nothing to buy (the
-          badge says why). */}
-      <div className="flex min-h-11 flex-col">
+      {/* CardActionLabel keeps the action on one line at every width. Empty when there is nothing to buy. */}
+      <div className={purchaseClass}>
         <CardPurchaseAction card={card} />
       </div>
       {availabilityBadge}

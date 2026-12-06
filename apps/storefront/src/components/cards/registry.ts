@@ -1,5 +1,5 @@
 import { customCards } from "./custom";
-import { GridCard } from "./grid-card";
+import { GridCard, gridCardListClassName } from "./grid-card";
 import { ListCard } from "./list-card";
 import type { CardKindEntry, CardRegistry } from "./types";
 
@@ -14,7 +14,7 @@ import type { CardKindEntry, CardRegistry } from "./types";
 export const builtInCards = {
   grid: {
     Card: GridCard,
-    listClassName: "grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4",
+    listClassName: gridCardListClassName,
     maxEagerImages: 4,
   },
   list: { Card: ListCard, listClassName: "grid grid-cols-1 gap-4", maxEagerImages: 2 },

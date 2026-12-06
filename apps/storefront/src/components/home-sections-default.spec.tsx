@@ -66,7 +66,8 @@ const results: Readonly<Record<string, HomeSectionResult>> = {
   },
 };
 
-// Keep the pre-WS-D bytes as a separate compatibility guarantee, never overwrite those frozen files.
+// Keep the undecorated bytes as a separate compatibility guarantee. On 2026-12-06 both sets of frozen files gain only
+// fk-grid-card-title: the deliberate two-line title reservation shared with the loading card (home reload CLS).
 const undecoratedSections: readonly HomeSection[] = homeSections.map(
   ({ reveal: _reveal, ...section }) => {
     void _reveal;
