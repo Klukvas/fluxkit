@@ -174,11 +174,13 @@ describe("the JWT of the process (single flight, expiry, one retry on 401)", () 
       expect(stub.of("createShipment")).toHaveLength(1);
     }
     stub.requests.length = 0;
-    stub.override("createShipment", () => ({ status: 201, hang: true }));
     const controller = new AbortController();
-    setTimeout(() => {
+    // The caller times out once the POST has reached the carrier, not after a fixed delay: a wall-clock timer raced
+    // the request on a busy CI worker and aborted it before the stub saw it (`[]` instead of one create).
+    stub.override("createShipment", () => {
       controller.abort(new Error("API timeout"));
-    }, 50);
+      return { status: 201, hang: true };
+    });
     expect(await provider.createWaybill(waybillRequest(), controller.signal)).toMatchObject({
       ok: false,
       reason: "unavailable",
