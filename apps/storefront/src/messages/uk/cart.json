@@ -51,7 +51,7 @@
   "cart.discount.status.invalid": "Код {code} зараз не можна застосувати до цього замовлення.",
   "cart.discount.savings": "Знижка",
   "cartDelivery.note": "Доставка розраховується при оформленні замовлення",
-  "cart.checkout": "Оформлення",
+  "cart.checkout": "Перейти до оформлення",
   "cart.checkout.saving": "Зберігаємо зміни…",
   "cart.leftFailure": "Зміну кількості, зроблену перед виходом з кошика, не збережено: {reason}",
   "cart.checkout.blocked": "Виправте або видаліть позначені товари, щоб продовжити.",
@@ -63,5 +63,8 @@
   "cart.checkout.firstLine": "Перейти до першого",
   "cart.drawer.close": "Закрити кошик",
   "cart.drawer.viewCart": "Переглянути кошик",
-  "cart.toast.dismiss": "Закрити повідомлення"
+  "cart.toast.dismiss": "Закрити повідомлення",
+  "cart.toast.removed": "Товар видалено",
+  "cart.toast.undo": "Скасувати",
+  "cart.toast.undoNamed": "Скасувати видалення: {name}"
 }

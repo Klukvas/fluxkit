@@ -186,3 +186,71 @@ for (const width of [390, 1280]) {
     });
   }
 }
+
+for (const width of [390, 1280]) {
+  test(`/uk/checkout at ${width} px: cold layout shift under 0.05 with a delayed cart`, async ({
+    page,
+    shopper,
+  }) => {
+    const path = "/uk/checkout";
+    const ready = '#checkout-section-contact-header[aria-expanded="true"]';
+    await page.setViewportSize({ width, height: 800 });
+    const variant = await shopper.variantBySku("demo-screwdriver", "DEMO-SCREWDRIVER");
+    await shopper.addToCart(variant.id, 1);
+
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let intercepted = false;
+    await page.route(
+      (url) => url.pathname === "/store/cart",
+      async (route) => {
+        if (route.request().method() !== "GET") {
+          await route.continue();
+          return;
+        }
+        intercepted = true;
+        await held;
+        await route.continue();
+      },
+    );
+
+    await watchLayoutShifts(page, ready);
+    const loading = page.getByRole("status").filter({ hasText: "Завантажуємо оформлення" });
+    const loadingDelivery = page
+      .locator('main [aria-busy="true"][aria-hidden="true"] section')
+      .nth(1);
+    let reservedDeliveryY: number;
+    try {
+      await page.goto(path);
+      await expect.poll(() => intercepted).toBe(true);
+      await expect(loading).toBeVisible();
+      await expect(page.locator(ready)).toHaveCount(0);
+      // Let the first layout paint before releasing the cart response.
+      await page.waitForTimeout(500);
+      reservedDeliveryY = await loadingDelivery.evaluate(
+        (node) => node.getBoundingClientRect().top,
+      );
+    } finally {
+      release();
+    }
+
+    await expect(loading).toHaveCount(0);
+    await expect(page.locator(ready)).toBeVisible();
+    await expect(page.getByLabel("Електронна пошта", { exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    // CLS can miss replaced nodes and movement below the fold. Check the reserved accordion geometry too.
+    const deliveryY = await page
+      .locator("main section", { has: page.locator("#checkout-section-delivery-header") })
+      .evaluate((node) => node.getBoundingClientRect().top);
+    expect(Math.abs(deliveryY - reservedDeliveryY)).toBeLessThan(16);
+    const shifts = await readLayoutShifts(page);
+    expect(shifts.readyAt).not.toBeNull();
+    const total = shifts.beforeReady + shifts.afterReady;
+    console.log(
+      `CLS ${JSON.stringify({ path, width, run: "cold", total: Number(total.toFixed(4)), beforeReady: Number(shifts.beforeReady.toFixed(4)), afterReady: Number(shifts.afterReady.toFixed(4)) })}`,
+    );
+    expect(total, shifts.sources.join(" | ")).toBeLessThan(0.05);
+  });
+}

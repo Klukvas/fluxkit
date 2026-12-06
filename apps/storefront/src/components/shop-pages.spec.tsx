@@ -178,9 +178,7 @@ describe("a shop page", () => {
 
 describe("the footer", () => {
   it("links the shop pages and shows the phone and email; nothing of the contacts when they are empty", () => {
-    const html = renderToStaticMarkup(
-      <SiteFooter locale="en" t={t} year={2026} themeMode="light" contacts={full} />,
-    );
+    const html = renderToStaticMarkup(<SiteFooter locale="en" t={t} year={2026} contacts={full} />);
     for (const entry of shopPages.filter((item) => item.inFooter)) {
       // No class on a footer link: `.fk-site-footer ul a` styles it (first-HTML budget).
       expect(html).toContain(`<li><a href="/en/${entry.slug}">§${entry.titleKey}</a></li>`);
@@ -196,12 +194,12 @@ describe("the footer", () => {
     // The address, the hours and the messengers live on the contacts page, not in the footer budget.
     expect(html).not.toContain("t.me");
     const empty = renderToStaticMarkup(
-      <SiteFooter locale="en" t={t} year={2026} themeMode="light" contacts={none} shopLinks={[]} />,
+      <SiteFooter locale="en" t={t} year={2026} contacts={none} shopLinks={[]} />,
     );
     expect(empty).not.toContain("<address");
     // No shop pages: their list is left out (no empty `<ul>`), whatever the other link groups of `config/footer.ts` are.
     const withShopPages = renderToStaticMarkup(
-      <SiteFooter locale="en" t={t} year={2026} themeMode="light" contacts={none} />,
+      <SiteFooter locale="en" t={t} year={2026} contacts={none} />,
     );
     expect(empty).not.toContain("<ul></ul>");
     // The default shop links add one list only when there are any and `config/footer.ts` lists their group (a fork may have
@@ -212,9 +210,9 @@ describe("the footer", () => {
     expect(empty.match(/<ul/g)?.length ?? 0).toBe(
       (withShopPages.match(/<ul/g)?.length ?? 0) - (shopListShown ? 1 : 0),
     );
-    // The theme switch stays reachable: in the footer, or (the template since round 4) as the header's `theme` control.
+    // The theme toggle stays reachable: in the footer, or (the template since round 4) as the header's `theme` control.
     const switchInFooter = footerConfig.blocks.includes("themeSwitch");
-    expect(empty.includes('class="fk-theme-option"')).toBe(switchInFooter);
+    expect(empty.includes('class="fk-theme-form"')).toBe(switchInFooter);
     expect(switchInFooter || headerHasThemeControl(headerConfig)).toBe(true);
   });
 });

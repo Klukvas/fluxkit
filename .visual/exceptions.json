@@ -21,7 +21,7 @@
     "page": "cart",
     "selector": "cart.checkout-bar",
     "property": "screenshot",
-    "reason": "PR 261 (plan 2026-11-11-improve-ui-uk-cart-checkout-label): the uk checkout link reads \"Оформлення\" instead of \"Оформити замовлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
+    "reason": "UI audit plan D (owner decision 2026-12-04): the uk cart checkout link reads \"Перейти до оформлення\" instead of \"Оформлення\"; the bar holding it is masked (the link's own box changes width with the label at 1280), computed styles stay identical"
   },
   {
     "page": "*",
@@ -33,7 +33,7 @@
     "page": "*",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-legal-texts: the footer's legal links get longer titles and may wrap, so the footer element shot changes size and is left out; its computed styles are still recorded (no difference) and the link texts are checked by the storefront unit tests and e2e"
+    "reason": "UI audit plan E: in the columns footer the contacts column spans the row below lg and the <br> between phone and email no longer draws an empty row, so the footer (on every page) changes height; computed styles are recorded as usual and show no difference"
   },
   {
     "page": "legal-privacy",
@@ -2112,7 +2112,7 @@
     "page": "*",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-27-legal-texts: the legal pages get real titles, so the footer's legal links get longer (uk «Політика конфіденційності», «Публічна оферта», «Політика щодо файлів cookie»; en \"Privacy policy\", \"Terms of sale\", \"Cookie policy\") and may wrap, the checkout and register notice links are renamed, and the privacy page carries the full default text; every page carries the footer, so every full-page frame may change height and only a whole-page mask can declare it; computed styles show no difference (the legal links keep their styles), and the copy is pinned by the storefront unit tests and e2e"
+    "reason": "UI audit plan E: in the columns footer the contacts column spans the row below lg and the <br> between phone and email no longer draws an empty row, so the footer (on every page) changes height; computed styles are recorded as usual and show no difference"
   },
   {
     "page": "home",
@@ -2951,12 +2951,6 @@
     "reason": "Storefront UI audit: Plan A changes the phone bottom-bar shadow outside its box, and the Plan B owner decision moves the desktop cart summary and checkout to a second column, changing the full-page cart height. Both need the existing whole-page screenshot mask; computed styles remain checked."
   },
   {
-    "page": "checkout",
-    "selector": "page.body",
-    "property": "screenshot",
-    "reason": "storefront UI audit plan A (finding 8): the phone checkout bottom bar uses shadow-overlay instead of shadow-card (the token contract's role for bars over the page); the shadow falls outside the bar's box, so only a whole-page mask can declare it"
-  },
-  {
     "page": "en-register",
     "selector": "page.body",
     "property": "screenshot",
@@ -3131,5 +3125,11 @@
     "selector": "form.password",
     "property": "padding-right",
     "reason": "close-icon/password-eye PR: the password field gains end padding (12px to 48px) so typed text never runs under the show/hide toggle drawn inside it; its height and every other style are unchanged"
+  },
+  {
+    "page": "en-register",
+    "selector": "button.primary",
+    "property": "screenshot",
+    "reason": "UI audit plan D: the en registration submit reads \"Create an account\" instead of \"Create account\" (full-width button, same box); computed styles stay identical"
   }
 ]

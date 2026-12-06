@@ -15,7 +15,7 @@ import { useAccount } from "./session-provider";
 import { useLogout } from "./use-logout";
 
 /**
- * The account as an icon with a menu (owner decision 2026-11-02). A guest gets "Sign in" and "Register"; a signed-in
+ * The account as an icon with a menu (owner decision 2026-11-02). A guest gets "Sign in" and "Create an account"; a signed-in
  * customer the account pages (`accountLinks`) and "Sign out"; when the session could not be read, a plain link to the
  * account page (the account pages handle a missing session themselves). While the session is read the slot keeps its size
  * and says so to assistive technology. The customer's name is their own text: rendered as text only.
