@@ -1,6 +1,7 @@
 # Changelog
 
 - Storefront: guest-order language links stay inert until the browser reads the access fragment, then preserve it in either direction; public-page language links still work before hydration.
+- Storefront: sort and header dropdown links remain clickable in Safari when clicking a link moves focus to an ancestor; outside pointer presses, focus on another control and Escape still dismiss the panel.
 - `pnpm jobs:run-once`: the application's warnings (for example the startup check of shipping methods) go to stderr; stdout carries only the one line per job. Before, a warning became an extra first line of the report.
 - Deployment: an API or storefront server that crashes now stays in Docker DNS for `FLUXKIT_STOP_LINGER_SECONDS` like a stopped one, then exits with its status. A crash-looping replica of a broken release no longer makes the nginx edge answer 502 ("no live upstreams") when its address leaves DNS during a retry.
 - Storefront cart drawer: separate the title and item count with a text space so its accessible name reads correctly in Ukrainian and English.
