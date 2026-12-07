@@ -3013,14 +3013,14 @@
     "theme": "light",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): element shot left out: the element changes size or outline (2px ink outlines; display hero heading and new demo picture); its computed styles are still recorded"
+    "reason": "fix/home-categories-skeleton: the fixture's fourth root category makes the home page taller, so the footer lands on a different sub-pixel offset and only its bottom anti-aliased row differs in the element shot; computed styles show no difference"
   },
   {
     "page": "home",
     "theme": "dark",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): element shot left out: the element changes size or outline (2px ink outlines; display hero heading and new demo picture); its computed styles are still recorded"
+    "reason": "fix/home-categories-skeleton: the fixture's fourth root category makes the home page taller, so the footer lands on a different sub-pixel offset and only its bottom anti-aliased row differs in the element shot; computed styles show no difference"
   },
   {
     "page": "home",
