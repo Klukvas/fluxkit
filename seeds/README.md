@@ -39,7 +39,7 @@ look at it (`--sheet <file.png>` writes a contact sheet of all of them) and comm
 
 ## Test fixture (`pnpm seed:test`)
 
-The tables below describe the fixture (`src/test-fixture/`), unchanged since it was the demo catalog.
+The tables below describe the fixture (`src/test-fixture/`), derived from the original demo catalog; its values change only with the tests that assert them.
 
 
 | Kind | Content |
@@ -48,7 +48,7 @@ The tables below describe the fixture (`src/test-fixture/`), unchanged since it 
 | Options (2) | `color` (black, white, red, blue), `size` (s, m, l, xl) |
 | ProductType presets (3) | `clothing` (options color + size; splits cards by color, sizes stay inside; material required; guide page `size-guide`, so the storefront links its size guide next to the pickers; a database seeded before 2026-11-13 keeps its type WITHOUT a guide page, because the runner never overwrites an existing type: set it in the admin), `hand_tool` (no options; head type required; `requiresShipping` true), `digital_product` (no options; `requiresShipping` false; file format required) |
 | Brand (1) | `demo-brand` ("Demo Brand") |
-| Categories (9) | 3 roots (`demo-clothing`, `demo-tools`, `demo-digital-goods`), 2 children each |
+| Categories (10) | 4 roots: `demo-clothing`, `demo-tools`, `demo-digital-goods` with 2 children each, plus empty `demo-accessories`; the fourth root exercises a second desktop home row in the cold-scroll CLS regression |
 | Products (8, all published) | 3 clothing (variants: 9, 8 and 4), 3 hand tools and 2 digital products (one default variant each); 26 variants in total |
 | Images (11) | `assets/*.webp`, 800 x 800, 74 KB in total: one per product (T-shirt in white, black and red; grey hoodie; linen shirt in white and blue; screwdriver, hammer, adjustable wrench; e-book reader, template pack). Four are tied to a colour (`optionValue`), the others are gallery images. Drawn by `scripts/generate-demo-images.mjs` (SVG rendered with the `sharp` of `apps/api`; `--check` lists missing files). Committed as seed data, because SVG rendering depends on the local librsvg; regenerate only when a drawing changes (`--only <prefix>` writes only matching files, e.g. `--only banner-`). The media service accepts JPEG, PNG and WebP, never SVG |
 | Prices (26) | One price per variant, differing by product, color and size, as integer minor units without a currency (59900 is 599.00 in a two-decimal currency). The runner stores them in `SHOP_CURRENCY`. Three variants also have a `compareAtAmount` (an old, higher price) |

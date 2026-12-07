@@ -162,13 +162,13 @@
     "page": "home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "fix/home-categories-skeleton: the test fixture gains an empty fourth root category to exercise two desktop tile rows. The extra tile changes the full-page home screenshots; loaded card styles and frozen home markup remain checked, and cold-scroll CLS is checked separately."
   },
   {
     "page": "en-home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "fix/home-categories-skeleton: the test fixture gains an empty fourth root category to exercise two desktop tile rows. The extra tile changes the full-page home screenshots; loaded card styles and frozen home markup remain checked, and cold-scroll CLS is checked separately."
   },
   {
     "page": "catalog",
@@ -3131,5 +3131,11 @@
     "selector": "button.primary",
     "property": "screenshot",
     "reason": "UI audit plan D: the en registration submit reads \"Create an account\" instead of \"Create account\" (full-width button, same box); computed styles stay identical"
+  },
+  {
+    "page": "home-390",
+    "selector": "page.body",
+    "property": "screenshot",
+    "reason": "fix/home-categories-skeleton: the test fixture gains an empty fourth root category to exercise two desktop tile rows. The extra tile changes the full-page home screenshots; loaded card styles and frozen home markup remain checked, and cold-scroll CLS is checked separately."
   }
 ]
