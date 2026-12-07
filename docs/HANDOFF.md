@@ -7,6 +7,7 @@ Last updated: 2026-12-07, production regression suite `apps/storefront/e2e-prod/
 
 ## 1. Current state
 
+- **Early guest-order language switching (2026-12-06, `fix/locale-switch-order-fragment`, prepared locally):** language targets have no `href` until the browser reads the fragment, in the header disclosure and phone menu, including Suspense fallback. Public links keep working before hydration. Heisenberg Ice uses the shared component. Unit regression covers server markup; template e2e holds scripts before keyboard activation in both directions (browser run pending).
 - **Production regression (2026-12-07):** `apps/storefront/e2e-prod/` runs real-browser scenarios against a deployed shop (`pnpm --filter @fluxkit/storefront test:e2e:prod --project=<batch>`; desktop Chromium, desktop Safari, iPhone 15 WebKit, Pixel 7). Writes are synthetic and cleaned up through a private ledger; payments are never created. Manual only, never in CI; batches and rate-limit budgets in its README, coverage in `COVERAGE.md`.
 
 - **Theme toggle (2026-12-03, `feature/theme-toggle`, [approved plan](plans/2026-12-03-theme-toggle.md), ADR 0071, PR open):** the storefront theme switch is one button (sun in light, moon in dark) that switches to the other theme, in the header, the phone menu panel and the footer block; no "system" choice. The cookie holds `light` or `dark`; a first visit (and a stored `system`) follows the device by CSS. Fork note `docs/migrations/2026-12-03-storefront-theme-toggle.md`.

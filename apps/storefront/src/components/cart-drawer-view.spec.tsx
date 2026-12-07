@@ -32,6 +32,28 @@ function props(state: CartState): CartDrawerViewProps {
 const ready = (cart = cartOf([])): CartState => ({ ...initialCartState, status: "ready", cart });
 
 describe("CartDrawerView", () => {
+  it.each(["uk", "en"] as const)(
+    "separates the title and item count in the dialog name in %s",
+    (locale) => {
+      const translate = createTranslator(messagesByLocale[locale], locale);
+      for (const count of [0, 1, 2, 5]) {
+        const cart = cartOf(count === 0 ? [] : [cartLine("drawer", { quantity: count })]);
+        const html = renderToStaticMarkup(
+          <CartDrawerView {...props(ready(cart))} t={translate} locale={locale} />,
+        );
+        const title = html.match(
+          /<dialog[^>]* aria-labelledby="([^"]+)"[^>]*>.*<h2 id="\1"[^>]*>(.*?)<\/h2>/,
+        )?.[2];
+        expect(title).toBeDefined();
+        expect(
+          title
+            ?.replace(/<[^>]+>/g, "")
+            .replace(/\s+/g, " ")
+            .trim(),
+        ).toBe(`${translate("cart.title")} ${translate.plural("cart.count", count)}`);
+      }
+    },
+  );
   it("shows server free-shipping progress in the footer only for non-empty carts", () => {
     const freeShipping = {
       threshold: { amount: 5000, currency: "UAH" },
