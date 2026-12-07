@@ -58,7 +58,8 @@ Narrative, rendering findings and how-tos: `apps/storefront/README.md`. Rules: `
 ## `src/components`
 
 - `src/components/home-sections-custom-cards.spec.tsx` - custom grid cards wait for real product data before the shell; standard-card and category first-shell streaming cases live in `home-sections.spec.tsx`.
-
+- `src/lib/focus-lost.ts` — detects focus lost to the body or a non-interactive ancestor of a supplied region, including Safari pointer activation; preserves controls, editable containers and dialogs. Both cart-page recovery effects use it; transition and local-removal decisions stay in `cart-model.ts` and `cart-page.tsx`.
+- `cart-page-focus.spec.tsx` — real cart controller/store removal and checkout-block effects with staged fetch and host focus, including Safari ancestor focus, other controls and cross-tab refreshes; no DOM test dependency. `e2e/tests/cart-undo.e2e.ts` additionally reproduces Safari's focus order in Chromium.
 - `cart-line-notices.tsx` — shared cart page and drawer line badges and details, with a stock live region and an optional price-change action.
 - `cart-line-skeleton.tsx` — shared loading card shaped like a cart line, used by the cart page and drawer.
 - `cart-undo-notices.tsx` — renders the originating surface's named, independently timed Undo notices and restore failures, inside the native drawer or above the measured sticky checkout bar. Returns focus to the surface on dismissal and to the line's title on restore. `lib/cart-handlers.ts` offers one restore per confirmed removal and uses the cart store to check the fresh server cart before posting the restore. Browser scenarios are in `e2e/tests/cart-undo.e2e.ts`.
