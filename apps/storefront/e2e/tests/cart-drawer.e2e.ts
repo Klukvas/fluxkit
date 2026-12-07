@@ -1,7 +1,31 @@
 import type { Cart } from "@fluxkit/api-client";
+import { createTranslator } from "@fluxkit/ui";
 import { expect, test } from "../support/fixtures.ts";
 import { formatMoney } from "../../src/lib/money.ts";
+import enCart from "../../src/messages/en/cart.json" with { type: "json" };
+import ukCart from "../../src/messages/uk/cart.json" with { type: "json" };
+import enOverrides from "../../src/messages-overrides/en.json" with { type: "json" };
+import ukOverrides from "../../src/messages-overrides/uk.json" with { type: "json" };
 import { waitForHydration } from "../support/flows.ts";
+
+const cartMessages = { uk: { ...ukCart, ...ukOverrides }, en: { ...enCart, ...enOverrides } };
+
+for (const locale of ["uk", "en"] as const) {
+  test(`the drawer separates its title and item count in ${locale}`, async ({ page, shopper }) => {
+    const t = createTranslator(cartMessages[locale], locale);
+    const variant = await shopper.variantBySku("demo-screwdriver", "DEMO-SCREWDRIVER");
+    await shopper.addToCart(variant.id, 1);
+    await page.goto(`/${locale}/catalog`);
+    await waitForHydration(page);
+    await page.getByRole("banner").locator(`a[href="/${locale}/cart"]`).click();
+    await expect(
+      page.getByRole("dialog", {
+        name: `${t("cart.title")} ${t.plural("cart.count", 1)}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+  });
+}
 
 test("card add opens the cart, saves quantity and continues to checkout", async ({ page }) => {
   await page.goto("/en/c/demo-tools");
