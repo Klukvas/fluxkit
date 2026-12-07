@@ -1,5 +1,6 @@
 # Changelog
 
+- Storefront: after the last cart line is removed on this page, Safari/touch focus on a non-interactive cart ancestor moves to the cart heading; a newly blocked checkout uses the same recovery rule. Focus on other controls and carts emptied in another tab stay unchanged.
 - Storefront: guest-order language links stay inert until the browser reads the access fragment, then preserve it in either direction; public-page language links still work before hydration.
 - Storefront: sort and header dropdown links remain clickable in Safari when clicking a link moves focus to an ancestor; outside pointer presses, focus on another control and Escape still dismiss the panel.
 - `pnpm jobs:run-once`: the application's warnings (for example the startup check of shipping methods) go to stderr; stdout carries only the one line per job. Before, a warning became an extra first line of the report.

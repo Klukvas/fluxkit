@@ -30,6 +30,7 @@ import { MAX_LINE_QUANTITY, MIN_LINE_QUANTITY } from "../lib/add-to-cart";
 import { FeatureControls } from "../features/controls";
 import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
 import { cartPageHandlers } from "../lib/cart-handlers";
+import { isFocusLost } from "../lib/focus-lost";
 import { CheckoutSteps } from "./checkout-steps";
 import { StoreTrustBar } from "./trust-bar";
 import {
@@ -667,7 +668,7 @@ export function CartPage({
   useEffect(() => {
     const before = previousBlock.current;
     previousBlock.current = block;
-    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    const focusLost = isFocusLost(document.querySelector("[data-cart-page]"));
     if (focusCheckoutReason(before, block, focusLost)) {
       document.getElementById(CHECKOUT_REASON_ID)?.focus();
     }
@@ -693,7 +694,7 @@ export function CartPage({
         removedHere = true;
       }
     }
-    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    const focusLost = isFocusLost(document.querySelector("[data-cart-page]"));
     if (
       focusCartHeading(before?.lines.length ?? null, after.lines.length, focusLost, removedHere)
     ) {

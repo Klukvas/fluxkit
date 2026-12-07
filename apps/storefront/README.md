@@ -754,7 +754,9 @@ Plan `docs/plans/2026-11-06-ux-repairs-3-storefront.md` (second round of the sim
   code) is unchanged.
 - **Focus after the last cart line** (`lib/cart-model.ts` `focusCartHeading`): the cart `h1` has `id="cart-heading"` and `tabIndex={-1}`; when the
   line count goes from some to none while the focus was lost and a remove was pressed on this page (a cart another tab emptied moves no focus,
-  review m7 of PR 234), the heading takes it. The live region still announces the removal.
+  review m7 of PR 234), the heading takes it. `lib/focus-lost.ts` also recognizes Safari pointer focus on a non-interactive
+  cart ancestor (including `<main tabindex="-1">`); other controls, editable containers and dialogs keep focus. The checkout
+  block-reason effect uses the same rule. The live region still announces the removal.
 - **Buy button before hydration** (`product-purchase.tsx`): the server HTML renders "Add to cart" `disabled` with `data-ready="false"`; the island's
   first effect enables it. A tap before that does nothing (before, the browser posted the form and reloaded the page with nothing added). Without a script
   the button stays disabled and a `<noscript>` line (`productReady.noScript`) says JavaScript is needed; the rest of the page works as before (adding to
