@@ -40,6 +40,7 @@ import {
 import type { HomeSectionResult } from "../lib/home-data";
 import { localizedHref } from "../lib/locale-path";
 import { CategoryIcon } from "./icons";
+import { GridCardSkeleton } from "./cards/grid-card";
 import { LocalPicture } from "./local-picture";
 import { ProductGrid } from "./product-grid";
 import { StoreImage } from "./store-image";
@@ -540,17 +541,7 @@ export function HomeSectionSkeleton({
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: count }, (_, index) => (
-            <div
-              key={index}
-              className="flex flex-col gap-2 rounded-card border-2 border-foreground p-3"
-            >
-              <Skeleton className="aspect-square w-full" />
-              <Skeleton className="h-5 w-1/3" />
-              <Skeleton className="h-6 w-3/4" />
-              <div className="pt-1">
-                <Skeleton className="h-6 w-1/2" />
-              </div>
-            </div>
+            <GridCardSkeleton key={index} />
           ))}
         </div>
       )}
@@ -710,7 +701,7 @@ async function AwaitedSection({
  * The page's version: the category tiles and product rows stream in, each behind a skeleton of its size. `load` is called
  * for every data section before anything renders, so the reads run in parallel.
  *
- * The admin's banners have no boundary of their own: the page waits for them (the `(site)` loading view meanwhile). They
+ * The admin's banners have no boundary of their own: the initial page shell waits for them. They
  * sit near the top and no skeleton can match an unknown number of banners in an unknown layout, so streaming them in would
  * push the page down. The wait is one read of the 60 s data cache, bounded by the read timeout, and the layout around the
  * page already waits for the API.

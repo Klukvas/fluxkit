@@ -213,6 +213,19 @@ describe("home data sections: empty, error and loading", () => {
     expect(render([{ ...tiles, limit: 6 }], {}).match(/aspect-video/g)).toHaveLength(3);
     expect(html.match(/aspect-square/g)).toHaveLength(8);
   });
+
+  it("reserves the grid card's brand line and purchase action while products stream", () => {
+    const html = render([row], {});
+    // A shorter skeleton clamps native scroll restoration near the footer before the real cards arrive.
+    expect(html.match(/min-h-6/g)).toHaveLength(row.limit);
+    expect(html.match(/min-h-11 flex-col/g)).toHaveLength(row.limit);
+  });
+
+  it("reserves two title lines in skeletons without constraining loaded titles", () => {
+    const html = render([row], {});
+    expect(html.match(/h-lh w-3\/4/g)).toHaveLength(row.limit);
+    expect(html.match(/h-lh w-1\/2/g)).toHaveLength(row.limit * 2);
+  });
 });
 
 describe("home banners", () => {
