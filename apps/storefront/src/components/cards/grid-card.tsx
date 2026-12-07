@@ -1,4 +1,4 @@
-import { Badge, PriceText, textStyles, VisuallyHidden } from "@fluxkit/ui";
+import { Badge, PriceText, Skeleton, textStyles, VisuallyHidden } from "@fluxkit/ui";
 import Link from "next/link";
 import { slots } from "../../config/slots";
 import { renderSlot } from "../../lib/slots";
@@ -6,6 +6,24 @@ import { StoreImage } from "../store-image";
 import { focusRing } from "../styles";
 import { CardPurchaseAction } from "./card-purchase";
 import type { CardProps } from "./types";
+
+/** Skeleton geometry is independent of loaded cards: custom cards can use different frames and slots. */
+export function GridCardSkeleton() {
+  return (
+    <div className="flex h-full flex-col gap-2 rounded-card border-2 border-foreground bg-background p-3">
+      <Skeleton className="aspect-square w-full" />
+      <Skeleton className="h-lh min-h-6 w-1/3 text-sm" />
+      <div className={textStyles.cardTitle}>
+        <Skeleton className="h-lh w-3/4" />
+        <Skeleton className="h-lh w-1/2" />
+      </div>
+      <div className="mt-auto flex flex-col gap-1 pt-1">
+        <Skeleton className="h-lh w-1/2" />
+      </div>
+      <Skeleton className="flex min-h-11 flex-col" />
+    </div>
+  );
+}
 
 /**
  * The `grid` card kind (the default): one product in a grid of cards. The whole card is one click target (the title link
