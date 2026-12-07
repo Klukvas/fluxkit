@@ -130,6 +130,36 @@ ${privateDetails}`;
     );
   });
 
+  it.each([
+    "ECONNRESET",
+    "EPIPE",
+    "SOCKET_HANG_UP",
+    "ECONNREFUSED",
+    "TIMEOUT",
+    "RESPONSE_BODY",
+    "OTHER",
+  ])("reports only the fixed transport class %s", (classification) => {
+    const message = `Error: Smoke network guard failed: 0 forbidden requests blocked; 1 guarded requests failed. No blocked request was forwarded.
+Guarded request failed: GET https://private.invalid /_next/static/[redacted]; inspect the private ledger for uncertain writes.
+Transport failure class: ${classification}.
+${privateDetails}`;
+    expect(safeFailureSummary({ message })).toBe(
+      `network guard: 0 blocked, 1 failed; transport=${classification}`,
+    );
+  });
+
+  it("rejects appended private transport context and classes from call logs", () => {
+    expect(
+      safeFailureSummary({
+        message: `Smoke network guard failed: 0 forbidden requests blocked; 1 guarded requests failed.
+Transport failure class: ECONNRESET. ${secret}
+Transport failure class: ${email}.
+Call log:
+Transport failure class: EPIPE.`,
+      }),
+    ).toBe("network guard: 0 blocked, 1 failed");
+  });
+
   it.each(["0", "true", ""])("withholds raw failure detail when verbose=%s", (verbose) => {
     vi.stubEnv("PROD_SMOKE_VERBOSE", verbose);
     const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);

@@ -9,7 +9,7 @@ import { SafeStoreApi } from "./support/api.ts";
 import { SmokeFixture } from "./support/fixtures.ts";
 import { cleanupLedger } from "./support/cleanup.ts";
 import { ledgerRoot } from "./support/runtime.ts";
-import ProductionReporter from "./reporter.ts";
+import ProductionReporter, { safeFailureSummary } from "./reporter.ts";
 import type { TestCase, TestResult } from "@playwright/test/reporter";
 import printBudget from "./budget.ts";
 
@@ -52,6 +52,403 @@ async function imageTransport() {
   return { fixture, handle, route, request };
 }
 
+async function staticTransport(method = "GET", path = "/_next/static/chunks/app-abc123.js") {
+  const harness = await imageTransport();
+  harness.request.method = () => method;
+  harness.request.url = () => `${config.baseURL}${path}`;
+  harness.request.resourceType = () => "script";
+  return harness;
+}
+
+async function documentTransport(path = "/uk") {
+  const harness = await staticTransport("GET", path);
+  const frame = { page: () => ({ mainFrame: () => frame }) };
+  const request = {
+    ...harness.request,
+    resourceType: () => "document",
+    isNavigationRequest: () => true,
+    postDataBuffer: (): Buffer | null => null,
+    headers: vi.fn(() => ({ "x-fluxkit-csrf": "1" })),
+    postData: vi.fn(() => null),
+    frame: () => frame,
+  };
+  harness.route.request = () => request;
+  return { ...harness, request };
+}
+
+it.each(["read ECONNRESET", "write EPIPE", "socket hang up"])(
+  "retries a public main-frame document once after %s",
+  async (diagnostic) => {
+    const { fixture, handle, route } = await documentTransport();
+    route.fetch.mockRejectedValueOnce(new Error(`route.fetch: ${diagnostic}`));
+    await handle(route as unknown as Route);
+    expect(route.fetch).toHaveBeenCalledTimes(2);
+    for (const [options] of route.fetch.mock.calls)
+      expect(options).toEqual({ maxRedirects: 0, maxRetries: 0, timeout: 30_000 });
+    expect(route.fulfill).toHaveBeenCalledOnce();
+    expect(route.abort).not.toHaveBeenCalled();
+    expect(() => fixture.assertNoEgress()).not.toThrow();
+  },
+);
+
+it.each(["uk", "en"])("retries only the audited public document routes in %s", async (locale) => {
+  for (const path of [
+    "",
+    "p/test-product",
+    "cart",
+    "checkout",
+    "account/login",
+    "account/register",
+    "legal/privacy",
+    "legal/terms",
+    "legal/cookies",
+    "delivery-and-payment",
+    "returns",
+    "faq",
+    "about",
+    "size-guide",
+    "contacts",
+  ]) {
+    const { fixture, handle, route } = await documentTransport(
+      `/${locale}${path ? `/${path}` : ""}`,
+    );
+    route.fetch.mockRejectedValueOnce(new Error("socket hang up"));
+    await handle(route as unknown as Route);
+    expect(route.fetch, path).toHaveBeenCalledTimes(2);
+    expect(route.fulfill, path).toHaveBeenCalledOnce();
+    expect(() => fixture.assertNoEgress()).not.toThrow();
+  }
+});
+
+it.each([
+  ["/uk/catalog", 1],
+  ["/uk/c/coffee", 1],
+  ["/uk/search", 1],
+  ["/store", 1],
+  ["/store/cart", 1],
+  ["/store/account/me", 1],
+  ["/store/checkout", 1],
+  ["/api/catalog", 1],
+  ["/uk/api/catalog", 1],
+  ["/admin", 0],
+  ["/en/admin", 1],
+  ["/uk/account/forgot-password", 1],
+  ["/uk/account/reset-password", 0],
+  ["/uk/account/verify-email", 0],
+  ["/store/account/password-reset/confirm", 0],
+  ["/uk/account", 1],
+  ["/uk/account/orders", 1],
+  ["/uk/account/orders/test-order", 1],
+  ["/uk/order/test-order", 1],
+  ["/uk/invoice/test-invoice", 0],
+  ["/uk/payment/return", 0],
+  ["/uk/payment/handoff", 0],
+  ["/store/orders/payments/status", 0],
+  ["/_next/image?url=/media/test.webp", 1],
+  ["/uk?token=private-token", 1],
+  ["/uk/cart?key=private-key", 1],
+  ["/uk/checkout?email=private-email", 1],
+  ["/uk/account/login?next=/uk/account", 1],
+  ["/uk/p/test-product?opt.size=small", 1],
+  ["/uk/search?q=coffee", 1],
+  ["/uk/unknown", 1],
+  ["/fr", 1],
+  ["/uk/p/test-product/extra", 1],
+  ["/uk/p/Bad-Slug", 1],
+  ["/uk/p/test%2Fproduct", 0],
+])("never retries an excluded document URL %s", async (path, attempts) => {
+  const { handle, route } = await documentTransport(path);
+  route.fetch.mockRejectedValue(new Error("socket hang up"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledTimes(attempts);
+  expect(route.fulfill).not.toHaveBeenCalled();
+});
+
+it.each([
+  "fetch",
+  "iframe",
+  "script",
+  "body",
+  "empty body",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+  "unknown frame",
+])("never retries document traffic with excluded metadata (%s)", async (kind) => {
+  const { fixture, handle, route, request } = await documentTransport();
+  if (kind === "fetch") request.isNavigationRequest = () => false;
+  if (kind === "script") request.resourceType = () => "script";
+  if (kind === "iframe") request.frame = () => ({ page: () => ({ mainFrame: request.frame }) });
+  if (kind === "body" || kind === "empty body")
+    request.postDataBuffer = () => Buffer.from(kind === "body" ? "private-body" : "");
+  const write = ["POST", "PUT", "PATCH", "DELETE"].includes(kind);
+  if (write || kind === "HEAD" || kind === "OPTIONS") request.method = () => kind;
+  if (kind === "unknown frame")
+    request.frame = () => {
+      throw new Error("Frame unavailable");
+    };
+  route.fetch.mockRejectedValue(new Error("route.fetch: read ECONNRESET"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledTimes(write ? 0 : 1);
+  expect(route.fulfill).not.toHaveBeenCalled();
+  expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+  if (write) {
+    expect(request.headers).toHaveBeenCalledOnce();
+    expect(request.postData).toHaveBeenCalledOnce();
+  }
+  if (kind === "unknown frame")
+    expect(() => fixture.assertNoEgress()).toThrow("Transport failure class: ECONNRESET.");
+});
+
+it("stops after the second public document failure with sanitized diagnostics", async () => {
+  const { fixture, handle, route } = await documentTransport("/uk/p/test-product");
+  route.fetch.mockRejectedValue(new Error("route.fetch: write EPIPE private-body-secret"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledTimes(2);
+  expect(route.abort).toHaveBeenCalledExactlyOnceWith("blockedbyclient");
+  expect(route.fulfill).not.toHaveBeenCalled();
+  expect(() => fixture.assertNoEgress()).toThrow("Transport failure class: EPIPE.");
+  expect(() => fixture.assertNoEgress()).not.toThrow("private-body-secret");
+  expect(() => fixture.assertNoEgress()).not.toThrow("test-product");
+});
+
+it.each([
+  "connect ECONNREFUSED",
+  "read ETIMEDOUT",
+  "Timeout 30000ms exceeded.",
+  "getaddrinfo ENOTFOUND smoke.invalid",
+  "certificate has expired",
+  "aborted",
+  "arbitrary error\nCall log:\n  - url: ECONNRESET",
+  "read ECONNRESET\nCall log:\n  - ← 200 OK",
+  "write EPIPE\nCall log:\n← 200 OK",
+  "socket hang up\nCall log:\n  - ← 503 Service Unavailable",
+])("never retries an excluded document failure %s", async (diagnostic) => {
+  const { fixture, handle, route } = await documentTransport();
+  route.fetch.mockRejectedValue(new Error(`route.fetch: ${diagnostic}`));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+});
+
+it.each([302, 429, 500, 502, 503])("never retries document HTTP %s", async (status) => {
+  const { handle, route } = await documentTransport();
+  route.fetch.mockResolvedValue(response(status));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+});
+
+it("does not retry a document delivery failure after fetch succeeded", async () => {
+  const { fixture, handle, route } = await documentTransport();
+  route.fulfill.mockRejectedValue(new Error("socket hang up"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+});
+
+it("blocks a redirect returned by the additional document attempt", async () => {
+  const { fixture, handle, route } = await documentTransport();
+  route.fetch.mockRejectedValueOnce(new Error("socket hang up")).mockResolvedValue(response(302));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledTimes(2);
+  expect(route.fulfill).not.toHaveBeenCalled();
+  expect(() => fixture.assertNoEgress()).toThrow("Redirect blocked before browser follow");
+});
+
+it.each([
+  "https://foreign.invalid/uk",
+  `${config.baseURL}/admin`,
+  `${config.baseURL}/uk/payment/handoff`,
+])("rechecks the guard before the additional document attempt (%s)", async (url) => {
+  const { handle, route, request } = await documentTransport();
+  route.fetch.mockImplementationOnce(() => {
+    request.url = () => url;
+    return Promise.reject(new Error("socket hang up"));
+  });
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(route.fulfill).not.toHaveBeenCalled();
+  expect(route.abort).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["GET", "route.fetch: read ECONNRESET"],
+  ["HEAD", "route.fetch: write EPIPE"],
+  ["GET", "route.fetch: socket hang up\nCall log:\n  - → GET https://smoke.invalid/secret"],
+])("retries a pre-response immutable static %s once after %s", async (method, message) => {
+  const { fixture, handle, route } = await staticTransport(method);
+  route.fetch.mockRejectedValueOnce(new Error(message));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledTimes(2);
+  for (const [options] of route.fetch.mock.calls)
+    expect(options).toEqual({ maxRedirects: 0, maxRetries: 0, timeout: 30_000 });
+  expect(route.fulfill).toHaveBeenCalledOnce();
+  expect(route.abort).not.toHaveBeenCalled();
+  expect(() => fixture.assertNoEgress()).not.toThrow();
+});
+
+it("fails after the second static transport failure and records only its safe class", async () => {
+  const { fixture, handle, route } = await staticTransport();
+  route.fetch.mockRejectedValue(new Error("route.fetch: read ECONNRESET private-query-secret"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledTimes(2);
+  expect(route.fulfill).not.toHaveBeenCalled();
+  expect(route.abort).toHaveBeenCalledExactlyOnceWith("blockedbyclient");
+  expect(() => fixture.assertNoEgress()).toThrow("Transport failure class: ECONNRESET.");
+  expect(() => fixture.assertNoEgress()).not.toThrow("private-query-secret");
+});
+
+it.each([
+  "/uk/catalog",
+  "/store/cart",
+  "/store/account/me",
+  "/store/checkout",
+  "/api/catalog",
+  "/_next/image?url=/media/example.webp&w=256&q=75",
+  "/_next/static",
+  "/_next/static/",
+  "/_next/staticity/chunk.js",
+  "/_next/static/chunk.js?foo=bar",
+])("does not retry a non-static GET (%s)", async (path) => {
+  const { fixture, handle, route } = await staticTransport("GET", path);
+  route.fetch.mockRejectedValue(new Error("route.fetch: socket hang up"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+});
+
+it("does not retry an approved POST", async () => {
+  const { fixture, handle, route, request } = await staticTransport();
+  route.request = () => ({
+    ...request,
+    method: () => "POST",
+    url: () => `${config.baseURL}/store/cart/acknowledge`,
+    headers: () => ({ "x-fluxkit-csrf": "1" }),
+    postData: () => null,
+  });
+  route.fetch.mockRejectedValue(new Error("route.fetch: read ECONNRESET"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+});
+
+it.each(["POST", "PUT", "PATCH", "DELETE", "OPTIONS"])(
+  "never retries static traffic with method %s",
+  async (method) => {
+    const { fixture, handle, route, request } = await staticTransport(method);
+    route.request = () => ({
+      ...request,
+      headers: () => ({ "x-fluxkit-csrf": "1" }),
+      postData: () => null,
+    });
+    route.fetch.mockRejectedValue(new Error("route.fetch: read ECONNRESET"));
+    await handle(route as unknown as Route);
+    expect(route.fetch.mock.calls.length).toBeLessThanOrEqual(1);
+    expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+  },
+);
+
+it.each([
+  "route.fetch: connect ECONNREFUSED 127.0.0.1:443",
+  "route.fetch: read ETIMEDOUT",
+  "route.fetch: Timeout 30000ms exceeded.",
+  "route.fetch: getaddrinfo ENOTFOUND smoke.invalid",
+  "route.fetch: certificate has expired",
+  "route.fetch: aborted",
+  "route.fetch: arbitrary error\nCall log:\n  - url: ECONNRESET",
+  "route.fetch: read ECONNRESET\nCall log:\n  - ← 200 OK\n  - private-header: secret",
+  "route.fetch: write EPIPE\nCall log:\n← 200 OK",
+  "route.fetch: socket hang up\nCall log:\n  - ← 503 Service Unavailable",
+])("never retries excluded static failure %s", async (message) => {
+  const { fixture, handle, route } = await staticTransport();
+  route.fetch.mockRejectedValue(new Error(message));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+});
+
+it.each([429, 500, 502, 503])("never retries static HTTP %s", async (status) => {
+  const { fixture, handle, route } = await staticTransport();
+  route.fetch.mockResolvedValue(response(status));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  if (status !== 429) expect(() => fixture.assertNoEgress()).not.toThrow();
+});
+
+it("does not retry static delivery failures after fetch succeeded", async () => {
+  const { fixture, handle, route } = await staticTransport();
+  route.fulfill.mockRejectedValue(new Error("socket hang up"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow("1 guarded requests failed");
+});
+
+it("retains redirect refusal on the retried static fetch", async () => {
+  const { fixture, handle, route } = await staticTransport();
+  route.fetch.mockRejectedValueOnce(new Error("socket hang up")).mockResolvedValue(response(302));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledTimes(2);
+  expect(route.fulfill).not.toHaveBeenCalled();
+  expect(() => fixture.assertNoEgress()).toThrow("Redirect blocked before browser follow");
+});
+
+it("rechecks the origin before a second static attempt", async () => {
+  const { fixture, handle, route, request } = await staticTransport();
+  route.fetch.mockImplementationOnce(() => {
+    request.url = () => "https://foreign.invalid/_next/static/chunk.js?private=secret";
+    return Promise.reject(new Error("socket hang up"));
+  });
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow("Foreign or unsafe URL blocked");
+});
+
+it.each(["/admin", "/store/orders/payments/status", "/_next/image?url=/admin"])(
+  "rechecks protected routes before a second static attempt (%s)",
+  async (path) => {
+    const { fixture, handle, route, request } = await staticTransport();
+    route.fetch.mockImplementationOnce(() => {
+      request.url = () => `${config.baseURL}${path}`;
+      return Promise.reject(new Error("socket hang up"));
+    });
+    await handle(route as unknown as Route);
+    expect(route.fetch).toHaveBeenCalledOnce();
+    expect(route.abort).toHaveBeenCalledOnce();
+    expect(route.fulfill).not.toHaveBeenCalled();
+    if (path !== "/store/orders/payments/status")
+      expect(() => fixture.assertNoEgress()).toThrow("forbidden requests blocked");
+  },
+);
+
+it("keeps queries and raw transport context out of private guard diagnostics", async () => {
+  const { fixture, handle, route } = await staticTransport(
+    "GET",
+    "/_next/static/private.js?token=private-token",
+  );
+  route.fetch.mockRejectedValue(
+    new Error(
+      "route.fetch: write EPIPE\nCall log:\n  - Authorization: private-header\n  - body: private-body",
+    ),
+  );
+  await handle(route as unknown as Route);
+  let message = "";
+  try {
+    fixture.assertNoEgress();
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    message = error.message;
+  }
+  expect(message).toContain("Transport failure class: EPIPE.");
+  for (const value of ["private.js", "private-token", "private-header", "private-body", "Call log"])
+    expect(message).not.toContain(value);
+  expect(safeFailureSummary({ message })).toBe(
+    "network guard: 0 blocked, 1 failed; transport=EPIPE",
+  );
+});
+
 it.each(["net::ERR_ABORTED", "cancelled", "Load request cancelled"])(
   "ignores a browser-cancelled vetted image delivery (%s)",
   async (errorText) => {
@@ -84,6 +481,16 @@ it.each([null, "Blocked by Web Inspector", "net::ERR_ABORTED", "cancelled"])(
     );
   },
 );
+
+it("preserves image timeout guidance for write ETIMEDOUT", async () => {
+  const { fixture, handle, route } = await imageTransport();
+  route.fetch.mockRejectedValue(new Error("route.fetch: write ETIMEDOUT"));
+  await handle(route as unknown as Route);
+  expect(route.fetch).toHaveBeenCalledOnce();
+  expect(() => fixture.assertNoEgress()).toThrow(
+    "Image transport timed out; no retry was attempted.",
+  );
+});
 
 it.each(["net::ERR_ABORTED", "cancelled"])(
   "ignores a vetted image cancelled before delivery when the browser target closed (%s)",
