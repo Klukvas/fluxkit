@@ -1,4 +1,10 @@
-import { test as base, expect, type BrowserContext, type Route } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type BrowserContext,
+  type Request,
+  type Route,
+} from "@playwright/test";
 import { approveMaintenance, captureMaintenance } from "./account-guards.ts";
 import { SafeStoreApi } from "./api.ts";
 import { cleanupLedger } from "./cleanup.ts";
@@ -29,6 +35,73 @@ import {
 } from "./runtime.ts";
 
 export { expect };
+
+function retryablePublicDocument(request: Request, url: URL): boolean {
+  if (
+    request.method() !== "GET" ||
+    url.search ||
+    request.resourceType() !== "document" ||
+    !request.isNavigationRequest() ||
+    request.postDataBuffer() !== null
+  )
+    return false;
+  // Audited SSR reads only; catalog/category/search can write stale-hit search sync work.
+  const publicRoute =
+    /^\/(?:uk|en)(?:\/(?:p\/[a-z0-9]+(?:-[a-z0-9]+)*|cart|checkout|account\/(?:login|register)|legal\/(?:privacy|terms|cookies)|delivery-and-payment|returns|faq|about|size-guide|contacts))?$/;
+  if (!publicRoute.test(url.pathname)) return false;
+  try {
+    const frame = request.frame();
+    return frame === frame.page().mainFrame();
+  } catch {
+    // Early navigations may have no frame yet. Refuse retry; retain the original fetch failure.
+    return false;
+  }
+}
+
+type TransportClass =
+  | "ECONNRESET"
+  | "EPIPE"
+  | "SOCKET_HANG_UP"
+  | "ECONNREFUSED"
+  | "TIMEOUT"
+  | "RESPONSE_BODY"
+  | "OTHER";
+
+function transportClass(error: unknown): TransportClass {
+  if (!(error instanceof Error)) return "OTHER";
+  const firstLine = (error.message.split("\n")[0] ?? "").replace(/^route\.fetch: /, "");
+  if (/\bETIMEDOUT\b|Timeout \d+ms exceeded/.test(firstLine)) return "TIMEOUT";
+  // Playwright 1.64.1 buffers the body before fetch resolves. Its response log marks
+  // received headers even when a compressed-body reset rejects with a raw socket error.
+  if (/^\s*(?:-\s*)?← \d{3}(?:\s|$)/m.test(error.message)) return "RESPONSE_BODY";
+  if (/^(?:(?:read|write|connect) )?ECONNRESET\b/.test(firstLine)) return "ECONNRESET";
+  if (/^(?:write )?EPIPE\b/.test(firstLine)) return "EPIPE";
+  if (/^socket hang up(?:\s|$)/.test(firstLine)) return "SOCKET_HANG_UP";
+  if (/^(?:connect )?ECONNREFUSED\b/.test(firstLine)) return "ECONNREFUSED";
+  return "OTHER";
+}
+
+class BrowserTransportFailure extends Error {
+  readonly classification: TransportClass;
+  readonly retryable: boolean;
+
+  constructor(error: unknown, method: string, url: URL, image: boolean, document: boolean) {
+    const classification = transportClass(error);
+    super(
+      image && classification === "TIMEOUT"
+        ? "Image transport timed out; no retry was attempted."
+        : "Browser transport failed; details withheld.",
+      { cause: error },
+    );
+    this.classification = classification;
+    this.retryable =
+      ((["GET", "HEAD"].includes(method) &&
+        !url.search &&
+        /^\/_next\/static\/.*[^/]$/.test(url.pathname)) ||
+        document) &&
+      ["ECONNRESET", "EPIPE", "SOCKET_HANG_UP"].includes(classification);
+  }
+}
 
 function browserCancelledRead(route: Route): boolean {
   const request = route.request();
@@ -189,17 +262,22 @@ export class SmokeFixture {
     await Promise.all([...this.inFlight]);
   }
 
-  private async guardedRoute(route: Route): Promise<void> {
+  private async guardedRoute(route: Route, retried = false): Promise<void> {
     try {
       await this.handle(route);
     } catch (error) {
+      if (!retried && error instanceof BrowserTransportFailure && error.retryable) {
+        // Re-enter all origin, protected-route, write and redirect guards for this one attempt.
+        await this.guardedRoute(route, true);
+        return;
+      }
       const request = route.request();
       const imageTimeout =
         error instanceof Error &&
         error.message === "Image transport timed out; no retry was attempted.";
       this.routeFailures = [
         ...this.routeFailures,
-        `Guarded request failed: ${requestSummary(request.method(), this.baseURL, request.url())}; inspect the private ledger for uncertain writes.${imageTimeout ? "\nImage transport timed out; no retry was attempted." : ""}`,
+        `Guarded request failed: ${requestSummary(request.method(), this.baseURL, request.url())}; inspect the private ledger for uncertain writes.${error instanceof BrowserTransportFailure ? `\nTransport failure class: ${error.classification}.` : ""}${imageTimeout ? "\nImage transport timed out; no retry was attempted." : ""}`,
       ];
       // A browser-closed/cancelled request is already unable to send; still preserve the original guard failure above.
       try {
@@ -323,13 +401,13 @@ export class SmokeFixture {
           )
         )
           return undefined;
-        if (
-          request.resourceType() === "image" &&
-          error instanceof Error &&
-          /\bETIMEDOUT\b|Timeout \d+ms exceeded/.test(error.message.split("\n")[0] ?? "")
-        )
-          throw new Error("Image transport timed out; no retry was attempted.", { cause: error });
-        throw error;
+        throw new BrowserTransportFailure(
+          error,
+          method,
+          url,
+          request.resourceType() === "image",
+          retryablePublicDocument(request, url),
+        );
       });
     if (!response) return;
     if (response.status() >= 300 && response.status() < 400) {

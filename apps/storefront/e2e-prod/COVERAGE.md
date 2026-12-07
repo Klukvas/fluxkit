@@ -114,6 +114,8 @@ These are candidate passive subsets only. A future task needs explicit admin aut
 
 ## Verification
 
+Offline transport regressions cover one successful retry and second-failure refusal for pre-response same-origin query-free static `GET`/`HEAD` and allowlisted public main-frame document `GET` resets/broken pipes/socket hang-ups. Both locales' home/product, cart/checkout shells, login/register shells, legal and configured info routes are covered. Documents require navigation metadata, no body and a known main frame; iframes, fetch/XHR/RSC, unknown frames, queries and other methods are excluded. Catalog/category/search documents are explicitly excluded: their search read can write stale-hit synchronization work (route audit and exact allowlist in [README.md](README.md#writes-and-transport-boundaries)). All `/store` and API traffic, private account/mailbox/reset/verification/order/invoice/payment/handoff routes and the image optimizer stay excluded. Regressions preserve all guards on the additional attempt, exclude body/delivery failures, refused connections, timeouts and HTTP statuses, and verify fixed-class diagnostics without queries, headers, bodies or raw call logs. Playwright's built-in retry remains off; this is harness coverage, with no new live run.
+
 Current corrections: storefront TypeScript, ESLint/Prettier for changed TypeScript, harness Vitest and Playwright discovery are offline checks. Archived `m2` live mobile logs are used for diagnosis; no new production test, contact/order/account write or browser traffic is executed for these corrections. Production timing/rate budgeting and operator batch instructions are in [README.md](README.md).
 
 ## Desktop Safari parity
