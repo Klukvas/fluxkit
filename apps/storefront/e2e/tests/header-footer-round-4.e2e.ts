@@ -313,7 +313,7 @@ test.describe("phone", () => {
       const panel = menu.locator("..").locator(":scope > .fk-menu-panel");
       await expect.poll(() => panel.evaluate((element) => element.style.maxHeight)).not.toBe("");
       const nav = panel.getByRole("navigation", { name: "Main navigation", exact: true });
-      // The seed has three top-level categories. Stage eight rows in this browser only to exercise the real panel's scrolling
+      // The seed has four top-level categories. Stage eight rows in this browser only to exercise the real panel's scrolling
       // (six overflowed the short phone while the theme took three rows; the toggle takes one since 2026-12-03).
       await nav.locator("ul").evaluate((list) => {
         const categories = [...list.children].filter((item) =>

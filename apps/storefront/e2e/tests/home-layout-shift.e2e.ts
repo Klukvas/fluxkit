@@ -6,6 +6,60 @@ interface VisibleAnchor {
   top: number;
 }
 
+for (const width of [375, 1280]) {
+  test(`/uk at ${width} px: cold load and immediate bottom scroll keep categories stable and CLS under 0.05`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 800 });
+    await watchLayoutShifts(page, "main");
+    const response = await page.goto("/uk", { waitUntil: "load" });
+    await page.evaluate(() => document.fonts.ready);
+    // No visibility/streaming wait before scrolling: that used to hide the cold-load regression.
+    const initial = await page.evaluate(() => {
+      const categories = document.querySelector<HTMLElement>(
+        'main [data-home-section="categories"]',
+      );
+      // Layout height: the section's scroll-driven reveal scales it, which the bounding box would include.
+      return {
+        height: categories?.offsetHeight ?? 0,
+        busy: categories?.getAttribute("aria-busy"),
+        scrollHeight: document.documentElement.scrollHeight,
+      };
+    });
+    await page.mouse.wheel(0, initial.scrollHeight);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+    await expect(page.locator('main [data-home-section][aria-busy="true"]')).toHaveCount(0);
+    const categories = page.locator('main [data-home-section="categories"]');
+    // Real seed data, not DOM/API fabrication: four roots make more than one desktop row.
+    expect(await categories.locator("ul > li").count()).toBeGreaterThan(3);
+    const finalHeight = await categories.evaluate(
+      (element) => (element as HTMLElement).offsetHeight,
+    );
+    await page.waitForTimeout(800);
+    const shifts = await readLayoutShifts(page);
+    const total = shifts.beforeReady + shifts.afterReady;
+    await testInfo.attach("immediate bottom scroll", {
+      body: JSON.stringify({ width, initial, finalHeight, total, ...shifts }),
+      contentType: "application/json",
+    });
+    if (response === null) throw new Error("The cold home navigation returned no document");
+    // A warm server cache can resolve categories before the wheel even on the old code. Check the original HTML too:
+    // a category boundary (finished inline or pending behind its fallback) must never be in the first shell.
+    const html = await response.text();
+    const streamedCategories =
+      /<!--\$(?:\?)?-->(?:<template[^>]*><\/template>)?<section\b[^>]*data-home-section="categories"/.test(
+        html,
+      );
+    expect(streamedCategories, "the first HTML streams category geometry behind a boundary").toBe(
+      false,
+    );
+    expect(initial.busy, "categories must be resolved before the home shell").not.toBe("true");
+    expect(Math.abs(finalHeight - initial.height), "category height after load").toBeLessThan(0.5);
+    expect(shifts.readyAt).not.toBeNull();
+    expect(total, shifts.sources.join(" | ")).toBeLessThan(0.05);
+  });
+}
+
 // This functional check also runs on client overlays: it depends on section markers, not template copy or section order.
 for (const width of [360, 375, 390, 768, 1024, 1280]) {
   test(`/uk at ${width} px: cold and warm reloads retain scroll with CLS under 0.05`, async ({

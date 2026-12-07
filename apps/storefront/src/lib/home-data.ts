@@ -7,8 +7,8 @@ import { StoreUnavailableError, type StoreData } from "./store-data";
 
 /**
  * What a data section of the home page (`config/home.ts`) shows, one load per section, all through `StoreData` (the 60 s
- * data cache in the app, a fake in tests). The page starts every section's load at once; the category tiles and product rows
- * stream into their own boundaries, so a slow or failed section never holds up the hero or the others.
+ * data cache in the app, a fake in tests). The page starts every section's load at once; categories and admin banners are
+ * awaited before the shell because their size is unknown, while standard product rows stream into their own boundaries.
  */
 
 export type HomeSectionData =

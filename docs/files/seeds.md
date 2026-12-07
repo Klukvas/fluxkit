@@ -20,7 +20,7 @@
 ## `src/test-fixture/` - the test fixture of `pnpm seed:test` (values asserted by tests; change only with them)
 
 - `index.ts` - `testCatalogSeed`.
-- `dictionaries.ts` - attributes (with select options) and options (color, size). `presets.ts` - `clothing` (splits by color), `hand_tool`, `digital_product`. `taxonomy.ts` - one brand and the two-level category tree.
+- `dictionaries.ts` - attributes (with select options) and options (color, size). `presets.ts` - `clothing` (splits by color), `hand_tool`, `digital_product`. `taxonomy.ts` - one brand and the two-level category tree: three roots with two children each, plus empty `demo-accessories` (four roots exercise the home cold-scroll regression).
 - `products.ts` - 8 products (placeholder texts, image files of `assets/`) with the price, compare-at price, stock and backorder flag of every variant; SKUs proposed by core.
 - `synonyms.ts` - synonym groups (generic words, the `нозі` stemmer miss, irregular English plurals, Russian query words of the fixture titles). `banners.ts` - three home banners with fixed ids.
 - `catalog-seed.spec.ts` - the data checks of the fixture, including its colour split assignment.

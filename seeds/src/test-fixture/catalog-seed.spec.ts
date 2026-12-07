@@ -49,7 +49,12 @@ describe("catalog seed data", () => {
     expect(countOf("clothing")).toBeGreaterThanOrEqual(3);
     expect(countOf("hand_tool")).toBeGreaterThanOrEqual(3);
     expect(countOf("digital_product")).toBeGreaterThanOrEqual(2);
-    expect(categories.every((category) => (category.children ?? []).length > 0)).toBe(true);
+    expect(categories).toHaveLength(4);
+    expect(categories.slice(0, 3).every((category) => (category.children ?? []).length > 0)).toBe(
+      true,
+    );
+    expect(categories[3]).toMatchObject({ slug: "demo-accessories" });
+    expect(categories[3]?.children ?? []).toHaveLength(0);
   });
 
   // Plan 2026-11-13-product-type-guide-page: only clothing links the size guide (the e2e checks it on demo-t-shirt).
