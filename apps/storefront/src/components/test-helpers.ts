@@ -1,6 +1,17 @@
 import type { Translator } from "@fluxkit/ui";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 
+/** Hold a server read until a streaming test has inspected the shell. */
+export function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => {
+    throw new Error("Promise executor has not run");
+  };
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 /**
  * A translator that returns `§key` (and `§key:count` for plurals), so a test can tell a translated string from a
  * hardcoded one: after removing the sentinels no word may be left in the markup.

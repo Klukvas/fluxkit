@@ -120,7 +120,16 @@ export function safeFailureSummary(error: TestError): string {
     const imageTimeout = diagnostic
       .split("\n")
       .includes("Image transport timed out; no retry was attempted.");
-    return `network guard: ${guard[1]} blocked, ${guard[2]} failed${routes.length ? `; ${routes.join("; ")}` : ""}${imageTimeout ? "; image transport timed out; no retry was attempted" : ""}`;
+    const transportClasses = [
+      ...new Set(
+        [
+          ...diagnostic.matchAll(
+            /^Transport failure class: (ECONNRESET|EPIPE|SOCKET_HANG_UP|ECONNREFUSED|TIMEOUT|RESPONSE_BODY|OTHER)\.$/gm,
+          ),
+        ].map((match) => match[1]),
+      ),
+    ];
+    return `network guard: ${guard[1]} blocked, ${guard[2]} failed${routes.length ? `; ${routes.join("; ")}` : ""}${transportClasses.length ? `; transport=${transportClasses.join(",")}` : ""}${imageTimeout ? "; image transport timed out; no retry was attempted" : ""}`;
   }
   if (
     /response\.(?:text|body): Protocol error \(Network\.getResponseBody\): No resource with given identifier found/.test(

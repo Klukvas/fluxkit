@@ -1,5 +1,6 @@
 # Changelog
 
+- Storefront: home category tiles wait for their cached data before the page shell, preventing guessed category counts from shifting the footer on an immediate cold-load scroll. Standard product rows keep streaming; rows using custom grid cards/list layouts wait for their real geometry. Empty categories reserve no space.
 - Storefront: after the last cart line is removed on this page, Safari/touch focus on a non-interactive cart ancestor moves to the cart heading; a newly blocked checkout uses the same recovery rule. Focus on other controls and carts emptied in another tab stay unchanged.
 - Storefront: guest-order language links stay inert until the browser reads the access fragment, then preserve it in either direction; public-page language links still work before hydration.
 - Storefront: sort and header dropdown links remain clickable in Safari when clicking a link moves focus to an ancestor; outside pointer presses, focus on another control and Escape still dismiss the panel.

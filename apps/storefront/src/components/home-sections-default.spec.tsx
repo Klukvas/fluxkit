@@ -125,7 +125,7 @@ describe.skipIf(!templatePage)(
 
       it(`streams the original bytes when options are omitted (${locale})`, async () => {
         const html = await renderPage(locale, undecoratedSections);
-        expect(html.match(/<!--\$-->/g)).toHaveLength(2);
+        expect(html.match(/<!--\$-->/g)).toHaveLength(1);
         expect(html.replace(/<!--\/?\$-->/g, "")).toBe(frozen(locale));
       });
 
@@ -137,9 +137,8 @@ describe.skipIf(!templatePage)(
 
       it(`streams the same markup on the route (${locale}): no new boundary, no loading view`, async () => {
         const html = await renderPage(locale);
-        // A finished Suspense boundary is written as `<!--$-->` ... `<!--/$-->`: still only the category tiles and the
-        // product row stream (ADR 0048), nothing else waits behind a boundary or a loading view.
-        expect(html.match(/<!--\$-->/g)).toHaveLength(2);
+        // Only the product row streams. Categories and admin banners are part of the initial shell; no route loading view.
+        expect(html.match(/<!--\$-->/g)).toHaveLength(1);
         expect(html).not.toContain('aria-busy="true"');
         const resolved = html.replace(/<!--\/?\$-->/g, "");
         expect(resolved).toBe(renderDefault(locale));

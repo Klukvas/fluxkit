@@ -3,7 +3,6 @@ import {
   BannerCard,
   type BannerCardLinkProps,
   Container,
-  Skeleton,
   textStyles,
   VisuallyHidden,
   type Locale,
@@ -41,6 +40,7 @@ import type { HomeSectionResult } from "../lib/home-data";
 import { localizedHref } from "../lib/locale-path";
 import { CategoryIcon } from "./icons";
 import { GridCardSkeleton } from "./cards/grid-card";
+import { builtInCards, resolveCard } from "./cards/registry";
 import { LocalPicture } from "./local-picture";
 import { ProductGrid } from "./product-grid";
 import { StoreImage } from "./store-image";
@@ -51,8 +51,8 @@ import { homeSectionReveal } from "./home-sections-reveal";
 
 /**
  * The home page from `config/home.ts` (review D-18, plan 2026-11-03-storefront-design-b.md). Every section is presentational:
- * the page loads the data and passes each data section its result. `HomeSections` streams each data section into its own
- * `Suspense` boundary (a skeleton of the same size meanwhile); `HomeSectionsView` renders already loaded results (tests).
+ * the page loads the data and passes each data section its result. `HomeSections` awaits category tiles and admin banners
+ * before the shell; standard product rows stream behind skeletons. `HomeSectionsView` renders already loaded results (tests).
  *
  * Layout (plan 2026-11-08-design-changeability.md, L4): with every section `contained` (the default) the sections share ONE
  * `Container`, exactly the markup from before `width` existed; once a (custom) section is `full`, each section gets a frame
@@ -506,7 +506,15 @@ export function HomeDataSectionView({
   );
 }
 
-/** The placeholder of a data section while it loads: the heading and boxes of the final size, so nothing moves. */
+/** Custom cards may have any height or list layout; the built-in skeleton cannot reserve their space. */
+function hasDefaultProductCards(): boolean {
+  const grid = resolveCard("grid");
+  return (
+    grid.Card === builtInCards.grid.Card && grid.listClassName === builtInCards.grid.listClassName
+  );
+}
+
+/** The placeholder of a standard product row. Unknown section/card geometry is awaited before the shell. */
 export function HomeSectionSkeleton({
   section,
   context,
@@ -514,37 +522,18 @@ export function HomeSectionSkeleton({
   section: HomeDataSection;
   context: HomeContext;
 }) {
-  // The admin's banners have no skeleton: how many there are and which layout is unknown until they load, so the page
-  // waits for them instead (`HomeSections`).
-  if (section.kind === "banners") return null;
+  // Category counts and admin banner layouts are unknown until loaded: the shell waits instead of guessing their size.
+  if (section.kind !== "productRow" || !hasDefaultProductCards()) return null;
   const { t } = context;
-  // One row of tiles (most shops show a few top-level categories), two rows of four product cards.
-  const count = Math.min(section.limit, section.kind === "categories" ? 3 : 8);
+  const count = section.limit;
   return (
     <SectionShell section={section} title={t(section.titleKey)} busy>
       <VisuallyHidden>{t("loading.page")}</VisuallyHidden>
-      {section.kind === "categories" ? (
-        <div className={tileGrid}>
-          {Array.from({ length: count }, (_, index) => (
-            <div
-              key={index}
-              className="flex flex-col overflow-hidden rounded-card border-2 border-foreground"
-            >
-              <Skeleton className="aspect-video" />
-              <div className="flex flex-col gap-1 p-3">
-                <Skeleton className="h-6 w-2/3" />
-                <Skeleton className="h-5 w-1/3" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-          {Array.from({ length: count }, (_, index) => (
-            <GridCardSkeleton key={index} />
-          ))}
-        </div>
-      )}
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {Array.from({ length: count }, (_, index) => (
+          <GridCardSkeleton key={index} />
+        ))}
+      </div>
     </SectionShell>
   );
 }
@@ -698,13 +687,13 @@ async function AwaitedSection({
 }
 
 /**
- * The page's version: the category tiles and product rows stream in, each behind a skeleton of its size. `load` is called
+ * The page's version: standard product rows stream behind skeletons. `load` is called
  * for every data section before anything renders, so the reads run in parallel.
  *
- * The admin's banners have no boundary of their own: the initial page shell waits for them. They
- * sit near the top and no skeleton can match an unknown number of banners in an unknown layout, so streaming them in would
- * push the page down. The wait is one read of the 60 s data cache, bounded by the read timeout, and the layout around the
- * page already waits for the API.
+ * Categories and admin banners have no boundary of their own: the initial page shell waits for them. No skeleton can
+ * match an unknown category count or banner layout, including an empty section. Both reads use the 60 s data cache and
+ * are bounded by the read timeout; the layout already reads the same category tree for navigation. Custom-card rows also
+ * wait: the standard skeleton cannot match arbitrary card heights and list layouts.
  */
 export function HomeSections({
   sections,
@@ -745,7 +734,7 @@ export function HomeSections({
             isFirst={index === 0}
           />
         );
-        if (section.kind === "banners") return awaited;
+        if (section.kind !== "productRow" || !hasDefaultProductCards()) return awaited;
         return (
           <Suspense
             key={section.id}
