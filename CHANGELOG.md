@@ -1,5 +1,6 @@
 # Changelog
 
+- Storefront: guest-order language links stay inert until the browser reads the access fragment, then preserve it in either direction; public-page language links still work before hydration.
 - Deployment: an API or storefront server that crashes now stays in Docker DNS for `FLUXKIT_STOP_LINGER_SECONDS` like a stopped one, then exits with its status. A crash-looping replica of a broken release no longer makes the nginx edge answer 502 ("no live upstreams") when its address leaves DNS during a retry.
 - Storefront cart drawer: separate the title and item count with a text space so its accessible name reads correctly in Ukrainian and English.
 - Storefront theme toggle: the header's theme control is one button, a sun in the light theme and a moon in the dark one, that switches to the other theme (the phone menu and the footer block show it as a row with its name). The "system" choice is gone: the `fluxkit_theme` cookie holds `light` or `dark`, `POST /theme` refuses `system`, and a stored `system` reads as nothing stored. A first visit still follows the device. Messages `theme.label`, `theme.light`, `theme.dark`, `theme.system` replaced by `theme.toDark`, `theme.toLight` (ADR 0071, fork note `docs/migrations/2026-12-03-storefront-theme-toggle.md`). No API, schema or token change.

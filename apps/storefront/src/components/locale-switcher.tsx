@@ -13,22 +13,22 @@ import { ChevronDownIcon } from "./icons";
  * A dropdown of the languages (owner request 2026-11-02): the summary shows the current language's flag and short name, the
  * panel each language with its flag and its name in its own language. The flags are decoration (`aria-hidden`, drawn by CSS);
  * the accessible name of the summary says "Site language: <name>". The current one is plain text with `aria-current`; the
- * others are ordinary links (not `next/link`): a language change should be a full page load, so `<html lang>`, the messages
- * and every island start from the new locale.
+ * others become ordinary links (not `next/link`): a language change should be a full page load, so `<html lang>`, the messages
+ * and every island start from the new locale. Guest-order targets wait until the browser reads the access fragment.
  */
 export function LocaleSwitcherView({
   locale,
   t,
   pathname,
   search,
-  hash = "",
+  hash = null,
 }: {
   locale: Locale;
   t: Translator;
   pathname: string;
   search: string;
-  /** `location.hash`, read in the browser after hydration; never known to (or sent to) the server. */
-  hash?: string;
+  /** `null` until `location.hash` is read in the browser; never known to (or sent to) the server. */
+  hash?: string | null;
 }) {
   return (
     <LocaleMenuFrame locale={locale} t={t}>
@@ -84,8 +84,10 @@ function LocaleListView({
   t: Translator;
   pathname: string;
   search: string;
-  hash: string;
+  hash: string | null;
 }) {
+  // A plain guest-order link would lose access before hydration. Public pages still work without a script.
+  const waitingForFragment = hash === null && /^\/[^/]+\/order\/[^/]+\/?$/.test(pathname);
   return (
     <ul className="flex flex-col">
       {locales.map((target) => (
@@ -99,7 +101,13 @@ function LocaleListView({
             <a
               lang={target}
               hrefLang={target}
-              href={switchLocalePath(pathname, target, search, hash)}
+              href={
+                waitingForFragment
+                  ? undefined
+                  : switchLocalePath(pathname, target, search, hash ?? "")
+              }
+              aria-disabled={waitingForFragment || undefined}
+              tabIndex={waitingForFragment ? -1 : undefined}
               className={menuItem}
             >
               <span aria-hidden="true" className={flagClass(target)} />
@@ -114,12 +122,12 @@ function LocaleListView({
 
 /**
  * The URL fragment of the current page. It exists only in the browser: the server render (and the first client render, so
- * hydration matches) has none, and it is read after every commit of a new path or query (the app router has updated the
+ * hydration matches) uses `null` until it is read after every commit of a new path or query (the app router has updated the
  * history entry by then) and on `hashchange`. Nothing sends it anywhere: it only becomes part of the switcher's links,
  * and a browser never sends a fragment with a request.
  */
-function useLocationHash(pathname: string, query: string): string {
-  const [hash, setHash] = useState("");
+function useLocationHash(pathname: string, query: string): string | null {
+  const [hash, setHash] = useState<string | null>(null);
   useEffect(() => {
     const read = () => setHash(window.location.hash);
     read();
@@ -153,14 +161,14 @@ function LocaleList() {
   const pathname = usePathname() ?? `/${locale}`;
   return (
     <Suspense
-      fallback={<LocaleListView locale={locale} t={t} pathname={pathname} search="" hash="" />}
+      fallback={<LocaleListView locale={locale} t={t} pathname={pathname} search="" hash={null} />}
     >
       <WithSearch pathname={pathname} />
     </Suspense>
   );
 }
 
-/** The same language links in the phone menu, named without another disclosure; plain links also work without JavaScript. */
+/** The same language links in the phone menu, named without another disclosure; public links work without JavaScript. */
 export function MenuLanguage() {
   const { t } = useI18n();
   return (
