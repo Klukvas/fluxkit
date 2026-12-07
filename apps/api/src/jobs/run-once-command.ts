@@ -1,5 +1,6 @@
 import { loadEnv } from "@fluxkit/config";
 import { createApp } from "../app.factory.js";
+import { StderrConsoleLogger } from "../common/stderr-console-logger.js";
 import { prepareDefaultMediaDirectory } from "../media/media-directory.js";
 import { describeMigrateError } from "../database/migrate-command.js";
 import { describeAllCounts, type JobReport } from "./jobs-runner.js";
@@ -49,7 +50,11 @@ export async function runJobsOnceCommand(
   await prepareDefaultMediaDirectory(config, env);
   const app = await createApp(
     { ...config, schedulerEnabled: false },
-    { cleanExpiredSessionsOnBootstrap: false, logLevels: ["error", "warn"] },
+    // stdout is the report (one line per job); the application's warnings and errors go to stderr.
+    {
+      cleanExpiredSessionsOnBootstrap: false,
+      logger: new StderrConsoleLogger({ logLevels: ["error", "warn"] }),
+    },
   );
   try {
     await app.init();

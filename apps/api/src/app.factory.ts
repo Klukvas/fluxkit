@@ -1,4 +1,4 @@
-import type { DynamicModule, LogLevel } from "@nestjs/common";
+import type { DynamicModule, LoggerService, LogLevel } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from "@nestjs/swagger";
@@ -121,7 +121,7 @@ export interface CreateAppOptions {
   composeTestApp?: (
     root: DynamicModule,
     adapter: DrainingExpressAdapter,
-    logger: LogLevel[],
+    logger: LogLevel[] | LoggerService,
   ) => Promise<NestExpressApplication>;
   /** Tests only. Without it admin requests are authenticated by the session cookie (`SessionAdminAuthenticator`). */
   adminAuthenticator?: AdminAuthenticator;
@@ -161,6 +161,8 @@ export interface CreateAppOptions {
   cleanExpiredSessionsOnBootstrap?: boolean;
   /** Default `["error", "warn", "log"]`. The command line passes `["error", "warn"]` and prints its own report. */
   logLevels?: LogLevel[];
+  /** Replaces `logLevels`: `pnpm jobs:run-once` passes a `StderrConsoleLogger` so its stdout carries only its report. */
+  logger?: LoggerService;
   /** Tests only: other processing slots, waits and budgets of the media upload (ADR 0028 decision 3). */
   mediaTuning?: Partial<MediaTuning>;
   /** Tests only: shorter engine timeouts of catalog search. */
@@ -313,7 +315,7 @@ export async function createApp(
       cleanExpiredSessionsOnBootstrap: options.cleanExpiredSessionsOnBootstrap,
     }),
     new DrainingExpressAdapter(),
-    options.logLevels ?? ["error", "warn", "log"],
+    options.logger ?? options.logLevels ?? ["error", "warn", "log"],
   );
   // The payment webhook keeps its exact body bytes (ADR 0032 decision 12): mounted before Nest registers its JSON parser
   // at init, on this path only, so no other route's raw body is kept and the signature is checked over what arrived.
