@@ -8,6 +8,7 @@ import {
   MIN_LINE_QUANTITY,
   addQuantityRefusal,
   addRoom,
+  effectiveLineLimit,
   quantityLimitRefusal,
 } from "../lib/add-to-cart";
 import { cartLineFacts, type CartLineFacts } from "../lib/cart-model";
@@ -34,7 +35,11 @@ import { focusRing } from "./styles";
 import { ProductPurchaseGallery } from "./product-purchase-gallery";
 import { ProductPurchaseForm, type AddStatus } from "./product-purchase-form";
 
-const QUANTITY_LIMIT_KEY = "errors.rule.quantity_limit";
+/** The API's `quantity_limit` refusal: without and with its `limit` member (`lib/problem-messages.ts`, ADR 0072). */
+const QUANTITY_LIMIT_KEYS: ReadonlySet<string> = new Set([
+  "errors.rule.quantity_limit",
+  "errors.rule.quantityLimitCount",
+]);
 /** Reading time for the successful add label; unrelated to motion duration. */
 export const PRODUCT_ADDED_MS = 2500;
 
@@ -69,7 +74,12 @@ export interface ProductPurchaseViewProps {
   onAddToCart: (input: { variantId: string; quantity: number }) => Promise<
     | { status: "added" }
     /** Cart quantity freshly re-read after a quantity_limit answer; absent when no re-read was made. */
-    | { status: "failed"; messageKey: string; cartQuantity?: number }
+    | {
+        status: "failed";
+        messageKey: string;
+        values?: Readonly<Record<string, number>>;
+        cartQuantity?: number;
+      }
   >;
 }
 
@@ -128,9 +138,13 @@ export function ProductPurchaseView({
   const shownAvailability = variant?.availability ?? product.availability;
   const availability = availabilityDisplay(shownAvailability);
   // What the cart already holds of this variant (review SQ-02) and its stock hint (plan 2026-11-03): the stepper offers
-  // only the room left on the line, and nothing when the cart's line already holds more than the shop can sell.
+  // only the room left on the line under the variant's own order limit (ADR 0072, else 999), and nothing when the cart's
+  // line already holds more than the shop can sell.
+  const orderLimit = variant?.maxOrderQuantity ?? null;
+  const limit = effectiveLineLimit(orderLimit);
   const { inCart, room, stock } = addRoom(
     variant === null ? undefined : cartLines?.get(variant.id),
+    limit,
   );
   const shownQuantity = Math.min(quantity, Math.max(MIN_LINE_QUANTITY, room));
   const atLimit = room === 0;
@@ -166,7 +180,7 @@ export function ProductPurchaseView({
       pendingOpener.current ??
       (submitter instanceof HTMLElement ? submitter : addButtonRef.current);
     pendingOpener.current = null;
-    const refusal = addQuantityRefusal(shownQuantity, inCart);
+    const refusal = addQuantityRefusal(shownQuantity, inCart, limit);
     if (refusal !== null) {
       setStatus({ state: "failed", messageKey: refusal.messageKey, values: refusal.values });
       return;
@@ -177,17 +191,19 @@ export function ProductPurchaseView({
       const outcome = await onAddToCart({ variantId: variant.id, quantity: shownQuantity });
       // The API's `quantity_limit` does not know what the shopper sees: name the cart's quantity, but only the one read
       // again after the refusal (the tab's own may be stale, PR 213 review m1); otherwise the API's text stays.
-      const limit =
-        outcome.status === "failed" && outcome.messageKey === QUANTITY_LIMIT_KEY
-          ? quantityLimitRefusal(shownQuantity, outcome.cartQuantity)
+      const limitRefusal =
+        outcome.status === "failed" && QUANTITY_LIMIT_KEYS.has(outcome.messageKey)
+          ? quantityLimitRefusal(shownQuantity, outcome.cartQuantity, limit)
           : null;
       if (outcome.status === "added") onAdded?.(opener);
       setStatus(
         outcome.status === "added"
           ? { state: "added" }
-          : limit !== null
-            ? { state: "failed", messageKey: limit.messageKey, values: limit.values }
-            : { state: "failed", messageKey: outcome.messageKey },
+          : limitRefusal !== null
+            ? { state: "failed", messageKey: limitRefusal.messageKey, values: limitRefusal.values }
+            : outcome.values === undefined
+              ? { state: "failed", messageKey: outcome.messageKey }
+              : { state: "failed", messageKey: outcome.messageKey, values: outcome.values },
       );
     } catch (error) {
       // The store reports every failure the shopper can act on as an outcome; a throw is a bug. Free the button, stay loud.
@@ -300,6 +316,8 @@ export function ProductPurchaseView({
               soldOut,
               inCart,
               stock,
+              limit,
+              orderLimit,
               status,
               formRef,
               addButtonRef,
@@ -384,14 +402,19 @@ export function ProductPurchase(
       onAddToCart={async ({ variantId, quantity }) => {
         const outcome = await store.add(variantId, quantity);
         if (outcome.status === "ok") return { status: "added" };
-        const { messageKey } = outcome.failure;
-        if (messageKey !== QUANTITY_LIMIT_KEY) return { status: "failed", messageKey };
+        const { messageKey, messageValues } = outcome.failure;
+        const failed = {
+          status: "failed",
+          messageKey,
+          ...(messageValues === undefined ? {} : { values: messageValues }),
+        } as const;
+        if (!QUANTITY_LIMIT_KEYS.has(messageKey)) return failed;
         // Another tab may have changed the line: read the cart again before naming its quantity.
         const fresh = await store.refresh();
-        if (fresh.status !== "ok") return { status: "failed", messageKey };
+        if (fresh.status !== "ok") return failed;
         const cartQuantity =
           fresh.cart.lines.find((line) => line.variantId === variantId)?.quantity ?? 0;
-        return { status: "failed", messageKey, cartQuantity };
+        return { ...failed, cartQuantity };
       }}
     />
   );

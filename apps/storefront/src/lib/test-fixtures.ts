@@ -33,7 +33,9 @@ export function option(code: string, valueCodes: readonly string[]): ProductOpti
 export function variant(
   id: string,
   values: Record<string, string>,
-  overrides: Partial<Pick<ProductVariant, "availability" | "price" | "sku">> = {},
+  overrides: Partial<
+    Pick<ProductVariant, "availability" | "price" | "sku" | "maxOrderQuantity">
+  > = {},
 ): ProductVariant {
   return {
     id,
@@ -45,8 +47,8 @@ export function variant(
     attributes: {},
     price: overrides.price ?? { amount: 1999, currency: "UAH", compareAtAmount: null },
     availability: overrides.availability ?? "in_stock",
-    // No own order limit (ADR 0072), as most variants.
-    maxOrderQuantity: null,
+    // No own order limit (ADR 0072) unless a spec gives one, as most variants.
+    maxOrderQuantity: overrides.maxOrderQuantity ?? null,
   };
 }
 

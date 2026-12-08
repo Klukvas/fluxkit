@@ -23,6 +23,8 @@ function props(): ComponentProps<typeof ProductPurchaseForm> {
     soldOut: false,
     inCart: 99,
     stock: null,
+    limit: 999,
+    orderLimit: null,
     status: { state: "added" },
     formRef: null,
     addButtonRef: null,
