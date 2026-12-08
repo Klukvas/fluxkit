@@ -177,13 +177,25 @@ describe("lineStockHint (the API's insufficientStock and maxQuantity, plan 2026-
     expect(lineStockHint(cartLine("a", { availability: "low_stock", quantity: 2 }))).toBeNull();
   });
 
-  it("names the count when the API gives one, and says 'not enough' without one (999 of 22)", () => {
+  it("names the count the API gives, whatever it is (8 of 3, 96 of 22, 999 of 22)", () => {
     expect(
       lineStockHint(cartLine("a", { quantity: 8, insufficientStock: true, maxQuantity: 3 })),
     ).toEqual({ kind: "only", available: 3 });
     expect(
+      lineStockHint(cartLine("a", { quantity: 96, insufficientStock: true, maxQuantity: 22 })),
+    ).toEqual({ kind: "only", available: 22 });
+    expect(
+      lineStockHint(cartLine("a", { quantity: 999, insufficientStock: true, maxQuantity: 22 })),
+    ).toEqual({ kind: "only", available: 22 });
+  });
+
+  it("says 'not enough' for a short line without a count (defensive: an API older than 2026-12-08)", () => {
+    expect(
       lineStockHint(cartLine("a", { quantity: 999, insufficientStock: true, maxQuantity: null })),
     ).toEqual({ kind: "short" });
+  });
+
+  it("says 'none' when nothing is left", () => {
     expect(
       lineStockHint(
         cartLine("a", {
@@ -232,6 +244,9 @@ describe("stockProblemLines (say it before the form is filled in)", () => {
 describe("quantityStepperMax", () => {
   it("caps the stepper at the API's count, never below the minimum, and at the line limit otherwise", () => {
     expect(quantityStepperMax(cartLine("a", { insufficientStock: true, maxQuantity: 3 }))).toBe(3);
+    expect(
+      quantityStepperMax(cartLine("a", { quantity: 96, insufficientStock: true, maxQuantity: 22 })),
+    ).toBe(22);
     expect(quantityStepperMax(cartLine("a", { insufficientStock: true, maxQuantity: 0 }))).toBe(1);
     expect(quantityStepperMax(cartLine("a", { insufficientStock: true, maxQuantity: null }))).toBe(
       999,
