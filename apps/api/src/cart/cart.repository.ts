@@ -167,7 +167,6 @@ export class CartRepository {
     return row;
   }
 
-  /** Lines in the order they were added (insertion time, then id). */
   /**
    * The order limit (`max_order_quantity`, ADR 0072) of each existing variant, in one statement; `null` means none. A
    * missing key means the variant does not exist. No lock: a limit is policy, judged by the value read now.
@@ -186,6 +185,7 @@ export class CartRepository {
     return new Map(rows.map((row) => [row.id, row.maxOrderQuantity]));
   }
 
+  /** Lines in the order they were added (insertion time, then id). */
   async listLines(cartId: string, executor: DbExecutor = this.db): Promise<CartLine[]> {
     const rows = await executor
       .select()
