@@ -1,5 +1,6 @@
 # Changelog
 
+- Admin: the variant edit and create forms gain "Maximum per order" / "Максимум в одному замовленні" (ADR 0072): a whole number from 1 to 999, empty for no own limit; emptying it on edit clears the limit. The Help article on creating products describes it.
 - Schema: migration `0036_variant_max_order_quantity` adds nullable `variant.max_order_quantity` with a check of 1 to 999 (`NULL` = no own limit); existing variants keep `NULL`, so nothing changes until a limit is set (ADR 0072).
 - API: per-variant order limit (ADR 0072, additive). Admin variant create and update accept `maxOrderQuantity` (1 to 999 or `null`), and admin variants, store product detail variants and cart lines show it. Cart writes above it answer `409 quantity_limit` with a new `limit` member; the checkout refuses over-limit lines with `checkout_refused` code `quantity_limit`; the sign-in merge caps at it. Without a limit the cart keeps its 999 per line and the old message.
 - Demo data: the test fixture gains a chisel (`demo-chisel`, at most 3 per order, new picture `seeds/assets/chisel.webp`; 9 products, 27 variants); the coffee demo limits the capsule machine to 2 per order.
