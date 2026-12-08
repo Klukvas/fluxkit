@@ -1,7 +1,8 @@
 # Per-variant maximum quantity per order
 
-Status: DRAFT, awaiting the owner's approval. Red zone (AGENTS.md section 14): a new column and migration on `variant`, additive changes to public
-contracts (store catalog, cart, checkout, admin catalog), and cart/checkout quantity rules.
+Status: APPROVED by the owner on 2026-12-08 ("Yes, approve"): decisions 1 to 6 accepted as recommended, including the migration. Red zone
+(AGENTS.md section 14): a new column and migration on `variant`, additive changes to public contracts (store catalog, cart, checkout, admin
+catalog), and cart/checkout quantity rules.
 Branch for the plan: `docs/variant-max-order-quantity-plan`. Numbers free on `origin/main` at `810a77cd`: migration `0036`, ADR `0072`; no new
 personal-data row (the column joins `variant`, row `D24`).
 Depends on `feature/cart-stock-hint-exact-count` (sibling session, not merged yet): it makes the cart's `maxQuantity` present whenever
@@ -39,6 +40,8 @@ Out of scope: per-customer or per-period limits, minimum order quantity, quantit
 Nothing in the repo implements a per-variant purchase limit today (`docs/api/cart.md` names it as "not built").
 
 ## Decisions for the owner (each with a recommendation)
+
+Owner, 2026-12-08: all six accepted as recommended.
 
 1. **Scope: per order, not per customer.** The limit caps one cart line, so one order (one line per variant). A shopper can place a second order;
    `MAX_OPEN_ORDERS` (3 unpaid) already bounds that. Recommend: per order now; a per-customer or per-day limit is a separate plan if abuse shows up.
@@ -209,8 +212,10 @@ No new mode: no flag, no provider. Existing modes keep passing; the `deleted` mo
 
 ## Steps and PRs
 
-1. **PR 1, core and API** (after `feature/cart-stock-hint-exact-count` merges): ADR 0072, migration and down, privacy row, core (TDD), cart,
-   merge, checkout, store and admin API, api-client, openapi, seeds and fixture, API docs, CHANGELOG, HANDOFF.
+1. **PR 1, core and API**: ADR 0072, migration and down, privacy row, core (TDD), cart, merge, checkout, store and admin API, api-client,
+   openapi, seeds and fixture, API docs, CHANGELOG, HANDOFF. Sequencing after approval: everything except the stock-hint rule
+   (`maxQuantity = min(reservable, limit)`) lands first; that rule follows as its own small PR once `feature/cart-stock-hint-exact-count`
+   (PR 453) merges, so nothing here copies the sibling's changes.
 2. **PR 2, admin field** and **PR 3, storefront** after PR 1; they touch disjoint files and can run in parallel. Each updates HANDOFF and its docs.
 3. Deploy, then the owner sets the Heisenberg Ice limits in the admin (decision 6).
 
