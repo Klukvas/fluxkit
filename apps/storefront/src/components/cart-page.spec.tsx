@@ -2,6 +2,7 @@ import type { Cart, CartLine } from "@fluxkit/api-client";
 import { Button, createTranslator, QuantityInput } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { quantityStepperMax } from "../lib/cart-model";
 import { initialCartState, type CartState } from "../lib/cart-store";
 import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
@@ -538,7 +539,7 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
       />,
     );
 
-  it("says 'not enough stock, reduce or remove' without a count (999 of 22)", () => {
+  it("says 'not enough stock, reduce or remove' for a short line without a count (defensive: an API older than 2026-12-08)", () => {
     const html = lineHtml(short);
     expect(html).toContain("§cart.stock.badge");
     expect(html).toContain("§cart.stock.short");
@@ -568,6 +569,35 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
     expect(stepper(8, 3)).toMatch(increaseDisabled);
     expect(stepper(8, 3)).toMatch(/<input[^>]*max="999"/);
     expect(stepper(30, 999)).not.toMatch(increaseDisabled);
+  });
+
+  it("names a count above the low-stock threshold too and stops the + button there (96 of 22, owner 2026-12-08)", () => {
+    const many = cartLine("many", {
+      title: "§many",
+      quantity: 96,
+      insufficientStock: true,
+      maxQuantity: 22,
+    });
+    const html = lineHtml(many);
+    expect(html).toContain("§cart.stock.badge");
+    expect(html).toContain("§cart.stock.only");
+    expect(html).not.toContain("§cart.stock.short");
+    const stepper = (quantity: number) =>
+      renderToStaticMarkup(
+        LineQuantityView({
+          title: "§many",
+          variantId: "many",
+          quantity,
+          autosave: idleAutosave,
+          disabled: false,
+          t,
+          onChange: vi.fn(),
+          stepMax: quantityStepperMax(many),
+        }),
+      );
+    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*disabled=""/;
+    expect(stepper(22)).toMatch(increaseDisabled);
+    expect(stepper(21)).not.toMatch(increaseDisabled);
   });
 
   it("announces a line's stock hint politely when it changes (review m5)", () => {
