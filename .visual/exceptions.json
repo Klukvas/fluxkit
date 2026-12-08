@@ -162,25 +162,25 @@
     "page": "home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "fix/home-categories-skeleton: the test fixture gains an empty fourth root category to exercise two desktop tile rows. The extra tile changes the full-page home screenshots; loaded card styles and frozen home markup remain checked, and cold-scroll CLS is checked separately."
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
   },
   {
     "page": "en-home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "fix/home-categories-skeleton: the test fixture gains an empty fourth root category to exercise two desktop tile rows. The extra tile changes the full-page home screenshots; loaded card styles and frozen home markup remain checked, and cold-scroll CLS is checked separately."
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
   },
   {
     "page": "catalog",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
   },
   {
     "page": "en-catalog",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
   },
   {
     "page": "search",
@@ -3136,6 +3136,12 @@
     "page": "home-390",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "fix/home-categories-skeleton: the test fixture gains an empty fourth root category to exercise two desktop tile rows. The extra tile changes the full-page home screenshots; loaded card styles and frozen home markup remain checked, and cold-scroll CLS is checked separately."
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+  },
+  {
+    "page": "catalog-390",
+    "selector": "page.body",
+    "property": "screenshot",
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
   }
 ]
