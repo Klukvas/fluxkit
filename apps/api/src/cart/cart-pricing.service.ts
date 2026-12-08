@@ -153,7 +153,7 @@ function lineNoticesOf(
  * number of statements, whatever the number of lines, and applies the sellable rule of the store (`isVariantSellable`:
  * active product, active variant, price in the shop currency). It never does money arithmetic itself, never reads a
  * quantity of stock beyond feeding core's `availabilityOf` and `cartLineStockHint`, and returns a quantity only as that
- * hint's `maxQuantity` (at most `LOW_STOCK_THRESHOLD`).
+ * hint's `maxQuantity` (given only on a short line).
  */
 @Injectable()
 export class CartPricingService {
@@ -644,7 +644,6 @@ export class CartPricingService {
       { trackInventory: row.trackInventory, allowBackorder: row.allowBackorder },
       level === undefined ? null : { onHand: level.onHand, reserved: level.reserved },
       quantity,
-      this.pricing.lowStockThreshold,
     );
   }
 

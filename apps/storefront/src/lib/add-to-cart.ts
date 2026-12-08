@@ -21,8 +21,9 @@ export function lineRoom(inCart: number, limit: number): number {
 /**
  * What one more add may still put on a variant's line, from the cart the browser last read (plan 2026-11-03): the line
  * limit, and, when the API says the checkout would refuse the line for stock (`insufficientStock`), nothing more than the
- * count it gave (`maxQuantity`) minus the line's quantity, or nothing at all without a count. `stock` is that hint, for
- * the message. The API still judges every add; the cart's hint follows its answers.
+ * count it gave (`maxQuantity`) minus the line's quantity, or nothing at all in the defensive case of a short line without
+ * a count (an API older than 2026-12-08). `stock` is that hint, for the message. The API still judges every add; the
+ * cart's hint follows its answers.
  */
 export function addRoom(
   line: { quantity: number; insufficientStock: boolean; maxQuantity: number | null } | undefined,
