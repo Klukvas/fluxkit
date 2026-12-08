@@ -77,7 +77,7 @@ test("@email password reset request acknowledges a smoke address without opening
     !config.emailDelivery,
     "The shop has email delivery disabled; reset requests are unavailable.",
   );
-  const identity = smoke.identity("reset-request");
+  const identity = smoke.guestIdentity("reset-request");
   await test.step("Submit one reset request for a unique unregistered smoke address", async () => {
     await page.goto(`/${locale}/account/forgot-password`);
     await waitForShop(page, locale);

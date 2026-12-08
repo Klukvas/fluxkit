@@ -76,6 +76,33 @@ async function documentTransport(path = "/uk") {
   return { ...harness, request };
 }
 
+it.each(["cod", "monobank"] as const)(
+  "refuses a specialized %s checkout with a different actual method before placement",
+  async (requiredPaymentMethod) => {
+    const { fixture, handle, route, request } = await imageTransport();
+    request.method = () => "POST";
+    request.url = () => `${config.baseURL}/store/checkout`;
+    route.request = () => ({
+      ...request,
+      headers: () => ({ "x-fluxkit-csrf": "1" }),
+      postData: () => "{}",
+      postDataJSON: () => ({ paymentMethod: requiredPaymentMethod === "cod" ? "monobank" : "cod" }),
+    });
+    await expect(
+      fixture.captureCheckout(
+        async () => {
+          await handle(route as unknown as Route);
+          throw new Error("Stopped after guarded refusal");
+        },
+        { requiredPaymentMethod },
+      ),
+    ).rejects.toThrow("Stopped after guarded refusal");
+    expect(route.fetch).not.toHaveBeenCalled();
+    expect(fixture.ledger.checkouts).toHaveLength(0);
+    expect(route.abort).toHaveBeenCalledOnce();
+  },
+);
+
 it.each(["read ECONNRESET", "write EPIPE", "socket hang up"])(
   "retries a public main-frame document once after %s",
   async (diagnostic) => {
@@ -715,7 +742,14 @@ it("generates a runner-owned run id, preserves it for worker config reloads and 
     workers: 1,
     metadata: {},
     reporter: [[resolve(import.meta.dirname, "reporter.ts")]],
-    projects: [{ retries: 0, repeatEach: 1 }],
+    projects: [
+      {
+        name: "checkout-ui",
+        retries: 0,
+        repeatEach: 1,
+        use: { trace: "off", screenshot: "off", video: "off" },
+      },
+    ],
   } as unknown as FullConfig;
   try {
     printBudget(full);

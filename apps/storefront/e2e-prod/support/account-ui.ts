@@ -75,9 +75,13 @@ export async function expectEmptyAuthValidation(
   expect(await page.evaluate(() => history.length)).toBe(length);
 }
 
-export async function exercisePasswordEye(form: Locator, locale: SmokeLocale): Promise<void> {
+export async function exercisePasswordEye(
+  form: Locator,
+  locale: SmokeLocale,
+  syntheticPassword: string,
+): Promise<void> {
   const password = form.getByLabel(message(locale, "account.field.password"), { exact: true });
-  await password.fill("local-only synthetic input");
+  await password.fill(syntheticPassword);
   const show = form.getByRole("button", {
     name: message(locale, "account.password.show"),
     exact: true,
@@ -100,7 +104,7 @@ export async function exercisePasswordEye(form: Locator, locale: SmokeLocale): P
   if (!(await hasTouch(form.page()))) await expect(hide).toBeFocused();
   await pressOrTap(hide, "Space");
   await expect(password).toHaveAttribute("type", "password");
-  await expect(password).toHaveValue("local-only synthetic input");
+  await expect(password).toHaveValue(syntheticPassword);
   await password.fill("");
 }
 

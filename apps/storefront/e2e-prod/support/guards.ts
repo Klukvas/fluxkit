@@ -29,6 +29,15 @@ export function approveAccountWrite(
   ) {
     const identity = approvedIdentity(ledger, value);
     const data = object(value);
+    if (ledger.accounts.find((entry) => entry.id === identity.id)?.guestOnly) {
+      if (path !== "/store/account/password-reset")
+        throw new Error("Guest-only aliases cannot register or log in.");
+      if (
+        Object.keys(data).some((key) => !["email", "locale"].includes(key)) ||
+        (data["locale"] !== undefined && !["uk", "en"].includes(String(data["locale"])))
+      )
+        throw new Error("Guest reset requests accept only the tracked QA email and locale.");
+    }
     if (path !== "/store/account/password-reset" && data["password"] !== identity.password) {
       if (path === "/store/account/login" && data["password"] === `${identity.password}-wrong`)
         ledger.wrongLogin(identity.id);

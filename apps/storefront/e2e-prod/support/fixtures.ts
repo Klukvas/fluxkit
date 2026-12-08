@@ -1,12 +1,24 @@
+import { isBrowserCancelledRead } from "./admin-policy.ts";
+import { RETRYABLE_TRANSPORT, transportClass, type TransportClass } from "./transport-class.ts";
+import { privateAdminFailure } from "./admin-state.ts";
+import { Diagnostics, diagnosticsFor } from "./diagnostics.ts";
 import {
   test as base,
   expect,
   type BrowserContext,
   type Request,
   type Route,
+  type TestInfo,
 } from "@playwright/test";
 import { approveMaintenance, captureMaintenance } from "./account-guards.ts";
 import { SafeStoreApi } from "./api.ts";
+import { PaymentHarness, paymentResponseFailure } from "./payment.ts";
+import {
+  assertTestPaymentOrigin,
+  sanitizeSensitiveErrors,
+  sensitiveFailure,
+  sensitiveProject,
+} from "./privacy-policy.ts";
 import { cleanupLedger } from "./cleanup.ts";
 import { configureTouch } from "./mobile.ts";
 import {
@@ -58,29 +70,6 @@ function retryablePublicDocument(request: Request, url: URL): boolean {
   }
 }
 
-type TransportClass =
-  | "ECONNRESET"
-  | "EPIPE"
-  | "SOCKET_HANG_UP"
-  | "ECONNREFUSED"
-  | "TIMEOUT"
-  | "RESPONSE_BODY"
-  | "OTHER";
-
-function transportClass(error: unknown): TransportClass {
-  if (!(error instanceof Error)) return "OTHER";
-  const firstLine = (error.message.split("\n")[0] ?? "").replace(/^route\.fetch: /, "");
-  if (/\bETIMEDOUT\b|Timeout \d+ms exceeded/.test(firstLine)) return "TIMEOUT";
-  // Playwright 1.64.1 buffers the body before fetch resolves. Its response log marks
-  // received headers even when a compressed-body reset rejects with a raw socket error.
-  if (/^\s*(?:-\s*)?← \d{3}(?:\s|$)/m.test(error.message)) return "RESPONSE_BODY";
-  if (/^(?:(?:read|write|connect) )?ECONNRESET\b/.test(firstLine)) return "ECONNRESET";
-  if (/^(?:write )?EPIPE\b/.test(firstLine)) return "EPIPE";
-  if (/^socket hang up(?:\s|$)/.test(firstLine)) return "SOCKET_HANG_UP";
-  if (/^(?:connect )?ECONNREFUSED\b/.test(firstLine)) return "ECONNREFUSED";
-  return "OTHER";
-}
-
 class BrowserTransportFailure extends Error {
   readonly classification: TransportClass;
   readonly retryable: boolean;
@@ -99,18 +88,13 @@ class BrowserTransportFailure extends Error {
         !url.search &&
         /^\/_next\/static\/.*[^/]$/.test(url.pathname)) ||
         document) &&
-      ["ECONNRESET", "EPIPE", "SOCKET_HANG_UP"].includes(classification);
+      RETRYABLE_TRANSPORT.includes(classification);
   }
 }
 
 function browserCancelledRead(route: Route): boolean {
   const request = route.request();
-  return (
-    ["GET", "HEAD"].includes(request.method()) &&
-    ["net::ERR_ABORTED", "cancelled", "Load request cancelled"].includes(
-      request.failure()?.errorText ?? "",
-    )
-  );
+  return isBrowserCancelledRead(request.method(), request.failure()?.errorText);
 }
 
 export class SmokeFixture {
@@ -119,6 +103,7 @@ export class SmokeFixture {
   readonly baseURL: string;
   private readonly config: Runtime;
   private readonly context: BrowserContext;
+  private payment: PaymentHarness | undefined;
   private activeIdentity: Identity | undefined;
   private captureIdentity: Identity | undefined;
   private checkoutListener: ((order: RecordedOrder) => void) | undefined;
@@ -126,23 +111,67 @@ export class SmokeFixture {
   private rateLimit: Error | undefined;
   private checkoutHoldMs = 0;
   private capturePlacementStarted = false;
+  private requiredPaymentMethod: "cod" | "monobank" | undefined;
   private violations: string[] = [];
   private routeFailures: string[] = [];
   private inFlight = new Set<Promise<void>>();
 
-  constructor(context: BrowserContext, config: Runtime, runId: string) {
+  constructor(
+    context: BrowserContext,
+    config: Runtime,
+    runId: string,
+    readonly diagnostics?: Diagnostics,
+  ) {
     this.context = context;
     this.config = config;
     this.baseURL = config.baseURL;
     this.ledger = new Ledger(config, undefined, runId);
-    this.api = new SafeStoreApi(context.request, config.baseURL, this.ledger);
+    this.api = new SafeStoreApi(context.request, config.baseURL, this.ledger, diagnostics);
   }
 
   identity(label: string): Identity {
     return this.ledger.identity(label, this.config.emailTemplate);
   }
 
+  guestIdentity(label: string): Identity {
+    return this.ledger.guestIdentity(label, this.config.emailTemplate);
+  }
+
+  get paymentEnabled(): boolean {
+    return this.payment !== undefined;
+  }
+
+  enablePayment(mode: "automatic" | "human"): PaymentHarness {
+    assertTestPaymentOrigin(mode === "human" ? "payment-operator" : "payment", this.baseURL);
+    if (this.config.emailTemplate !== "qa+{tag}@example.com")
+      throw new Error("Payment writes require the exact operator-attested TEST deployment.");
+    if (
+      this.payment ||
+      this.ledger.checkouts.length ||
+      this.ledger.payments.length ||
+      this.context.pages().length !== 1
+    )
+      throw new Error("Payment capability requires a fresh batch.");
+    this.payment = new PaymentHarness(
+      this.ledger,
+      this.baseURL,
+      this.context.request,
+      mode,
+      this.context.pages()[0],
+      async (error) => {
+        this.rateLimit ??= error;
+        this.rejectCheckout?.(this.rateLimit);
+        await Promise.all(
+          this.context.pages().map((page) => page.close({ reason: error.message })),
+        );
+      },
+      this.diagnostics,
+    );
+    return this.payment;
+  }
+
   async install({ demoNoticeSeen = true }: { demoNoticeSeen?: boolean } = {}): Promise<void> {
+    this.diagnostics?.observeContext(this.context, this.baseURL);
     if (demoNoticeSeen)
       await this.context.addInitScript((origin: string) => {
         if (window.location.origin === origin)
@@ -159,6 +188,17 @@ export class SmokeFixture {
       }
     });
     await this.context.routeWebSocket(/.*/, (socket) => {
+      if (this.payment?.allowsProviderSocket(socket.url())) {
+        socket.connectToServer();
+        return;
+      }
+      this.diagnostics?.record({
+        kind: "refused-request",
+        step: "websocket",
+        method: "GET",
+        url: socket.url(),
+        guardRule: "websocket",
+      });
       this.violations = [
         ...this.violations,
         `WebSocket blocked: ${requestSummary("GET", this.baseURL, socket.url())}`,
@@ -204,11 +244,16 @@ export class SmokeFixture {
 
   async captureCheckout(
     action: () => Promise<unknown>,
-    options: { identity?: Identity; holdFirstRequestMs?: number } = {},
+    options: {
+      identity?: Identity;
+      holdFirstRequestMs?: number;
+      requiredPaymentMethod?: "cod" | "monobank";
+    } = {},
   ): Promise<RecordedOrder> {
     if (this.rateLimit) throw this.rateLimit;
     if (this.checkoutListener) throw new Error("Only one checkout capture may run at a time.");
     this.captureIdentity = options.identity;
+    this.requiredPaymentMethod = options.requiredPaymentMethod;
     this.capturePlacementStarted = false;
     this.checkoutHoldMs = options.holdFirstRequestMs ?? 0;
     if (this.checkoutHoldMs < 0 || this.checkoutHoldMs > 2_000)
@@ -236,12 +281,13 @@ export class SmokeFixture {
       this.checkoutListener = undefined;
       this.rejectCheckout = undefined;
       this.captureIdentity = undefined;
+      this.requiredPaymentMethod = undefined;
       this.checkoutHoldMs = 0;
     }
   }
 
   cleanup(): Promise<void> {
-    return cleanupLedger(this.ledger, this.baseURL, this.context.request);
+    return cleanupLedger(this.ledger, this.baseURL, this.context.request, this.diagnostics);
   }
 
   async cleanupCart(): Promise<void> {
@@ -263,15 +309,39 @@ export class SmokeFixture {
   }
 
   private async guardedRoute(route: Route, retried = false): Promise<void> {
+    const observed: { status?: number } = {};
     try {
-      await this.handle(route);
+      await this.handle(route, observed);
     } catch (error) {
+      const request = route.request();
+      const payment = paymentResponseFailure(error);
+      const status = observed.status ?? payment?.status;
+      this.diagnostics?.record({
+        kind:
+          error instanceof BrowserTransportFailure || payment?.guardRule === "transport"
+            ? "request-failed"
+            : status !== undefined
+              ? "failure"
+              : "guard",
+        step: "browser request",
+        error,
+        method: request.method(),
+        url: payment?.provider ? "/{payment-provider}" : request.url(),
+        status,
+        guardRule:
+          error instanceof BrowserTransportFailure
+            ? "transport"
+            : payment
+              ? payment.guardRule
+              : status === undefined
+                ? "storefront-scope"
+                : undefined,
+      });
       if (!retried && error instanceof BrowserTransportFailure && error.retryable) {
         // Re-enter all origin, protected-route, write and redirect guards for this one attempt.
         await this.guardedRoute(route, true);
         return;
       }
-      const request = route.request();
       const imageTimeout =
         error instanceof Error &&
         error.message === "Image transport timed out; no retry was attempted.";
@@ -300,27 +370,51 @@ export class SmokeFixture {
     if (this.rateLimit) throw this.rateLimit;
   }
 
-  private async handle(route: Route): Promise<void> {
+  private async handle(route: Route, observed: { status?: number }): Promise<void> {
     if (this.rateLimit) {
       await route.abort("blockedbyclient");
       return;
     }
+    if (this.payment && (await this.payment.external(route))) return;
     const request = route.request();
     const summary = requestSummary(request.method(), this.baseURL, request.url());
     let url: URL;
     try {
       url = safeURL(this.baseURL, request.url());
     } catch {
+      this.diagnostics?.record({
+        kind: "refused-request",
+        step: "browser request",
+        method: request.method(),
+        url: request.url(),
+        guardRule: "origin",
+      });
       this.violations = [...this.violations, `Foreign or unsafe URL blocked: ${summary}`];
       await route.abort("blockedbyclient");
       return;
     }
-    if (isPaymentPath(url.pathname)) {
+    if (isPaymentPath(url.pathname) && this.payment) {
+      if (await this.payment.browserStore(route, url)) return;
+    } else if (isPaymentPath(url.pathname)) {
+      this.diagnostics?.record({
+        kind: "refused-request",
+        step: "browser request",
+        method: request.method(),
+        url: request.url(),
+        guardRule: "payment-capability",
+      });
       // The UI may automatically try to create an invoice on the order page. Stop it before any HTTP call.
       await route.abort("blockedbyclient");
       return;
     }
     if (isPrivatePath(url.pathname)) {
+      this.diagnostics?.record({
+        kind: "refused-request",
+        step: "browser request",
+        method: request.method(),
+        url: request.url(),
+        guardRule: "protected-route",
+      });
       this.violations = [...this.violations, `Admin or mailbox-token route blocked: ${summary}`];
       await route.abort("blockedbyclient");
       return;
@@ -340,6 +434,10 @@ export class SmokeFixture {
       identity = approveAccountWrite(this.ledger, url.pathname, data);
       if (url.pathname === "/store/checkout/payment-methods") this.ledger.checkoutRequest();
       if (url.pathname === "/store/checkout") {
+        if (this.requiredPaymentMethod && data["paymentMethod"] !== this.requiredPaymentMethod)
+          throw new Error(
+            "Checkout payment method differs from the specialized project; no order sent.",
+          );
         if (!this.checkoutListener) throw new Error("Checkout requires an active durable capture.");
         if (this.capturePlacementStarted)
           throw new Error(
@@ -375,7 +473,15 @@ export class SmokeFixture {
           const image = safeURL(this.baseURL, source);
           if (isPaymentPath(image.pathname) || isPrivatePath(image.pathname))
             throw new Error("Protected image source.");
-        } catch {
+        } catch (error) {
+          this.diagnostics?.record({
+            kind: "refused-request",
+            step: "browser request",
+            error,
+            method,
+            url: request.url(),
+            guardRule: "image-source",
+          });
           this.violations = [
             ...this.violations,
             `Unsafe image source blocked: ${summary}; source ${requestSummary("GET", this.baseURL, source)}`,
@@ -410,7 +516,24 @@ export class SmokeFixture {
         );
       });
     if (!response) return;
+    observed.status = response.status();
+    if (response.status() >= 400)
+      this.diagnostics?.record({
+        kind: "request-failed",
+        step: "browser request",
+        method,
+        url: request.url(),
+        status: response.status(),
+      });
     if (response.status() >= 300 && response.status() < 400) {
+      this.diagnostics?.record({
+        kind: "refused-request",
+        step: "browser request",
+        method,
+        url: request.url(),
+        status: response.status(),
+        guardRule: "redirect",
+      });
       this.violations = [...this.violations, `Redirect blocked before browser follow: ${summary}`];
       await route.abort("blockedbyclient");
       return;
@@ -460,49 +583,81 @@ export class SmokeFixture {
   }
 }
 
+/** Playwright may record body errors without rejecting use(); sanitize independently of cleanup failures. */
+export async function runSmokeFixture(
+  smoke: Pick<
+    SmokeFixture,
+    "paymentEnabled" | "settle" | "cleanupCart" | "cleanup" | "assertNoEgress"
+  > & { diagnostics?: Diagnostics },
+  use: () => Promise<unknown>,
+  testInfo: Pick<TestInfo, "errors" | "project">,
+): Promise<void> {
+  const failures: unknown[] = [];
+  for (const action of [
+    use,
+    () => smoke.settle(),
+    () => smoke.cleanupCart(),
+    () => smoke.cleanup(),
+    () => smoke.assertNoEgress(),
+  ]) {
+    try {
+      await action();
+    } catch (error) {
+      smoke.diagnostics?.record({
+        kind: "failure",
+        step: action === use ? "scenario" : "fixture teardown",
+        error,
+      });
+      failures.push(error);
+    }
+  }
+  if ("annotations" in testInfo) smoke.diagnostics?.captureTestInfo(testInfo as TestInfo);
+  if (smoke.paymentEnabled || sensitiveProject(testInfo.project.name)) {
+    sanitizeSensitiveErrors(testInfo);
+    if (failures.length) throw new Error(sensitiveFailure);
+    return;
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length)
+    throw new AggregateError(
+      failures,
+      failures
+        .map((error) => (error instanceof Error ? error.message : "Smoke fixture failed"))
+        .join("\n"),
+    );
+}
+
 export const test = base.extend<{ smoke: SmokeFixture; demoNoticeSeen: boolean }>({
   demoNoticeSeen: [true, { option: true }],
   smoke: [
     async ({ context, demoNoticeSeen, hasTouch }, use, testInfo) => {
-      configureTouch(context, hasTouch);
-      const config = runtime();
-      const runId = testInfo.config.metadata["prodSmokeRunId"] as unknown;
-      if (typeof runId !== "string")
-        throw new Error("Use the dedicated e2e-prod/playwright.config.ts.");
-      const smoke = new SmokeFixture(context, config, runId);
-      // Do not repeatedly retry a prior test's ambiguous credentials or grow a run with unresolved writes.
-      smoke.ledger.assertComplete();
-      await smoke.install({ demoNoticeSeen });
-      const failures: unknown[] = [];
+      const diagnostics = diagnosticsFor(testInfo);
+      let scenarioStarted = false;
       try {
-        await use(smoke);
+        diagnostics?.observeContext(context, runtime().baseURL);
+        configureTouch(context, hasTouch);
+        const config = runtime();
+        const runId = testInfo.config.metadata["prodSmokeRunId"] as unknown;
+        if (typeof runId !== "string")
+          throw new Error("Use the dedicated e2e-prod/playwright.config.ts.");
+        const smoke = new SmokeFixture(context, config, runId, diagnostics);
+        // Do not repeatedly retry a prior test's ambiguous credentials or grow a run with unresolved writes.
+        smoke.ledger.assertComplete();
+        await smoke.install({ demoNoticeSeen });
+        scenarioStarted = true;
+        await runSmokeFixture(smoke, () => use(smoke), testInfo);
       } catch (error) {
-        failures.push(error);
+        diagnostics?.record({
+          kind: "failure",
+          step: scenarioStarted ? "fixture teardown" : "fixture setup",
+          error,
+        });
+        if (sensitiveProject(testInfo.project.name) && testInfo.expectedStatus !== "skipped") {
+          sanitizeSensitiveErrors(testInfo);
+          throw privateAdminFailure();
+        }
+        throw error;
       }
-      await smoke.settle();
-      try {
-        await smoke.cleanupCart();
-      } catch (error) {
-        failures.push(error);
-      }
-      try {
-        await smoke.cleanup();
-      } catch (error) {
-        failures.push(error);
-      }
-      try {
-        smoke.assertNoEgress();
-      } catch (error) {
-        failures.push(error);
-      }
-      if (failures.length === 1) throw failures[0];
-      if (failures.length)
-        throw new AggregateError(
-          failures,
-          failures
-            .map((error) => (error instanceof Error ? error.message : "Smoke fixture failed"))
-            .join("\n"),
-        );
     },
     // Cleanup can honor a separate bounded Retry-After for each operation. Each HTTP call has its own deadline.
     { auto: true, timeout: 0 },

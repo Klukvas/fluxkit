@@ -51,7 +51,7 @@ test(
     page.on("request", (request) => {
       if (new URL(request.url()).pathname === "/store/checkout") placements += 1;
     });
-    const identity = smoke.identity("guest-checkout");
+    const identity = smoke.guestIdentity("guest-checkout");
     const touch = await hasTouch(page);
     if (touch) {
       const selected = await openAvailableProduct(page, smoke.api, { locale });
