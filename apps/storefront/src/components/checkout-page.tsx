@@ -29,7 +29,7 @@ import { checkoutConfig, type CheckoutConfig } from "../config/checkout";
 import { isConfirmedSession, type AccountStore, type ConfirmedSession } from "../lib/account-store";
 import { CheckoutSteps } from "./checkout-steps";
 import { CheckoutSummary, StockWarningsView, STOCK_WARNING_ID } from "./checkout-summary";
-import { stockProblemLines } from "../lib/cart-model";
+import { quantityProblemLines } from "../lib/cart-model";
 import { EXTENSION_BUSY_KEY, type CartState } from "../lib/cart-store";
 import { FeatureControls } from "../features/controls";
 import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
@@ -476,7 +476,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
               aria-busy={props.pending}
               {...(block !== null
                 ? { "aria-describedby": "checkout-blocked-reason" }
-                : stockProblemLines(cart).length > 0
+                : quantityProblemLines(cart).length > 0
                   ? { "aria-describedby": STOCK_WARNING_ID }
                   : {})}
             >

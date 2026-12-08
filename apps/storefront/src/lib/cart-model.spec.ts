@@ -1,3 +1,4 @@
+import { createTranslator } from "@fluxkit/ui";
 import { describe, expect, it } from "vitest";
 import {
   cartBadgeState,
@@ -12,11 +13,15 @@ import {
   lineFlags,
   lineStockHint,
   noticeMoney,
+  exceedsOrderLimit,
+  lineQuantityProblem,
+  quantityProblemLines,
+  quantityProblemText,
   quantityStepperMax,
-  stockProblemLines,
 } from "./cart-model";
 import { CART_BUSY_KEY, initialCartState, type CartState } from "./cart-store";
 import { cartLine, cartOf } from "./test-fixtures";
+import { messagesByLocale } from "../messages";
 
 const ready = (overrides: Partial<CartState> = {}): CartState => ({
   ...initialCartState,
@@ -131,7 +136,7 @@ describe("checkoutBlock", () => {
       checkoutBlock(
         cartOf([cartLine("v1", { quantity: 999, insufficientStock: true, maxQuantity: null })]),
       ),
-    ).toBe("stock");
+    ).toBe("quantity");
     expect(checkoutBlock(cartOf([cartLine("v1", { availability: "low_stock" })]))).toBeNull();
   });
 });
@@ -212,7 +217,7 @@ describe("lineStockHint (the API's insufficientStock and maxQuantity, plan 2026-
   });
 });
 
-describe("stockProblemLines (say it before the form is filled in)", () => {
+describe("quantityProblemLines (say it before the form is filled in)", () => {
   it("lists the lines the checkout would refuse for stock, in cart order", () => {
     const cart = cartOf([
       cartLine("a", { insufficientStock: true, maxQuantity: null, quantity: 999 }),
@@ -224,8 +229,10 @@ describe("stockProblemLines (say it before the form is filled in)", () => {
         notices: [{ code: "unavailable" }],
       }),
     ]);
-    expect(stockProblemLines(cart)).toEqual([cart.lines[0], cart.lines[2]]);
-    expect(stockProblemLines(cartOf([cartLine("b", { availability: "low_stock" })]))).toEqual([]);
+    expect(quantityProblemLines(cart)).toEqual([cart.lines[0], cart.lines[2]]);
+    expect(quantityProblemLines(cartOf([cartLine("b", { availability: "low_stock" })]))).toEqual(
+      [],
+    );
   });
 });
 
@@ -242,13 +249,13 @@ describe("quantityStepperMax", () => {
 
 describe("focusCheckoutReason (PR 215 review m5)", () => {
   it("moves the focus to the reason only when the checkout link just turned into the blocked button and the focus was lost", () => {
-    expect(focusCheckoutReason(null, "stock", true)).toBe(true);
+    expect(focusCheckoutReason(null, "quantity", true)).toBe(true);
     expect(focusCheckoutReason(null, "lines", true)).toBe(true);
     // The shopper is elsewhere (a stepper): leave the focus alone.
-    expect(focusCheckoutReason(null, "stock", false)).toBe(false);
+    expect(focusCheckoutReason(null, "quantity", false)).toBe(false);
     // Already blocked before, or unblocked now: nothing moved.
-    expect(focusCheckoutReason("stock", "stock", true)).toBe(false);
-    expect(focusCheckoutReason("stock", null, true)).toBe(false);
+    expect(focusCheckoutReason("quantity", "quantity", true)).toBe(false);
+    expect(focusCheckoutReason("quantity", null, true)).toBe(false);
     // An emptied cart has no reason to focus.
     expect(focusCheckoutReason(null, "empty", true)).toBe(false);
   });
@@ -279,5 +286,83 @@ describe("cartLineFacts", () => {
       new Map([["v1", { quantity: 3, insufficientStock: false, maxQuantity: null }]]),
     );
     expect(cartLineFacts(initialCartState.cart)).toBeNull();
+  });
+});
+
+describe("the variant's own order limit on a cart line (ADR 0072)", () => {
+  const limited = (quantity: number, overrides: Parameters<typeof cartLine>[1] = {}) =>
+    cartLine("a", { quantity, maxOrderQuantity: 3, ...overrides });
+
+  it("is over the limit only above it, and never without one", () => {
+    expect(exceedsOrderLimit(limited(3))).toBe(false);
+    expect(exceedsOrderLimit(limited(4))).toBe(true);
+    expect(exceedsOrderLimit(cartLine("a", { quantity: 999 }))).toBe(false);
+  });
+
+  it("names the limit for a line over it whose stock is fine, unknown or not below the limit", () => {
+    expect(lineQuantityProblem(limited(5))).toEqual({ kind: "limit", limit: 3 });
+    expect(lineQuantityProblem(limited(5, { insufficientStock: true, maxQuantity: null }))).toEqual(
+      { kind: "limit", limit: 3 },
+    );
+    expect(lineQuantityProblem(limited(5, { insufficientStock: true, maxQuantity: 3 }))).toEqual({
+      kind: "limit",
+      limit: 3,
+    });
+    expect(lineQuantityProblem(limited(5, { insufficientStock: true, maxQuantity: 4 }))).toEqual({
+      kind: "limit",
+      limit: 3,
+    });
+  });
+
+  it("names the stock when its count is below the limit: lowering to the limit would not be enough", () => {
+    expect(lineQuantityProblem(limited(5, { insufficientStock: true, maxQuantity: 2 }))).toEqual({
+      kind: "stock",
+      hint: { kind: "only", available: 2 },
+    });
+    expect(lineQuantityProblem(limited(5, { insufficientStock: true, maxQuantity: 0 }))).toEqual({
+      kind: "stock",
+      hint: { kind: "none" },
+    });
+  });
+
+  it("is no problem at the limit, and leaves unavailable and out-of-range lines to their own notices", () => {
+    expect(lineQuantityProblem(limited(3))).toBeNull();
+    expect(lineQuantityProblem(limited(5, { notices: [{ code: "unavailable" }] }))).toBeNull();
+    expect(
+      lineQuantityProblem(limited(5, { notices: [{ code: "line_total_out_of_range" }] })),
+    ).toBeNull();
+  });
+
+  it("blocks the checkout and lists over-limit lines with the short ones, in cart order", () => {
+    const cart = cartOf([
+      limited(5),
+      cartLine("b"),
+      cartLine("c", { quantity: 8, insufficientStock: true, maxQuantity: 3 }),
+    ]);
+    expect(checkoutBlock(cart)).toBe("quantity");
+    expect(quantityProblemLines(cart)).toEqual([cart.lines[0], cart.lines[2]]);
+    expect(checkoutBlock(cartOf([limited(3)]))).toBeNull();
+  });
+
+  it("stops the stepper at the limit, or at a smaller stock count", () => {
+    expect(quantityStepperMax(limited(1))).toBe(3);
+    expect(quantityStepperMax(limited(5))).toBe(3);
+    expect(quantityStepperMax(limited(5, { insufficientStock: true, maxQuantity: 2 }))).toBe(2);
+    expect(quantityStepperMax(limited(5, { insufficientStock: true, maxQuantity: 50 }))).toBe(3);
+    expect(quantityStepperMax(limited(5, { insufficientStock: true, maxQuantity: null }))).toBe(3);
+  });
+
+  it("words the limit with its count in both languages", () => {
+    const uk = createTranslator(messagesByLocale.uk, "uk");
+    const en = createTranslator(messagesByLocale.en, "en");
+    expect(quantityProblemText(en, { kind: "limit", limit: 3 })).toBe(
+      "At most 3 per order. Lower the quantity to 3.",
+    );
+    expect(quantityProblemText(uk, { kind: "limit", limit: 3 })).toBe(
+      "Не більше 3 шт. в одному замовленні. Зменште кількість до 3.",
+    );
+    expect(quantityProblemText(en, { kind: "stock", hint: { kind: "only", available: 2 } })).toBe(
+      "Only 2 available. Lower the quantity to 2 or remove the item.",
+    );
   });
 });
