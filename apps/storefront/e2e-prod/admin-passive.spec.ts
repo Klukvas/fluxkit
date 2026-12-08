@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_OPERATIONS } from "@fluxkit/api-client";
-import { COUNTERS } from "../../admin/src/areas/home/workspace-model.ts";
 import { assertAdminRead, scopeDashboardCounter } from "./support/admin-policy.ts";
+
+// The admin Start dashboard's counter reads (apps/admin/src/areas/home/workspace-model.ts). Apps must not
+// import each other, so this is a copy; the live admin-readonly project loads the real dashboard and fails on drift.
+const COUNTERS = [
+  { operation: "listOrders", query: { status: "awaiting_payment", limit: 1, offset: 0 } },
+  { operation: "listOrders", query: { status: "paid", limit: 1, offset: 0 } },
+  { operation: "listPayments", query: { needsAttention: true, limit: 1 } },
+  { operation: "listCustomers", query: { limit: 1, offset: 0 } },
+  { operation: "listProducts", query: { status: "draft", limit: 1, offset: 0 } },
+  { operation: "listProducts", query: { status: "active", limit: 1, offset: 0 } },
+] as const;
 
 const baseURL = "https://shop.example.com";
 const email = "qa+offline-admin@example.com";
