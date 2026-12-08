@@ -1,5 +1,6 @@
 # Changelog
 
+- Cart API and storefront: a cart line short of stock always carries the exact orderable count (`maxQuantity`, the default location's `on_hand - reserved`), not only up to `LOW_STOCK_THRESHOLD`. The cart says "Only N available" and its + button stops at N for any N (999 of 22 now reads "Only 22 available"). Core `cartLineStockHint` lost its threshold parameter. Owner-approved visibility change of a public field (pre-1.0).
 - Manual production tests: guest Monobank TEST-payment projects on four engines, a headed operator project for one human TEST card payment, isolated storageState admin reads, reversible draft, owned COD cancellation and an exact-ledger refund continuation; private redacted diagnostics; credential entry only by human opt-in, card input human-only. All but `admin-refund` pass live on fluxkitcore.com (2026-12-08).
 
 - Storefront: home category tiles wait for their cached data before the page shell, preventing guessed category counts from shifting the footer on an immediate cold-load scroll. Standard product rows keep streaming; rows using custom grid cards/list layouts wait for their real geometry. Empty categories reserve no space.

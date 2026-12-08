@@ -5,22 +5,17 @@ import type { StockFlags, StockLevel } from "./index.js";
 const tracked: StockFlags = { trackInventory: true, allowBackorder: false };
 const level = (onHand: number, reserved = 0): StockLevel => ({ onHand, reserved });
 
-describe("cartLineStockHint (cart plan 2026-11-02: what the checkout would say, without a number above the threshold)", () => {
+describe("cartLineStockHint (cart plan 2026-11-02, owner 2026-12-08: what the checkout would say, with the exact count)", () => {
   it.each<
     [string, StockLevel | null, number, { insufficientStock: boolean; maxQuantity: number | null }]
   >([
     ["enough stock", level(22), 3, { insufficientStock: false, maxQuantity: null }],
     ["exactly enough", level(22), 22, { insufficientStock: false, maxQuantity: null }],
-    [
-      "one too many, above the threshold: no number",
-      level(22),
-      23,
-      { insufficientStock: true, maxQuantity: null },
-    ],
-    ["999 of 22: no number", level(22), 999, { insufficientStock: true, maxQuantity: null }],
-    ["8 of 3: the low number", level(3), 8, { insufficientStock: true, maxQuantity: 3 }],
-    ["at the threshold", level(5), 6, { insufficientStock: true, maxQuantity: 5 }],
-    ["one above the threshold", level(6), 7, { insufficientStock: true, maxQuantity: null }],
+    ["one too many", level(22), 23, { insufficientStock: true, maxQuantity: 22 }],
+    ["999 of 22: the exact count", level(22), 999, { insufficientStock: true, maxQuantity: 22 }],
+    ["96 of 22", level(22), 96, { insufficientStock: true, maxQuantity: 22 }],
+    ["8 of 3", level(3), 8, { insufficientStock: true, maxQuantity: 3 }],
+    ["a large count", level(500), 999, { insufficientStock: true, maxQuantity: 500 }],
     ["stock 0", level(0), 1, { insufficientStock: true, maxQuantity: 0 }],
     ["no level row", null, 1, { insufficientStock: true, maxQuantity: 0 }],
     ["reserved stock lowers it", level(10, 8), 3, { insufficientStock: true, maxQuantity: 2 }],
@@ -37,30 +32,20 @@ describe("cartLineStockHint (cart plan 2026-11-02: what the checkout would say, 
       { insufficientStock: true, maxQuantity: 0 },
     ],
   ])("%s", (_name, stock, quantity, expected) => {
-    expect(cartLineStockHint(tracked, stock, quantity, 5)).toEqual(expected);
+    expect(cartLineStockHint(tracked, stock, quantity)).toEqual(expected);
   });
 
   it("backorder and untracked variants are never short", () => {
     expect(
-      cartLineStockHint({ trackInventory: true, allowBackorder: true }, level(0), 999, 5),
+      cartLineStockHint({ trackInventory: true, allowBackorder: true }, level(0), 999),
     ).toEqual({ insufficientStock: false, maxQuantity: null });
-    expect(
-      cartLineStockHint({ trackInventory: false, allowBackorder: false }, null, 999, 5),
-    ).toEqual({ insufficientStock: false, maxQuantity: null });
-  });
-
-  it("threshold 0 gives a number only for nothing left", () => {
-    expect(cartLineStockHint(tracked, level(1), 2, 0)).toEqual({
-      insufficientStock: true,
+    expect(cartLineStockHint({ trackInventory: false, allowBackorder: false }, null, 999)).toEqual({
+      insufficientStock: false,
       maxQuantity: null,
     });
-    expect(cartLineStockHint(tracked, level(0), 2, 0)).toEqual({
-      insufficientStock: true,
-      maxQuantity: 0,
-    });
   });
 
-  it("agrees with decideReserve (the checkout's rule) on every small case", () => {
+  it("agrees with decideReserve (the checkout's rule) and gives the reservable count on every small case", () => {
     for (const trackInventory of [true, false]) {
       for (const allowBackorder of [true, false]) {
         for (let onHand = 0; onHand <= 6; onHand++) {
@@ -68,10 +53,12 @@ describe("cartLineStockHint (cart plan 2026-11-02: what the checkout would say, 
             for (let quantity = 1; quantity <= 8; quantity++) {
               const flags = { trackInventory, allowBackorder };
               const decision = decideReserve(level(onHand, reserved), flags, quantity);
-              const hint = cartLineStockHint(flags, level(onHand, reserved), quantity, 5);
-              expect(hint.insufficientStock).toBe(
-                !decision.ok && decision.reason === "insufficient_stock",
-              );
+              const hint = cartLineStockHint(flags, level(onHand, reserved), quantity);
+              const short = !decision.ok && decision.reason === "insufficient_stock";
+              expect(hint).toEqual({
+                insufficientStock: short,
+                maxQuantity: short ? Math.max(0, onHand - reserved) : null,
+              });
             }
           }
         }
@@ -80,10 +67,9 @@ describe("cartLineStockHint (cart plan 2026-11-02: what the checkout would say, 
   });
 
   it("throws on corrupt data and bad input like the inventory rules do", () => {
-    expect(() => cartLineStockHint(tracked, level(-1), 1, 5)).toThrow(RangeError);
-    expect(() => cartLineStockHint(tracked, level(1), 0, 5)).toThrow(RangeError);
-    expect(() => cartLineStockHint(tracked, level(1), 1.5, 5)).toThrow(RangeError);
-    expect(() => cartLineStockHint(tracked, level(1), 1, -1)).toThrow(RangeError);
+    expect(() => cartLineStockHint(tracked, level(-1), 1)).toThrow(RangeError);
+    expect(() => cartLineStockHint(tracked, level(1), 0)).toThrow(RangeError);
+    expect(() => cartLineStockHint(tracked, level(1), 1.5)).toThrow(RangeError);
   });
 });
 
