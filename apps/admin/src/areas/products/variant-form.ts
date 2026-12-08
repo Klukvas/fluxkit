@@ -17,10 +17,10 @@ import { formErrorsFromProblem } from "../catalog-dictionaries/submit-errors";
 import { attributeReason } from "./attribute-values-form";
 
 /**
- * The Variants tab's model (ADR 0006 sections 6 and 7, ADR 0008, 0013, 0020; `docs/api/catalog.md`): the edit form of one
- * variant (SKU, barcode, the flags, the order limit; its attributes come from `attribute-values-form.ts` at the variant level), the
- * create form of a draft product's variant, and which row actions the API would refuse (hints only: the API decides and
- * its refusal is shown). Prices and stock are not here (step 7). Pure.
+ * The Variants tab's model (ADR 0006 sections 6 and 7, ADR 0008, 0013, 0020, 0072; `docs/api/catalog.md`): the edit form of
+ * one variant (SKU, barcode, the flags, the order limit; its attributes come from `attribute-values-form.ts` at the variant
+ * level), the create form of a draft product's variant, and which row actions the API would refuse (hints only: the API
+ * decides and its refusal is shown). Prices and stock are not here (step 7). Pure.
  */
 
 /** Core's SKU rules (`packages/core/src/catalog/sku.ts`, `TEXT_LIMITS`; compared in the spec, core is not bundled). */
@@ -47,7 +47,10 @@ function barcodeIssue(raw: string): MessageDescriptor | null {
 
 const barcodeOf = (raw: string): string | null => (raw.trim() === "" ? null : raw.trim());
 
-/** Core's `MAX_LINE_QUANTITY` (`packages/core/src/cart/limits.ts`; compared in the spec): the highest order limit a variant may have. */
+/**
+ * Core's `MAX_LINE_QUANTITY` (`packages/core/src/cart/limits.ts`; compared in the spec): the highest order limit a variant
+ * may have.
+ */
 export const MAX_ORDER_QUANTITY = 999;
 
 /**
@@ -113,7 +116,8 @@ export function validateVariantForm(values: VariantFormValues): FormIssues {
 /**
  * `PATCH /admin/products/{id}/variants/{variantId}` with the changed fields only (`diffForPatch`): the SKU compared after
  * normalization (typing the stored SKU in lower case is no change), an emptied barcode `null`, each flag on its own, the
- * order limit (emptied: `null`, which clears it; text the form refuses is left out), and the variant's attribute map (`{attributes}` from `attributesPatchBody`, whole, only when it changed).
+ * order limit (emptied: `null`, which clears it; text the form refuses is left out), and the variant's attribute map
+ * (`{attributes}` from `attributesPatchBody`, whole, only when it changed).
  */
 export function variantPatchBody(
   variant: AdminVariant,

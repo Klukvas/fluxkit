@@ -398,9 +398,9 @@ export interface VariantEditorViewProps {
 }
 
 /**
- * One variant's form: SKU (normalized like the API: trimmed, upper case), barcode, the flags, the order limit, and the variant-level
- * attributes generated from the product type (`level=variant`, the same model as the product's). Saved with a PATCH of
- * the changed fields only.
+ * One variant's form: SKU (normalized like the API: trimmed, upper case), barcode, the flags, the order limit, and the
+ * variant-level attributes generated from the product type (`level=variant`, the same model as the product's). Saved
+ * with a PATCH of the changed fields only.
  */
 export function VariantEditorView({
   t,
@@ -540,7 +540,10 @@ export interface VariantCreateViewProps {
   onCancel: () => void;
 }
 
-/** A new variant of a draft product: one value of every option, an optional SKU (the API proposes one), the flags, an optional order limit. */
+/**
+ * A new variant of a draft product: one value of every option, an optional SKU (the API proposes one), the flags, an
+ * optional order limit.
+ */
 export function VariantCreateView({
   t,
   naming,
