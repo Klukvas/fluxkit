@@ -95,7 +95,7 @@ export const cartLineSchema = z.object({
   }),
   maxQuantity: z.number().int().min(0).nullable().meta({
     description:
-      "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+      "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
   }),
   notices: z.array(cartLineNoticeSchema),
   discountAmount: moneySchema.nullable().meta({
