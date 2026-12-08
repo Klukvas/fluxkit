@@ -104,7 +104,13 @@ export class CartMergeService {
     const customerLines = customerExpired
       ? []
       : await this.carts.listLines(customerCart.id, transaction);
-    const merged = mergeCarts(customerLines, guestLines);
+    // Only a line both carts hold is capped, so only those limits matter; one statement for all of them (ADR 0072).
+    const guestVariants = new Set(guestLines.map((line) => line.variantId));
+    const limits = await this.carts.listMaxOrderQuantities(
+      customerLines.flatMap((line) => (guestVariants.has(line.variantId) ? [line.variantId] : [])),
+      transaction,
+    );
+    const merged = mergeCarts(customerLines, guestLines, limits);
     const selection = this.mergeSelections(
       customerExpired ? null : readDiscountSelection(customerCart.discountSelection),
       readDiscountSelection(guest.discountSelection),

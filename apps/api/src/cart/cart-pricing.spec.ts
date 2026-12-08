@@ -559,6 +559,8 @@ describe("cart API: repricing, notices and amounts", () => {
         "discountTotal",
         "discountAmount",
         "paidLineTotal",
+        // Additive (ADR 0072): the variant's public order limit.
+        "maxOrderQuantity",
         "amount",
         "currency",
       ]);

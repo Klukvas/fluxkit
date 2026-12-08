@@ -106,6 +106,10 @@ export const cartLineSchema = z.object({
     description:
       "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
   }),
+  maxOrderQuantity: z.number().int().min(1).max(MAX_LINE_QUANTITY).nullable().meta({
+    description:
+      "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
+  }),
 });
 
 /**

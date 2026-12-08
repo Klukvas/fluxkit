@@ -83,6 +83,8 @@ export interface SellableVariantRow {
   attributes: Record<string, unknown>;
   trackInventory: boolean;
   allowBackorder: boolean;
+  /** The variant's order limit (ADR 0072); `null` = none. Public shop policy. */
+  maxOrderQuantity: number | null;
   priceAmount: number;
   priceCurrency: string;
   compareAtAmount: number | null;
@@ -117,6 +119,8 @@ export interface CartVariantRow {
   attributes: Record<string, unknown>;
   trackInventory: boolean;
   allowBackorder: boolean;
+  /** The variant's order limit (ADR 0072); `null` = none. */
+  maxOrderQuantity: number | null;
   priceAmount: number | null;
   priceCurrency: string | null;
   compareAtAmount: number | null;
@@ -446,6 +450,7 @@ export class StoreRepository {
         attributes: variant.attributes,
         trackInventory: variant.trackInventory,
         allowBackorder: variant.allowBackorder,
+        maxOrderQuantity: variant.maxOrderQuantity,
         priceAmount: price.amount,
         priceCurrency: price.currency,
         compareAtAmount: price.compareAtAmount,
@@ -481,6 +486,7 @@ export class StoreRepository {
         attributes: variant.attributes,
         trackInventory: variant.trackInventory,
         allowBackorder: variant.allowBackorder,
+        maxOrderQuantity: variant.maxOrderQuantity,
         priceAmount: price.amount,
         priceCurrency: price.currency,
         compareAtAmount: price.compareAtAmount,

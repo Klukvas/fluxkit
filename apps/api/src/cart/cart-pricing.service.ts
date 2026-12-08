@@ -568,6 +568,7 @@ export class CartPricingService {
       ),
       notices: lineNoticesOf(line, overflowing),
       ...lineDiscountFields(discount, line.variantId, line.lineTotal),
+      maxOrderQuantity: row.maxOrderQuantity,
     };
   }
 

@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { COD_PAYMENT_METHOD, ORDER_NUMBER_BYTES, type StoreLocale } from "@fluxkit/core";
+import {
+  COD_PAYMENT_METHOD,
+  exceedsOrderLimit,
+  ORDER_NUMBER_BYTES,
+  type StoreLocale,
+} from "@fluxkit/core";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import { hashSessionToken } from "../auth/session-token.js";
 import type { CartDiscountRequest } from "../cart/cart-discount.js";
@@ -18,6 +23,7 @@ import {
   ruleViolation,
   tooManyOpenOrders,
   validationFailed,
+  type FieldError,
 } from "../common/problem.js";
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
@@ -44,6 +50,22 @@ export type { CheckoutOutcome } from "./checkout-order-writer.js";
 
 const IDEMPOTENCY_KEY_KEY = "sales_order_idempotency_key_key";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Every line above its variant's order limit (ADR 0072), as the `quantity_limit` errors of one `checkout_refused`. The
+ * limit is the one the checkout transaction read with the line facts (after the variant locks), never the client's.
+ */
+function overLimitLines(context: PricedCart): FieldError[] {
+  return context.present.flatMap((line, index) => {
+    const row = context.rowsById.get(line.variantId);
+    if (row === undefined) {
+      throw new Error(`Present line ${line.variantId} has no variant row`);
+    }
+    return exceedsOrderLimit(line.quantity, row.maxOrderQuantity)
+      ? [{ path: `lines.${String(index)}`, code: "quantity_limit" }]
+      : [];
+  });
+}
 
 export interface CheckoutRequest {
   readonly owner: CartOwner;
@@ -315,6 +337,10 @@ export class CheckoutService {
       !this.discounts.codeMatches(input.discountCode, discount.selection)
     ) {
       throw cartChanged(await fresh());
+    }
+    const overLimit = overLimitLines(context);
+    if (overLimit.length > 0) {
+      throw checkoutRefused(overLimit);
     }
     return {
       ...read,

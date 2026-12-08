@@ -1,4 +1,4 @@
-import { CATALOG_LIMITS, TEXT_LIMITS } from "@fluxkit/core";
+import { CATALOG_LIMITS, MAX_LINE_QUANTITY, TEXT_LIMITS } from "@fluxkit/core";
 import { z } from "zod";
 import { paginationQuerySchema } from "../../../common/pagination.js";
 import { productVariantResponseSchema } from "../products/products.schemas.js";
@@ -37,6 +37,10 @@ const trackInventorySchema = z.boolean().meta({
 const allowBackorderSchema = z.boolean().meta({
   description: "Whether the variant can be reserved beyond the stock on hand. Default false.",
 });
+const maxOrderQuantitySchema = z.number().int().min(1).max(MAX_LINE_QUANTITY).nullable().meta({
+  description:
+    "Most units of this variant one order may hold (ADR 0072), 1 to 999; `null` clears it (no own limit). Default `null`. Applies whatever the stock flags; changing it touches no cart and no stock.",
+});
 
 /**
  * `POST /admin/products/:id/variants` (draft products only). `optionValueIds` holds one value of every option the
@@ -51,6 +55,7 @@ export const createVariantSchema = z.strictObject({
   isActive: z.boolean().optional(),
   trackInventory: trackInventorySchema.optional(),
   allowBackorder: allowBackorderSchema.optional(),
+  maxOrderQuantity: maxOrderQuantitySchema.optional(),
 });
 
 /**
@@ -65,6 +70,7 @@ export const updateVariantSchema = z.strictObject({
   isActive: z.boolean().optional(),
   trackInventory: trackInventorySchema.optional(),
   allowBackorder: allowBackorderSchema.optional(),
+  maxOrderQuantity: maxOrderQuantitySchema.optional(),
   position: z.number().int().min(0).max(1_000_000).optional(),
   isDefault: z.boolean().optional(),
 });

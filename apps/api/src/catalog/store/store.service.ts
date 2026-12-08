@@ -493,6 +493,7 @@ export class StoreService {
           .map(({ optionCode, valueCode }) => ({ optionCode, valueCode })),
         attributes: serializeAttributes(loaded.assignments, "variant", entry.attributes, locale),
         ...pricingOf(loaded.pricedVariants, entry.id),
+        maxOrderQuantity: entry.maxOrderQuantity,
       })),
       media: loaded.media
         .filter((entry) => entry.optionValueId === null || offeredValueIds.has(entry.optionValueId))
