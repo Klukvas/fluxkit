@@ -253,6 +253,13 @@
       "when": 1796298379055,
       "tag": "0035_guest_order_attach",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796738663065,
+      "tag": "0036_variant_max_order_quantity",
+      "breakpoints": true
     }
   ]
 }

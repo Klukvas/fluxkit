@@ -29,6 +29,7 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
   let pinsDown: string;
+  let variantLimitDown: string;
   let guestOrderAttachDown: string;
   let optionalNamesDown: string;
   let addressDown: string;
@@ -37,6 +38,10 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
 
   beforeAll(async () => {
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
+    variantLimitDown = await readFile(
+      `${migrationsFolder}/0036_variant_max_order_quantity.down.sql`,
+      "utf8",
+    );
     guestOrderAttachDown = await readFile(
       `${migrationsFolder}/0035_guest_order_attach.down.sql`,
       "utf8",
@@ -60,6 +65,7 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(variantLimitDown);
     await pool.query(guestOrderAttachDown);
     await pool.query(addressDown);
     await pool.query(optionalNamesDown);
@@ -74,6 +80,7 @@ describe("COD bank profile migration 0030 (ADR 0064, real Postgres)", () => {
 
   async function migrateToProfile(executor: pg.Pool | pg.PoolClient): Promise<void> {
     await migrate(drizzle(executor), { migrationsFolder });
+    await executor.query(variantLimitDown);
     await executor.query(guestOrderAttachDown);
     await executor.query(addressDown);
     await executor.query(optionalNamesDown);

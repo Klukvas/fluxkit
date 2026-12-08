@@ -25,20 +25,26 @@ const point = {
 describe("saved customer addresses migration 0034 (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
+  let variantLimitDown: string;
   let guestOrderAttachDown: string;
   let times: string[];
   let owner: string;
 
   beforeAll(async () => {
     const journal = await readJournal(migrationsFolder);
-    expect(journal.slice(-3).map((entry) => entry.tag)).toEqual([
+    expect(journal.slice(-4).map((entry) => entry.tag)).toEqual([
       "0033_customer_optional_names",
       tag,
       "0035_guest_order_attach",
+      "0036_variant_max_order_quantity",
     ]);
     times = journal.map(({ when }) => String(when));
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
-    expect(down).toContain(`WHERE created_at = ${defined(times.at(-2))};`);
+    expect(down).toContain(`WHERE created_at = ${defined(times.at(-3))};`);
+    variantLimitDown = await readFile(
+      `${migrationsFolder}/0036_variant_max_order_quantity.down.sql`,
+      "utf8",
+    );
     guestOrderAttachDown = await readFile(
       `${migrationsFolder}/0035_guest_order_attach.down.sql`,
       "utf8",
@@ -64,6 +70,7 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
   }
 
   async function rollBackAddress(executor: pg.Pool | pg.PoolClient): Promise<void> {
+    await executor.query(variantLimitDown);
     await executor.query(guestOrderAttachDown);
     await executor.query(down);
   }
@@ -100,7 +107,7 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
       expect(await journalTimes()).toEqual(times);
       expect((await pool.query("select * from customer_address")).rows).toEqual([]);
       await rollBackAddress(pool);
-      expect(await journalTimes()).toEqual(times.slice(0, -2));
+      expect(await journalTimes()).toEqual(times.slice(0, -3));
       expect(
         (await pool.query("select to_regclass('public.customer_address') as table_name")).rows,
       ).toEqual([{ table_name: null }]);
@@ -124,7 +131,7 @@ describe("saved customer addresses migration 0034 (real Postgres)", () => {
           .rows,
       ).toEqual([{ table_name: null }]);
       await rollBackAddress(client);
-      expect(await journalTimes()).toEqual(times.slice(0, -2));
+      expect(await journalTimes()).toEqual(times.slice(0, -3));
       expect(
         (await client.query("select to_regclass('public.customer_address') as table_name")).rows,
       ).toEqual([{ table_name: null }]);
