@@ -6,8 +6,8 @@ export interface CartLineStockHint {
   /** The checkout, run now, would refuse this quantity with `insufficient_stock`. */
   readonly insufficientStock: boolean;
   /**
-   * The units that can be reserved now, ONLY when the line is short and that number is at most the low-stock threshold;
-   * otherwise `null`, so a cart never broadcasts a stock count above the threshold.
+   * The units that can be ordered now (`onHand - reserved` of the level, at least 0), given whenever the line is short,
+   * whatever the count (owner's decision 2026-12-08); `null` exactly when `insufficientStock` is false.
    */
   readonly maxQuantity: number | null;
 }
@@ -17,17 +17,13 @@ export interface CartLineStockHint {
  * -hints). The answer is core `decideReserve` itself on the level the checkout reserves from (the default location;
  * `null` when there is no level row, which holds nothing), so the hint and the checkout cannot disagree on the same
  * facts. A hint, not a hold: nothing is reserved and stock can change before the order.
- * Throws RangeError for corrupt levels or flags, a quantity that is not a whole number from 1, or a bad threshold.
+ * Throws RangeError for corrupt levels or flags, or a quantity that is not a whole number from 1.
  */
 export function cartLineStockHint(
   flags: StockFlags,
   level: StockLevel | null,
   quantity: number,
-  lowStockThreshold: number,
 ): CartLineStockHint {
-  if (!Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0) {
-    throw new RangeError("The low stock threshold must be a non-negative integer");
-  }
   const current = level ?? { onHand: 0, reserved: 0 };
   assertValidLevel(current);
   const decision = decideReserve(current, flags, quantity);
@@ -38,11 +34,15 @@ export function cartLineStockHint(
     // Enough, untracked (`not_tracked`), or a refusal that is not about the quantity on hand.
     return { insufficientStock: false, maxQuantity: null };
   }
-  const reservable = Math.max(0, current.onHand - current.reserved);
-  return {
-    insufficientStock: true,
-    maxQuantity: reservable <= lowStockThreshold ? reservable : null,
-  };
+  return { insufficientStock: true, maxQuantity: orderableNow(current) };
+}
+
+/**
+ * The most units a short line can be lowered to: today the reservable stock. A per-variant purchase limit (planned
+ * separately) would take the minimum here, so the hint and the checkout keep one answer.
+ */
+function orderableNow(level: StockLevel): number {
+  return Math.max(0, level.onHand - level.reserved);
 }
 
 /**
