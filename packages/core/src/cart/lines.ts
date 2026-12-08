@@ -1,6 +1,6 @@
 import { createMoney } from "../pricing/money.js";
 import type { Money } from "../pricing/money.js";
-import { MAX_CART_LINES, MAX_LINE_QUANTITY } from "./limits.js";
+import { effectiveLineLimit, MAX_CART_LINES, MAX_LINE_QUANTITY } from "./limits.js";
 
 /*
  * Cart line rules (plan 2026-10-17, Cart). A cart is a list of lines, one per variant, never more than
@@ -8,6 +8,8 @@ import { MAX_CART_LINES, MAX_LINE_QUANTITY } from "./limits.js";
  * typed refusal; a stored cart that breaks these rules (duplicate variants, quantity 0, 101 lines) is corrupt data and
  * throws a RangeError, as the money and stock modules do. Nothing here reads the clock or a database, mutates its
  * arguments, or caps a quantity the shopper typed: only a merge caps, because the shopper did not type the sum.
+ * A variant may have its own, lower limit (`maxOrderQuantity`, ADR 0072): the caller passes it, `null` means none. A
+ * stored line above such a limit is valid (the limit may have been lowered): writes refuse to grow it, a set may lower it.
  */
 
 export interface CartLine {
@@ -28,7 +30,11 @@ export type LineRefusal =
 
 export type CartLinesResult =
   | { readonly ok: true; readonly lines: readonly CartLine[] }
-  | { readonly ok: false; readonly reason: LineRefusal };
+  | { readonly ok: false; readonly reason: Exclude<LineRefusal, "quantity_limit"> }
+  /** `limit`: the effective limit of the line's variant (its own, else `MAX_LINE_QUANTITY`). */
+  | { readonly ok: false; readonly reason: "quantity_limit"; readonly limit: number };
+
+export type CartLinesRefusal = Extract<CartLinesResult, { ok: false }>;
 
 export interface MergedCart {
   readonly lines: readonly CartLine[];
@@ -84,31 +90,38 @@ function done(lines: CartLine[]): CartLinesResult {
   return { ok: true, lines: Object.freeze(lines) };
 }
 
-/** `null` when the quantity is fine for one line, otherwise the refusal. */
-function quantityRefusal(quantity: unknown): "invalid_quantity" | "quantity_limit" | null {
+function quantityLimitRefusal(limit: number): CartLinesRefusal {
+  return { ok: false, reason: "quantity_limit", limit };
+}
+
+/** `null` when the quantity is fine for one line of a variant with that effective limit, otherwise the refusal. */
+function quantityRefusal(quantity: unknown, limit: number): CartLinesRefusal | null {
   if (!isLineQuantity(quantity)) {
-    return "invalid_quantity";
+    return { ok: false, reason: "invalid_quantity" };
   }
-  return quantity > MAX_LINE_QUANTITY ? "quantity_limit" : null;
+  return quantity > limit ? quantityLimitRefusal(limit) : null;
 }
 
 /**
  * Adds a variant, or adds to the quantity of its line (the line keeps its place). A new line goes last. A sum above
- * `MAX_LINE_QUANTITY` is refused (`quantity_limit`), never capped; a 101st line is `too_many_lines`. `seen` is the unit
- * price the shopper sees now: it replaces the stored one, and `null` keeps the stored one.
+ * the variant's effective limit (`maxOrderQuantity`, else `MAX_LINE_QUANTITY`) is refused (`quantity_limit` with that
+ * limit), never capped; a 101st line is `too_many_lines`. `seen` is the unit price the shopper sees now: it replaces the
+ * stored one, and `null` keeps the stored one.
  */
 export function addLine(
   lines: readonly CartLine[],
   variantId: string,
   quantity: number,
   seen: Money | null = null,
+  maxOrderQuantity: number | null = null,
 ): CartLinesResult {
   assertVariantId(variantId);
+  const limit = effectiveLineLimit(maxOrderQuantity);
   const current = checkedLines(lines, "cart");
   const newSeen = freezeSeen(seen, "addLine");
-  const refusal = quantityRefusal(quantity);
+  const refusal = quantityRefusal(quantity, limit);
   if (refusal !== null) {
-    return { ok: false, reason: refusal };
+    return refusal;
   }
   const index = current.findIndex((entry) => entry.variantId === variantId);
   const existing = current[index];
@@ -119,8 +132,8 @@ export function addLine(
     return done([...current, buildLine(variantId, quantity, newSeen)]);
   }
   const total = existing.quantity + quantity;
-  if (total > MAX_LINE_QUANTITY) {
-    return { ok: false, reason: "quantity_limit" };
+  if (total > limit) {
+    return quantityLimitRefusal(limit);
   }
   return done(
     current.map((entry, position) =>
@@ -129,19 +142,24 @@ export function addLine(
   );
 }
 
-/** Sets the quantity of an existing line (1 to `MAX_LINE_QUANTITY`); `seen` as in `addLine`. */
+/**
+ * Sets the quantity of an existing line (1 to the variant's effective limit, as in `addLine`); `seen` as in `addLine`.
+ * Any quantity up to the limit is accepted, so a line above a lowered limit can always be brought down.
+ */
 export function setLineQuantity(
   lines: readonly CartLine[],
   variantId: string,
   quantity: number,
   seen: Money | null = null,
+  maxOrderQuantity: number | null = null,
 ): CartLinesResult {
   assertVariantId(variantId);
+  const limit = effectiveLineLimit(maxOrderQuantity);
   const current = checkedLines(lines, "cart");
   const newSeen = freezeSeen(seen, "setLineQuantity");
-  const refusal = quantityRefusal(quantity);
+  const refusal = quantityRefusal(quantity, limit);
   if (refusal !== null) {
-    return { ok: false, reason: refusal };
+    return refusal;
   }
   if (!current.some((entry) => entry.variantId === variantId)) {
     return { ok: false, reason: "line_not_found" };
@@ -163,15 +181,26 @@ export function removeLine(lines: readonly CartLine[], variantId: string): CartL
 }
 
 /**
+ * The quantity of a line both carts hold (ADR 0072): the sum capped at the variant's effective limit, but never below
+ * what either cart already held, so a merge never adds beyond the limit and never silently lowers a line.
+ */
+function mergedQuantity(customer: number, guest: number, limit: number): number {
+  return Math.max(customer, guest, Math.min(customer + guest, limit));
+}
+
+/**
  * Merges a guest cart into a customer's cart at login (plan, Merge at login). Customer lines keep their order and
- * guest-only lines follow in guest order. One line per variant: quantities add up and are capped at
- * `MAX_LINE_QUANTITY` (notice `quantity_capped`); guest-only lines beyond `MAX_CART_LINES` are dropped (notice
- * `lines_dropped`). Lines that merge into an existing line are never dropped. `seen` takes the older customer price,
- * or the guest one when the customer line had none, so a price change still shows.
+ * guest-only lines follow in guest order. One line per variant: quantities add up, capped at the variant's effective
+ * limit (`maxOrderQuantities`, a missing or `null` entry is `MAX_LINE_QUANTITY`) but never below either cart's own
+ * quantity (`mergedQuantity`); notice `quantity_capped` whenever a line ends below the sum. Lines that are not combined
+ * are kept as they are. Guest-only lines beyond `MAX_CART_LINES` are dropped (notice `lines_dropped`). Lines that merge
+ * into an existing line are never dropped. `seen` takes the older customer price, or the guest one when the customer
+ * line had none, so a price change still shows.
  */
 export function mergeCarts(
   customerLines: readonly CartLine[],
   guestLines: readonly CartLine[],
+  maxOrderQuantities: ReadonlyMap<string, number | null> = new Map(),
 ): MergedCart {
   const customer = checkedLines(customerLines, "customer cart");
   const guest = checkedLines(guestLines, "guest cart");
@@ -183,15 +212,15 @@ export function mergeCarts(
     const position = positions.get(entry.variantId);
     const existing = position === undefined ? undefined : merged[position];
     if (position !== undefined && existing !== undefined) {
-      const sum = existing.quantity + entry.quantity;
-      if (sum > MAX_LINE_QUANTITY) {
+      const quantity = mergedQuantity(
+        existing.quantity,
+        entry.quantity,
+        effectiveLineLimit(maxOrderQuantities.get(entry.variantId) ?? null),
+      );
+      if (quantity < existing.quantity + entry.quantity) {
         capped = true;
       }
-      merged[position] = buildLine(
-        existing.variantId,
-        Math.min(sum, MAX_LINE_QUANTITY),
-        existing.seen ?? entry.seen,
-      );
+      merged[position] = buildLine(existing.variantId, quantity, existing.seen ?? entry.seen);
     } else if (merged.length >= MAX_CART_LINES) {
       dropped = true;
     } else {

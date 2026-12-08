@@ -57,11 +57,16 @@ describe("addLine", () => {
   it("allows exactly the line limit and refuses one more (quantity_limit, never a cap)", () => {
     const lines = deepFreeze([line("a", MAX_LINE_QUANTITY - 1)]);
     expect(okLines(addLine(lines, "a", 1))[0]?.quantity).toBe(MAX_LINE_QUANTITY);
-    expect(addLine(lines, "a", 2)).toEqual({ ok: false, reason: "quantity_limit" });
+    expect(addLine(lines, "a", 2)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: MAX_LINE_QUANTITY,
+    });
     expect(addLine([], "a", MAX_LINE_QUANTITY)).toMatchObject({ ok: true });
     expect(addLine([], "a", MAX_LINE_QUANTITY + 1)).toEqual({
       ok: false,
       reason: "quantity_limit",
+      limit: MAX_LINE_QUANTITY,
     });
   });
 
@@ -155,7 +160,11 @@ describe("setLineQuantity", () => {
     expect(okLines(setLineQuantity(lines, "a", 1))[0]?.quantity).toBe(1);
     expect(okLines(setLineQuantity(lines, "a", 999))[0]?.quantity).toBe(999);
     expect(setLineQuantity(lines, "a", 0)).toEqual({ ok: false, reason: "invalid_quantity" });
-    expect(setLineQuantity(lines, "a", 1000)).toEqual({ ok: false, reason: "quantity_limit" });
+    expect(setLineQuantity(lines, "a", 1000)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: MAX_LINE_QUANTITY,
+    });
     expect(setLineQuantity(lines, "a", 2.5)).toEqual({ ok: false, reason: "invalid_quantity" });
   });
 
@@ -311,5 +320,161 @@ describe("mergeCarts", () => {
     expect(() => mergeCarts([], [line("a", 1000)])).toThrow(RangeError);
     expect(() => mergeCarts(manyLines(MAX_CART_LINES + 1), [])).toThrow(RangeError);
     expect(() => mergeCarts([], manyLines(MAX_CART_LINES + 1))).toThrow(RangeError);
+  });
+});
+
+describe("addLine with a variant limit (maxOrderQuantity, ADR 0072)", () => {
+  it("adds up to exactly the limit and refuses one more, with the limit in the refusal", () => {
+    const lines = deepFreeze([line("a", 2)]);
+    expect(okLines(addLine(lines, "a", 1, null, 3))[0]?.quantity).toBe(3);
+    expect(addLine(lines, "a", 2, null, 3)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: 3,
+    });
+  });
+
+  it("refuses a first add above the limit and allows a first add at it", () => {
+    expect(addLine([], "a", 4, null, 3)).toEqual({ ok: false, reason: "quantity_limit", limit: 3 });
+    expect(okLines(addLine([], "a", 3, null, 3))[0]?.quantity).toBe(3);
+  });
+
+  it("names the variant limit, not 999, when the quantity is also above 999", () => {
+    expect(addLine([], "a", MAX_LINE_QUANTITY + 1, null, 3)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: 3,
+    });
+  });
+
+  it("refuses any add to a line already above its (lowered) limit", () => {
+    const lines = deepFreeze([line("a", 50)]);
+    expect(addLine(lines, "a", 1, null, 10)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: 10,
+    });
+  });
+
+  it("treats limit 1 and limit 999 as real limits and null as no variant limit", () => {
+    expect(okLines(addLine([], "a", 1, null, 1))[0]?.quantity).toBe(1);
+    expect(addLine([], "a", 2, null, 1)).toEqual({ ok: false, reason: "quantity_limit", limit: 1 });
+    expect(okLines(addLine([], "a", 999, null, 999))[0]?.quantity).toBe(999);
+    expect(okLines(addLine([], "a", 999, null, null))[0]?.quantity).toBe(999);
+    expect(addLine([], "a", 1000, null, null)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: MAX_LINE_QUANTITY,
+    });
+  });
+
+  it("still answers invalid_quantity before the limit", () => {
+    expect(addLine([], "a", 0, null, 3)).toEqual({ ok: false, reason: "invalid_quantity" });
+  });
+
+  it("treats a corrupt limit (0, 1000, 2.5) as a bug (RangeError)", () => {
+    for (const limit of [0, -1, MAX_LINE_QUANTITY + 1, 2.5, Number.NaN]) {
+      expect(() => addLine([], "a", 1, null, limit), String(limit)).toThrow(RangeError);
+    }
+  });
+});
+
+describe("setLineQuantity with a variant limit (maxOrderQuantity, ADR 0072)", () => {
+  it("sets up to the limit and refuses above it, with the limit in the refusal", () => {
+    const lines = deepFreeze([line("a", 1)]);
+    expect(okLines(setLineQuantity(lines, "a", 3, null, 3))[0]?.quantity).toBe(3);
+    expect(setLineQuantity(lines, "a", 4, null, 3)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: 3,
+    });
+  });
+
+  it("lets an over-limit line be lowered to the limit, not to a value still above it", () => {
+    const lines = deepFreeze([line("a", 50)]);
+    expect(okLines(setLineQuantity(lines, "a", 10, null, 10))[0]?.quantity).toBe(10);
+    expect(okLines(setLineQuantity(lines, "a", 1, null, 10))[0]?.quantity).toBe(1);
+    expect(setLineQuantity(lines, "a", 20, null, 10)).toEqual({
+      ok: false,
+      reason: "quantity_limit",
+      limit: 10,
+    });
+  });
+
+  it("treats a corrupt limit as a bug (RangeError)", () => {
+    const lines = deepFreeze([line("a", 1)]);
+    expect(() => setLineQuantity(lines, "a", 1, null, 0)).toThrow(RangeError);
+    expect(() => setLineQuantity(lines, "a", 1, null, 1000)).toThrow(RangeError);
+  });
+});
+
+describe("mergeCarts with variant limits (maxOrderQuantity, ADR 0072)", () => {
+  const limits = (entries: [string, number | null][]) => new Map(entries);
+  const quantities = (merged: ReturnType<typeof mergeCarts>) =>
+    merged.lines.map((entry) => [entry.variantId, entry.quantity]);
+
+  it("adds up a sum below the limit without a notice", () => {
+    const merged = mergeCarts([line("a", 1)], [line("a", 1)], limits([["a", 3]]));
+    expect(quantities(merged)).toEqual([["a", 2]]);
+    expect(merged.notices).toEqual([]);
+  });
+
+  it("adds up a sum equal to the limit without a notice", () => {
+    const merged = mergeCarts([line("a", 2)], [line("a", 1)], limits([["a", 3]]));
+    expect(quantities(merged)).toEqual([["a", 3]]);
+    expect(merged.notices).toEqual([]);
+  });
+
+  it("caps a sum above the limit at the limit with quantity_capped", () => {
+    const merged = mergeCarts([line("a", 2)], [line("a", 2)], limits([["a", 3]]));
+    expect(quantities(merged)).toEqual([["a", 3]]);
+    expect(merged.notices).toEqual([{ code: "quantity_capped" }]);
+  });
+
+  it("never lowers a customer line already above the limit (50, limit 10, guest 1: stays 50)", () => {
+    const merged = mergeCarts([line("a", 50)], [line("a", 1)], limits([["a", 10]]));
+    expect(quantities(merged)).toEqual([["a", 50]]);
+    expect(merged.notices).toEqual([{ code: "quantity_capped" }]);
+  });
+
+  it("never lowers a guest line already above the limit", () => {
+    const merged = mergeCarts([line("a", 2)], [line("a", 50)], limits([["a", 10]]));
+    expect(quantities(merged)).toEqual([["a", 50]]);
+    expect(merged.notices).toEqual([{ code: "quantity_capped" }]);
+  });
+
+  it("keeps lines that are not combined as they are, even above their limit", () => {
+    const merged = mergeCarts(
+      [line("a", 50)],
+      [line("b", 40)],
+      limits([
+        ["a", 10],
+        ["b", 5],
+      ]),
+    );
+    expect(quantities(merged)).toEqual([
+      ["a", 50],
+      ["b", 40],
+    ]);
+    expect(merged.notices).toEqual([]);
+  });
+
+  it("uses 999 for a variant without a limit or missing from the map", () => {
+    const merged = mergeCarts(
+      [line("a", 990), line("b", 990)],
+      [line("a", 10), line("b", 10)],
+      limits([["a", null]]),
+    );
+    expect(quantities(merged)).toEqual([
+      ["a", 999],
+      ["b", 999],
+    ]);
+    expect(merged.notices).toEqual([{ code: "quantity_capped" }]);
+  });
+
+  it("treats a corrupt limit of a combined line as a bug (RangeError)", () => {
+    expect(() => mergeCarts([line("a", 1)], [line("a", 1)], limits([["a", 0]]))).toThrow(
+      RangeError,
+    );
   });
 });
