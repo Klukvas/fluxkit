@@ -7,6 +7,8 @@ import type { Translator } from "@fluxkit/ui";
  *   `errors.<code>`        the problem `code` (every value of `ProblemDetailsDoc.code`)
  *   `errors.rule.<rule>`   the `rule` of a `rule_violation`
  *   `errors.field.<code>`  the `code` of an `errors[]` entry
+ * One rule has a second key with a number: `quantity_limit` with the problem's `limit` member (ADR 0072) says the limit
+ * (`errors.rule.quantityLimitCount`, `problemMessageValues`); without the member the plain rule text stays.
  * Anything unknown shows `errors.generic`; `errors.network` and `errors.invalidResponse` cover the client's thrown errors.
  */
 
@@ -87,6 +89,7 @@ export const FIELD_ERROR_CODES = [
   "unknown_pickup_point",
   "not_applicable",
   "insufficient_stock",
+  "quantity_limit",
   "variant_not_sellable",
   "reserved_out_of_range",
   "line_total_out_of_range",
@@ -107,6 +110,8 @@ function includes(list: readonly string[], value: string): boolean {
 export interface ProblemLike {
   code: string;
   rule?: string | undefined;
+  /** The `quantity_limit` rule's limit (the variant's own order limit, else 999). */
+  limit?: number | undefined;
 }
 
 export interface FieldErrorLike {
@@ -123,7 +128,25 @@ function defaultLog(text: string): void {
   if (process.env.NODE_ENV === "development") console.warn(text);
 }
 
+const QUANTITY_LIMIT_COUNT_KEY = "errors.rule.quantityLimitCount";
+
+/** The `limit` of a `quantity_limit` refusal when it is a usable count (an integer of at least 1), else `null`. */
+function quantityLimitOf(problem: ProblemLike): number | null {
+  if (problem.code !== "rule_violation" || problem.rule !== "quantity_limit") return null;
+  const { limit } = problem;
+  return limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : null;
+}
+
+/** The values the key of `problemMessageKey` needs, `undefined` when it needs none. */
+export function problemMessageValues(
+  problem: ProblemLike,
+): Readonly<Record<string, number>> | undefined {
+  const limit = quantityLimitOf(problem);
+  return limit === null ? undefined : { count: limit };
+}
+
 export function problemMessageKey(problem: ProblemLike): string {
+  if (quantityLimitOf(problem) !== null) return QUANTITY_LIMIT_COUNT_KEY;
   if (problem.code === "rule_violation" && problem.rule !== undefined) {
     if (includes(KNOWN_RULES, problem.rule)) return `errors.rule.${problem.rule}`;
   }
@@ -149,7 +172,7 @@ export function problemMessage(
       `Unknown problem code "${problem.code}" (rule: ${problem.rule ?? "none"}).`,
     );
   }
-  return t(key);
+  return t(key, problemMessageValues(problem));
 }
 
 export function fieldErrorMessage(
