@@ -44,9 +44,10 @@ export function lineFlags(line: CartLine): LineFlags {
 
 /**
  * What a line says about stock (plan 2026-11-03). The API's `insufficientStock` is `true` exactly when the checkout, run
- * now, would refuse the line with `insufficient_stock`; `maxQuantity` is the count that can be ordered, given only then
- * and only when it is small (`docs/api/cart.md`). So: `none` (0 left: remove the line), `only` (lower the quantity to
- * `available`), `short` (no count is disclosed: lower the quantity or remove the line, the 999-of-22 case). `null` when the
+ * now, would refuse the line with `insufficient_stock`; `maxQuantity` is the count that can be ordered, given whenever the
+ * line is short (`docs/api/cart.md`; owner 2026-12-08). So: `none` (0 left: remove the line), `only` (lower the quantity to
+ * `available`, also 22 for 999 of 22), `short` (defensive only: a short line without a count, which an API older than
+ * 2026-12-08 sent above `LOW_STOCK_THRESHOLD`; lower the quantity or remove the line). `null` when the
  * checkout would accept the line, and for a line with its own block (unavailable, out of the money range; PR 213 review
  * m5). The numbers are the server's, recomputed on every cart answer; nothing here is stored or trusted beyond display.
  */
