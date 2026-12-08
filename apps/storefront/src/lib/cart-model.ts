@@ -74,6 +74,11 @@ export function stockHintText(t: Translator, hint: LineStockHint): string {
     : t(STOCK_HINT_KEYS[hint.kind]);
 }
 
+/** Whether a line holds more than its variant's own order limit (ADR 0072): the checkout refuses it with `quantity_limit`. */
+export function exceedsOrderLimit(line: Pick<CartLine, "quantity" | "maxOrderQuantity">): boolean {
+  return line.maxOrderQuantity !== null && line.quantity > line.maxOrderQuantity;
+}
+
 /**
  * What keeps the checkout from accepting a line's quantity, said on the line and in the lists of the cart and the checkout:
  * its variant's own order limit (ADR 0072; the checkout refuses it with `quantity_limit`) or its stock (`lineStockHint`).
@@ -82,11 +87,6 @@ export function stockHintText(t: Translator, hint: LineStockHint): string {
  * asks for a quantity the limit allows. `null` for a line with its own block (unavailable, out of the money range), as
  * `lineStockHint`.
  */
-/** Whether a line holds more than its variant's own order limit (ADR 0072): the checkout refuses it with `quantity_limit`. */
-export function exceedsOrderLimit(line: Pick<CartLine, "quantity" | "maxOrderQuantity">): boolean {
-  return line.maxOrderQuantity !== null && line.quantity > line.maxOrderQuantity;
-}
-
 export type LineQuantityProblem =
   { kind: "limit"; limit: number } | { kind: "stock"; hint: LineStockHint };
 
