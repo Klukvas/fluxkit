@@ -1,5 +1,8 @@
 # Changelog
 
+- Schema: migration `0036_variant_max_order_quantity` adds nullable `variant.max_order_quantity` with a check of 1 to 999 (`NULL` = no own limit); existing variants keep `NULL`, so nothing changes until a limit is set (ADR 0072).
+- API: per-variant order limit (ADR 0072, additive). Admin variant create and update accept `maxOrderQuantity` (1 to 999 or `null`), and admin variants, store product detail variants and cart lines show it. Cart writes above it answer `409 quantity_limit` with a new `limit` member; the checkout refuses over-limit lines with `checkout_refused` code `quantity_limit`; the sign-in merge caps at it. Without a limit the cart keeps its 999 per line and the old message.
+- Demo data: the test fixture gains a chisel (`demo-chisel`, at most 3 per order, new picture `seeds/assets/chisel.webp`; 9 products, 27 variants); the coffee demo limits the capsule machine to 2 per order.
 - Storefront: home category tiles wait for their cached data before the page shell, preventing guessed category counts from shifting the footer on an immediate cold-load scroll. Standard product rows keep streaming; rows using custom grid cards/list layouts wait for their real geometry. Empty categories reserve no space.
 - Storefront: after the last cart line is removed on this page, Safari/touch focus on a non-interactive cart ancestor moves to the cart heading; a newly blocked checkout uses the same recovery rule. Focus on other controls and carts emptied in another tab stay unchanged.
 - Storefront: guest-order language links stay inert until the browser reads the access fragment, then preserve it in either direction; public-page language links still work before hydration.
