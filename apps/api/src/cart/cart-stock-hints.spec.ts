@@ -120,6 +120,31 @@ describe("cart API: stock hints on lines", () => {
     }
   });
 
+  it("caps a short line's count at the variant's order limit, never above it (ADR 0072)", async () => {
+    const product = await tracked(22);
+    await add(product.variantId, 30);
+    await catalog.setMaxOrderQuantity(product.variantId, 10);
+    expect(lineOf(await read(), product.variantId)).toMatchObject({
+      quantity: 30,
+      insufficientStock: true,
+      maxQuantity: 10,
+    });
+    await catalog.setMaxOrderQuantity(product.variantId, 50);
+    expect(hintOf(lineOf(await read(), product.variantId))).toEqual({
+      insufficientStock: true,
+      maxQuantity: 22,
+    });
+    // The limit alone never makes a line short: 8 of 22 with a limit of 3 is over the limit, not short of stock.
+    const plenty = await tracked(22);
+    await add(plenty.variantId, 8);
+    await catalog.setMaxOrderQuantity(plenty.variantId, 3);
+    expect(lineOf(await read(), plenty.variantId)).toMatchObject({
+      quantity: 8,
+      insufficientStock: false,
+      maxQuantity: null,
+    });
+  });
+
   it("counts reserved stock: 10 on hand with 8 reserved leaves 2", async () => {
     const product = await tracked(10, 8);
     await add(product.variantId, 3);
