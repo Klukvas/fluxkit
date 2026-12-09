@@ -1333,6 +1333,7 @@ describe("store API (public, real app, real Postgres)", () => {
             price: { amount: 1200, currency: "UAH", compareAtAmount: null },
             availability: "in_stock",
             maxOrderQuantity: null,
+            orderableQuantity: null,
           },
           {
             id: expect.stringMatching(UUID),
@@ -1345,6 +1346,7 @@ describe("store API (public, real app, real Postgres)", () => {
             price: { amount: 1500, currency: "UAH", compareAtAmount: 1800 },
             availability: "in_stock",
             maxOrderQuantity: null,
+            orderableQuantity: null,
           },
           {
             id: expect.stringMatching(UUID),
@@ -1357,6 +1359,7 @@ describe("store API (public, real app, real Postgres)", () => {
             price: { amount: 1000, currency: "UAH", compareAtAmount: null },
             availability: "in_stock",
             maxOrderQuantity: null,
+            orderableQuantity: null,
           },
         ],
         media: [
@@ -1430,6 +1433,7 @@ describe("store API (public, real app, real Postgres)", () => {
           price: { amount: 1000, currency: "UAH", compareAtAmount: null },
           availability: "in_stock",
           maxOrderQuantity: null,
+          orderableQuantity: null,
         },
       ]);
     });
@@ -2003,6 +2007,45 @@ describe("store API (public, real app, real Postgres)", () => {
         expect(page.items.map((item) => item.id)).toContain(ids["rule-all-out"]);
       });
 
+      // UX plan 2026-12-09, owner's Q3: the count the product page may offer, by the cart's `maxQuantity` rule (default
+      // location, capped by the limit), only when that stock is at most the threshold.
+      it.each<[string, number | null]>([
+        ["ST-100", null],
+        ["ST-6", null],
+        ["ST-5", THRESHOLD],
+        ["ST-1", 1],
+        ["ST-0", 0],
+        ["ST-NOLEVEL", 0],
+        ["ST-RESERVED-LOW", 3],
+        ["ST-RESERVED-ALL", 0],
+        // The default location holds 3 (the checkout reserves there), though both locations together are in stock.
+        ["ST-TWO-LOCATIONS", 3],
+        ["ST-UNTRACKED-EMPTY", null],
+        ["ST-UNTRACKED-NOLEVEL", null],
+        ["ST-BACKORDER", null],
+        ["ST-SECRET", null],
+      ])("variant %s offers an orderable count of %s", async (sku, expected) => {
+        const variants = variantsBySku(await detail("stock"));
+        expect(variants.get(sku)?.orderableQuantity).toBe(expected);
+      });
+
+      it("caps the orderable count at the variant's order limit, and gives none for the limit alone", async () => {
+        const low = ids["variant:ST-5"];
+        const plenty = ids["variant:ST-100"];
+        await pool.query("update variant set max_order_quantity = 2 where id = any($1)", [
+          [low, plenty],
+        ]);
+        try {
+          const variants = variantsBySku(await detail("stock"));
+          expect(variants.get("ST-5")?.orderableQuantity).toBe(2);
+          expect(variants.get("ST-100")?.orderableQuantity).toBeNull();
+        } finally {
+          await pool.query("update variant set max_order_quantity = null where id = any($1)", [
+            [low, plenty],
+          ]);
+        }
+      });
+
       it("reflects a change of stock at once", async () => {
         const target = ids["variant:ST-0"];
         await pool.query("update inventory_level set on_hand = 50 where variant_id = $1", [target]);
@@ -2201,6 +2244,7 @@ describe("store API (public, real app, real Postgres)", () => {
               "id",
               "maxOrderQuantity",
               "optionValues",
+              "orderableQuantity",
               "price",
               "sku",
             ].sort(),
