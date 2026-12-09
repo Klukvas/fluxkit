@@ -46,7 +46,8 @@ export function ProductPurchaseGallery({
                 })}
                 aria-pressed={index === activeImage}
                 onClick={() => onImage(index)}
-                className={`block w-16 rounded-media border-2 ${index === activeImage ? "border-primary" : "border-border"} ${focusRing}`}
+                // Colour review C10: the active one also gets an ink outline, not only a border colour (2.44:1 against the rest).
+                className={`block w-16 rounded-media border-2 ${index === activeImage ? "border-primary outline-2 outline-offset-2 outline-foreground" : "border-border"} ${focusRing}`}
               >
                 <StoreImage src={item.src} alt="" width={96} height={96} sizes="64px" />
               </button>
