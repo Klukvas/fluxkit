@@ -13,12 +13,13 @@
   .fk-progress::-webkit-progress-bar {
     background: var(--fk-color-border);
   }
+  /* Progress toward a reward is a positive state: `success`, not the action colour (colour review C9). */
   .fk-progress::-webkit-progress-value {
-    background: var(--fk-color-primary);
+    background: var(--fk-color-success);
     transition: width var(--fk-motion-duration-base) var(--fk-motion-ease-spring);
   }
   .fk-progress::-moz-progress-bar {
-    background: var(--fk-color-primary);
+    background: var(--fk-color-success);
     transition: width var(--fk-motion-duration-base) var(--fk-motion-ease-spring);
   }
 

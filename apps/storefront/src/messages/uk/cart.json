@@ -39,6 +39,8 @@
   "cart.stock.short": "Недостатньо товару в наявності. Зменште кількість або видаліть товар.",
   "cart.stock.none": "Немає в наявності. Видаліть товар, щоб оформити замовлення.",
   "cart.limit.exceeded": "Не більше {count} шт. в одному замовленні. Зменште кількість до {count}.",
+  "cart.limit.badge": "Перевищено ліміт",
+  "cart.limit.hint": "Не більше {count} шт. в одному замовленні.",
   "cart.notice.outOfRange": "Сума завелика",
   "cart.notice.outOfRange.hint": "Зменште кількість або видаліть товар.",
   "cart.freeShipping.remaining": "Ще {amount} до безкоштовної доставки",
