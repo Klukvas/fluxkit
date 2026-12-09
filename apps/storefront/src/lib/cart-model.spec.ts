@@ -11,7 +11,9 @@ import {
   isCartBusy,
   isLineBusy,
   lineFlags,
+  lineLimitHint,
   lineStockHint,
+  lineToFocusAfterRemoval,
   noticeMoney,
   exceedsOrderLimit,
   lineQuantityProblem,
@@ -292,6 +294,55 @@ describe("focusCartHeading (UX round 2, batch 3A item 5; review m7 of PR 234)", 
 
   it("moves nothing when the cart was emptied elsewhere (another tab, a sign-out), without a remove on this page", () => {
     expect(focusCartHeading(1, 0, true, false)).toBe(false);
+  });
+});
+
+describe("lineLimitHint (review Q5)", () => {
+  it("names the limit exactly when the shown quantity reached it", () => {
+    const line = cartLine("v1", { quantity: 2, maxOrderQuantity: 3 });
+    expect(lineLimitHint(line, 3)).toBe(3);
+    expect(lineLimitHint(line, 2)).toBeNull();
+    expect(lineLimitHint(cartLine("v1", { quantity: 3, maxOrderQuantity: 3 }), 3)).toBe(3);
+  });
+
+  it("says nothing without a limit, on a line that cannot change, or while the line shows a quantity problem", () => {
+    expect(lineLimitHint(cartLine("v1", { quantity: 999 }), 999)).toBeNull();
+    expect(
+      lineLimitHint(
+        cartLine("v1", { quantity: 3, maxOrderQuantity: 3, notices: [{ code: "unavailable" }] }),
+        3,
+      ),
+    ).toBeNull();
+    // Over the limit: its own text, even while a lowered draft already shows the limit.
+    expect(lineLimitHint(cartLine("v1", { quantity: 5, maxOrderQuantity: 3 }), 3)).toBeNull();
+    // At the limit but short of stock: the stock text is the fix.
+    expect(
+      lineLimitHint(
+        cartLine("v1", {
+          quantity: 3,
+          maxOrderQuantity: 3,
+          insufficientStock: true,
+          maxQuantity: 1,
+        }),
+        3,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("lineToFocusAfterRemoval (review Q8b)", () => {
+  it("picks the line that took the removed one's place, else the nearest one before it", () => {
+    expect(lineToFocusAfterRemoval(["a", "b", "c"], ["a", "c"], "b")).toBe("c");
+    expect(lineToFocusAfterRemoval(["a", "b", "c"], ["a", "b"], "c")).toBe("b");
+    expect(lineToFocusAfterRemoval(["a", "b", "c"], ["b", "c"], "a")).toBe("b");
+    // Two removals answered together: the next line still there.
+    expect(lineToFocusAfterRemoval(["a", "b", "c", "d"], ["a", "d"], "b")).toBe("d");
+    expect(lineToFocusAfterRemoval(["a", "b", "c"], ["a"], "c")).toBe("a");
+  });
+
+  it("gives null when no line remains or the removed line was unknown", () => {
+    expect(lineToFocusAfterRemoval(["a"], [], "a")).toBeNull();
+    expect(lineToFocusAfterRemoval(["a", "b"], ["a", "b"], "x")).toBeNull();
   });
 });
 
