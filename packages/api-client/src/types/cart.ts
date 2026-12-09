@@ -37,6 +37,8 @@ export interface CartLine {
   discountAmount: Money | null;
   /** `lineTotal` minus `discountAmount`, informational (already inside the cart `total`); `null` on an unavailable line. */
   paidLineTotal: Money | null;
+  /** The variant's own order limit (ADR 0072), `null` without one; the line is over it when `quantity` is greater (the checkout refuses it). */
+  maxOrderQuantity: number | null;
 }
 
 export interface CartNotice {

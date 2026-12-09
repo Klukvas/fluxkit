@@ -33,6 +33,8 @@ const CODE_PATTERN = "^[a-z][a-z0-9_]{0,63}$";
 const VALUE_CODE_PATTERN = "^[a-z0-9][a-z0-9_]{0,63}$";
 const SLUG_PATTERN = "^[a-z0-9]+(-[a-z0-9]+)*$";
 const SKU_PATTERN = "^[A-Z0-9][A-Z0-9._-]{0,63}$";
+// Mirrors MAX_LINE_QUANTITY of packages/core (cart/limits), as `carts.ts` does: a variant limit is never above it.
+const MAX_LINE_QUANTITY = 999;
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -437,6 +439,8 @@ export const variant = pgTable(
     // Stock flags (ADR 0011): an untracked variant or one allowing backorder is always available.
     trackInventory: boolean("track_inventory").notNull().default(true),
     allowBackorder: boolean("allow_backorder").notNull().default(false),
+    // Most units of this variant one order may hold (ADR 0072); NULL = no limit beyond MAX_LINE_QUANTITY.
+    maxOrderQuantity: integer("max_order_quantity"),
     attributes: jsonb("attributes").$type<AttributeValues>().notNull().default({}),
     position: position(),
     createdAt: createdAt(),
@@ -458,6 +462,10 @@ export const variant = pgTable(
     check("variant_sku_check", sql`${t.sku} ~ ${sql.raw(`'${SKU_PATTERN}'`)}`),
     optionalTextCheck("variant_title_check", t.title),
     check("variant_attributes_check", sql`jsonb_typeof(${t.attributes}) = 'object'`),
+    check(
+      "variant_max_order_quantity_check",
+      sql`${t.maxOrderQuantity} IS NULL OR (${t.maxOrderQuantity} >= 1 AND ${t.maxOrderQuantity} <= ${sql.raw(`${MAX_LINE_QUANTITY}`)})`,
+    ),
     index("variant_product_id_position_idx").on(t.productId, t.position),
   ],
 );

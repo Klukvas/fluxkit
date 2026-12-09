@@ -86,7 +86,12 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
       "0033_customer_optional_names",
       "0034_customer_address",
       "0035_guest_order_attach",
+      "0036_variant_max_order_quantity",
     ]);
+    const variantLimitDown = await readFile(
+      `${folder}/0036_variant_max_order_quantity.down.sql`,
+      "utf8",
+    );
     const guestOrderAttachDown = await readFile(
       `${folder}/0035_guest_order_attach.down.sql`,
       "utf8",
@@ -113,6 +118,7 @@ describe("refund resolution migration (ADR 0062 §5, real Postgres)", () => {
     expect(await addedColumns()).toEqual(ADDED_COLUMNS);
     expect(await automaticCheck()).toBe(AUTOMATIC_CHECK);
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(variantLimitDown);
       await pool.query(guestOrderAttachDown);
       await pool.query(addressDown);
       await pool.query(optionalNamesDown);

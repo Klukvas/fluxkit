@@ -18,28 +18,35 @@ describe("optional customer names migration 0033 (real Postgres)", () => {
   const pool = new pg.Pool({ connectionString: requireTestDatabaseUrl() });
   let down: string;
   let addressDown: string;
+  let variantLimitDown: string;
   let guestOrderAttachDown: string;
   let times: string[];
 
   beforeAll(async () => {
     down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
     const journal = await readJournal(migrationsFolder);
-    expect(journal.slice(-4).map((entry) => entry.tag)).toEqual([
+    expect(journal.slice(-5).map((entry) => entry.tag)).toEqual([
       "0032_manual_cod",
       tag,
       addressTag,
       guestOrderAttachTag,
+      "0036_variant_max_order_quantity",
     ]);
     addressDown = await readFile(`${migrationsFolder}/${addressTag}.down.sql`, "utf8");
+    variantLimitDown = await readFile(
+      `${migrationsFolder}/0036_variant_max_order_quantity.down.sql`,
+      "utf8",
+    );
     guestOrderAttachDown = await readFile(
       `${migrationsFolder}/${guestOrderAttachTag}.down.sql`,
       "utf8",
     );
-    times = journal.slice(0, -2).map(({ when }) => String(when));
+    times = journal.slice(0, -3).map(({ when }) => String(when));
   });
 
   beforeEach(async () => {
     await ensureMigrated([], { reset: true });
+    await pool.query(variantLimitDown);
     await pool.query(guestOrderAttachDown);
     await pool.query(addressDown);
   });
@@ -82,6 +89,7 @@ describe("optional customer names migration 0033 (real Postgres)", () => {
 
     for (let pass = 0; pass < 2; pass += 1) {
       await migrate(drizzle(pool), { migrationsFolder });
+      await pool.query(variantLimitDown);
       await pool.query(guestOrderAttachDown);
       await pool.query(addressDown);
       expect(await journalTimes()).toEqual(times);

@@ -25,6 +25,8 @@ export interface CartVariantOptions {
   /** Makes the variant the red or blue one of a product that offers the colour option. */
   color?: "red" | "blue";
   isDefault?: boolean;
+  /** The variant's own order limit (ADR 0072); default `null`, no limit. */
+  maxOrderQuantity?: number | null;
 }
 
 /**
@@ -130,8 +132,8 @@ export class CartCatalog {
       options.color === undefined ? "" : `cart_color_${this.runId}=${options.color}`;
     const variantId = await this.insert(
       `insert into variant (product_id, sku, title, option_signature, is_default, is_active,
-                            track_inventory, allow_backorder, position)
-       values ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9) returning id`,
+                            track_inventory, allow_backorder, position, max_order_quantity)
+       values ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9, $10) returning id`,
       [
         productId,
         sku,
@@ -142,6 +144,7 @@ export class CartCatalog {
         options.trackInventory ?? false,
         options.allowBackorder ?? false,
         this.counter,
+        options.maxOrderQuantity ?? null,
       ],
     );
     if (options.color !== undefined) {
@@ -207,6 +210,14 @@ export class CartCatalog {
   async deletePrice(variantId: string): Promise<void> {
     await this.pool.query("delete from price where variant_id = $1 and currency = 'UAH'", [
       variantId,
+    ]);
+  }
+
+  /** What an admin's change of the limit does to the row (ADR 0072); carts are not touched. */
+  async setMaxOrderQuantity(variantId: string, maxOrderQuantity: number | null): Promise<void> {
+    await this.pool.query("update variant set max_order_quantity = $2 where id = $1", [
+      variantId,
+      maxOrderQuantity,
     ]);
   }
 

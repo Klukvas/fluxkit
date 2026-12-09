@@ -283,6 +283,9 @@ describe("managed payment migration guarded rollback cycle", () => {
     )?.when;
     expect(when).toBeTypeOf("number");
     for (let pass = 0; pass < 2; pass += 1) {
+      await pool.query(
+        await readFile(`${folder}/0036_variant_max_order_quantity.down.sql`, "utf8"),
+      );
       await pool.query(await readFile(`${folder}/0035_guest_order_attach.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0034_customer_address.down.sql`, "utf8"));
       await pool.query(await readFile(`${folder}/0033_customer_optional_names.down.sql`, "utf8"));

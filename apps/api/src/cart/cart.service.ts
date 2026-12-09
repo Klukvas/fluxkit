@@ -1,12 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   addLine,
+  MAX_LINE_QUANTITY,
   normalizeDiscountCode,
   removeLine,
   setLineQuantity,
   type CartLine,
+  type CartLinesRefusal,
   type CartLinesResult,
-  type LineRefusal,
   type Money,
   type StoreLocale,
 } from "@fluxkit/core";
@@ -20,7 +21,7 @@ import {
   ruleViolation,
   unauthorized,
   validationFailed,
-  type ProblemException,
+  ProblemException,
 } from "../common/problem.js";
 import { withTransaction, type Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
@@ -68,9 +69,26 @@ function clearIfPresented(owner: CartOwner): CartCookieDirective {
   return owner.kind === "guest" && owner.token !== undefined ? { action: "clear" } : NO_COOKIE;
 }
 
+/**
+ * The `quantity_limit` refusal: the 999 text without a variant limit, the variant's own limit otherwise, and the effective
+ * limit as the additive `limit` member either way (ADR 0072).
+ */
+function quantityLimitProblem(limit: number): ProblemException {
+  const detail =
+    limit === MAX_LINE_QUANTITY
+      ? `A cart line holds at most ${String(MAX_LINE_QUANTITY)} units.`
+      : `This variant allows at most ${String(limit)} units per order.`;
+  return new ProblemException({
+    code: "rule_violation",
+    detail,
+    extensions: { rule: "quantity_limit" },
+    members: { limit },
+  });
+}
+
 /** The core refusals of the cart rules as the problems the API documents (docs/api/cart.md). */
-function refusalProblem(reason: LineRefusal): ProblemException {
-  switch (reason) {
+function refusalProblem(refusal: CartLinesRefusal): ProblemException {
+  switch (refusal.reason) {
     case "invalid_quantity":
       return validationFailed([
         {
@@ -80,7 +98,7 @@ function refusalProblem(reason: LineRefusal): ProblemException {
         },
       ]);
     case "quantity_limit":
-      return ruleViolation("A cart line holds at most 999 units.", "quantity_limit");
+      return quantityLimitProblem(refusal.limit);
     case "too_many_lines":
       return ruleViolation("A cart holds at most 100 different variants.", "too_many_lines");
     case "line_not_found":
@@ -90,7 +108,7 @@ function refusalProblem(reason: LineRefusal): ProblemException {
 
 function expectLines(result: CartLinesResult): readonly CartLine[] {
   if (!result.ok) {
-    throw refusalProblem(result.reason);
+    throw refusalProblem(result);
   }
   return result.lines;
 }
@@ -239,7 +257,8 @@ export class CartService {
     const unitPrice = found.unitPrice;
     try {
       return await this.write(owner, "create", locale, async (transaction, cart, lines, now) => {
-        const next = expectLines(addLine(lines, body.variantId, quantity, unitPrice));
+        const limit = await this.maxOrderQuantityOf(body.variantId, transaction);
+        const next = expectLines(addLine(lines, body.variantId, quantity, unitPrice, limit));
         await this.carts.upsertLine(cart.id, this.lineOf(next, body.variantId), now, transaction);
         return next;
       });
@@ -269,7 +288,8 @@ export class CartService {
     const found = (await this.pricing.lookupPrices([variantId], this.db)).get(variantId);
     const seen: Money | null = found?.unitPrice ?? null;
     return this.write(owner, "existing", locale, async (transaction, cart, lines, now) => {
-      const next = expectLines(setLineQuantity(lines, variantId, quantity, seen));
+      const limit = await this.maxOrderQuantityOf(variantId, transaction);
+      const next = expectLines(setLineQuantity(lines, variantId, quantity, seen, limit));
       await this.carts.updateLines(cart.id, [this.lineOf(next, variantId)], now, transaction);
       return next;
     });
@@ -330,6 +350,18 @@ export class CartService {
       }
     });
     return clearIfPresented(owner);
+  }
+
+  /**
+   * The variant's order limit (ADR 0072), read inside the write transaction so the rule judges the value of now. A
+   * variant that no longer exists has none: the write then fails on its own terms (404 or the foreign key).
+   */
+  private async maxOrderQuantityOf(
+    variantId: string,
+    transaction: Transaction,
+  ): Promise<number | null> {
+    const limits = await this.carts.listMaxOrderQuantities([variantId], transaction);
+    return limits.get(variantId) ?? null;
   }
 
   private lineOf(lines: readonly CartLine[], variantId: string): CartLine {

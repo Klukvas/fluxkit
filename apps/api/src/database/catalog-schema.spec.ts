@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import pg from "pg";
+import { MAX_LINE_QUANTITY } from "@fluxkit/core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import * as catalogSchema from "./schema/catalog.js";
@@ -968,6 +969,29 @@ describe("catalog schema (real Postgres)", () => {
           CHECK_VIOLATION,
           "attribute_validation_check",
         );
+      }
+    });
+  });
+
+  describe("variant max order quantity (ADR 0072)", () => {
+    it("accepts NULL and 1 to MAX_LINE_QUANTITY, rejects anything outside", async () => {
+      const productId = await createProduct(await createProductType(), "limited");
+      for (const invalid of [0, -1, MAX_LINE_QUANTITY + 1]) {
+        await expectViolation(
+          () =>
+            createVariant(productId, `LIMIT-BAD-${String(invalid + 2)}`, {
+              max_order_quantity: invalid,
+            }),
+          CHECK_VIOLATION,
+          "variant_max_order_quantity_check",
+        );
+      }
+      for (const [index, valid] of [null, 1, MAX_LINE_QUANTITY].entries()) {
+        await createVariant(productId, `LIMIT-OK-${String(index)}`, {
+          // A product holds one variant per option signature.
+          option_signature: `size=s${String(index)}`,
+          max_order_quantity: valid,
+        });
       }
     });
   });
