@@ -79,6 +79,15 @@ describe("QuantityInput", () => {
     expect(changes.at(-1)).toBe(3);
   });
 
+  it("names a hint as the number input's description only when one is given", () => {
+    expect(
+      first(render(<QuantityInput {...props} describedBy="order-limit" />), "input").attributes,
+    ).toMatchObject({ "aria-describedby": "order-limit" });
+    expect(
+      first(render(<QuantityInput {...props} />), "input").attributes["aria-describedby"],
+    ).toBeUndefined();
+  });
+
   it("labels the input and both buttons from props", () => {
     const markup = render(<QuantityInput {...props} min={1} max={5} name="qty" />);
     const input = first(markup, "input");

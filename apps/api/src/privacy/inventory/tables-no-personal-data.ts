@@ -212,6 +212,7 @@ export const noPersonalDataTables: Inventory = {
     "is_active",
     "track_inventory",
     "allow_backorder",
+    "max_order_quantity",
     "attributes",
     "position",
     "created_at",

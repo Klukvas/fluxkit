@@ -1,7 +1,7 @@
 import type { Cart, Money, StoreClient } from "@fluxkit/api-client";
 import type { Locale } from "@fluxkit/ui";
 import type { CheckoutConfig } from "../config/checkout";
-import { hasPriceChange, lineStockHint } from "./cart-model";
+import { exceedsOrderLimit, hasPriceChange, lineStockHint } from "./cart-model";
 import { EXTENSION_BUSY_KEY, type CartStore } from "./cart-store";
 import {
   InsecureContextError,
@@ -180,6 +180,9 @@ export interface CheckoutStore {
 
 const NO_STORE = { cache: "no-store" } as const;
 
+/** Line error codes of `checkout_refused` that a fresh cart can explain (its stock hints and order limits). */
+const REREAD_CODES: ReadonlySet<string> = new Set(["insufficient_stock", "quantity_limit"]);
+
 /**
  * The discount consent of the request (discounts plan 6.1): the cart's code and the signed discount total the summary
  * shows, the chosen option's `discountTotal` with delivery, else the cart's. `null` without a code. An orderable option
@@ -292,17 +295,21 @@ export function createCheckoutStore(options: CheckoutStoreOptions): CheckoutStor
       case "refused": {
         const refused = { cart: cart.getState().cart, errors: outcome.lineErrors };
         set({ pending: false, attemptPersistent: persistent, lineErrors: refused });
-        // The server judged the stock differently from the cart this page read: read it again, so the lines' stock hints
-        // above the form are the current ones. The errors stay shown while the lines are the same (`sameLines`), except a
-        // stock error of a line the fresh cart no longer flags (stock came back meanwhile; review m3 of PR 215).
-        if (outcome.lineErrors.some((error) => error.code === "insufficient_stock")) {
+        // The server judged the stock or a variant's order limit (ADR 0072) differently from the cart this page read: read
+        // it again, so the lines' hints above the form are the current ones. The errors stay shown while the lines are the
+        // same (`sameLines`), except a stock error of a line the fresh cart no longer flags (stock came back meanwhile;
+        // review m3 of PR 215) and a limit error of a line no longer over its limit (the shop raised it meanwhile).
+        if (outcome.lineErrors.some((error) => REREAD_CODES.has(error.code))) {
           void cart.refresh().then((read) => {
             // A newer submit or answer replaced these errors meanwhile: leave its state alone.
             if (read.status !== "ok" || state.lineErrors !== refused) return;
             const errors = refused.errors.filter((error) => {
-              if (error.code !== "insufficient_stock") return true;
+              if (!REREAD_CODES.has(error.code)) return true;
               const line = read.cart.lines[error.index];
-              return line !== undefined && lineStockHint(line) !== null;
+              if (line === undefined) return false;
+              return error.code === "insufficient_stock"
+                ? lineStockHint(line) !== null
+                : exceedsOrderLimit(line);
             });
             set({ lineErrors: { cart: refused.cart, errors } });
           });

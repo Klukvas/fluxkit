@@ -13,6 +13,7 @@ function variant(id: string, amount: number, currency = "UAH"): SellableVariantR
     attributes: {},
     trackInventory: true,
     allowBackorder: false,
+    maxOrderQuantity: null,
     priceAmount: amount,
     priceCurrency: currency,
     compareAtAmount: null,

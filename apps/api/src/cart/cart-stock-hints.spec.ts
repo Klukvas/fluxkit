@@ -23,8 +23,9 @@ interface HintedLine {
 
 /**
  * `insufficientStock` and `maxQuantity` on cart lines (plan 2026-11-02-api-matched-variant-and-stock-hints): what the
- * checkout would say about the line's quantity NOW (core `decideReserve` at the default location), with a number only
- * when it is at most `LOW_STOCK_THRESHOLD` (5 here). Nothing is reserved; the checkout stays the judge.
+ * checkout would say about the line's quantity NOW (core `decideReserve` at the default location), with the exact
+ * orderable count whenever the line is short (owner's decision 2026-12-08, whatever `LOW_STOCK_THRESHOLD` is; 5 here).
+ * Nothing is reserved; the checkout stays the judge.
  */
 describe("cart API: stock hints on lines", () => {
   const clock = new FakeClock(START);
@@ -77,21 +78,21 @@ describe("cart API: stock hints on lines", () => {
     await pool.end();
   });
 
-  it("999 of 22: insufficient, and no number (above the threshold)", async () => {
+  it("999 of 22: insufficient, with the exact count even above the low-stock threshold", async () => {
     const product = await tracked(22);
     const added = await add(product.variantId, 999);
     expect(added.status, JSON.stringify(added.body)).toBe(200);
     expect(hintOf(lineOf(added.body, product.variantId))).toEqual({
       insufficientStock: true,
-      maxQuantity: null,
+      maxQuantity: 22,
     });
     expect(hintOf(lineOf(await read(), product.variantId))).toEqual({
       insufficientStock: true,
-      maxQuantity: null,
+      maxQuantity: 22,
     });
   });
 
-  it("8 of 3: insufficient with the low number; exactly enough is fine", async () => {
+  it("8 of 3: insufficient with the count; exactly enough is fine", async () => {
     const low = await tracked(3);
     await add(low.variantId, 8);
     expect(hintOf(lineOf(await read(), low.variantId))).toEqual({
@@ -117,6 +118,31 @@ describe("cart API: stock hints on lines", () => {
       expect(line?.availability).toBe("out_of_stock");
       expect(hintOf(line)).toEqual({ insufficientStock: true, maxQuantity: 0 });
     }
+  });
+
+  it("caps a short line's count at the variant's order limit, never above it (ADR 0072)", async () => {
+    const product = await tracked(22);
+    await add(product.variantId, 30);
+    await catalog.setMaxOrderQuantity(product.variantId, 10);
+    expect(lineOf(await read(), product.variantId)).toMatchObject({
+      quantity: 30,
+      insufficientStock: true,
+      maxQuantity: 10,
+    });
+    await catalog.setMaxOrderQuantity(product.variantId, 50);
+    expect(hintOf(lineOf(await read(), product.variantId))).toEqual({
+      insufficientStock: true,
+      maxQuantity: 22,
+    });
+    // The limit alone never makes a line short: 8 of 22 with a limit of 3 is over the limit, not short of stock.
+    const plenty = await tracked(22);
+    await add(plenty.variantId, 8);
+    await catalog.setMaxOrderQuantity(plenty.variantId, 3);
+    expect(lineOf(await read(), plenty.variantId)).toMatchObject({
+      quantity: 8,
+      insufficientStock: false,
+      maxQuantity: null,
+    });
   });
 
   it("counts reserved stock: 10 on hand with 8 reserved leaves 2", async () => {

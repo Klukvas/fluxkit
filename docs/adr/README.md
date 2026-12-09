@@ -75,3 +75,4 @@
 | [0069](0069-saved-customer-addresses.md) | Saved customer delivery addresses | accepted (2026-12-03); Phase A covers core, account API, checkout and privacy |
 | [0070](0070-guest-orders-attach-by-verified-email.md) | Guest orders join the account of a verified email | accepted (2026-12-03); compatibility first, attaching in a separate release |
 | [0071](0071-theme-toggle-light-dark.md) | Theme toggle with two choices, light and dark | accepted (owner, 2026-12-03); supersedes in part ADR 0045 decisions 1 and 3 |
+| [0072](0072-variant-max-order-quantity.md) | Per-variant maximum quantity per order | accepted (owner, 2026-12-08); extends the cart and checkout rules of ADR 0015 |

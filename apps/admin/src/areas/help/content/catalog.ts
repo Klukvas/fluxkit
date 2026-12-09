@@ -150,8 +150,8 @@ export const CATALOG_ARTICLES: readonly HelpArticle[] = [
       en: "From a new product to its variants: the editor's tabs in order.",
     },
     keywords: {
-      uk: ["новий товар", "додати товар", "редактор", "артикул", "штрихкод"],
-      en: ["new product", "add product", "editor", "sku", "barcode"],
+      uk: ["новий товар", "додати товар", "редактор", "артикул", "штрихкод", "ліміт", "максимум"],
+      en: ["new product", "add product", "editor", "sku", "barcode", "limit", "maximum"],
     },
     blocks: [
       { kind: "heading", id: "create", text: { uk: "Новий товар", en: "A new product" } },
@@ -237,14 +237,21 @@ export const CATALOG_ARTICLES: readonly HelpArticle[] = [
             en: "“Generate missing variants” creates the combinations that do not exist yet (pressing it again duplicates nothing). A product without options has one variant only, so it has no such buttons: to sell, say, 50 g and 100 g, allow an option in the product type and choose its values on the Options tab.",
           },
           {
-            uk: "Кнопка редагування в рядку: артикул, штрихкод, увімкнений, «Рахувати залишки», «Продавати понад наявний залишок», атрибути варіанта.",
-            en: "The edit button of a row: SKU, barcode, active, “Count stock”, “Sell beyond the stock on hand”, the variant attributes.",
+            uk: "Кнопка редагування в рядку: артикул, штрихкод, увімкнений, «Рахувати залишки», «Продавати понад наявний залишок», «Максимум в одному замовленні», атрибути варіанта.",
+            en: "The edit button of a row: SKU, barcode, active, “Count stock”, “Sell beyond the stock on hand”, “Maximum per order”, the variant attributes.",
           },
           {
             uk: "Основний варіант («Зробити основним») показується першим; його не можна видалити, а в опублікованому товарі — і вимкнути.",
             en: "The default variant (“Make default”) is shown first; it cannot be deleted, and in a published product it cannot be switched off.",
           },
         ],
+      },
+      {
+        kind: "note",
+        text: {
+          uk: "«Максимум в одному замовленні» обмежує, скільки одиниць варіанта може бути в одному замовленні, незалежно від залишків. Порожнє поле — без власного обмеження (до 999). Зменшене число не змінює кошиків: якщо в кошику вже більше, покупець має зменшити кількість, інакше оформлення замовлення буде відхилено.",
+          en: "“Maximum per order” caps how many units of the variant one order may hold, whatever the stock. Empty means no own limit (up to 999). Lowering it changes no cart: a cart that already holds more must be lowered by the shopper, or the checkout is refused.",
+        },
       },
       {
         kind: "note",

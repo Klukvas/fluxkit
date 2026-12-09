@@ -95,29 +95,34 @@ test.describe("filtered cards from the matched variants", () => {
   });
 });
 
-test("999 of a variant with 22: the cart says so, blocks its checkout link, and the checkout flags it before the form", async ({
+test("999 of a variant with 22: the cart names the 22, blocks its checkout link, and the checkout flags it before the form", async ({
   page,
   shopper,
 }) => {
   const red = await shopper.variantBySku("demo-t-shirt", "DEMO-T-SHIRT-RED-M");
   await shopper.addToCart(red.id, 999);
 
-  // The product page: adding more cannot help.
+  // The product page: adding more cannot help, and it names the count (owner 2026-12-08: always, not only at low stock).
   await page.goto("/en/p/demo-t-shirt?opt.color=red&opt.size=m");
   await waitForHydration(page);
   await expect(
     page.getByText(
-      "Your cart already has 999 of this item, more than the shop has in stock. Change the quantity in the cart.",
+      "Your cart already has 999 of this item, and only 22 are available. Change the quantity in the cart.",
     ),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Add to cart" })).toBeDisabled();
 
   await page.goto("/en/cart");
+  await waitForHydration(page);
   const line = page.getByRole("list", { name: "Items in the cart" }).getByRole("listitem").first();
   await expect(line.getByText("Not enough stock", { exact: true })).toBeVisible();
   await expect(
-    line.getByText("Not enough stock. Reduce the quantity or remove the item."),
+    line.getByText("Only 22 available. Lower the quantity to 22 or remove the item."),
   ).toBeVisible();
+  // The + button stops at the count, also above the low-stock threshold.
+  await expect(
+    page.getByRole("button", { name: "Increase quantity of Demo T-shirt" }),
+  ).toBeDisabled();
   await expect(page.getByRole("link", { name: "Go to checkout", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Go to checkout", exact: true })).toBeDisabled();
   await expect(
@@ -132,7 +137,7 @@ test("999 of a variant with 22: the cart says so, blocks its checkout link, and 
   const warning = page.getByRole("status").filter({ hasText: "Not enough stock" });
   await expect(warning).toBeVisible();
   await expect(
-    warning.getByText("Not enough stock. Reduce the quantity or remove the item."),
+    warning.getByText("Only 22 available. Lower the quantity to 22 or remove the item."),
   ).toBeVisible();
   const above = await page.evaluate(() => {
     const alert = [...document.querySelectorAll("[role=status]")].find((node) =>

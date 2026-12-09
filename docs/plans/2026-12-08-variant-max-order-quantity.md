@@ -1,11 +1,12 @@
 # Per-variant maximum quantity per order
 
-Status: APPROVED by the owner on 2026-12-08 ("Yes, approve"): decisions 1 to 6 accepted as recommended, including the migration. Red zone
+Status: DONE. Implemented in PRs 456 (core and API), 457 (admin), 458 (storefront) and 459 (cart `maxQuantity` capped at the limit), merged 2026-12-09.
+APPROVED by the owner on 2026-12-08 ("Yes, approve"): decisions 1 to 6 accepted as recommended, including the migration. Red zone
 (AGENTS.md section 14): a new column and migration on `variant`, additive changes to public contracts (store catalog, cart, checkout, admin
 catalog), and cart/checkout quantity rules.
 Branch for the plan: `docs/variant-max-order-quantity-plan`. Numbers free on `origin/main` at `810a77cd`: migration `0036`, ADR `0072`; no new
 personal-data row (the column joins `variant`, row `D24`).
-Depends on `feature/cart-stock-hint-exact-count` (sibling session, not merged yet): it makes the cart's `maxQuantity` present whenever
+Depends on `feature/cart-stock-hint-exact-count` (PR 453, merged 2026-12-08): it makes the cart's `maxQuantity` present whenever
 `insufficientStock` is `true`. This plan lands after it.
 
 Author note: the Architect role was meant for Codex (owner: "работай в сабчатах; разработчик, архитектор и QA — это Codex"); Codex hit its usage

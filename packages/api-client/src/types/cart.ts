@@ -30,13 +30,15 @@ export interface CartLine {
   availability: Availability;
   /** The checkout, run now, would refuse this quantity (`insufficient_stock`); false for untracked, backorder and unavailable lines. A hint: nothing is reserved. */
   insufficientStock: boolean;
-  /** The units that can be bought now, only when `insufficientStock` and at most `LOW_STOCK_THRESHOLD`; otherwise null (no count above it). */
+  /** The units that can be ordered now, whenever `insufficientStock` is true; null exactly when it is false. */
   maxQuantity: number | null;
   notices: CartLineNotice[];
   /** This line's share of the merchandise discount (zero without one); `null` on an unavailable line. */
   discountAmount: Money | null;
   /** `lineTotal` minus `discountAmount`, informational (already inside the cart `total`); `null` on an unavailable line. */
   paidLineTotal: Money | null;
+  /** The variant's own order limit (ADR 0072), `null` without one; the line is over it when `quantity` is greater (the checkout refuses it). */
+  maxOrderQuantity: number | null;
 }
 
 export interface CartNotice {

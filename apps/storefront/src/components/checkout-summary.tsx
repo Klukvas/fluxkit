@@ -6,9 +6,10 @@ import {
   lineFlags,
   noticeMoney,
   cartLineAnchor,
+  hasLimitProblem,
   lineName,
-  stockHintText,
-  stockProblems,
+  quantityProblemText,
+  quantityProblems,
 } from "../lib/cart-model";
 import { sameLines } from "../lib/checkout-store";
 import { localizedHref } from "../lib/locale-path";
@@ -34,10 +35,12 @@ const SUMMARY_DETAILS_ID = "checkout-summary-details";
 export const STOCK_WARNING_ID = "checkout-stock-warning";
 
 /**
- * The lines the checkout would refuse for stock (the cart's `insufficientStock`, plan 2026-11-03; review SQ-02), shown as
- * soon as the page loads, above the form, so the shopper learns it before filling the form in: each line links to itself
- * in the cart with what to do (the count only when the API gives one). The submit stays enabled: the server judges the
- * order (a refusal names the lines and reads the cart again), and a hint can be older than the stock.
+ * The lines the checkout would refuse for stock (the cart's `insufficientStock`, plan 2026-11-03; review SQ-02) or for
+ * their variant's order limit (ADR 0072; `lineQuantityProblem`), shown as soon as the page loads, above the form, so the
+ * shopper learns it before filling the form in: each line links to itself in the cart with what to do (the count only
+ * when the API gives one). The title speaks of stock only while every listed line is a stock problem. The submit stays
+ * enabled: the server judges the order (a refusal names the lines and reads the cart again), and a hint can be older than
+ * the stock or the limit.
  */
 export function StockWarningsView({
   cart,
@@ -48,13 +51,14 @@ export function StockWarningsView({
   t: Translator;
   locale: Locale;
 }) {
-  const lines = stockProblems(cart);
+  const lines = quantityProblems(cart);
   if (lines.length === 0) return null;
+  const title = hasLimitProblem(lines) ? "checkout.quantity.title" : "checkout.stock.title";
   return (
-    <Alert variant="warning" title={t("checkout.stock.title")}>
+    <Alert variant="warning" title={t(title)}>
       <p id={STOCK_WARNING_ID}>{t("checkout.stock.description")}</p>
       <ul className="mt-2 flex flex-col gap-1">
-        {lines.map(({ line, hint }) => (
+        {lines.map(({ line, problem }) => (
           <li key={line.variantId} className="flex flex-wrap gap-x-2">
             <Link
               href={localizedHref(locale, `/cart#${cartLineAnchor(line.variantId)}`)}
@@ -62,7 +66,7 @@ export function StockWarningsView({
             >
               {lineName(line)}
             </Link>
-            <span>{stockHintText(t, hint)}</span>
+            <span>{quantityProblemText(t, problem)}</span>
           </li>
         ))}
       </ul>

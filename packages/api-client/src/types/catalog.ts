@@ -207,6 +207,8 @@ export interface ProductVariant {
   attributes: Record<string, AttributeValue>;
   price: { amount: number; currency: string; compareAtAmount: number | null };
   availability: Availability;
+  /** Most units of this variant one order may hold (ADR 0072); `null` without an own limit (999 per line still applies). */
+  maxOrderQuantity: number | null;
 }
 
 export interface ProductMedia {

@@ -66,6 +66,8 @@ export interface ProblemDetails {
   existingId?: string;
   /** Includes CodProfileRule for COD placement or shipment profile refusals. */
   rule?: string;
+  /** The cart's `rule_violation` `quantity_limit`: the variant's own order limit, else 999 (ADR 0072). */
+  limit?: number;
   /** The fresh cart of a `cart_changed` answer, and of the checkout's `discount_unavailable`. */
   cart?: Cart;
   /** The chosen method's fresh option of a `shipping_changed` answer. */

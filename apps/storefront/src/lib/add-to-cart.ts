@@ -5,32 +5,48 @@
 export const MIN_LINE_QUANTITY = 1;
 export const MAX_LINE_QUANTITY = 999;
 
-/** Units one more add may still put on a line that already holds `inCart` (0 when the line is full). */
-export function lineRoom(inCart: number): number {
-  return Math.max(0, MAX_LINE_QUANTITY - inCart);
+/**
+ * The most units of a variant one order may hold (ADR 0072): the variant's own `maxOrderQuantity` (1 to 999, from the API),
+ * else the line limit. Display only: the API judges every quantity against the value it reads.
+ */
+export function effectiveLineLimit(maxOrderQuantity: number | null): number {
+  return maxOrderQuantity ?? MAX_LINE_QUANTITY;
+}
+
+/** Units one more add may still put on a line that already holds `inCart`, under the line's `limit` (0 when full). */
+export function lineRoom(inCart: number, limit: number): number {
+  return Math.max(0, limit - inCart);
 }
 
 /**
  * What one more add may still put on a variant's line, from the cart the browser last read (plan 2026-11-03): the line
  * limit, and, when the API says the checkout would refuse the line for stock (`insufficientStock`), nothing more than the
- * count it gave (`maxQuantity`) minus the line's quantity, or nothing at all without a count. `stock` is that hint, for
- * the message. The API still judges every add; the cart's hint follows its answers.
+ * count it gave (`maxQuantity`) minus the line's quantity, or nothing at all in the defensive case of a short line without
+ * a count (an API older than 2026-12-08). `stock` is that hint, for the message. The API still judges every add; the
+ * cart's hint follows its answers.
  */
 export function addRoom(
   line: { quantity: number; insufficientStock: boolean; maxQuantity: number | null } | undefined,
+  limit: number,
 ): { inCart: number; room: number; stock: { available: number | null } | null } {
   const inCart = line?.quantity ?? 0;
-  const byLimit = lineRoom(inCart);
+  const byLimit = lineRoom(inCart, limit);
   if (line === undefined || !line.insufficientStock) return { inCart, room: byLimit, stock: null };
   const available = line.maxQuantity;
   const byStock = available === null ? 0 : Math.max(0, available - inCart);
   return { inCart, room: Math.min(byLimit, byStock), stock: { available } };
 }
 
-export interface AddQuantityRefusal {
-  messageKey: "product.quantity.atLimit" | "product.quantity.overLimit";
-  values: { count: number; max: number; room: number };
-}
+/**
+ * `atLimit` / `overLimit` name the cart's quantity and the line's limit; `cart.limit.exceeded` is for a line that already
+ * holds more than its limit (the shop lowered it after the add): only lowering it in the cart helps.
+ */
+export type AddQuantityRefusal =
+  | {
+      messageKey: "product.quantity.atLimit" | "product.quantity.overLimit";
+      values: { count: number; max: number; room: number };
+    }
+  | { messageKey: "cart.limit.exceeded"; values: { count: number } };
 
 /**
  * Why adding `quantity` to a line that holds `inCart` cannot work, or `null` when it fits (review SQ-02: the API's
@@ -46,15 +62,21 @@ export interface AddQuantityRefusal {
 export function quantityLimitRefusal(
   quantity: number,
   freshInCart: number | undefined,
+  limit: number,
 ): AddQuantityRefusal | null {
-  return freshInCart === undefined ? null : addQuantityRefusal(quantity, freshInCart);
+  return freshInCart === undefined ? null : addQuantityRefusal(quantity, freshInCart, limit);
 }
 
-export function addQuantityRefusal(quantity: number, inCart: number): AddQuantityRefusal | null {
-  const room = lineRoom(inCart);
+export function addQuantityRefusal(
+  quantity: number,
+  inCart: number,
+  limit: number,
+): AddQuantityRefusal | null {
+  const room = lineRoom(inCart, limit);
   if (quantity <= room) return null;
+  if (inCart > limit) return { messageKey: "cart.limit.exceeded", values: { count: limit } };
   return {
     messageKey: room === 0 ? "product.quantity.atLimit" : "product.quantity.overLimit",
-    values: { count: inCart, max: MAX_LINE_QUANTITY, room },
+    values: { count: inCart, max: limit, room },
   };
 }

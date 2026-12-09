@@ -1,9 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { createMoney, type CartLine, type Money } from "@fluxkit/core";
 import type { DbExecutor, Transaction } from "../common/transaction.js";
 import { DRIZZLE, type Database } from "../database/database.module.js";
-import { cart, cartItem, customer, shippingMethod } from "../database/schema/index.js";
+import { cart, cartItem, customer, shippingMethod, variant } from "../database/schema/index.js";
 import { SHIPPING_STORE_LIMITS } from "../shipping/store/shipping-store-limits.js";
 import type { StoredDiscountSelection } from "./cart-discount.js";
 
@@ -165,6 +165,24 @@ export class CartRepository {
       .where(eq(cart.customerId, customerId))
       .for("update");
     return row;
+  }
+
+  /**
+   * The order limit (`max_order_quantity`, ADR 0072) of each existing variant, in one statement; `null` means none. A
+   * missing key means the variant does not exist. No lock: a limit is policy, judged by the value read now.
+   */
+  async listMaxOrderQuantities(
+    variantIds: readonly string[],
+    executor: DbExecutor,
+  ): Promise<Map<string, number | null>> {
+    if (variantIds.length === 0) {
+      return new Map();
+    }
+    const rows = await executor
+      .select({ id: variant.id, maxOrderQuantity: variant.maxOrderQuantity })
+      .from(variant)
+      .where(inArray(variant.id, [...variantIds]));
+    return new Map(rows.map((row) => [row.id, row.maxOrderQuantity]));
   }
 
   /** Lines in the order they were added (insertion time, then id). */

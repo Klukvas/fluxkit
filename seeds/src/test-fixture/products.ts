@@ -185,6 +185,22 @@ const handToolProducts: readonly SeedProduct[] = [
     media: [image("wrench", { uk: "Розвідний ключ", en: "Adjustable wrench" })],
     variants: [defaultVariant(42900, { stock: 0 })],
   },
+  {
+    // The one variant with its own order limit (ADR 0072): plenty of stock, at most 3 per order. No other spec uses it.
+    slug: "demo-chisel",
+    title: { uk: "Демо стамеска", en: "Demo Chisel" },
+    description: {
+      uk: "Столярна стамеска з дерев'яною ручкою. Демонстраційний товар.",
+      en: "A wood chisel with a wooden handle. Demo product.",
+    },
+    productTypeCode: "hand_tool",
+    brandSlug: BRAND_SLUG,
+    categorySlugs: ["demo-tools"],
+    attributes: { head_type: "flat", length: 250, material: "steel", weight: 220 },
+    options: [],
+    media: [image("chisel", { uk: "Стамеска", en: "Chisel" })],
+    variants: [defaultVariant(25900, { stock: 50, maxOrderQuantity: 3 })],
+  },
 ];
 
 const digitalProducts: readonly SeedProduct[] = [

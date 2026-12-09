@@ -55,6 +55,8 @@ export interface AdminVariant {
   isActive: boolean;
   trackInventory: boolean;
   allowBackorder: boolean;
+  /** Most units of this variant one order may hold (ADR 0072); `null` = no own limit. */
+  maxOrderQuantity: number | null;
   attributes: JsonObject;
   position: number;
   optionValues: AdminVariantOptionValue[];
@@ -135,6 +137,8 @@ export interface CreateAdminVariantBody {
   isActive?: boolean;
   trackInventory?: boolean;
   allowBackorder?: boolean;
+  /** 1 to 999, or `null` (no own limit). */
+  maxOrderQuantity?: number | null;
 }
 
 export interface UpdateAdminVariantBody {
@@ -144,6 +148,8 @@ export interface UpdateAdminVariantBody {
   isActive?: boolean;
   trackInventory?: boolean;
   allowBackorder?: boolean;
+  /** 1 to 999, or `null` to clear. */
+  maxOrderQuantity?: number | null;
   position?: number;
   isDefault?: boolean;
 }
