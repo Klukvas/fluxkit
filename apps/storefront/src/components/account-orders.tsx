@@ -49,7 +49,7 @@ import {
   type OrderStore,
 } from "../lib/order-store";
 import { AccountGate } from "./account-gate";
-import { OrderStatusView } from "./guest-order-page";
+import { OrderLoading, OrderStatusView } from "./guest-order-page";
 import { useI18n } from "./i18n-provider";
 import { OrderDetailsView } from "./order-details";
 import { accountMethodChangeSource } from "../lib/payment-method-change";
@@ -358,9 +358,11 @@ function OrderDetail({
           onKeepOrder={() => store.keepOrder()}
           onConfirmCancel={() => void store.cancel()}
         />
+      ) : state.load.status === "loading" || state.load.status === "ready" ? (
+        <OrderLoading t={t} hasSaveLink={false} />
       ) : (
         <OrderStatusView
-          state={state.load.status === "ready" ? { status: "loading" } : state.load}
+          state={state.load}
           t={t}
           locale={locale}
           onRetry={() => void store?.load()}

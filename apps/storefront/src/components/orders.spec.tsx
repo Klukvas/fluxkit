@@ -10,7 +10,7 @@ import { initialOrderState, type CancelState } from "../lib/order-store";
 import { messagesByLocale } from "../messages";
 import { AccountOrdersView } from "./account-orders";
 import {
-  GuestOrderLoadingView,
+  OrderLoadingView,
   GuestOrderPage,
   OrderStatusView,
   SaveLinkView,
@@ -410,7 +410,7 @@ describe("order page states", () => {
       [...html.matchAll(/<div aria-hidden="true" class="([^"]*)"/g)].map((match) =>
         (match[1] as string).split(/\s+/).filter((name) => /^[hw]-|^invisible$/.test(name)),
       );
-    const early = renderToStaticMarkup(<GuestOrderLoadingView t={t} isRevealed={false} />);
+    const early = renderToStaticMarkup(<OrderLoadingView t={t} isRevealed={false} hasSaveLink />);
     expect(early).toMatch(/^<div class="flex flex-col gap-6" aria-busy="true">/);
     expect(early.match(/<h1[ >]/g)).toHaveLength(1);
     expect(early).toContain("§order.title");
@@ -426,9 +426,19 @@ describe("order page states", () => {
       ["h-48", "w-full", "invisible"],
     ]);
     expect(leftoverText(early)).toBe("");
-    const revealed = renderToStaticMarkup(<GuestOrderLoadingView t={t} isRevealed />);
+    const revealed = renderToStaticMarkup(<OrderLoadingView t={t} isRevealed hasSaveLink />);
     expect(revealed).not.toContain("invisible");
     expect(placeholders(revealed)).toHaveLength(5);
+    // The account order page has no save-link callout, so no callout placeholder.
+    const account = renderToStaticMarkup(
+      <OrderLoadingView t={t} isRevealed={false} hasSaveLink={false} />,
+    );
+    expect(placeholders(account)).toEqual([
+      ["h-6", "w-2/3", "invisible"],
+      ["h-6", "w-1/2"],
+      ["h-6", "w-2/3"],
+      ["h-48", "w-full", "invisible"],
+    ]);
   });
 });
 

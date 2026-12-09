@@ -94,11 +94,20 @@ function useLoadingRevealed(): boolean {
 }
 
 /**
- * Loading state of the guest order page, shaped like `OrderDetailsView` with the save-link callout: the step line, the
- * heading, the facts list, the callout and the payment block, on the same `gap-6` column, so the order replaces it
+ * Loading state of an order page (guest and account), shaped like `OrderDetailsView`: the step line, the heading, the facts
+ * list, the guest page's save-link callout and the payment block, on the same `gap-6` column, so the order replaces it
  * without moving the page. The placeholders are hidden, not absent, until the reveal delay: their boxes keep the height.
  */
-export function GuestOrderLoadingView({ t, isRevealed }: { t: Translator; isRevealed: boolean }) {
+export function OrderLoadingView({
+  t,
+  isRevealed,
+  hasSaveLink,
+}: {
+  t: Translator;
+  isRevealed: boolean;
+  /** The guest page's "Save this link" callout; the account page has none. */
+  hasSaveLink: boolean;
+}) {
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
       <Skeleton className={cn("h-6 w-2/3", !isRevealed && "invisible")} />
@@ -109,14 +118,14 @@ export function GuestOrderLoadingView({ t, isRevealed }: { t: Translator; isReve
         <Skeleton className="h-6 w-1/2" />
         <Skeleton className="h-6 w-2/3" />
       </div>
-      <Skeleton className={cn("h-40 w-full", !isRevealed && "invisible")} />
+      {hasSaveLink ? <Skeleton className={cn("h-40 w-full", !isRevealed && "invisible")} /> : null}
       <Skeleton className={cn("h-48 w-full", !isRevealed && "invisible")} />
     </div>
   );
 }
 
-function GuestOrderLoading({ t }: { t: Translator }) {
-  return <GuestOrderLoadingView t={t} isRevealed={useLoadingRevealed()} />;
+export function OrderLoading({ t, hasSaveLink }: { t: Translator; hasSaveLink: boolean }) {
+  return <OrderLoadingView t={t} isRevealed={useLoadingRevealed()} hasSaveLink={hasSaveLink} />;
 }
 
 export type CopyState = "idle" | "copied" | "failed";
@@ -256,7 +265,7 @@ export function GuestOrderPage({
   if (state.load.status === "loading" || store === null) {
     return (
       <Page>
-        <GuestOrderLoading t={t} />
+        <OrderLoading t={t} hasSaveLink />
       </Page>
     );
   }
