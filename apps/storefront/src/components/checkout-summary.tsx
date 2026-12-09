@@ -21,6 +21,7 @@ import {
   type ShippingState,
 } from "../lib/shipping-model";
 import { shippingPriceText } from "../lib/shipping-text";
+import { BlockingBadge } from "./blocking-badge";
 import { CheckoutDiscountNotes, CheckoutDiscountRows } from "./checkout-discount";
 import type { ReactNode } from "react";
 import type { CheckoutBlock, CheckoutState } from "../lib/checkout-store";
@@ -134,9 +135,9 @@ function SummaryLine({
             </span>
           </p>
         ) : null}
-        {flags.unavailable ? <Badge variant="danger">{t("cart.notice.unavailable")}</Badge> : null}
-        {flags.outOfStock ? <Badge variant="danger">{t("availability.out_of_stock")}</Badge> : null}
-        {flags.outOfRange ? <Badge variant="danger">{t("cart.notice.outOfRange")}</Badge> : null}
+        {flags.unavailable ? <BlockingBadge>{t("cart.notice.unavailable")}</BlockingBadge> : null}
+        {flags.outOfStock ? <BlockingBadge>{t("availability.out_of_stock")}</BlockingBadge> : null}
+        {flags.outOfRange ? <BlockingBadge>{t("cart.notice.outOfRange")}</BlockingBadge> : null}
         {refusal === null ? null : (
           <p id={refusalId} className="text-sm text-danger">
             {t("checkout.line.refused", { message: refusal })}

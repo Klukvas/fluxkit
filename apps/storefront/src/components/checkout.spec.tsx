@@ -594,7 +594,7 @@ describe("checkout page: blocks and confirmations", () => {
     const before = render({ cartState: ready(flagged) });
     expect(before).toContain("§checkout.stock.title");
     expect(before).toMatch(
-      /class="[^"]*border-danger text-danger[^"]*">§availability.out_of_stock/,
+      /class="[^"]*border-danger text-danger[^"]*"><svg[^>]*>.*?<\/svg>§availability.out_of_stock/,
     );
     expect(before).toMatch(/<span class="text-end tabular-nums">/);
     const errors = [
