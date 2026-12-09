@@ -15,7 +15,7 @@ Publishing this design requires the client's consent. Client folders contain des
 | Area | What is done | Where |
 |---|---|---|
 | Brand name | "Heisenberg Ice" (owner, 2026-12-01) | `messages-overrides/`, seeds |
-| Palette and shapes | pine ink, fresh green actions, teal light accent (mint failed light contrast), mint dark accent; pill controls, 1rem cards, soft green-tinted shadows; mail colours and theme-color follow | `packages/theme/src/brand-overrides.css`, `email-theme.ts`, `theme-color.ts` |
+| Palette and shapes | pine ink, fresh green actions, teal light accent (mint failed light contrast), mint dark accent; light `danger` oxblood `#8a1619` (2026-12-09, colour review C5: the former `#b3261e` matched `warning` for deuteranopes; the sale badge follows); delivery-strip titles in ink, not green (green means "act"); pill controls, 1rem cards, soft green-tinted shadows; mail colours and theme-color follow | `packages/theme/src/brand-overrides.css`, `email-theme.ts`, `theme-color.ts` |
 | Fonts | Montserrat headings (100–900), Golos Text body (400–900), self-hosted variable WOFF2 with Cyrillic; SIL OFL 1.1, owner-approved 2026-12-01; client-folder use approved 2026-12-02 | `apps/storefront/src/config/fonts.ts`, `config/fonts/` (provenance README, OFL texts), `brand-overrides.css` |
 | Header | mint announcement bar in `header.top` (from `lg`); below `sm` the language list sits in the menu's panel (like the theme switch) and the text logo wraps to two lines, so "Heisenberg Ice" shows whole at 320, 375 and 414 px | `config/slots.tsx`, `components/client/announcement-bar.tsx`; phone wrapping and menu language controls are supplied by the template |
 | Admin | named "Heisenberg Ice · Адмін" / "Heisenberg Ice · Admin" (`docs/customization.md` step 10) | `apps/admin/src/messages-overrides/` |
@@ -36,6 +36,9 @@ The overlay updates the following storefront copy in uk and en (owner decision, 
 - `messages-overrides/`: `trust.delivery`, `shopPages.delivery.description`, `shopPages.delivery.summary` (product note), `shopPages.delivery.methods.courier.{method,time,cost}`,
   `shopPages.delivery.methods.note`, `shopPages.delivery.tracking.body`, `shopPages.faq.delivery.{question,answer}` and `shopPages.about.who.body`.
 - `messages-extra/`: `custom.deliverySteps.deliver.text` (home delivery strip).
+
+The trust row says a short claim ("Доставка містом і по Україні" / "Delivery in the city and across Ukraine", 2026-12-09, Improve UI plan 8):
+the product page showed the full sentence twice, 100 px apart. The product note keeps the full sentence. The client reviews the wording on the test shop.
 
 No delivery prices, deadlines, zones or addresses are specified. Checkout shows available methods and how to pay for shipping. Nova Post delivery
 may be paid to the carrier on receipt. The product note keeps its returns sentence. The copy does not configure shipping methods at checkout.
