@@ -5,9 +5,9 @@ import { pressTab } from "./support/keyboard-input.ts";
 import { configureTouch } from "./support/mobile.ts";
 import { supportsLayoutShift } from "./support/public-html.ts";
 
-it("repeats all 20 desktop batches with identical selection and every quota including orders", () => {
-  expect(Object.keys(desktopBatches)).toHaveLength(20);
-  expect(Object.keys(desktopSafariBatches)).toHaveLength(20);
+it("repeats all desktop batches with identical selection and every quota including orders", () => {
+  expect(Object.keys(desktopBatches)).toHaveLength(24);
+  expect(Object.keys(desktopSafariBatches)).toHaveLength(24);
   for (const name of Object.keys(desktopBatches)) {
     expect(batches[`desktop-safari-${name}`], name).toEqual(batches[name]);
     expect(desktopSafariBatches[`desktop-safari-${name}`]?.grep).toBe(desktopBatches[name]?.grep);
@@ -19,7 +19,7 @@ it("configures every Safari project as the non-touch Desktop Safari descriptor",
   vi.stubEnv("PROD_SMOKE_EMAIL_TEMPLATE", "qa+{tag}@example.com");
   try {
     const { default: config } = await import("./playwright.config.ts");
-    expect(config.projects).toHaveLength(74);
+    expect(config.projects).toHaveLength(87);
     for (const name of Object.keys(desktopBatches)) {
       const safari = config.projects?.find((project) => project.name === `desktop-safari-${name}`);
       const chrome = config.projects?.find((project) => project.name === name);

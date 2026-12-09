@@ -24,6 +24,7 @@ export type Identity = {
   phone: string;
 };
 export type Account = Identity & {
+  guestOnly?: boolean;
   state: "reserved" | "registration_pending" | "registered" | "deleting" | "deleted" | "rejected";
   wrongLoginAttempted?: boolean;
   originalPassword?: string;
@@ -33,7 +34,7 @@ export type Account = Identity & {
 export type RecordedOrder = {
   id: string;
   number: string;
-  status: "pending" | "cancelled";
+  status: "pending" | "cancelled" | "paid-retained";
 } & OrderAccess;
 
 type OrderAccess =
@@ -54,6 +55,26 @@ export type CheckoutIntent = {
   identityId?: string;
   state: "pending" | "captured" | "rejected";
 };
+export type PaymentRecord = {
+  orderId: string;
+  mode: "automatic" | "human";
+  key: string;
+  state: "creating" | "uncertain" | "waiting" | "processing" | "paid" | "failed" | "expired";
+  paymentId?: string;
+  redirectHost?: string;
+  expiresAt?: string;
+  statusReads: number;
+  navigationAborts: number;
+  unsignedSent: boolean;
+  residual?:
+    | "local_invalidation_job_pending_remote_confirmation"
+    | "operator_review_required"
+    | "paid_order_retained"
+    | "partial_refund_paid_order_retained"
+    | "fully_refunded_order_cancelled"
+    | "invoice_terminal";
+};
+
 type Data = {
   version: 1;
   runId: string;
@@ -62,6 +83,7 @@ type Data = {
   orders: RecordedOrder[];
   checkouts: CheckoutIntent[];
   checkoutRequests: number;
+  payments?: PaymentRecord[];
 };
 
 export function object(value: unknown): Record<string, unknown> {
@@ -136,7 +158,19 @@ export class Ledger {
     return this.data.checkouts;
   }
 
+  get payments(): readonly PaymentRecord[] {
+    return this.data.payments ?? [];
+  }
+
+  guestIdentity(label: string, template: string): Identity {
+    return this.makeIdentity(label, template, true);
+  }
+
   identity(label: string, template: string): Identity {
+    return this.makeIdentity(label, template, false);
+  }
+
+  private makeIdentity(label: string, template: string, guestOnly: boolean): Identity {
     if (!/^[a-z][a-z0-9-]{0,20}$/.test(label) || this.accounts.length >= 12) {
       throw new Error("Production smoke identity label or identity budget refused.");
     }
@@ -145,7 +179,8 @@ export class Ledger {
       id: randomUUID(),
       tag,
       email: template.replaceAll("{tag}", tag).toLowerCase(),
-      password: `Qa!${randomBytes(24).toString("base64url")}`,
+      password: guestOnly ? "" : `Qa!${randomBytes(24).toString("base64url")}`,
+      ...(guestOnly ? { guestOnly: true } : {}),
       firstName: "QA",
       lastName: "Smoke",
       phone: "+380501234567",
@@ -306,6 +341,52 @@ export class Ledger {
     return recorded;
   }
 
+  beginPayment(orderId: string, mode: PaymentRecord["mode"], key: string): PaymentRecord {
+    const order = this.orders.find((entry) => entry.id === orderId);
+    const intent = this.checkouts.find((entry) => entry.id === orderId);
+    if (
+      !order ||
+      order.access !== "guest" ||
+      order.status !== "pending" ||
+      intent?.data["paymentMethod"] !== "monobank" ||
+      this.payments.length !== 0 ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)
+    )
+      throw new Error(
+        "Payment requires one captured Monobank guest order and a fresh durable intent; never replay.",
+      );
+    const payment: PaymentRecord = {
+      orderId,
+      mode,
+      key,
+      state: "creating",
+      statusReads: 0,
+      navigationAborts: 0,
+      unsignedSent: false,
+    };
+    this.data = { ...this.data, payments: [payment] };
+    this.save();
+    return payment;
+  }
+
+  updatePayment(update: Partial<Omit<PaymentRecord, "orderId" | "mode" | "key">>): void {
+    const payment = this.payments[0];
+    if (!payment) throw new Error("No durable payment intent exists.");
+    this.data = { ...this.data, payments: [{ ...payment, ...update }] };
+    this.save();
+  }
+
+  paid(id: string): void {
+    if (!this.orders.some((entry) => entry.id === id)) throw new Error("Untracked paid order.");
+    this.data = {
+      ...this.data,
+      orders: this.orders.map((entry) =>
+        entry.id === id ? { ...entry, status: "paid-retained" } : entry,
+      ),
+    };
+    this.updatePayment({ state: "paid", residual: "paid_order_retained" });
+  }
+
   cancelled(id: string): void {
     this.data = {
       ...this.data,
@@ -318,7 +399,12 @@ export class Ledger {
 
   assertComplete(): void {
     if (
-      this.orders.some((entry) => entry.status !== "cancelled") ||
+      this.orders.some((entry) => !["cancelled", "paid-retained"].includes(entry.status)) ||
+      this.payments.some(
+        (entry) =>
+          ["creating", "uncertain"].includes(entry.state) ||
+          entry.residual === "operator_review_required",
+      ) ||
       this.checkouts.some((entry) => entry.state === "pending") ||
       this.accounts.some((entry) => !["reserved", "deleted", "rejected"].includes(entry.state))
     )
@@ -368,7 +454,7 @@ export class Ledger {
       if (
         !/^smoke-[a-z0-9-]{5,80}-[a-z][a-z0-9-]{0,20}$/.test(entry.tag) ||
         !entry.email?.includes(entry.tag) ||
-        !entry.password ||
+        (!entry.password && !(entry.guestOnly === true && entry.state === "reserved")) ||
         !entry.id ||
         ![
           "reserved",
@@ -381,6 +467,44 @@ export class Ledger {
       ) {
         throw new Error("Invalid smoke identity in private ledger.");
       }
+    }
+    if (this.payments.length > 1) throw new Error("Invalid payment budget in ledger.");
+    for (const payment of this.payments) {
+      if (
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payment.key) ||
+        (payment.paymentId !== undefined &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            payment.paymentId,
+          )) ||
+        (payment.redirectHost !== undefined &&
+          !["pay.monobank.ua", "pay.mbnk.biz"].includes(payment.redirectHost)) ||
+        (payment.expiresAt !== undefined && !Number.isFinite(Date.parse(payment.expiresAt))) ||
+        (payment.residual !== undefined &&
+          ![
+            "local_invalidation_job_pending_remote_confirmation",
+            "operator_review_required",
+            "paid_order_retained",
+            "partial_refund_paid_order_retained",
+            "fully_refunded_order_cancelled",
+            "invoice_terminal",
+          ].includes(payment.residual))
+      )
+        throw new Error("Invalid private payment ownership or outcome record.");
+      if (
+        !this.orders.some((entry) => entry.id === payment.orderId && entry.access === "guest") ||
+        !["automatic", "human"].includes(payment.mode) ||
+        !["creating", "uncertain", "waiting", "processing", "paid", "failed", "expired"].includes(
+          payment.state,
+        ) ||
+        !Number.isInteger(payment.statusReads) ||
+        payment.statusReads < 0 ||
+        // Historical private ledgers used an 80-read ceiling; recovery still accepts them.
+        payment.statusReads > 80 ||
+        !Number.isInteger(payment.navigationAborts) ||
+        payment.navigationAborts < 0 ||
+        typeof payment.unsignedSent !== "boolean"
+      )
+        throw new Error("Invalid payment record in ledger.");
     }
     for (const entry of this.orders) {
       if (

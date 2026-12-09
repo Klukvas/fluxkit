@@ -16,7 +16,7 @@ for (const width of [1280, 390]) {
   test(
     `sign-in modal preserves background, keyboard focus and history at ${String(width)}px`,
     { tag: width === 390 ? ["@mobile"] : [] },
-    async ({ page }) => {
+    async ({ page, smoke }) => {
       const locale = "en";
       await desktopViewport(page, { width, height: 800 });
       await page.goto(`/${locale}/catalog`);
@@ -30,7 +30,11 @@ for (const width of [1280, 390]) {
       await test.step("Trap keyboard focus and lock background scrolling", () =>
         expectModalFocus(page, dialog));
       await test.step("Reveal and mask the password without submitting", () =>
-        exercisePasswordEye(dialog, locale));
+        exercisePasswordEye(
+          dialog,
+          locale,
+          smoke.identity(`password-eye-${String(width)}`).password,
+        ));
       await test.step("Validate empty sign-in without a network write or history entry", () =>
         expectEmptyAuthValidation(page, dialog, locale, "login"));
       if (await hasTouch(page)) await page.touchscreen.tap(1, 1);
