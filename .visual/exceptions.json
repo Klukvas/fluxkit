@@ -3181,6 +3181,24 @@
     "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
   },
   {
+    "page": "checkout",
+    "selector": "button.primary",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+  },
+  {
+    "page": "checkout",
+    "selector": "button.primary",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+  },
+  {
+    "page": "checkout",
+    "selector": "checkout.bottom-bar",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A4: the bar's total uses tabular figures (its digits move by a pixel below lg) and its submit is the secondary variant while an earlier section leads; the bar is masked, computed styles of the submit are declared under button.primary"
+  },
+  {
     "page": "catalog",
     "theme": "dark",
     "selector": "card.badge",
@@ -3285,6 +3303,30 @@
     "selector": "header.search",
     "property": "screenshot",
     "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action); its outlined box is a few pixels wider than the old fill, so the field and the gap beside it move"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-style",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-width",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-offset",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
   },
   {
     "page": "*",

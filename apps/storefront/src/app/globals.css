@@ -328,7 +328,8 @@
       bottom: var(--cart-undo-phone-bottom, 0px);
     }
   }
-  /* Anchors and focused fields stop below the sticky header, and above a sticky bottom bar while one is on the page. */
+  /* Anchors and focused fields stop below the sticky header, and above a sticky bottom bar while one is on the page (the cart
+     and checkout bars; the product page's buy bar only while it shows, WCAG 2.4.11 Focus Not Obscured). */
   @media (width < 64rem) {
     html {
       scroll-padding-top: 5rem;

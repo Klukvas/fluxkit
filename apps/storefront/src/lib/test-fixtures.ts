@@ -34,7 +34,10 @@ export function variant(
   id: string,
   values: Record<string, string>,
   overrides: Partial<
-    Pick<ProductVariant, "availability" | "price" | "sku" | "maxOrderQuantity">
+    Pick<
+      ProductVariant,
+      "availability" | "price" | "sku" | "maxOrderQuantity" | "orderableQuantity"
+    >
   > = {},
 ): ProductVariant {
   return {
@@ -49,6 +52,7 @@ export function variant(
     availability: overrides.availability ?? "in_stock",
     // No own order limit (ADR 0072) unless a spec gives one, as most variants.
     maxOrderQuantity: overrides.maxOrderQuantity ?? null,
+    orderableQuantity: overrides.orderableQuantity ?? null,
   };
 }
 
