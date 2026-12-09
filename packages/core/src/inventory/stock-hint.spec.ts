@@ -66,6 +66,42 @@ describe("cartLineStockHint (cart plan 2026-11-02, owner 2026-12-08: what the ch
     }
   });
 
+  describe("with the variant's order limit (ADR 0072): a short line is never told to go above the limit", () => {
+    it.each<[string, StockLevel, number, number | null, number | null]>([
+      ["limit below the reservable count", level(22), 96, 10, 10],
+      ["limit equal to the reservable count", level(22), 96, 22, 22],
+      ["limit above the reservable count", level(22), 96, 50, 22],
+      ["no limit: the reservable count, as before", level(22), 96, null, 22],
+      ["the global ceiling as a limit", level(500), 999, 999, 500],
+      ["stock 0 stays 0 whatever the limit", level(0), 5, 3, 0],
+      ["reserved stock below the limit", level(10, 8), 3, 5, 2],
+    ])("%s", (_name, stock, quantity, limit, expected) => {
+      expect(cartLineStockHint(tracked, stock, quantity, limit)).toEqual({
+        insufficientStock: true,
+        maxQuantity: expected,
+      });
+    });
+
+    it("the limit alone never makes a line short: insufficientStock stays about stock", () => {
+      expect(cartLineStockHint(tracked, level(50), 8, 3)).toEqual({
+        insufficientStock: false,
+        maxQuantity: null,
+      });
+      expect(
+        cartLineStockHint({ trackInventory: true, allowBackorder: true }, level(0), 8, 3),
+      ).toEqual({ insufficientStock: false, maxQuantity: null });
+      expect(
+        cartLineStockHint({ trackInventory: false, allowBackorder: false }, null, 8, 3),
+      ).toEqual({ insufficientStock: false, maxQuantity: null });
+    });
+
+    it("throws on a corrupt limit like effectiveLineLimit does", () => {
+      expect(() => cartLineStockHint(tracked, level(1), 5, 0)).toThrow(RangeError);
+      expect(() => cartLineStockHint(tracked, level(1), 5, 1000)).toThrow(RangeError);
+      expect(() => cartLineStockHint(tracked, level(1), 5, 2.5)).toThrow(RangeError);
+    });
+  });
+
   it("throws on corrupt data and bad input like the inventory rules do", () => {
     expect(() => cartLineStockHint(tracked, level(-1), 1)).toThrow(RangeError);
     expect(() => cartLineStockHint(tracked, level(1), 0)).toThrow(RangeError);
