@@ -16,8 +16,10 @@
  * 4: `home.hero-picture` added (the hero's picture alone, a screenshot mask for B4's neutral demo pictures, PR-E2).
  * 5: `cart.checkout-bar` added (the cart's total and checkout bar, a screenshot mask for the link's `uk` label change, PR 261).
  * 6: `form.password` added (the first password field, a screenshot mask for the show/hide toggle drawn inside it).
+ * 7: `form.tel` and `filter.price-max` added (the phone field and the upper price box, screenshot masks for placeholders, which
+ *    `form.textbox` misses: it masks only the first text field; colour review C8, plan 2026-12-09 lane B1).
  */
-export const SELECTOR_LIST_VERSION = 6;
+export const SELECTOR_LIST_VERSION = 7;
 
 /** Where the search starts: the whole page or one landmark. */
 export type SelectorScope = "page" | "banner" | "main" | "contentinfo";
@@ -175,6 +177,18 @@ export const SELECTORS: readonly SelectorSpec[] = [
     description: "the first visible password field of the main content",
     scope: "main",
     steps: [{ css: 'input[type="password"]' }],
+  },
+  {
+    name: "form.tel",
+    description: "the first visible telephone field of the main content (the checkout phone)",
+    scope: "main",
+    steps: [{ css: 'input[type="tel"]' }],
+  },
+  {
+    name: "filter.price-max",
+    description: "the upper price box of the filter panel (catalog and search)",
+    scope: "main",
+    steps: [{ css: 'input[name="priceMax"]' }],
   },
   {
     name: "form.select",

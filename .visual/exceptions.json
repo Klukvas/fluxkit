@@ -3143,5 +3143,61 @@
     "selector": "page.body",
     "property": "screenshot",
     "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+  },
+  {
+    "page": "*",
+    "theme": "dark",
+    "selector": "header.search-input",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
+  },
+  {
+    "page": "*",
+    "theme": "dark",
+    "selector": "form.textbox",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
+  },
+  {
+    "page": "*",
+    "theme": "system",
+    "selector": "header.search-input",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
+  },
+  {
+    "page": "*",
+    "theme": "system",
+    "selector": "form.textbox",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
+  },
+  {
+    "page": "catalog",
+    "theme": "dark",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
+  },
+  {
+    "page": "search",
+    "theme": "dark",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
+  },
+  {
+    "page": "en-catalog",
+    "theme": "dark",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
+  },
+  {
+    "page": "checkout",
+    "theme": "dark",
+    "selector": "form.tel",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in dark and system-dark the header search and form placeholders are lighter, nothing else in the frame changes"
   }
 ]
