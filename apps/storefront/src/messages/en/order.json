@@ -70,7 +70,7 @@
   "order.cancel.question": "Cancel this order? This cannot be undone.",
   "order.cancel.yes": "Yes, cancel the order",
   "order.cancel.no": "Keep the order",
-  "order.cancel.pending": "Cancelling the order",
+  "order.cancel.pending": "Cancelling the order…",
   "order.cancel.done": "The order is cancelled.",
   "order.notFound.title": "Order not found",
   "order.notFound.description": "The link may be incomplete or no longer valid. Open the complete link you saved after ordering, or contact the shop.",
