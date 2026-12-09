@@ -2,8 +2,10 @@
 
 import type { CreateSavedAddressBody, SavedAddress } from "@fluxkit/api-client";
 import { Alert, Badge, Button, Card, ConfirmDialog, Skeleton, textStyles } from "@fluxkit/ui";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { failureText, type Failure } from "../lib/failure";
+import { localizedHref } from "../lib/locale-path";
 import { isAddressBookFull, savedAddressLabel } from "../lib/saved-addresses";
 import { AccountGate } from "./account-gate";
 import { AddressBookEditor } from "./address-book-editor";
@@ -142,6 +144,12 @@ function AddressBook() {
           </Button>
         )}
       </header>
+      <Link
+        href={localizedHref(locale, "/account")}
+        className="self-start underline underline-offset-4"
+      >
+        {t("account.profile.back")}
+      </Link>
       {notice === null ? null : (
         <p role="status" className="text-muted-foreground">
           {t(notice)}

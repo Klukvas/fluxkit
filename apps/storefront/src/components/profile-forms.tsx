@@ -117,6 +117,7 @@ export function ProfileFormView({
 
 export function PasswordFormView({
   t,
+  email,
   values,
   onValueChange,
   onSubmit,
@@ -125,6 +126,8 @@ export function PasswordFormView({
   saved,
   summaryRef,
 }: FormViewBase & {
+  /** The account's sign-in email: password managers tie the new password to it (hidden username field). */
+  email: string;
   values: Record<PasswordField, string>;
   onValueChange: (name: PasswordField, value: string) => void;
 }) {
@@ -141,6 +144,18 @@ export function PasswordFormView({
       className="flex max-w-md flex-col gap-4"
     >
       <h2 className={textStyles.sectionTitle}>{t("account.password.title")}</h2>
+      {/* For password managers only: without a username beside a new-password field they cannot update the saved login.
+          Visually hidden, not `display: none` (managers skip those), out of the tab order and the accessibility tree. */}
+      <input
+        type="email"
+        name="username"
+        autoComplete="username"
+        value={email}
+        readOnly
+        tabIndex={-1}
+        aria-hidden="true"
+        className="sr-only"
+      />
       <FormErrorSummary
         failure={failure}
         t={t}
@@ -254,7 +269,7 @@ export function ProfileForm({ customer }: { customer: Customer }) {
   );
 }
 
-function PasswordForm() {
+function PasswordForm({ email }: { email: string }) {
   const { t } = useI18n();
   const { store } = useAccount();
   const [saved, setSaved] = useState(false);
@@ -266,6 +281,7 @@ function PasswordForm() {
   return (
     <PasswordFormView
       t={t}
+      email={email}
       values={form.values}
       onValueChange={(name, value) => {
         setSaved(false);
@@ -313,7 +329,7 @@ export function ProfilePage() {
             </Link>
           </div>
           <ProfileForm customer={customer} />
-          <PasswordForm />
+          <PasswordForm email={customer.email} />
         </div>
       )}
     </AccountGate>
