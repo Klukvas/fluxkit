@@ -64,6 +64,65 @@ function contrastRatio(first: string, second: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+// The derived `primary-hover` utility of `tailwind.css`: `color-mix(in oklab, primary 85%, foreground)` (colour review C6).
+// OKLab per https://bottosson.github.io/posts/oklab/, pure code; the result is clamped and rounded to a 6-digit hex.
+const hoverPrimaryShare = 0.85;
+
+function hexChannels(hex: string): [number, number, number] {
+  luminance(hex); // The same strict 6-digit parser as the pairs.
+  return [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16) / 255) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+function toLinear(value: number): number {
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function fromLinear(value: number): number {
+  return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
+}
+
+function toOklab(hex: string): [number, number, number] {
+  const [r, g, b] = hexChannels(hex).map(toLinear) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+function fromOklab([lightness, a, b]: [number, number, number]): string {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  return `#${linear
+    .map((value) => Math.round(Math.min(1, Math.max(0, fromLinear(value))) * 255))
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+function mixOklab(first: string, second: string, firstShare: number): string {
+  const [a, b] = [toOklab(first), toOklab(second)];
+  return fromOklab(
+    a.map((value, index) => value * firstShare + (b[index] as number) * (1 - firstShare)) as [
+      number,
+      number,
+      number,
+    ],
+  );
+}
+
 const textMinimum = 4.5;
 const nonTextMinimum = 3;
 
@@ -95,6 +154,8 @@ const pairs: [string, string, number][] = [
   ["accent-foreground", "accent", textMinimum],
   ["accent", "background", nonTextMinimum],
   ["accent", "muted", nonTextMinimum],
+  // The free-shipping progress fill on its track (`.fk-progress` in `@fluxkit/ui/motion.css`, colour review C9).
+  ["success", "border", nonTextMinimum],
 ];
 
 // Pairs components use on purpose WITHOUT a contrast requirement, each with its reason.
@@ -112,6 +173,15 @@ describe("contrast helper", () => {
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 5);
     expect(contrastRatio("#ffffff", "#ffffff")).toBeCloseTo(1, 5);
     expect(contrastRatio("#767676", "#ffffff")).toBeCloseTo(4.54, 2);
+  });
+
+  it("mixes in OKLab like the browser's color-mix", () => {
+    // Values of the colour review C6 (template light primary toward its ink).
+    const mixed = hexChannels(mixOklab("#db3b18", "#2b1a12", hoverPrimaryShare));
+    hexChannels("#be381a").forEach((expected, index) => {
+      expect(Math.abs((mixed[index] as number) - expected) * 255).toBeLessThanOrEqual(1);
+    });
+    expect(mixOklab("#123456", "#abcdef", 1)).toBe("#123456");
   });
 
   it("rejects color formats it cannot parse", () => {
@@ -145,6 +215,21 @@ describe("token contrast (WCAG 2.x) on the effective values", () => {
         expect(ratio, `${foregroundValue} on ${backgroundValue}`).toBeGreaterThanOrEqual(minimum);
       });
     }
+    it(`${theme}: the primary hover mix keeps its label at 4.5:1 and its edge at 3:1 on the page`, () => {
+      const [primary, foreground, label, page] = [
+        "primary",
+        "foreground",
+        "primary-foreground",
+        "background",
+      ].map((name) => values.get(`--fk-color-${name}`) as string);
+      const hover = mixOklab(primary as string, foreground as string, hoverPrimaryShare);
+      expect(contrastRatio(label as string, hover), `${label} on ${hover}`).toBeGreaterThanOrEqual(
+        textMinimum,
+      );
+      expect(contrastRatio(hover, page as string), `${hover} on ${page}`).toBeGreaterThanOrEqual(
+        nonTextMinimum,
+      );
+    });
   }
 });
 
@@ -202,29 +287,47 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+/** What the scanner found in one source: the pairs, split by use, and colour classes it cannot measure. */
+export interface UsedPairs {
+  /** `text-<token>`: the token colours text, so its pair needs 4.5:1. */
+  text: Set<string>;
+  /** `border-`, `outline-` or `ring-<token>`: a non-text edge, 3:1. */
+  nonText: Set<string>;
+  /** Colour classes with an opacity modifier (`bg-primary/90`): their real colour is a mix this scan cannot measure. */
+  translucent: Set<string>;
+}
+
 /** Exported for its own test below. */
-export function usedPairs(source: string, tokens: readonly string[]): Set<string> {
-  const used = new Set<string>();
+export function usedPairs(source: string, tokens: readonly string[]): UsedPairs {
+  const used: UsedPairs = { text: new Set(), nonText: new Set(), translucent: new Set() };
   // Longest names first, so `muted-foreground` is not read as `muted`.
   const ordered = [...tokens].sort((a, b) => b.length - a.length);
   const read = (classes: string[], prefix: string): string[] =>
     classes.flatMap((name) => {
       const bare = name.split(":").pop() as string;
       for (const token of ordered) {
-        if (bare === `${prefix}-${token}` || bare.startsWith(`${prefix}-${token}/`)) return [token];
+        if (bare === `${prefix}-${token}`) return [token];
+        // `bg-primary/90` was read as `bg-primary` once, and the lighter hover it paints fell below AA unseen (colour review C11).
+        if (bare.startsWith(`${prefix}-${token}/`)) {
+          used.translucent.add(name);
+          return [token];
+        }
       }
       return [];
     });
   for (const match of source.matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
     const classes = (match[2] as string).split(/\s+/);
-    const foregrounds = ["text", "border", "outline", "ring"].flatMap((prefix) =>
-      read(classes, prefix),
-    );
-    if (foregrounds.length === 0) continue;
+    const texts = read(classes, "text");
+    const edges = ["border", "outline", "ring"].flatMap((prefix) => read(classes, prefix));
     const backgrounds = read(classes, "bg");
-    for (const foreground of foregrounds) {
-      for (const background of backgrounds.length === 0 ? ["background"] : backgrounds) {
-        if (foreground !== background) used.add(`${foreground} on ${background}`);
+    for (const [foregrounds, target] of [
+      [texts, used.text],
+      [edges, used.nonText],
+    ] as const) {
+      for (const foreground of foregrounds) {
+        for (const background of backgrounds.length === 0 ? ["background"] : backgrounds) {
+          if (foreground !== background) target.add(`${foreground} on ${background}`);
+        }
       }
     }
   }
@@ -232,25 +335,48 @@ export function usedPairs(source: string, tokens: readonly string[]): Set<string
 }
 
 describe("pairs the components use", () => {
-  const covered = new Set([
-    ...pairs.map(([foreground, background]) => `${foreground} on ${background}`),
-    ...decorative.map(([foreground, background]) => `${foreground} on ${background}`),
-  ]);
+  const key = ([foreground, background]: readonly [string, string, ...unknown[]]): string =>
+    `${foreground} on ${background}`;
+  // A text use needs a pair checked at the text minimum; a non-text use any listed pair or a decorative one.
+  const coveredText = new Set(pairs.filter(([, , minimum]) => minimum >= textMinimum).map(key));
+  const coveredNonText = new Set([...pairs.map(key), ...decorative.map(key)]);
+
+  const sorted = (found: Set<string>): string[] => [...found].sort();
 
   it("reads class strings (the scanner itself)", () => {
+    const mixed = usedPairs(
+      `"bg-muted text-muted-foreground hover:border-danger/50 text-sm"`,
+      colorTokens,
+    );
+    expect(sorted(mixed.text)).toEqual(["muted-foreground on muted"]);
+    expect(sorted(mixed.nonText)).toEqual(["danger on muted"]);
+    expect(sorted(mixed.translucent)).toEqual(["hover:border-danger/50"]);
+    const page = usedPairs(`"text-foreground outline-ring"`, colorTokens);
+    expect(sorted(page.text)).toEqual(["foreground on background"]);
+    expect(sorted(page.nonText)).toEqual(["ring on background"]);
+    expect(page.translucent.size).toBe(0);
+    const self = usedPairs(`"bg-primary border-primary"`, colorTokens);
+    expect([...self.text, ...self.nonText]).toEqual([]);
     expect(
-      [
-        ...usedPairs(
-          `"bg-muted text-muted-foreground hover:border-danger/50 text-sm"`,
-          colorTokens,
-        ),
-      ].sort(),
-    ).toEqual(["danger on muted", "muted-foreground on muted"].sort());
-    expect([...usedPairs(`"text-foreground outline-ring"`, colorTokens)].sort()).toEqual([
-      "foreground on background",
-      "ring on background",
-    ]);
-    expect([...usedPairs(`"bg-primary border-primary"`, colorTokens)]).toEqual([]);
+      sorted(usedPairs(`"bg-primary enabled:hover:bg-primary/90"`, colorTokens).translucent),
+    ).toEqual(["enabled:hover:bg-primary/90"]);
+  });
+
+  it("checks text uses at the text minimum (primary as text is not covered by its 3:1 edge pair)", () => {
+    const found = usedPairs(`"bg-muted text-primary"`, colorTokens);
+    expect(sorted(found.text)).toEqual(["primary on muted"]);
+    expect(coveredNonText.has("primary on muted")).toBe(true);
+    expect(coveredText.has("primary on muted")).toBe(false);
+  });
+
+  it("keeps the derived hover mix of tailwind.css in step with this spec", () => {
+    const tailwindCss = readFileSync(
+      fileURLToPath(new URL("./tailwind.css", import.meta.url)),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    expect(tailwindCss).toContain(
+      `--color-primary-hover: color-mix( in oklab, var(--fk-color-primary) ${String(hoverPrimaryShare * 100)}%, var(--fk-color-foreground) );`,
+    );
   });
 
   it("scans every root with at least one source file (a renamed folder must not drop out silently)", () => {
@@ -260,19 +386,27 @@ describe("pairs the components use", () => {
   });
 
   it("finds the pairs of the real components", () => {
-    const found = new Set(
-      scannedRoots.flatMap((root) =>
-        sourceFiles(join(repoRoot, root)).flatMap((file) => [
-          ...usedPairs(readFileSync(file, "utf8"), colorTokens),
-        ]),
-      ),
+    const scans = scannedRoots.flatMap((root) =>
+      sourceFiles(join(repoRoot, root)).map((file) => ({
+        file: file.slice(repoRoot.length),
+        found: usedPairs(readFileSync(file, "utf8"), colorTokens),
+      })),
     );
-    expect(found.has("foreground on background")).toBe(true);
-    expect(found.has("muted-foreground on background")).toBe(true);
-    expect(found.has("border-input on background")).toBe(true);
-    const uncovered = [...found].filter((pair) => !covered.has(pair));
+    const text = new Set(scans.flatMap(({ found }) => [...found.text]));
+    const nonText = new Set(scans.flatMap(({ found }) => [...found.nonText]));
+    expect(text.has("foreground on background")).toBe(true);
+    expect(text.has("muted-foreground on background")).toBe(true);
+    expect(nonText.has("border-input on background")).toBe(true);
     expect(
-      uncovered,
+      scans.flatMap(({ file, found }) => [...found.translucent].map((name) => `${file}: ${name}`)),
+      "an opacity modifier on a colour token paints a mix no pair checks: use a token or a derived utility of tailwind.css",
+    ).toEqual([]);
+    expect(
+      [...text].filter((pair) => !coveredText.has(pair)),
+      "text uses: add these pairs to `pairs` at the text minimum",
+    ).toEqual([]);
+    expect(
+      [...nonText].filter((pair) => !coveredNonText.has(pair)),
       "add these pairs to `pairs` (with a minimum) or to `decorative` (with a reason)",
     ).toEqual([]);
   });

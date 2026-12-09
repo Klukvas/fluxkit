@@ -305,7 +305,9 @@ The test parses `tokens.css` and the overrides files into their blocks (`package
 | `muted-foreground` on `background` | 4.5:1 (hints and secondary text) |
 | `foreground` on `muted` | 4.5:1 (alert text) |
 | `ring` on `muted` | 3:1 (focus inside an alert) |
-| `primary` on `background` and on `muted` | 3:1 (info alert border) |
+| `primary` on `background` and on `muted` | 3:1 (selection and current marks: the active tab, the current step, the selected delivery card and gallery thumbnail; since 2026-12-09 the `info` alert border is `foreground`, colour review C3) |
+| `success` on `border` | 3:1 (the free-shipping progress fill on its track, `.fk-progress`; added 2026-12-09) |
+| `primary-foreground` on the `primary-hover` mix, and the mix on `background` | 4.5:1 and 3:1 (the hover fill of a primary button or link button, computed in OKLab; added 2026-12-09) |
 | `border-input` on `background` and on `muted` | 3:1 (non-text, WCAG 1.4.11: the border that identifies a text control; `muted` is the alert surface) |
 | `accent-foreground` on `accent` | 4.5:1 (the banner `accent` tone; checked unconditionally, also while no component uses it) |
 | `accent` on `background` and on `muted` | 3:1 (an accent surface or border next to the page or a muted surface; unconditional) |
@@ -317,7 +319,12 @@ classes, with the same pixels), and Tailwind's own `accent-*` utilities, which s
 
 The scrim is checked separately on the same EFFECTIVE values (including overrides) in light, dark, both system device states and the admin: composite `--fk-color-scrim` over `background` and `foreground` with browser-style sRGB alpha blending before computing luminance. Neither surface may become lighter, and the lighter surface must retain 15–35% of its original luminance. Scrim is an overlay, not a text/background contrast pair.
 
-The test also reads the class strings of `packages/ui` and `apps/storefront` and fails when a component uses a text, border, outline or ring token on a background that is neither in this table nor declared decorative in the test (`border` on `background` and on `muted`: hairlines of panels, menus, overlays and dividers, whose content is identified by its text).
+The test also reads the class strings of `packages/ui`, `apps/storefront` and `apps/admin` and fails when a component uses a text, border, outline or ring token on a background that is neither in this table nor declared decorative in the test (`border` on `background` and on `muted`: hairlines of panels, menus, overlays and dividers, whose content is identified by its text). Since 2026-12-09 (colour review C11) a `text-*` use needs a pair checked at 4.5:1 (a 3:1 edge pair does not cover text), and an opacity modifier on a colour token (`bg-primary/90`) fails the test: the mix it paints is not a checked pair, so use a token or a derived utility instead.
+
+**Derived utility `primary-hover` (2026-12-09, colour review C6):** `tailwind.css` maps `--color-primary-hover` to
+`color-mix(in oklab, var(--fk-color-primary) 85%, var(--fk-color-foreground))`, used as `enabled:hover:bg-primary-hover` (`Button` primary) and
+`hover:bg-primary-hover` (the storefront `linkButton`). It is not a token: a fork sets nothing, and the mix follows its `primary` and `foreground`.
+Mixing toward the ink raises the label's contrast in both themes (the former `primary/90` lightened the fill and dropped the white label to 4.01:1).
 
 Design batch B (2026-11-03) added no colour token and no new pair either: the hero and the category tiles are `foreground` and
 `muted-foreground` on `muted`, the theme switch `primary-foreground` on `primary` (pressed) and `foreground` on `background`/`muted`. The storefront
