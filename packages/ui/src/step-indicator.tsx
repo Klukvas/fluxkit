@@ -47,14 +47,29 @@ export function StepIndicator({
               aria-hidden="true"
               className={cn(
                 "inline-flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
+                // Current is an ink fill (selection, not the action colour); done shows a check, so it never differs from
+                // the next steps by a ring hue alone (colour review C7, 2026-12-09).
                 state === "current"
-                  ? "border-primary bg-primary text-primary-foreground"
+                  ? "border-foreground bg-foreground text-background"
                   : state === "done"
-                    ? "border-primary text-foreground"
+                    ? "border-foreground text-foreground"
                     : "border-border-input text-muted-foreground",
               )}
             >
-              {index + 1}
+              {state === "done" ? (
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                >
+                  <path d="m5 12 4 4 10-10" />
+                </svg>
+              ) : (
+                index + 1
+              )}
             </span>
           );
           const text = (

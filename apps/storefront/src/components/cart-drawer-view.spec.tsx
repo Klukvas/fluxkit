@@ -5,7 +5,11 @@ import { initialCartState, type CartState } from "../lib/cart-store";
 import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
 import { messagesByLocale } from "../messages";
-import { CartDrawerView, type CartDrawerViewProps } from "./cart-drawer-view";
+import {
+  CartDrawerView,
+  DrawerQuantityBlockReason,
+  type CartDrawerViewProps,
+} from "./cart-drawer-view";
 import { CartLineSkeleton } from "./cart-line-skeleton";
 import { EmptyCartIllustration } from "./empty-cart-illustration";
 import { findElements } from "./test-helpers";
@@ -157,6 +161,10 @@ describe("CartDrawerView", () => {
     expect(html).toContain('href="/en/cart"');
     expect(html).toContain('href="/en/checkout"');
     expect(html).toContain("Decrease quantity of Screwdriver");
+    // The title link is a 24 px target, as on the cart page (UX plan 2026-12-09, lane D).
+    expect(html).toMatch(
+      /<a data-cart-undo-line="[^"]+" class="inline-flex min-h-6 items-center [^"]*"[^>]*>Screwdriver</,
+    );
   });
   it("makes View cart secondary while keeping Checkout primary", () => {
     const tree = CartDrawerView(props(ready(cartOf([cartLine("drawer")]))));
@@ -223,6 +231,71 @@ describe("CartDrawerView", () => {
     }
   });
 
+  it("blocks the checkout with an unavailable button, a red reason and a way to the first problem line (C1, C2, Q15)", () => {
+    const cart = cartOf([
+      cartLine("fine"),
+      cartLine("over", { quantity: 5, maxOrderQuantity: 2 }),
+      cartLine("short", { insufficientStock: true, maxQuantity: 1, quantity: 3 }),
+    ]);
+    const html = renderToStaticMarkup(<CartDrawerView {...props(ready(cart))} />);
+    expect(html).toMatch(
+      /<button[^>]*class="[^"]*border-dashed[^"]*"[^>]*aria-describedby="drawer-checkout-reason"[^>]*aria-disabled="true"/,
+    );
+    expect(html).not.toMatch(
+      /<button[^>]*disabled=""[^>]*aria-describedby="drawer-checkout-reason"/,
+    );
+    expect(html).toMatch(
+      /<p class="[^"]*text-danger[ "]><span id="drawer-checkout-reason">Change 2 items to continue\.<\/span><button/,
+    );
+    expect(html).toContain('id="drawer-line-over"');
+    const [goFirst] = findElements(
+      <CartDrawerView {...props(ready(cart))} />,
+      (element) =>
+        element.type === "button" && element.props.children === t("cart.checkout.firstLine"),
+      [CartDrawerView, DrawerQuantityBlockReason],
+    );
+    expect(goFirst).toBeDefined();
+    const focus = vi.fn();
+    const scrollIntoView = vi.fn();
+    const decrease = { focus };
+    const item = {
+      scrollIntoView,
+      querySelector: (selector: string) => (selector === '[role="group"] button' ? decrease : null),
+    };
+    const getElementById = vi.fn(() => item);
+    vi.stubGlobal("document", { getElementById });
+    try {
+      (goFirst?.props.onClick as () => void)();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(getElementById).toHaveBeenCalledWith("drawer-line-over");
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+  it("says the order limit under a stepper that reached it, linked from the stepper group (Q5)", () => {
+    const cart = cartOf([cartLine("at", { quantity: 2, maxOrderQuantity: 2 })]);
+    const html = renderToStaticMarkup(<CartDrawerView {...props(ready(cart))} />);
+    expect(html).toMatch(/role="group"[^>]*aria-describedby="drawer-line-at-limit"/);
+    expect(html).toContain(
+      '<p id="drawer-line-at-limit" class="text-sm text-muted-foreground">At most 2 per order.</p>',
+    );
+  });
+  it("marks stock that blocks the purchase red and keeps low stock amber (colour review C2)", () => {
+    const cart = cartOf([
+      cartLine("short", { insufficientStock: true, maxQuantity: 1, quantity: 3 }),
+      cartLine("low", { availability: "low_stock" }),
+    ]);
+    const html = renderToStaticMarkup(<CartDrawerView {...props(ready(cart))} />);
+    expect(html).toMatch(
+      new RegExp(
+        `text-danger gap-1"><svg[^>]*>(?:(?!</svg>).)*</svg>${t("cart.stock.badge")}</span>`,
+        "s",
+      ),
+    );
+    expect(html).toContain(`text-warning">${t("availability.low_stock")}</span>`);
+  });
+
   it("shows the shared badge and detail rows", () => {
     const previous = { amount: 1500, currency: "UAH" };
     const current = { amount: 1900, currency: "UAH" };
@@ -246,9 +319,12 @@ describe("CartDrawerView", () => {
         current: formatMoney(current, 2, "en"),
       }),
     );
-    expect(html).toContain(`text-danger">${t("cart.notice.unavailable")}</span>`);
+    // Blocking problems: outlined danger with a glyph (colour review C2); a changed price stays amber.
+    const blocking = (text: string) =>
+      new RegExp(`text-danger gap-1"><svg[^>]*>(?:(?!</svg>).)*</svg>${text}</span>`, "s");
+    expect(html).toMatch(blocking(t("cart.notice.unavailable")));
     expect(html).toContain(t("cart.notice.unavailable.hint"));
-    expect(html).toContain(`text-warning">${t("availability.out_of_stock")}</span>`);
+    expect(html).toMatch(blocking(t("availability.out_of_stock")));
     expect(html).toContain(t("cart.notice.outOfStock.hint"));
     expect(html).toContain('aria-live="polite" aria-atomic="true" class="empty:-mt-2"');
   });

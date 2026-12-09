@@ -275,3 +275,31 @@ test("adds a courier destination served outside the checkout fallback without pu
   });
   await expect(addressRow(page, "Warszawa")).toBeVisible();
 });
+
+test("My addresses has the account back link, and on a phone its tab is scrolled into view", async ({
+  page,
+  shopper,
+}, testInfo) => {
+  await shopper.register(uniqueEmail(testInfo, "addresses-back"), PASSWORD);
+  await openAddresses(page);
+  const back = page
+    .getByRole("main")
+    .getByRole("link", { name: "Back to my account", exact: true });
+  await expect(back).toHaveAttribute("href", "/en/account");
+
+  // Storefront UX plan 2026-12-09, Q9: at 375 px the 4th tab starts off screen unless the row scrolls to it.
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const [path, name] of [
+    ["/en/account/addresses", "My addresses"],
+    ["/en/account/data", "Privacy and data"],
+  ] as const) {
+    await page.goto(path);
+    await waitForHydration(page);
+    const tab = page
+      .getByRole("navigation", { name: "Account sections" })
+      .getByRole("link", { name, exact: true });
+    await expect(tab).toHaveAttribute("aria-current", "page");
+    await expect(tab).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+});

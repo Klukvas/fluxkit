@@ -8,8 +8,9 @@ export interface AlertProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"
   title?: ReactNode;
 }
 
+/** `info` is neutral ink (colour review C3): the brand colour read as an error in one palette and as success in another. */
 const variantClasses: Record<AlertVariant, string> = {
-  info: "border-primary",
+  info: "border-foreground",
   success: "border-success",
   warning: "border-warning",
   danger: "border-danger",

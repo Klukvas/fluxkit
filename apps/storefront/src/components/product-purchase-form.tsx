@@ -7,8 +7,8 @@ import {
   type Translator,
 } from "@fluxkit/ui";
 import Link from "next/link";
-import type { FormEvent, Ref } from "react";
-import { MIN_LINE_QUANTITY, type addRoom } from "../lib/add-to-cart";
+import type { FormEvent, ReactNode, Ref } from "react";
+import { MIN_LINE_QUANTITY, type QuantityNote } from "../lib/add-to-cart";
 import { localizedHref } from "../lib/locale-path";
 import {
   chosenValue,
@@ -30,6 +30,8 @@ export type AddStatus =
 export const LIMIT_NOTE_ID = "product-quantity-limit";
 /** The quiet "at most N per order" hint of a variant with its own order limit; the quantity field names it. */
 export const ORDER_LIMIT_HINT_ID = "product-quantity-order-limit";
+/** "Only N available" at the stock bound (owner's Q3); the quantity field names it. */
+export const STOCK_HINT_ID = "product-quantity-stock";
 
 interface Props {
   product: Pick<ProductDetail, "id" | "title" | "options" | "variants" | "price" | "availability">;
@@ -47,9 +49,8 @@ interface Props {
   ready: boolean;
   soldOut: boolean;
   inCart: number;
-  stock: ReturnType<typeof addRoom>["stock"];
-  /** The line's limit: the variant's own order limit, else 999 (`effectiveLineLimit`). */
-  limit: number;
+  /** What the quantity field needs to say (`quantityNote`), `null` for nothing. */
+  hint: QuantityNote | null;
   /** The variant's own order limit (ADR 0072), `null` without one: the hint under the stepper shows it. */
   orderLimit: number | null;
   status: AddStatus;
@@ -77,8 +78,7 @@ export function ProductPurchaseForm({
   ready,
   soldOut,
   inCart,
-  stock,
-  limit,
+  hint,
   orderLimit,
   status,
   formRef,
@@ -154,8 +154,8 @@ export function ProductPurchaseForm({
             max={Math.max(MIN_LINE_QUANTITY, room)}
             value={shownQuantity}
             onChange={onQuantity}
-            disabled={pending || atLimit}
-            describedBy={orderLimit === null ? undefined : ORDER_LIMIT_HINT_ID}
+            disabled={pending || atLimit || soldOut}
+            describedBy={describedBy(orderLimit, hint)}
           />
           {/* Full width and 48 px on phones (review N8). While adding it stays enabled for the focus (`aria-disabled`,
                     review A1): a disabled button drops the keyboard focus to the page body; `submit` ignores a repeat. */}
@@ -167,9 +167,11 @@ export function ProductPurchaseForm({
             ref={addButtonRef}
             type="submit"
             disabled={!ready}
+            // Colour review C1: sold out or nothing more fits is "unavailable" (dashed, full opacity); only busy fades.
+            unavailable={!purchasable}
             aria-disabled={!purchasable || !ready || pending}
             data-ready={ready ? undefined : "false"}
-            className="min-h-12 w-full aria-disabled:opacity-50 aria-disabled:hover:bg-primary sm:min-h-11 sm:w-auto lg:min-h-12 lg:flex-1"
+            className="min-h-12 w-full aria-busy:opacity-50 aria-busy:hover:bg-primary sm:min-h-11 sm:w-auto lg:min-h-12 lg:flex-1"
             aria-describedby={
               atLimit ? `product-availability ${LIMIT_NOTE_ID}` : "product-availability"
             }
@@ -183,43 +185,13 @@ export function ProductPurchaseForm({
         <noscript>
           <p className="text-sm text-muted-foreground">{t("productReady.noScript")}</p>
         </noscript>
-        {atLimit && stock !== null ? (
-          <p id={LIMIT_NOTE_ID} className="flex flex-wrap gap-x-2 text-sm text-foreground">
-            <span>
-              {/* No count, or 0 (a default location without stock): "more than the shop has", never "only 0". */}
-              {stock.available === null || stock.available === 0
-                ? t("product.quantity.stockShort", { count: inCart })
-                : t.plural("product.quantity.stockLimit", stock.available, {
-                    inCart,
-                  })}
-            </span>
-            <Link
-              href={localizedHref(locale, "/cart")}
-              className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
-            >
-              {t("product.viewCart")}
-            </Link>
-          </p>
-        ) : atLimit && inCart > limit ? (
-          // The shop lowered the limit after the add: only lowering the line in the cart helps.
-          <p id={LIMIT_NOTE_ID} className="flex flex-wrap gap-x-2 text-sm text-foreground">
-            <span>{t("cart.limit.exceeded", { count: limit })}</span>
-            <Link
-              href={localizedHref(locale, "/cart")}
-              className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
-            >
-              {t("product.viewCart")}
-            </Link>
-          </p>
-        ) : atLimit ? (
-          <p id={LIMIT_NOTE_ID} className="text-sm text-foreground">
-            {t("product.quantity.atLimit", {
-              count: inCart,
-              max: limit,
-              room: 0,
-            })}
-          </p>
-        ) : inCart > 0 ? (
+        {/* Always mounted and polite (review Q14): a note that appears after an add, or as the field reaches the stock, is read. */}
+        {/* Not `hidden` while empty (a region outside the accessibility tree may not be read when it fills): the margin only
+            cancels the column gap. */}
+        <div aria-live="polite" aria-atomic="true" className="empty:-mt-2">
+          {hint === null ? null : <QuantityNoteText note={hint} t={t} locale={locale} />}
+        </div>
+        {hint === null && inCart > 0 ? (
           <p className="text-sm text-muted-foreground">
             {t("product.quantity.inCart", { count: inCart })}
           </p>
@@ -234,4 +206,84 @@ export function ProductPurchaseForm({
       </div>
     </form>
   );
+}
+
+function describedBy(orderLimit: number | null, note: QuantityNote | null): string | undefined {
+  const ids = [
+    orderLimit === null ? null : ORDER_LIMIT_HINT_ID,
+    note?.kind === "stockOnly" ? STOCK_HINT_ID : null,
+  ].filter((id) => id !== null);
+  return ids.length === 0 ? undefined : ids.join(" ");
+}
+
+function CartLink({ t, locale }: { t: Translator; locale: Locale }) {
+  return (
+    <Link
+      href={localizedHref(locale, "/cart")}
+      className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+    >
+      {t("product.viewCart")}
+    </Link>
+  );
+}
+
+/** One note's words; every "nothing more fits" note carries `LIMIT_NOTE_ID`, which the add button names. */
+function QuantityNoteText({
+  note,
+  t,
+  locale,
+}: {
+  note: QuantityNote;
+  t: Translator;
+  locale: Locale;
+}): ReactNode {
+  switch (note.kind) {
+    case "stockOnly":
+      return (
+        <p id={STOCK_HINT_ID} className="text-sm text-muted-foreground">
+          {note.inCart === 0
+            ? t("product.quantity.stockOnly", { count: note.available })
+            : t("product.quantity.stockOnlyInCart", { count: note.available, inCart: note.inCart })}
+        </p>
+      );
+    case "cartShort":
+      return (
+        <p id={LIMIT_NOTE_ID} className="flex flex-wrap gap-x-2 text-sm text-foreground">
+          <span>
+            {/* No count, or 0 (a default location without stock): "more than the shop has", never "only 0". */}
+            {note.available === null || note.available === 0
+              ? t("product.quantity.stockShort", { count: note.inCart })
+              : t.plural("product.quantity.stockLimit", note.available, { inCart: note.inCart })}
+          </span>
+          <CartLink t={t} locale={locale} />
+        </p>
+      );
+    case "overLimit":
+      // The shop lowered the limit after the add: only lowering the line in the cart helps.
+      return (
+        <p id={LIMIT_NOTE_ID} className="flex flex-wrap gap-x-2 text-sm text-foreground">
+          <span>{t("cart.limit.exceeded", { count: note.limit })}</span>
+          <CartLink t={t} locale={locale} />
+        </p>
+      );
+    case "stockAll":
+      return (
+        <p id={LIMIT_NOTE_ID} className="flex flex-wrap gap-x-2 text-sm text-foreground">
+          <span>{t("product.quantity.stockAll", { count: note.inCart })}</span>
+          <CartLink t={t} locale={locale} />
+        </p>
+      );
+    case "stockNone":
+      return (
+        <p id={LIMIT_NOTE_ID} className="text-sm text-foreground">
+          {t("product.quantity.stockNone")}
+        </p>
+      );
+    case "atLimit":
+      return (
+        <p id={LIMIT_NOTE_ID} className="text-sm text-foreground">
+          {t("product.quantity.atLimit", { count: note.inCart, max: note.limit, room: 0 })}
+        </p>
+      );
+  }
 }

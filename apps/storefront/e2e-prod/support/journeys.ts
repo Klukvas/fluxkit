@@ -145,6 +145,7 @@ export async function completeCheckout(
   identity: Identity,
   locale: Locale,
   enterCheckout: () => Promise<unknown> = () => page.goto(`/${locale}/checkout`),
+  requiredPayment?: "monobank",
 ): Promise<void> {
   let observedMethods: Response | undefined;
   const isMethods = (response: Response) =>
@@ -199,7 +200,10 @@ export async function completeCheckout(
         observedMethods ?? (await page.waitForResponse(isMethods, { timeout: 15_000 }));
       expect(answer.status(), "Checkout payment method discovery").toBe(200);
       const methods = (await answer.json()) as PaymentMethods;
-      const method = choosePayment(methods.methods);
+      const method = requiredPayment
+        ? methods.methods.find((entry) => entry.code === requiredPayment && entry.kind === "online")
+        : choosePayment(methods.methods);
+      if (!method) throw new Error("Monobank is not offered; no order was placed.");
       const radio = page.getByRole("radio", {
         name: message(locale, method.labelKey),
         exact: true,

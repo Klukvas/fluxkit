@@ -133,14 +133,14 @@ test("999 of a variant with 22: the cart names the 22, blocks its checkout link,
 
   // The checkout, opened directly: the warning comes BEFORE the form, with a link to the line in the cart.
   await page.goto("/en/checkout");
-  // A warning is a polite status message (`Alert`), not an interruption.
-  const warning = page.getByRole("status").filter({ hasText: "Not enough stock" });
+  // Lines that must change before the order are a danger alert (colour review C2, UX plan 2026-12-09 lane A4).
+  const warning = page.getByRole("alert").filter({ hasText: "Not enough stock" });
   await expect(warning).toBeVisible();
   await expect(
     warning.getByText("Only 22 available. Lower the quantity to 22 or remove the item."),
   ).toBeVisible();
   const above = await page.evaluate(() => {
-    const alert = [...document.querySelectorAll("[role=status]")].find((node) =>
+    const alert = [...document.querySelectorAll("[role=alert]")].find((node) =>
       node.textContent?.includes("Not enough stock"),
     );
     // The checkout form (the header's search box is a form too).
@@ -154,9 +154,12 @@ test("999 of a variant with 22: the cart names the 22, blocks its checkout link,
     );
   });
   expect(above).toBe(true);
-  await expect(page.getByRole("button", { name: "Place the order" })).toHaveAttribute(
-    "aria-describedby",
-    "checkout-stock-warning",
+  // Owner's Q2: the submit is unavailable (focusable, aria-disabled) and says why, with the way back to the cart.
+  const place = page.getByRole("button", { name: "Place the order" });
+  await expect(place).toHaveAttribute("aria-disabled", "true");
+  await expect(place).not.toHaveAttribute("disabled");
+  await expect(place).toHaveAccessibleDescription(
+    "Change the items in your cart first. Go to the cart",
   );
   await warning.getByRole("link", { name: /^Demo T-shirt/ }).click();
   await expect(page).toHaveURL(/\/en\/cart#cart-line-/);

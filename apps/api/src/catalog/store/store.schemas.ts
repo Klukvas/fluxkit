@@ -233,6 +233,10 @@ export const storeProductDetailSchema = z.object({
         description:
           "Most units of this variant one order may hold (ADR 0072); `null` when the variant has no own limit (a cart line still holds at most 999).",
       }),
+      orderableQuantity: z.number().int().min(0).max(MAX_LINE_QUANTITY).nullable().meta({
+        description:
+          "Units that can be ordered now when stock is low or gone (additive 2026-12-09): the default location's reservable count, capped by `maxOrderQuantity`, the same rule as a short cart line's `maxQuantity`; `null` when stock is above the low-stock threshold, untracked or backordered. A hint: the checkout stays the judge.",
+      }),
     }),
   ),
   price: priceRangeSchema,

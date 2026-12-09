@@ -43,7 +43,9 @@ import {
   isCartBusy,
   isLineBusy,
   lineFlags,
+  lineLimitHint,
   lineName,
+  lineToFocusAfterRemoval,
   quantityProblems,
   quantityStepperMax,
 } from "../lib/cart-model";
@@ -64,6 +66,7 @@ import {
 } from "../lib/quantity-autosave";
 import { useI18n } from "./i18n-provider";
 import { useCart } from "./session-provider";
+import { CartLineLimitHint } from "./cart-line-limit-hint";
 import { CartLineNotices } from "./cart-line-notices";
 import { CartLineSkeleton } from "./cart-line-skeleton";
 import { CartUndoNotices, useCartUndoNotices } from "./cart-undo-notices";
@@ -130,6 +133,7 @@ export function LineQuantityView({
   onChange,
   max = MAX_LINE_QUANTITY,
   stepMax = max,
+  limitHint = null,
 }: {
   title: string;
   variantId: string;
@@ -148,7 +152,10 @@ export function LineQuantityView({
    * PR 215).
    */
   stepMax?: number;
+  /** The order limit the stepper has reached (`lineLimitHint`): said under it and linked from the field. */
+  limitHint?: number | null;
 }) {
+  const limitHintId = `cart-line-${variantId}-limit`;
   return (
     <div className="flex flex-col gap-1" aria-busy={autosave.pending}>
       <div className="flex flex-col gap-1">
@@ -162,7 +169,9 @@ export function LineQuantityView({
           value={quantity}
           onChange={onChange}
           disabled={disabled}
+          describedBy={limitHint === null ? undefined : limitHintId}
         />
+        <CartLineLimitHint id={limitHintId} limit={limitHint} t={t} />
         {/* A reserved line, so the row does not move when the text appears. */}
         <span className="min-h-5 text-sm text-muted-foreground">
           {autosave.pending ? t("cart.line.saving") : ""}
@@ -205,6 +214,7 @@ function LineQuantity({
     () => idleAutosave,
   );
   const { variantId } = line;
+  const quantity = state.draft ?? line.quantity;
   useEffect(() => {
     // Made in the effect (not in render), so React's strict double mount gets a fresh one after the first is disposed.
     const created = createQuantityAutosave({
@@ -224,13 +234,14 @@ function LineQuantity({
     <LineQuantityView
       title={line.title}
       variantId={variantId}
-      quantity={state.draft ?? line.quantity}
+      quantity={quantity}
       autosave={state}
       disabled={disabled || autosave === null}
       t={t}
       onChange={(quantity) => autosave?.change(quantity)}
       max={effectiveLineLimit(line.maxOrderQuantity)}
       stepMax={quantityStepperMax(line)}
+      limitHint={lineLimitHint(line, quantity)}
     />
   );
 }
@@ -583,9 +594,10 @@ export function CartPageView({
                 </Link>
               ) : (
                 <>
+                  {/* Unavailable, not disabled (colour review C1): it stays focusable with its reason, and does nothing. */}
                   <Button
                     className="self-start max-md:self-stretch"
-                    disabled
+                    unavailable
                     aria-describedby={CHECKOUT_REASON_ID}
                   >
                     {t("cart.checkout")}
@@ -594,7 +606,7 @@ export function CartPageView({
                     <p
                       id={CHECKOUT_REASON_ID}
                       tabIndex={-1}
-                      className={`flex flex-wrap items-center gap-x-2 text-sm text-foreground ${focusRing}`}
+                      className={`flex flex-wrap items-center gap-x-2 text-sm text-danger ${focusRing}`}
                     >
                       <span>{t.plural("cart.checkout.stockBlockedShort", problems.length)}</span>
                       {problems.slice(0, 1).map(({ line }) => (
@@ -611,7 +623,7 @@ export function CartPageView({
                     <p
                       id={CHECKOUT_REASON_ID}
                       tabIndex={-1}
-                      className={`text-sm text-muted-foreground ${focusRing}`}
+                      className={`text-sm text-danger ${focusRing}`}
                     >
                       {t("cart.checkout.blocked")}
                     </p>
@@ -693,18 +705,26 @@ export function CartPage({
       localRemovals.current.clear();
       return;
     }
-    const remaining = new Set(after.lines.map((line) => line.variantId));
-    let removedHere = false;
-    for (const line of before?.lines ?? []) {
-      if (!remaining.has(line.variantId) && localRemovals.current.delete(line.variantId)) {
-        removedHere = true;
+    const beforeIds = before?.lines.map((line) => line.variantId) ?? [];
+    const afterIds = after.lines.map((line) => line.variantId);
+    const remaining = new Set(afterIds);
+    let removedHere: string | null = null;
+    for (const variantId of beforeIds) {
+      if (!remaining.has(variantId) && localRemovals.current.delete(variantId)) {
+        removedHere = variantId;
       }
     }
-    const focusLost = isFocusLost(document.querySelector("[data-cart-page]"));
-    if (
-      focusCartHeading(before?.lines.length ?? null, after.lines.length, focusLost, removedHere)
-    ) {
+    if (removedHere === null) return;
+    const page = document.querySelector("[data-cart-page]");
+    const focusLost = isFocusLost(page);
+    if (focusCartHeading(before?.lines.length ?? null, after.lines.length, focusLost, true)) {
       document.getElementById(CART_HEADING_ID)?.focus();
+      return;
+    }
+    // Lines remain: the focus goes on from the line that took the removed one's place (review Q8b), not the page body.
+    const next = focusLost ? lineToFocusAfterRemoval(beforeIds, afterIds, removedHere) : null;
+    if (next !== null) {
+      page?.querySelector<HTMLElement>(`[data-cart-undo-line="${CSS.escape(next)}"]`)?.focus();
     }
   }, [state.cart]);
 

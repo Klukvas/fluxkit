@@ -48,6 +48,7 @@
   "notFound.title": "Сторінку не знайдено",
   "notFound.description": "Такої сторінки немає або її було переміщено.",
   "notFound.home": "На головну",
+  "notFound.catalog": "Перейти до каталогу",
   "breadcrumbs.label": "Навігаційний ланцюжок",
   "breadcrumbs.home": "Головна",
   "seo.pageTitle": "{title} — {site}",

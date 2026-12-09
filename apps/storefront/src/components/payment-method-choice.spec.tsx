@@ -56,6 +56,19 @@ describe("checkout payment chooser", () => {
       ),
     ).toContain("§checkout.payment.note<");
   });
+  it("loads in the shape of the answer: two 44 px option rows and a note line in one status region", () => {
+    const loading = html({ ...initialPaymentMethodsState, pending: true });
+    const placeholders = [...loading.matchAll(/<div aria-hidden="true" class="([^"]*)"/g)].map(
+      (match) => (match[1] as string).split(/\s+/).filter((name) => /^[hw]-/.test(name)),
+    );
+    expect(placeholders).toEqual([
+      ["h-11", "w-full"],
+      ["h-11", "w-full"],
+      ["h-4", "w-2/3"],
+    ]);
+    expect(loading.match(/role="status"/g)).toHaveLength(1);
+    expect(loading).toContain("§payment.method.loading");
+  });
   it("free orders keep manual wording without an online promise", () => {
     const result = html(
       state([], {
@@ -111,6 +124,14 @@ describe("checkout payment chooser", () => {
     ).toBe(true);
     (inputs[1]?.props.onChange as () => void)();
     expect(onSelect).toHaveBeenCalledExactlyOnceWith("liqpay");
+    // Each method is an outlined 44 px card, primary when chosen, like the delivery methods (UX plan 2026-12-09, lane D).
+    const labels = markup.match(/<label class="[^"]*"/g) ?? [];
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      expect(label).toContain("border-2 border-foreground");
+      expect(label).toContain("has-checked:border-primary");
+      expect(label).toContain("min-h-11");
+    }
   });
   it.each(["en", "uk"] as const)(
     "names providers in %s, keeps fake test-only, and never exposes unknown codes or label keys",
