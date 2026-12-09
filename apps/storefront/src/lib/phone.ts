@@ -535,3 +535,8 @@ export function phoneFieldDisplay(fieldText: string, country: CountryCode): stri
   if (fieldText === "" || fieldText.startsWith("+")) return fieldText;
   return `+${getCountryCallingCode(country)} ${fieldText}`;
 }
+
+/** A stored phone (order contact, account) shown the way the checkout summary shows the same number. */
+export function storedPhoneDisplay(stored: string, country: CountryCode): string {
+  return phoneFieldDisplay(phoneFieldText(stored, country), country);
+}

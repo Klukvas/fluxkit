@@ -264,6 +264,28 @@ describe("cartPageHandlers", () => {
     expect(calls.map(({ method }) => method)).toEqual(["DELETE", "GET", "POST"]);
   });
 
+  it("restores an over-limit line at its order limit, the most the add accepts (review Q13)", async () => {
+    const { calls, remove, store } = setup();
+    store.applyCart(cartOf([cartLine("v1", { quantity: 5, maxOrderQuantity: 2 })]));
+    const { restore } = await remove();
+    const restored = restore();
+    calls[1]?.answer(json(emptyCart));
+    await settle();
+    expect(calls[2]).toMatchObject({ method: "POST", body: { variantId: "v1", quantity: 2 } });
+    calls[2]?.answer(json(cartOf([cartLine("v1", { quantity: 2, maxOrderQuantity: 2 })])));
+    await expect(restored).resolves.toBe(true);
+  });
+
+  it("restores a line under its limit with its own quantity", async () => {
+    const { calls, remove, store } = setup();
+    store.applyCart(cartOf([cartLine("v1", { quantity: 2, maxOrderQuantity: 3 })]));
+    const { restore } = await remove();
+    void restore();
+    calls[1]?.answer(json(emptyCart));
+    await settle();
+    expect(calls[2]).toMatchObject({ method: "POST", body: { variantId: "v1", quantity: 2 } });
+  });
+
   it("does not add to a variant the shopper has already re-added", async () => {
     const { calls, remove, store } = setup();
     const { restore } = await remove();

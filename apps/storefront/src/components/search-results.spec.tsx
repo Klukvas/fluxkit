@@ -306,7 +306,10 @@ describe("results page markup", () => {
     const [labelId, currentId] = (/aria-labelledby="([^" ]+) ([^"]+)"/.exec(summary) ?? []).slice(
       1,
     );
-    expect(html).toContain(`<span id="${labelId ?? "missing"}">§search.sort.label</span>`);
+    // Visible from lg only; below it the label still names the summary (UX plan 2026-12-09, lane D).
+    expect(html).toContain(
+      `<span id="${labelId ?? "missing"}" class="max-lg:sr-only">§search.sort.label</span>`,
+    );
     expect(summary).toContain(`id="${currentId ?? "missing"}"`);
     expect(summary).toContain("§search.sort.relevance");
     expect(summary).toMatch(/<svg[^>]*aria-hidden="true"/);

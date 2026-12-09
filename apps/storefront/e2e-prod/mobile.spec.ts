@@ -1,4 +1,10 @@
-import { type BrowserContext, type FullConfig, type Locator, type Page } from "@playwright/test";
+import {
+  devices,
+  type BrowserContext,
+  type FullConfig,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { expect, it, vi } from "vitest";
 import printBudget, { batches, desktopBatches, mobileAreas, mobileBatches } from "./budget.ts";
 import { mobileDevices } from "./support/mobile-projects.ts";
@@ -85,6 +91,38 @@ it("pins both mobile engine descriptors including UA and DPR", () => {
   expect(mobileDevices.android?.userAgent).toMatch(/Android.*Chrome.*Mobile/);
 });
 
+it("selects exactly one private Pixel 7 admin shell without desktop or iOS expansion", async () => {
+  vi.stubEnv("PROD_SMOKE_BASE_URL", "https://smoke.invalid");
+  vi.stubEnv("PROD_SMOKE_EMAIL_TEMPLATE", "qa+{tag}@example.com");
+  try {
+    const { default: config } = await import("./playwright.config.ts");
+    const projects = config.projects?.filter(
+      (project) => project.testMatch === "admin-mobile.prod.ts",
+    );
+    expect(projects).toHaveLength(1);
+    expect(projects?.[0]).toMatchObject({
+      name: "mobile-android-admin-shell",
+      use: {
+        ...devices["Pixel 7"],
+        browserName: "chromium",
+        trace: "off",
+        screenshot: "off",
+        video: "off",
+      },
+    });
+    expect(batches["mobile-android-admin-shell"]).toMatchObject({
+      file: "admin-mobile.prod.ts",
+      registrations: 0,
+      login: 0,
+      checkout: 0,
+      orders: 0,
+      invoices: 0,
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("configures actual device projects with the requested engine and mobile options", async () => {
   vi.stubEnv("PROD_SMOKE_BASE_URL", "https://smoke.invalid");
   vi.stubEnv("PROD_SMOKE_EMAIL_TEMPLATE", "qa+{tag}@example.com");
@@ -133,6 +171,13 @@ it("reports unpaid orders only for guest/customer placement units without changi
     "mobile-ios-checkout-customer",
     "mobile-android-checkout-guest",
     "mobile-android-checkout-customer",
+    "payment",
+    "desktop-safari-payment",
+    "mobile-ios-payment",
+    "mobile-android-payment",
+    "payment-operator",
+    "admin-cod",
+    "desktop-safari-admin-cod",
   ];
   for (const [name, budget] of Object.entries(batches)) {
     expect(budget.orders, name).toBe(placement.includes(name) ? 1 : 0);
@@ -142,13 +187,14 @@ it("reports unpaid orders only for guest/customer placement units without changi
 
 it.each([
   ["catalog", 0],
-  ["mobile-ios-account-profile", 0],
+  ["mobile-ios-public-pages", 0],
   ["mobile-android-checkout-guest", 1],
-  ["checkout-customer", 1],
+  ["checkout-guest", 1],
   ["desktop-safari-checkout-guest", 1],
-  ["desktop-safari-checkout-customer", 1],
-  ["desktop-safari-account-profile", 0],
+  ["desktop-safari-admin-cod", 1],
+  ["desktop-safari-public-pages", 0],
 ] as const)("prints the conservative unpaid-order budget for %s", (name, orders) => {
+  vi.stubEnv("PROD_SMOKE_EMAIL_TEMPLATE", "qa+{tag}@example.com");
   const originalArgv = process.argv;
   const originalRunId = process.env["FLUXKIT_SMOKE_INTERNAL_RUN_ID"];
   const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -156,17 +202,21 @@ it.each([
   try {
     printBudget({
       workers: 1,
-      projects: [{ retries: 0, repeatEach: 1 }],
+      maxFailures: name.includes("admin-") ? 1 : 0,
+      projects: [
+        { name, retries: 0, repeatEach: 1, use: { trace: "off", screenshot: "off", video: "off" } },
+      ],
       reporter: [[new URL("reporter.ts", import.meta.url).pathname]],
       metadata: {},
     } as unknown as FullConfig);
     expect(stdout.mock.calls.flat().join("")).toContain(
-      `; <=${String(orders)} unpaid order; cleanup included.`,
+      `; <=${String(orders)} owned order; <=0 invoice; cleanup included.`,
     );
   } finally {
     process.argv = originalArgv;
     if (originalRunId === undefined) delete process.env["FLUXKIT_SMOKE_INTERNAL_RUN_ID"];
     else process.env["FLUXKIT_SMOKE_INTERNAL_RUN_ID"] = originalRunId;
     stdout.mockRestore();
+    vi.unstubAllEnvs();
   }
 });

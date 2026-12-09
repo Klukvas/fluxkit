@@ -50,7 +50,7 @@ export function CheckoutAddressFields(props: CheckoutAddressFieldsProps) {
   return (
     <fieldset className="flex flex-col gap-4">
       <legend className={`${textStyles.sectionTitle} mb-2`}>
-        <h2>{t("checkout.address.title")}</h2>
+        <h3>{t("checkout.address.title")}</h3>
       </legend>
       <Field
         id={ids[COUNTRY_FIELD] as string}

@@ -23,7 +23,7 @@ describe("Button sizes and hover", () => {
 
   it("changes on hover only while enabled, and never animates its colours", () => {
     const classes = String(first(render(<Button>Go</Button>), "button").attributes.class);
-    expect(classes).toContain("enabled:hover:bg-primary/90");
+    expect(classes).toContain("enabled:hover:bg-primary-hover");
     // A colour transition also animates the outline colour: the focus ring would fade in from the text colour (found by the
     // e2e focus check), so the kit has none on controls.
     expect(classes).not.toMatch(/\btransition/);

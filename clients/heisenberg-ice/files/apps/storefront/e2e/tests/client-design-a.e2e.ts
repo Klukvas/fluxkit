@@ -148,7 +148,7 @@ test("the product page: a sticky summary on the right, the discount, the SKU in 
   // The trust bar right under the purchase form.
   const trust = summary.getByRole("list", { name: "About your purchase" });
   await expect(trust.getByRole("listitem")).toHaveText([
-    "City courier or pickup · Nova Post across Ukraine",
+    "Delivery in the city and across Ukraine",
     "Secure payment",
     "Easy to contact us",
   ]);
@@ -350,7 +350,9 @@ async function resolvedColor(page: Page, token: string): Promise<string> {
   }, token);
 }
 
-test("the chosen option keeps its primary border under the mouse (review m1)", async ({ page }) => {
+test("the chosen option keeps its ink fill and border under the mouse (review m1; ink since colour review C7)", async ({
+  page,
+}) => {
   await page.goto("/en/p/demo-t-shirt?opt.color=black&opt.size=m");
   await waitForHydration(page);
   const chosen = page
@@ -361,10 +363,13 @@ test("the chosen option keeps its primary border under the mouse (review m1)", a
     .getByText("S", { exact: true });
   const border = (locator: Locator) =>
     locator.evaluate((element) => getComputedStyle(element).borderTopColor);
-  const primary = await resolvedColor(page, "--fk-color-primary");
   const foreground = await resolvedColor(page, "--fk-color-foreground");
   await chosen.hover();
-  expect(await border(chosen)).toBe(primary);
+  // Selected is an ink fill, not the green action colour.
+  expect(await border(chosen)).toBe(foreground);
+  expect(await chosen.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(
+    foreground,
+  );
   // OptionPicker uses border-foreground, not the text-field border-input token.
   // Those tokens coincide upstream but are intentionally distinct in this fork.
   await other.hover();

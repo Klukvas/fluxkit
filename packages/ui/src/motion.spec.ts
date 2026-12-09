@@ -107,7 +107,8 @@ describe("motion stylesheet", () => {
     expect(track).toContain("background: var(--fk-color-border)");
     for (const pseudo of ["-webkit-progress-value", "-moz-progress-bar"]) {
       const fill = css.match(new RegExp(`\\.fk-progress::${pseudo}\\s*\\{([^}]+)\\}`))?.[1];
-      expect(fill).toContain("background: var(--fk-color-primary)");
+      // Progress toward a reward is positive: success, not the action colour (colour review C9).
+      expect(fill).toContain("background: var(--fk-color-success)");
       expect(fill).toContain(
         "transition: width var(--fk-motion-duration-base) var(--fk-motion-ease-spring)",
       );

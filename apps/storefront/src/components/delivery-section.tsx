@@ -1,6 +1,11 @@
 "use client";
 
-import type { ShippingCity, ShippingOption, ShippingPickupPoint } from "@fluxkit/api-client";
+import type {
+  ShippingCity,
+  ShippingOption,
+  ShippingPickupPoint,
+  StoreClient,
+} from "@fluxkit/api-client";
 import { Alert, Button, textStyles, type Locale, type Translator } from "@fluxkit/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { checkoutConfig } from "../config/checkout";
@@ -21,6 +26,7 @@ import { fieldMessage } from "./form-parts";
 import { LookupCombobox } from "./lookup-combobox";
 import { PopularCityChipsView, usePopularCityPicker } from "./popular-city-chips";
 import { useStoreClient } from "./session-provider";
+import { optionCard, optionRadio } from "./styles";
 
 /** The cities API needs at least two characters (`docs/api/shipping.md`). */
 export const CITY_MIN_CHARS = 2;
@@ -89,10 +95,7 @@ export function DeliverySectionView(props: DeliverySectionViewProps) {
           const available = isOrderable(option);
           const detailId = `${methodId}-${option.methodCode}-detail`;
           return (
-            <label
-              key={option.methodCode}
-              className="flex cursor-pointer gap-3 rounded-control border-2 border-foreground p-3 has-checked:border-primary has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
-            >
+            <label key={option.methodCode} className={optionCard}>
               <input
                 type="radio"
                 name={SHIPPING_METHOD_FIELD}
@@ -101,7 +104,7 @@ export function DeliverySectionView(props: DeliverySectionViewProps) {
                 disabled={!available}
                 aria-describedby={detailId}
                 onChange={() => props.onSelectMethod(option.methodCode)}
-                className="mt-1 size-5 shrink-0 accent-primary"
+                className={`mt-1 ${optionRadio}`}
               />
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="font-medium text-foreground">{option.title}</span>
@@ -272,6 +275,23 @@ export function PickupPointFields(props: PickupPointFieldsProps) {
   );
 }
 
+/**
+ * The point picker's search: one page of a city's points, narrowed by the typed text. The signal cancels a superseded search
+ * (UX plan 2026-12-09, lane D), as the city search does.
+ */
+export function pickupPointSearch(
+  client: Pick<StoreClient, "listShippingPickupPoints">,
+  providerCode: string,
+  cityRef: string,
+) {
+  return (query: string, signal: AbortSignal) =>
+    client.listShippingPickupPoints(providerCode, cityRef, {
+      limit: POINT_PAGE_SIZE,
+      signal,
+      ...(query === "" ? {} : { q: query.slice(0, POINT_QUERY_MAX) }),
+    });
+}
+
 function PointPicker(props: {
   t: Translator;
   providerCode: string;
@@ -289,11 +309,7 @@ function PointPicker(props: {
       // The API has no minimum for points, and branch numbers are short ("5"): any text narrows the list.
       minChars: 1,
       searchEmpty: true,
-      search: (query) =>
-        client.listShippingPickupPoints(providerCode, cityRef, {
-          limit: POINT_PAGE_SIZE,
-          ...(query === "" ? {} : { q: query.slice(0, POINT_QUERY_MAX) }),
-        }),
+      search: pickupPointSearch(client, providerCode, cityRef),
     }),
   );
   return (

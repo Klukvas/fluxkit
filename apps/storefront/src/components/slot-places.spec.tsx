@@ -227,11 +227,12 @@ describe("product-card.badges and product-card.actions", () => {
   it("keeps the availability badge where it is (top left, core) when the grid card has actions", () => {
     fill({ "product-card.actions": [Compare] });
     const html = renderCard("grid");
+    // Anchored top left; `right-5` only bounds its width (it wraps inside a 320 px card instead of leaving it).
     expect(html).toMatch(
-      /class="[^"]*pointer-events-none absolute top-5 left-5[^"]*">§availability\.low_stock/,
+      /class="[^"]*pointer-events-none absolute top-5 right-5 left-5 w-fit[^"]*">§availability\.low_stock/,
     );
     expect(html.indexOf("absolute right-2 bottom-2")).toBeLessThan(
-      html.indexOf("absolute top-5 left-5"),
+      html.indexOf("absolute top-5 right-5 left-5"),
     );
   });
 

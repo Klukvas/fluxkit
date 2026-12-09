@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { Page, Route } from "@playwright/test";
 import type { StoreApi } from "../support/api.ts";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { fillCheckoutForm, orderNumberOnPage, tabTo, waitForHydration } from "../support/flows.ts";
+import {
+  fillCheckoutForm,
+  orderNumberOnPage,
+  rowValue,
+  tabTo,
+  waitForHydration,
+} from "../support/flows.ts";
 import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 const FAKE_LABEL = "Test payment provider (test only)";
@@ -211,7 +217,7 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
       await page.goto(`/en/order/${order.number}#t=${order.accessToken}`);
       await orderNumberOnPage(page);
       await waitForHydration(page);
-      await expect(page.getByText(`Payment method: ${FAKE_LABEL}`, { exact: true })).toBeVisible();
+      await expect(rowValue(page.getByRole("main"), "Payment method")).toHaveText(FAKE_LABEL);
       await page.getByRole("button", { name: "Change payment method", exact: true }).click();
       const paymentId = randomUUID();
       // Browser-only evidence: no invoice is created and the safe provider URL is never followed.
@@ -255,7 +261,7 @@ test.describe("payment choice browser states (BROWSER-LEVEL STUBS of local API r
         .filter({ has: page.getByText(text, { exact: true }) });
       await expect(message).toBeFocused();
       const freshLabel = rule === "payment_method_stale" ? "Card via monobank" : FAKE_LABEL;
-      await expect(page.getByText(`Payment method: ${freshLabel}`, { exact: true })).toBeVisible();
+      await expect(rowValue(page.getByRole("main"), "Payment method")).toHaveText(freshLabel);
       if (attemptStatus !== null) {
         await expect(
           page.getByRole("button", { name: "Change payment method", exact: true }),

@@ -40,7 +40,7 @@ for (const width of [1280, 390]) {
     { tag: width === 390 ? ["@mobile"] : [] },
     async ({ page, smoke }) => {
       const locale = "en";
-      const identity = smoke.identity(`checkout-ui-${String(width)}`);
+      const identity = smoke.guestIdentity(`checkout-ui-${String(width)}`);
       await desktopViewport(page, { width, height: 800 });
       const selected = await openAvailableProduct(page, smoke.api, { locale });
       await addProductToCart(page, selected, locale);

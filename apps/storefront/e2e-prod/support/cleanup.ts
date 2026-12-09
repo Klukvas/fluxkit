@@ -1,3 +1,4 @@
+import type { Diagnostics } from "./diagnostics.ts";
 import { request, type APIRequestContext, type APIResponse } from "@playwright/test";
 import { SafeStoreApi, type RequestOptions } from "./api.ts";
 import { Ledger, object, type Identity, type RecordedOrder } from "./ledger.ts";
@@ -37,7 +38,9 @@ class CleanupApi {
   async ensureSession(identity: Identity): Promise<void> {
     const me = await this.fetch("session", "/store/account/me");
     if (me.status() === 200) {
-      const customer = object((await readObject(me))["customer"]);
+      const customer = object(
+        (await readObject(me, this.api.diagnostics, "GET", "/store/account/me"))["customer"],
+      );
       if (customer["email"] === identity.email) return;
     } else if (me.status() !== 401) {
       throw new CleanupFailure(`${this.label}: session check HTTP ${String(me.status())}.`);
@@ -51,10 +54,23 @@ class CleanupApi {
   }
 }
 
-async function readObject(response: APIResponse): Promise<Record<string, unknown>> {
+async function readObject(
+  response: APIResponse,
+  diagnostics?: Diagnostics,
+  method?: string,
+  url?: string,
+): Promise<Record<string, unknown>> {
   try {
     return object((await response.json()) as unknown);
-  } catch {
+  } catch (error) {
+    diagnostics?.record({
+      kind: "failure",
+      step: "fixture teardown",
+      method,
+      url,
+      status: response.status(),
+      error,
+    });
     throw new CleanupFailure("Cleanup received an invalid response; body withheld.");
   }
 }
@@ -78,10 +94,23 @@ export async function cancelOrder(
   baseURL: string,
   order: RecordedOrder,
   session?: APIRequestContext,
+  diagnostics?: Diagnostics,
 ): Promise<void> {
   const stored = ledger.orders.find((entry) => entry.id === order.id);
   if (!stored || stored.number !== order.number)
     throw new CleanupFailure("Refusing cancellation of an untracked order.");
+  if (stored.status === "paid-retained") return;
+  const payment = ledger.payments.find((entry) => entry.orderId === stored.id);
+  if (
+    payment &&
+    (payment.mode === "human" ||
+      ["creating", "uncertain", "processing", "paid"].includes(payment.state))
+  ) {
+    ledger.updatePayment({ residual: "operator_review_required" });
+    throw new CleanupFailure(
+      "Payment may still collect; no cancellation or retry attempted. Operator review required.",
+    );
+  }
   const intent = ledger.checkouts.find((entry) => entry.id === stored.id);
   const identity = ledger.accounts.find((entry) =>
     stored.access === "customer"
@@ -90,7 +119,7 @@ export async function cancelOrder(
   );
   await withContext(baseURL, session, async (context) => {
     const api = new CleanupApi(
-      new SafeStoreApi(context, baseURL, ledger),
+      new SafeStoreApi(context, baseURL, ledger, diagnostics),
       `order ${identity?.tag ?? "tracked"}`,
     );
     if (stored.access === "customer") {
@@ -110,7 +139,14 @@ export async function cancelOrder(
       );
       if (response.status() !== 200)
         throw new CleanupFailure(`Order lookup HTTP ${String(response.status())}.`);
-      return (await readObject(response))["status"];
+      return (
+        await readObject(
+          response,
+          diagnostics,
+          guest ? "POST" : "GET",
+          guest ? `${path}/lookup` : path,
+        )
+      )["status"];
     };
     const current = await read();
     if (current !== "cancelled") {
@@ -128,6 +164,8 @@ export async function cancelOrder(
         throw new CleanupFailure("Order cancellation was not confirmed.");
     }
     ledger.cancelled(stored.id);
+    if (payment)
+      ledger.updatePayment({ residual: "local_invalidation_job_pending_remote_confirmation" });
   });
 }
 
@@ -136,6 +174,7 @@ export async function cleanupAccount(
   baseURL: string,
   identity: Identity,
   session?: APIRequestContext,
+  diagnostics?: Diagnostics,
 ): Promise<void> {
   const account = ledger.accounts.find((entry) => entry.id === identity.id);
   if (!account) throw new CleanupFailure("Refusing erasure of an untracked account.");
@@ -157,7 +196,7 @@ export async function cleanupAccount(
   }
   await withContext(baseURL, session, async (context) => {
     const api = new CleanupApi(
-      new SafeStoreApi(context, baseURL, ledger),
+      new SafeStoreApi(context, baseURL, ledger, diagnostics),
       `account ${account.tag}`,
     );
     await api.ensureSession(account);
@@ -195,21 +234,25 @@ export async function cleanupLedger(
   ledger: Ledger,
   baseURL: string,
   session?: APIRequestContext,
+  diagnostics?: Diagnostics,
 ): Promise<void> {
   await withContext(baseURL, session, async (context) => {
     const failures: string[] = [];
     const recordFailure = (error: unknown) => {
+      diagnostics?.record({ kind: "failure", step: "fixture teardown", error });
       failures.push(
         error instanceof CleanupFailure || error instanceof RateLimitError
           ? error.message
           : "Cleanup operation failed; inspect the private ledger.",
       );
     };
-    for (const order of ledger.orders.filter((entry) => entry.status !== "cancelled")) {
-      await cancelOrder(ledger, baseURL, order, context).catch(recordFailure);
+    for (const order of ledger.orders.filter(
+      (entry) => !["cancelled", "paid-retained"].includes(entry.status),
+    )) {
+      await cancelOrder(ledger, baseURL, order, context, diagnostics).catch(recordFailure);
     }
     for (const account of ledger.accounts) {
-      await cleanupAccount(ledger, baseURL, account, context).catch(recordFailure);
+      await cleanupAccount(ledger, baseURL, account, context, diagnostics).catch(recordFailure);
     }
     if (failures.length)
       throw new CleanupFailure(`Production smoke cleanup incomplete. ${failures.join("\n")}`);

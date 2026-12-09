@@ -196,6 +196,7 @@ export const productDetail: Shape<ProductDetail> = {
           },
           availability,
           maxOrderQuantity: { nullable: "integer" },
+          orderableQuantity: { nullable: "integer" },
         },
       },
     },

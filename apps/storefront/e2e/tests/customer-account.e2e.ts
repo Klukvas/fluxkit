@@ -3,6 +3,7 @@ import {
   fillCheckoutForm,
   openAccountMenu,
   orderNumberOnPage,
+  rowValue,
   waitForHydration,
 } from "../support/flows.ts";
 import { stubUnavailablePayment } from "../support/payment-pages.ts";
@@ -96,9 +97,9 @@ test("a shopper registers with a guest cart, checks out as a customer and finds 
   await expect(page.getByText("Awaiting payment", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Cart.*0 items in the cart/ })).toBeVisible();
 
-  await expect(
-    page.getByText("Payment method: Test payment provider (test only)", { exact: true }),
-  ).toBeVisible();
+  await expect(rowValue(page.getByRole("main"), "Payment method")).toHaveText(
+    "Test payment provider (test only)",
+  );
   await page.getByRole("button", { name: "Change payment method", exact: true }).click();
   const methodChanged = page.waitForResponse(
     (response) =>
