@@ -3179,5 +3179,29 @@
     "selector": "filter.price-max",
     "property": "screenshot",
     "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-style",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-width",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-offset",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
   }
 ]

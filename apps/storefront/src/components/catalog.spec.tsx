@@ -511,7 +511,7 @@ describe("ProductPurchaseView", () => {
   it("outlines the active gallery thumbnail in ink, not only by its border colour (colour review C10)", () => {
     const html = view();
     expect(html).toMatch(
-      /aria-pressed="true"[^>]*class="[^"]*border-primary outline-2 outline-offset-2 outline-foreground[ "]/,
+      /aria-pressed="true"[^>]*class="[^"]*border-primary outline-2 -outline-offset-4 outline-foreground[ "]/,
     );
     expect(html).toMatch(/aria-pressed="false"[^>]*class="[^"]*border-border /);
   });
