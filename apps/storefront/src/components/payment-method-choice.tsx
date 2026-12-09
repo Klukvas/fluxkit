@@ -129,7 +129,10 @@ export function CheckoutPaymentView({
       ) : state.pending || (answer === null && state.failure === null) ? (
         <div role="status" className="flex flex-col gap-2">
           <p>{t("payment.method.loading")}</p>
-          <Skeleton className="h-12 w-full" />
+          {/* Shaped like the answer: two 44 px option rows and a note line. */}
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-4 w-2/3" />
         </div>
       ) : state.failure !== null ? (
         <Alert variant="danger">

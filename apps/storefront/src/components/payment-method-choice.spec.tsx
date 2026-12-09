@@ -56,6 +56,19 @@ describe("checkout payment chooser", () => {
       ),
     ).toContain("§checkout.payment.note<");
   });
+  it("loads in the shape of the answer: two 44 px option rows and a note line in one status region", () => {
+    const loading = html({ ...initialPaymentMethodsState, pending: true });
+    const placeholders = [...loading.matchAll(/<div aria-hidden="true" class="([^"]*)"/g)].map(
+      (match) => (match[1] as string).split(/\s+/).filter((name) => /^[hw]-/.test(name)),
+    );
+    expect(placeholders).toEqual([
+      ["h-11", "w-full"],
+      ["h-11", "w-full"],
+      ["h-4", "w-2/3"],
+    ]);
+    expect(loading.match(/role="status"/g)).toHaveLength(1);
+    expect(loading).toContain("§payment.method.loading");
+  });
   it("free orders keep manual wording without an online promise", () => {
     const result = html(
       state([], {
