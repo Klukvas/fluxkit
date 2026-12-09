@@ -12,6 +12,13 @@
   --color-border-input: var(--fk-color-border-input);
   --color-primary: var(--fk-color-primary);
   --color-primary-foreground: var(--fk-color-primary-foreground);
+  /* Derived, not a token: the hover fill of a primary action, mixed toward the ink so its label keeps AA in both themes
+     (colour review C6, 2026-12-09; `primary/90` lightened it below 4.5:1). A fork sets nothing; `contrast.spec.ts` checks the mix. */
+  --color-primary-hover: color-mix(
+    in oklab,
+    var(--fk-color-primary) 85%,
+    var(--fk-color-foreground)
+  );
   --color-accent: var(--fk-color-accent);
   --color-accent-foreground: var(--fk-color-accent-foreground);
   --color-danger: var(--fk-color-danger);

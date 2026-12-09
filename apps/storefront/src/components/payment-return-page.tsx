@@ -71,7 +71,7 @@ const ACTION_LABEL: Record<ReturnAction, string> = {
 
 /** Border colour tokens by tone (the `Alert` of the UI library carries its own live role, which must not nest in the region). */
 const TONE_BORDER = {
-  info: "border-primary",
+  info: "border-foreground",
   success: "border-success",
   warning: "border-warning",
   danger: "border-danger",
