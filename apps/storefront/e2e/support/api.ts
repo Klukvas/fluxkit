@@ -418,16 +418,21 @@ export class AdminApi {
   }
 
   /**
-   * Leaves exactly one unit for sale: the counted quantity becomes `reserved + 1`, so the result does not depend on orders
-   * (and their reservations) an earlier attempt of the same test left behind.
+   * Leaves exactly `units` for sale: the counted quantity becomes `reserved + units`, so the result does not depend on orders
+   * (and their reservations) an earlier test or attempt left behind.
    */
-  async leaveOneUnit(productId: string, variantId: string): Promise<void> {
+  async leaveUnits(productId: string, variantId: string, units: number): Promise<void> {
     const stock = await json<{ levels: { reserved: number }[] }>(
       await this.context.get(`/admin/products/${productId}/variants/${variantId}/inventory`),
       200,
     );
     const reserved = stock.levels.reduce((sum, level) => sum + level.reserved, 0);
-    await this.setOnHand(productId, variantId, reserved + 1);
+    await this.setOnHand(productId, variantId, reserved + units);
+  }
+
+  /** Leaves exactly one unit for sale (`leaveUnits`). */
+  async leaveOneUnit(productId: string, variantId: string): Promise<void> {
+    await this.leaveUnits(productId, variantId, 1);
   }
 
   /**

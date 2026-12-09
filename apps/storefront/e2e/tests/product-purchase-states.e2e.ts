@@ -4,8 +4,8 @@ import { waitForHydration } from "../support/flows.ts";
 
 /**
  * The product page's purchase states (plan 2026-12-09 storefront UX, lane A3). Test fixture (`seeds/src/test-fixture/products.ts`):
- * the hammer's one variant is low on stock (4 at seeding; the test reads the count the API gives, as orders may reserve
- * some), the chisel's has an order limit of 3 (a test that lowers it puts it back in a `finally`; `order-limit.e2e.ts` uses
+ * the hammer's one variant is low on stock (4 at seeding; earlier specs sell some, `cart-changes.e2e.ts` its last unit,
+ * so the test leaves 3 for sale itself and then reads the count the API gives), the chisel's has an order limit of 3 (a test that lowers it puts it back in a `finally`; `order-limit.e2e.ts` uses
  * it too, the suite runs on one worker), and the T-shirt's type links the size guide.
  */
 const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true };
@@ -40,9 +40,13 @@ async function bottomOf(locator: Locator): Promise<number> {
 test("a low-stock variant's stepper stops at the orderable count and says so; all of it in the cart blocks the add (Q3)", async ({
   page,
   shopper,
+  admin,
 }) => {
+  const hammer = await shopper.variantBySku("demo-hammer", "DEMO-HAMMER");
+  const product = await shopper.product("demo-hammer");
+  await admin.leaveUnits(product.id, hammer.id, 3);
   const { count } = await orderableCount(shopper, "demo-hammer");
-  expect(count, "the fixture hammer needs at least 2 to step").toBeGreaterThan(1);
+  expect(count, "3 units left for sale").toBe(3);
 
   await page.goto("/en/p/demo-hammer");
   await waitForHydration(page);
