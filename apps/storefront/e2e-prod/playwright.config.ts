@@ -1,7 +1,8 @@
 import { mobileDevices } from "./support/mobile-projects.ts";
 import { defineConfig, devices } from "@playwright/test";
-import { batches } from "./budget.ts";
+import { adminRunMaxFailures, batches } from "./budget.ts";
 import { runtime, resultsRoot } from "./support/runtime.ts";
+import { sensitiveProject } from "./support/privacy-policy.ts";
 
 const config = runtime();
 
@@ -15,6 +16,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  maxFailures: adminRunMaxFailures(),
   forbidOnly: true,
   timeout: 90_000,
   expect: { timeout: 15_000 },
@@ -35,6 +37,9 @@ export default defineConfig({
     testMatch: budget.file,
     ...(budget.grep ? { grep: budget.grep } : {}),
     use: {
+      ...(sensitiveProject(name)
+        ? { trace: "off" as const, screenshot: "off" as const, video: "off" as const }
+        : {}),
       ...(name.startsWith("mobile-ios-")
         ? mobileDevices.ios
         : name.startsWith("mobile-android-")
