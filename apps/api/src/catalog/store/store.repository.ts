@@ -95,6 +95,8 @@ export interface StockLevelRow {
   variantId: string;
   onHand: number;
   reserved: number;
+  /** The default location's level: where the checkout reserves, so the product page's orderable count reads it. */
+  isDefaultLocation: boolean;
 }
 
 /** A `StockLevelRow` of the cart, which also needs to know the level the checkout reserves from. */
@@ -552,7 +554,7 @@ export class StoreRepository {
       .orderBy(asc(productOption.position), asc(option.code));
   }
 
-  /** The inventory levels (all locations) of the active variants of many products, in one query. */
+  /** The inventory levels (all locations, the default one marked) of the active variants of many products, in one query. */
   listStockLevels(productIds: readonly string[]): Promise<StockLevelRow[]> {
     if (productIds.length === 0) {
       return Promise.resolve([]);
@@ -562,9 +564,11 @@ export class StoreRepository {
         variantId: inventoryLevel.variantId,
         onHand: inventoryLevel.onHand,
         reserved: inventoryLevel.reserved,
+        isDefaultLocation: location.isDefault,
       })
       .from(inventoryLevel)
       .innerJoin(variant, eq(variant.id, inventoryLevel.variantId))
+      .innerJoin(location, eq(location.id, inventoryLevel.locationId))
       .where(and(inArray(variant.productId, [...productIds]), eq(variant.isActive, true)));
   }
 

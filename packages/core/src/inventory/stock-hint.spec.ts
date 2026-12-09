@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cartLineStockHint, decideReserve, isLineOnHand } from "./index.js";
+import { cartLineStockHint, decideReserve, isLineOnHand, orderableQuantityHint } from "./index.js";
 import type { StockFlags, StockLevel } from "./index.js";
 
 const tracked: StockFlags = { trackInventory: true, allowBackorder: false };
@@ -140,5 +140,63 @@ describe("isLineOnHand (ADR 0063 §7: a cash-on-delivery order has no backordere
     expect(() => isLineOnHand(tracked, level(-1), 1)).toThrow(RangeError);
     expect(() => isLineOnHand(tracked, level(1), 0)).toThrow(RangeError);
     expect(() => isLineOnHand(tracked, level(1), 1.5)).toThrow(RangeError);
+  });
+});
+
+describe("orderableQuantityHint (UX plan 2026-12-09, owner's Q3: the product page caps at the orderable count)", () => {
+  const threshold = 5;
+  it.each<[string, StockLevel | null, number | null, number | null]>([
+    ["low stock: the exact count", level(3), null, 3],
+    ["at the threshold", level(5), null, 5],
+    ["above the threshold: nothing", level(6), null, null],
+    ["plenty: nothing", level(120), null, null],
+    ["none left", level(0), null, 0],
+    ["no level row holds nothing", null, null, 0],
+    ["reserved stock lowers it", level(10, 8), null, 2],
+    ["reserved above on hand (backorder history)", level(2, 5), null, 0],
+    ["the order limit caps a low count", level(4), 2, 2],
+    ["a limit above the count changes nothing", level(4), 10, 4],
+    // The limit alone is policy, not stock: the variant's `maxOrderQuantity` already says it.
+    ["a limit with plenty of stock: nothing", level(50), 3, null],
+  ])("%s", (_name, stock, limit, expected) => {
+    expect(orderableQuantityHint(tracked, stock, limit, threshold)).toBe(expected);
+  });
+
+  it("is the count a cart line of more than the stock is told to go to (the same rule)", () => {
+    for (const [stock, limit] of [
+      [level(3), null],
+      [level(10, 8), null],
+      [level(4), 2],
+      [level(0), null],
+    ] as const) {
+      expect(orderableQuantityHint(tracked, stock, limit, threshold)).toBe(
+        cartLineStockHint(tracked, stock, 999, limit).maxQuantity,
+      );
+    }
+  });
+
+  it("backorder and untracked variants have no count", () => {
+    expect(
+      orderableQuantityHint(
+        { trackInventory: true, allowBackorder: true },
+        level(0),
+        null,
+        threshold,
+      ),
+    ).toBeNull();
+    expect(
+      orderableQuantityHint(
+        { trackInventory: false, allowBackorder: false },
+        level(0),
+        null,
+        threshold,
+      ),
+    ).toBeNull();
+  });
+
+  it("refuses corrupt levels, limits and thresholds", () => {
+    expect(() => orderableQuantityHint(tracked, level(-1), null, threshold)).toThrow(RangeError);
+    expect(() => orderableQuantityHint(tracked, level(3), 0, threshold)).toThrow(RangeError);
+    expect(() => orderableQuantityHint(tracked, level(3), null, -1)).toThrow(RangeError);
   });
 });

@@ -494,6 +494,7 @@ export class StoreService {
         attributes: serializeAttributes(loaded.assignments, "variant", entry.attributes, locale),
         ...pricingOf(loaded.pricedVariants, entry.id),
         maxOrderQuantity: entry.maxOrderQuantity,
+        orderableQuantity: loaded.pricedVariants.get(entry.id)?.orderableQuantity ?? null,
       })),
       media: loaded.media
         .filter((entry) => entry.optionValueId === null || offeredValueIds.has(entry.optionValueId))
