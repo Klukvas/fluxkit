@@ -1,4 +1,5 @@
 import type { Translator } from "@fluxkit/ui";
+import { effectiveLineLimit } from "./add-to-cart";
 import { isLineBusy, lineName } from "./cart-model";
 import { EXTENSION_BUSY_KEY, LOAD_BUSY_KEY, nextCartChange, type CartStore } from "./cart-store";
 import { failureText } from "./failure";
@@ -59,7 +60,10 @@ export function cartPageHandlers(
         // Claim this removal before the first await, even if another render still has its action.
         if (consumed) return false;
         consumed = true;
-        const restored = await store.restoreRemovedLine(variantId, line.quantity, isValid);
+        // The add the restore sends is refused above the line's limit (ADR 0072): an over-limit line comes back at its
+        // limit, where it says "At most N per order" (review Q13).
+        const quantity = Math.min(line.quantity, effectiveLineLimit(line.maxOrderQuantity));
+        const restored = await store.restoreRemovedLine(variantId, quantity, isValid);
         if (restored === undefined || store.getIdentityVersion() !== identity) return false;
         if (restored.status === "failed") {
           onNotice({ tone: "danger", message: failureText(t, restored.failure) });

@@ -84,7 +84,10 @@ export function SortMenu({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1 text-foreground lg:flex-none lg:flex-row lg:items-center lg:gap-2">
-      <span id={labelId}>{label}</span>
+      {/* Named for screen readers everywhere; shown from lg, where the toolbar has room for it (UX plan 2026-12-09, lane D). */}
+      <span id={labelId} className="max-lg:sr-only">
+        {label}
+      </span>
       <input ref={fieldRef} type="hidden" form={SEARCH_FORM_ID} name="sort" value={selected} />
       <details
         ref={detailsRef}

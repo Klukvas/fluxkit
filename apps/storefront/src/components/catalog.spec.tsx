@@ -422,6 +422,100 @@ describe("ProductPurchaseView", () => {
     expect(view({ cartLines: inCart(2) })).not.toContain("§product.quantity.stock");
   });
 
+  // UX plan 2026-12-09, owner's Q3: while stock is low the product detail gives the orderable count; the stepper stops there.
+  const withOrderable = (
+    orderableQuantity: number | null,
+    availability: "in_stock" | "low_stock" | "out_of_stock" = "low_stock",
+  ) => ({
+    ...multi,
+    variants: multi.variants.map((entry) =>
+      entry.id === "mint-six" ? { ...entry, orderableQuantity, availability } : entry,
+    ),
+  });
+  const liveRegion = (html: string) =>
+    /<div aria-live="polite" aria-atomic="true" class="empty:-mt-2">(.*?)<\/div>/.exec(html)?.[1];
+
+  it("caps the stepper at the orderable count and says 'only N available' there, named by the field (Q3)", () => {
+    const html = view({ product: withOrderable(1) });
+    expect(html).toMatch(
+      /<input[^>]*id="product-quantity"[^>]*max="1"|max="1"[^>]*id="product-quantity"/,
+    );
+    expect(liveRegion(html)).toBe(
+      '<p id="product-quantity-stock" class="text-sm text-muted-foreground">§product.quantity.stockOnly</p>',
+    );
+    expect(html).toMatch(/aria-describedby="product-quantity-stock"/);
+    // Below the bound the region stays mounted and says nothing.
+    const roomy = view({ product: withOrderable(4) });
+    expect(roomy).toMatch(/max="4"/);
+    expect(liveRegion(roomy)).toBe("");
+    // With some already in the cart: the count and the cart's share.
+    expect(view({ product: withOrderable(2), cartLines: inCart(1) })).toContain(
+      "§product.quantity.stockOnlyInCart",
+    );
+    const real = renderToStaticMarkup(
+      <ProductPurchaseView
+        onAddToCart={added}
+        product={withOrderable(1)}
+        gallery={gallery}
+        exponent={2}
+        locale="uk"
+        t={createTranslator(uk, "uk")}
+        brand={null}
+      />,
+    );
+    expect(real).toContain("Доступно лише 1 шт.");
+  });
+
+  it("allows no more once the cart holds all the stock, inside the live region (Q3, Q14)", () => {
+    const html = view({ product: withOrderable(3), cartLines: inCart(3) });
+    expect(liveRegion(html)).toContain("§product.quantity.stockAll");
+    expect(liveRegion(html)).toContain('href="/uk/cart"');
+    expect(html).not.toContain("§product.quantity.inCart");
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*border-dashed[^>]*aria-disabled="true"/);
+    // A count at or above the order limit leaves the words to the limit.
+    const limited = {
+      ...withOrderable(3),
+      variants: withOrderable(3).variants.map((entry) =>
+        entry.id === "mint-six" ? { ...entry, maxOrderQuantity: 3 } : entry,
+      ),
+    };
+    expect(liveRegion(view({ product: limited, cartLines: inCart(3) }))).toContain(
+      "§product.quantity.atLimit",
+    );
+  });
+
+  it("keeps the limit notes inside the always-mounted live region (Q14)", () => {
+    expect(liveRegion(view({ cartLines: inCart(999) }))).toContain("§product.quantity.atLimit");
+    expect(liveRegion(view({ cartLines: inCart(8, true, 3) }))).toContain(
+      "§product.quantity.stockLimit:3",
+    );
+  });
+
+  it("gives a sold-out variant no stock note, a disabled stepper and the unavailable add (colour review C1)", () => {
+    const html = view({
+      product: withOrderable(0, "out_of_stock"),
+      preferredSelection: { flavor: "mint", pack: "six" },
+    });
+    expect(html).toContain("§availability.out_of_stock");
+    expect(liveRegion(html)).toBe("");
+    expect(html).toMatch(/<input[^>]*id="product-quantity"[^>]*disabled=""/);
+    expect(html).toMatch(
+      /aria-label="§product.quantity.increase"[^>]*aria-disabled="true"|aria-disabled="true"[^>]*aria-label="§product.quantity.increase"/,
+    );
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*border-dashed[^>]*aria-disabled="true"/);
+    expect(html).not.toMatch(/<button[^>]*type="submit"[^>]*aria-disabled:opacity-50/);
+    // A purchasable variant keeps the primary look.
+    expect(view()).not.toMatch(/<button[^>]*type="submit"[^>]*border-dashed[ "]/);
+  });
+
+  it("outlines the active gallery thumbnail in ink, not only by its border colour (colour review C10)", () => {
+    const html = view();
+    expect(html).toMatch(
+      /aria-pressed="true"[^>]*class="[^"]*border-primary outline-2 -outline-offset-4 outline-foreground[ "]/,
+    );
+    expect(html).toMatch(/aria-pressed="false"[^>]*class="[^"]*border-border /);
+  });
+
   it("starts from the option values the address asks for", () => {
     const html = view({ preferredSelection: { flavor: "lemon" } });
     expect(html).toMatch(/<input[^>]*checked=""[^>]*value="lemon"/);

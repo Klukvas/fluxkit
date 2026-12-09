@@ -67,5 +67,23 @@ it("keeps the exhausted add button focusable and ignores a click", () => {
     preventDefault: vi.fn(),
   });
   expect(onAdd).not.toHaveBeenCalled();
-  expect(renderToStaticMarkup(tree)).toContain("aria-disabled:opacity-50");
+  // Colour review C1: "unavailable" is dashed at full opacity; only "busy" fades.
+  const html = renderToStaticMarkup(
+    StickyBuyBar({ ...props, canAdd: false, unavailable: true, state: "done", onAdd }),
+  );
+  expect(html).toMatch(/<button[^>]*border-dashed[^>]*aria-disabled="true"/);
+  expect(html).toContain("aria-busy:opacity-50");
+  expect(html).not.toMatch(/aria-disabled:opacity-50|bg-primary /);
+});
+
+it("shows a failed add in the danger colour and marks the page's scroll padding while shown (Q7, WCAG 2.4.11)", () => {
+  const failed = renderToStaticMarkup(<StickyBuyBar {...props} note="§failed" noteTone="danger" />);
+  expect(failed).toMatch(/<span class="line-clamp-2 text-sm text-danger">§failed<\/span>/);
+  expect(renderToStaticMarkup(<StickyBuyBar {...props} />)).toMatch(
+    /<span class="truncate text-sm text-muted-foreground">§note<\/span>/,
+  );
+  expect(renderToStaticMarkup(<StickyBuyBar {...props} />)).toContain("fk-sticky-bottom");
+  expect(renderToStaticMarkup(<StickyBuyBar {...props} visible={false} />)).not.toContain(
+    "fk-sticky-bottom",
+  );
 });

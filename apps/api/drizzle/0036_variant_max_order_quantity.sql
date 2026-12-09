@@ -1,0 +1,2 @@
+ALTER TABLE "variant" ADD COLUMN "max_order_quantity" integer;--> statement-breakpoint
+ALTER TABLE "variant" ADD CONSTRAINT "variant_max_order_quantity_check" CHECK ("variant"."max_order_quantity" IS NULL OR ("variant"."max_order_quantity" >= 1 AND "variant"."max_order_quantity" <= 999));

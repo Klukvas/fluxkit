@@ -158,7 +158,10 @@ export function useDismiss(ref: { current: HTMLDetailsElement | null }): void {
       }
     };
     const onOutside = (event: Event) => {
-      if (event.target instanceof Node && !details.contains(event.target)) close(false);
+      if (!(event.target instanceof Node) || details.contains(event.target)) return;
+      // Safari can focus an ancestor instead of the clicked link; keep the panel until the click lands.
+      if (event.type === "focusin" && event.target.contains(details)) return;
+      close(false);
     };
     details.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onOutside);

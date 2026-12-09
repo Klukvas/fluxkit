@@ -28,8 +28,9 @@ import {
 import { checkoutConfig, type CheckoutConfig } from "../config/checkout";
 import { isConfirmedSession, type AccountStore, type ConfirmedSession } from "../lib/account-store";
 import { CheckoutSteps } from "./checkout-steps";
-import { CheckoutSummary, StockWarningsView, STOCK_WARNING_ID } from "./checkout-summary";
-import { stockProblemLines } from "../lib/cart-model";
+import { CheckoutSummary, CONFIRM_ALERT_ID, StockWarningsView } from "./checkout-summary";
+import { quantityProblemLines } from "../lib/cart-model";
+import { checkoutBarReason, type CheckoutBarReason } from "../lib/checkout-bar";
 import { EXTENSION_BUSY_KEY, type CartState } from "../lib/cart-store";
 import { FeatureControls } from "../features/controls";
 import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
@@ -56,6 +57,7 @@ import {
   checkoutBlock,
   createCheckoutStore,
   initialCheckoutState,
+  sameLines,
   type CheckoutBlock,
   type CheckoutState,
 } from "../lib/checkout-store";
@@ -119,6 +121,8 @@ import { useSavedAddresses } from "./use-saved-addresses";
 import { PICKUP_FIELDS } from "../lib/saved-addresses";
 
 export { StockWarningsView } from "./checkout-summary";
+
+const BLOCKED_REASON_ID = "checkout-blocked-reason";
 
 const BLOCK_KEYS: Record<Exclude<CheckoutBlock, "empty">, string> = {
   loading: "checkout.blocked.loading",
@@ -299,7 +303,21 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
     ...checkoutFieldIds(config),
     paymentMethod: PAYMENT_METHOD_ERROR_ID,
   };
-  const submitDisabled = props.pending || block !== null || checkout.insecure;
+  // Owner's Q2 (UX plan 2026-12-09): a line over its limit or above the stock makes the submit unavailable, with the reason
+  // and the way back to the cart; the server still judges every order.
+  const quantityBlocked = quantityProblemLines(cart).length > 0;
+  // While a section before payment is open, its own continue button is the one primary action (review finding 2).
+  const sectionLeads = (props.openSection ?? "contact") !== "payment";
+  const barReason = checkoutBarReason(block, quantityBlocked, sectionLeads);
+  // A refusal for the lines is one alert (the form's summary, focused, with the lines marked in the order summary), not a
+  // second list of the same lines above it (colour review C2).
+  // Only while the refused lines are the ones shown (the summary marks them, `sameLines`): after the cart changed, the
+  // per-line stock list is the guidance again.
+  const refusalShown =
+    failure?.messageKey === "errors.checkout_refused" &&
+    checkout.lineErrors !== null &&
+    sameLines(checkout.lineErrors.cart, cart);
+  const submitDisabled = props.pending || block !== null || checkout.insecure || quantityBlocked;
   const totalText = !deliveryActive
     ? money(cart.total)
     : shown === null
@@ -327,7 +345,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
       {checkout.attemptPersistent ? null : (
         <Alert variant="warning">{t("checkout.warning.storage")}</Alert>
       )}
-      <StockWarningsView cart={cart} t={t} locale={locale} />
+      {refusalShown ? null : <StockWarningsView cart={cart} t={t} locale={locale} />}
 
       <div className="grid gap-8 lg:grid-cols-3">
         {/* First in the page order: above the form on phones; from `lg` placed in the right column as before. */}
@@ -343,6 +361,12 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
           data-sections-ready={props.sectionsSettled ? "true" : undefined}
           method="post"
           onSubmit={(event) => {
+            if (quantityBlocked) {
+              event.preventDefault();
+              // Enter in a field or a click on the unavailable submit: take the shopper to why, next to the cart link.
+              document.getElementById(BLOCKED_REASON_ID)?.focus();
+              return;
+            }
             if (block === "paymentMethod") {
               event.preventDefault();
               props.onPaymentBlocked?.();
@@ -463,34 +487,25 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
           <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:-mx-4 max-lg:border-t max-lg:border-border max-lg:px-4 max-lg:pt-3 max-lg:shadow-overlay">
             <p className="flex justify-between gap-6 font-semibold text-foreground lg:hidden">
               <span>{t("cart.summary.total")}</span>
-              <span className="text-end">{totalText}</span>
+              <span className="text-end tabular-nums">{totalText}</span>
             </p>
             <Button
               type="submit"
-              className="self-start aria-disabled:opacity-50 max-lg:min-h-12 max-lg:self-stretch"
+              variant={sectionLeads ? "secondary" : "primary"}
+              unavailable={quantityBlocked && !props.pending}
+              // Busy and "not yet" fade; "unavailable" is its own dashed look at full opacity (colour review C1).
+              className={`self-start max-lg:min-h-12 max-lg:self-stretch ${quantityBlocked && !props.pending ? "" : "aria-disabled:opacity-50"}`}
               // Payment discovery can still be loading when Tab reaches submit. Keep it reachable; the form guards it.
               disabled={
                 props.pending || checkout.insecure || (block !== null && block !== "paymentMethod")
               }
               aria-disabled={submitDisabled || undefined}
               aria-busy={props.pending}
-              {...(block !== null
-                ? { "aria-describedby": "checkout-blocked-reason" }
-                : stockProblemLines(cart).length > 0
-                  ? { "aria-describedby": STOCK_WARNING_ID }
-                  : {})}
+              {...(barReason === null ? {} : { "aria-describedby": BLOCKED_REASON_ID })}
             >
               {props.pending ? t("checkout.submitting") : t("checkout.submit")}
             </Button>
-            {block === null || block === "empty" ? null : (
-              <p
-                id="checkout-blocked-reason"
-                role="status"
-                className="text-sm text-muted-foreground"
-              >
-                {t(BLOCK_KEYS[block])}
-              </p>
-            )}
+            {barReason === null ? null : <BarReason reason={barReason} t={t} locale={locale} />}
           </div>
         </form>
       </div>
@@ -964,5 +979,52 @@ export function CheckoutPage({
         })
       }
     />
+  );
+}
+
+/** The reason line under the submit (`checkoutBarReason`): what blocks the order, and the one way to act on it. */
+function BarReason({
+  reason,
+  t,
+  locale,
+}: {
+  reason: CheckoutBarReason;
+  t: Translator;
+  locale: Locale;
+}) {
+  const danger = reason.kind === "quantity" || reason.tone === "danger";
+  return (
+    <p
+      id={BLOCKED_REASON_ID}
+      role="status"
+      tabIndex={-1}
+      className={`flex flex-wrap items-center gap-x-2 rounded-control text-sm outline-offset-2 focus:outline-2 focus:outline-ring ${danger ? "text-danger" : "text-foreground"}`}
+    >
+      <span>
+        {reason.kind === "quantity" ? t("checkout.blocked.quantity") : t(BLOCK_KEYS[reason.block])}
+      </span>
+      {/* A space for the accessible name and description; flex layout ignores it. */}{" "}
+      {reason.kind === "quantity" ? (
+        <Link
+          href={localizedHref(locale, "/cart")}
+          className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+        >
+          {t("checkout.goToCart")}
+        </Link>
+      ) : reason.review ? (
+        // The confirm button is in the summary at the top of the page, out of sight from the bar (review finding 3).
+        <button
+          type="button"
+          onClick={() => {
+            const alert = document.getElementById(CONFIRM_ALERT_ID);
+            alert?.scrollIntoView({ block: "center" });
+            alert?.focus({ preventScroll: true });
+          }}
+          className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+        >
+          {t("checkout.blocked.review")}
+        </button>
+      ) : null}
+    </p>
   );
 }

@@ -1,4 +1,4 @@
-import { Badge, PriceText, textStyles, VisuallyHidden } from "@fluxkit/ui";
+import { Badge, PriceText, Skeleton, textStyles, VisuallyHidden } from "@fluxkit/ui";
 import Link from "next/link";
 import { slots } from "../../config/slots";
 import { renderSlot } from "../../lib/slots";
@@ -6,6 +6,24 @@ import { StoreImage } from "../store-image";
 import { focusRing } from "../styles";
 import { CardPurchaseAction } from "./card-purchase";
 import type { CardProps } from "./types";
+
+/** Skeleton geometry is independent of loaded cards: custom cards can use different frames and slots. */
+export function GridCardSkeleton() {
+  return (
+    <div className="flex h-full flex-col gap-2 rounded-card border-2 border-foreground bg-background p-3">
+      <Skeleton className="aspect-square w-full" />
+      <Skeleton className="h-lh min-h-6 w-1/3 text-sm" />
+      <div className={textStyles.cardTitle}>
+        <Skeleton className="h-lh w-3/4" />
+        <Skeleton className="h-lh w-1/2" />
+      </div>
+      <div className="mt-auto flex flex-col gap-1 pt-1">
+        <Skeleton className="h-lh w-1/2" />
+      </div>
+      <Skeleton className="flex min-h-11 flex-col" />
+    </div>
+  );
+}
 
 /**
  * The `grid` card kind (the default): one product in a grid of cards. The whole card is one click target (the title link
@@ -52,7 +70,9 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
       // Over the image's corner (after the title in reading order): the text column keeps one shape on every card.
       <Badge
         variant={availability.variant}
-        className="pointer-events-none absolute top-5 left-5 w-fit shadow-card"
+        // A little smaller on a phone card, so it keeps one line at 390 px (UX plan 2026-12-09, lane D); `right-5` keeps it
+        // inside the card where even that does not fit (it wraps at 320 px instead of leaving the card).
+        className="pointer-events-none absolute top-5 right-5 left-5 w-fit shadow-card max-sm:px-1.5 max-sm:text-xs"
       >
         {availability.text}
       </Badge>
@@ -80,9 +100,13 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
           {card.brand.name}
         </Link>
       )}
-      {/* The full title as a tooltip where two lines cut it (review m5 of PR 217); on the heading, not the link, so the
-          link's name is not repeated as its description. */}
-      <Heading className={`${textStyles.cardTitle} line-clamp-2`} title={card.title}>
+      {/* The full title as a tooltip where the clamp cuts it (review m5 of PR 217); on the heading, not the link, so the
+          link's name is not repeated as its description. Three lines on a phone, where similar products differ only at the
+          end of the title (UX plan 2026-12-09, lane D, Q10). */}
+      <Heading
+        className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+        title={card.title}
+      >
         <Link
           href={card.href}
           className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none"

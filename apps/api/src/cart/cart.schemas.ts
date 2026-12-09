@@ -95,7 +95,7 @@ export const cartLineSchema = z.object({
   }),
   maxQuantity: z.number().int().min(0).nullable().meta({
     description:
-      "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+      "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0, never above the variant's `maxOrderQuantity`), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
   }),
   notices: z.array(cartLineNoticeSchema),
   discountAmount: moneySchema.nullable().meta({
@@ -105,6 +105,10 @@ export const cartLineSchema = z.object({
   paidLineTotal: moneySchema.nullable().meta({
     description:
       "`lineTotal` minus `discountAmount`: informational, never added up again (the cart `total` already holds the discount). `null` on an unavailable line.",
+  }),
+  maxOrderQuantity: z.number().int().min(1).max(MAX_LINE_QUANTITY).nullable().meta({
+    description:
+      "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
   }),
 });
 

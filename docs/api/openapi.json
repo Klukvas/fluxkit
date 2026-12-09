@@ -9329,7 +9329,7 @@
                           },
                           "maxQuantity": {
                             "nullable": true,
-                            "description": "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+                            "description": "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0, never above the variant's `maxOrderQuantity`), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -9438,6 +9438,13 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
                           }
                         },
                         "required": [
@@ -9457,7 +9464,8 @@
                           "maxQuantity",
                           "notices",
                           "discountAmount",
-                          "paidLineTotal"
+                          "paidLineTotal",
+                          "maxOrderQuantity"
                         ],
                         "additionalProperties": false
                       }
@@ -9893,7 +9901,7 @@
                           },
                           "maxQuantity": {
                             "nullable": true,
-                            "description": "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+                            "description": "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0, never above the variant's `maxOrderQuantity`), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -10002,6 +10010,13 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
                           }
                         },
                         "required": [
@@ -10021,7 +10036,8 @@
                           "maxQuantity",
                           "notices",
                           "discountAmount",
-                          "paidLineTotal"
+                          "paidLineTotal",
+                          "maxOrderQuantity"
                         ],
                         "additionalProperties": false
                       }
@@ -10426,7 +10442,7 @@
                           },
                           "maxQuantity": {
                             "nullable": true,
-                            "description": "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+                            "description": "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0, never above the variant's `maxOrderQuantity`), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -10535,6 +10551,13 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
                           }
                         },
                         "required": [
@@ -10554,7 +10577,8 @@
                           "maxQuantity",
                           "notices",
                           "discountAmount",
-                          "paidLineTotal"
+                          "paidLineTotal",
+                          "maxOrderQuantity"
                         ],
                         "additionalProperties": false
                       }
@@ -10937,7 +10961,7 @@
                           },
                           "maxQuantity": {
                             "nullable": true,
-                            "description": "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+                            "description": "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0, never above the variant's `maxOrderQuantity`), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -11046,6 +11070,13 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
                           }
                         },
                         "required": [
@@ -11065,7 +11096,8 @@
                           "maxQuantity",
                           "notices",
                           "discountAmount",
-                          "paidLineTotal"
+                          "paidLineTotal",
+                          "maxOrderQuantity"
                         ],
                         "additionalProperties": false
                       }
@@ -11442,7 +11474,7 @@
                           },
                           "maxQuantity": {
                             "nullable": true,
-                            "description": "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+                            "description": "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0, never above the variant's `maxOrderQuantity`), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -11551,6 +11583,13 @@
                             },
                             "required": ["amount", "currency"],
                             "additionalProperties": false
+                          },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
                           }
                         },
                         "required": [
@@ -11570,7 +11609,8 @@
                           "maxQuantity",
                           "notices",
                           "discountAmount",
-                          "paidLineTotal"
+                          "paidLineTotal",
+                          "maxOrderQuantity"
                         ],
                         "additionalProperties": false
                       }
@@ -52204,6 +52244,20 @@
                           "availability": {
                             "type": "string",
                             "enum": ["in_stock", "low_stock", "out_of_stock"]
+                          },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` when the variant has no own limit (a cart line still holds at most 999).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
+                          "orderableQuantity": {
+                            "nullable": true,
+                            "description": "Units that can be ordered now when stock is low or gone (additive 2026-12-09): the default location's reservable count, capped by `maxOrderQuantity`, the same rule as a short cart line's `maxQuantity`; `null` when stock is above the low-stock threshold, untracked or backordered. A hint: the checkout stays the judge.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 999
                           }
                         },
                         "required": [
@@ -52212,7 +52266,9 @@
                           "optionValues",
                           "attributes",
                           "price",
-                          "availability"
+                          "availability",
+                          "maxOrderQuantity",
+                          "orderableQuantity"
                         ],
                         "additionalProperties": false
                       }
@@ -59920,6 +59976,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -59974,6 +60037,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -60522,6 +60586,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -60576,6 +60647,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -60963,6 +61035,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -61017,6 +61096,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -61460,6 +61540,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -61514,6 +61601,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -61864,6 +61952,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -61918,6 +62013,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -62268,6 +62364,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -62322,6 +62425,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -62672,6 +62776,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -62726,6 +62837,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -63117,6 +63229,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -63171,6 +63290,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -63567,6 +63687,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -63621,6 +63748,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -64000,6 +64128,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -64054,6 +64189,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -64433,6 +64569,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -64487,6 +64630,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -64713,6 +64857,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -64767,6 +64918,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -64919,6 +65071,13 @@
                   "allowBackorder": {
                     "type": "boolean",
                     "description": "Whether the variant can be reserved beyond the stock on hand. Default false."
+                  },
+                  "maxOrderQuantity": {
+                    "nullable": true,
+                    "description": "Most units of this variant one order may hold (ADR 0072), 1 to 999; `null` clears it (no own limit). Default `null`. Applies whatever the stock flags; changing it touches no cart and no stock.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
                   }
                 },
                 "required": ["optionValueIds"],
@@ -64968,6 +65127,13 @@
                     },
                     "allowBackorder": {
                       "type": "boolean"
+                    },
+                    "maxOrderQuantity": {
+                      "nullable": true,
+                      "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 999
                     },
                     "attributes": {
                       "type": "object",
@@ -65023,6 +65189,7 @@
                     "isActive",
                     "trackInventory",
                     "allowBackorder",
+                    "maxOrderQuantity",
                     "attributes",
                     "position",
                     "optionValues",
@@ -65182,6 +65349,13 @@
                           "allowBackorder": {
                             "type": "boolean"
                           },
+                          "maxOrderQuantity": {
+                            "nullable": true,
+                            "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 999
+                          },
                           "attributes": {
                             "type": "object",
                             "additionalProperties": {}
@@ -65236,6 +65410,7 @@
                           "isActive",
                           "trackInventory",
                           "allowBackorder",
+                          "maxOrderQuantity",
                           "attributes",
                           "position",
                           "optionValues",
@@ -65375,6 +65550,13 @@
                     "allowBackorder": {
                       "type": "boolean"
                     },
+                    "maxOrderQuantity": {
+                      "nullable": true,
+                      "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 999
+                    },
                     "attributes": {
                       "type": "object",
                       "additionalProperties": {}
@@ -65429,6 +65611,7 @@
                     "isActive",
                     "trackInventory",
                     "allowBackorder",
+                    "maxOrderQuantity",
                     "attributes",
                     "position",
                     "optionValues",
@@ -65563,6 +65746,13 @@
                     "type": "boolean",
                     "description": "Whether the variant can be reserved beyond the stock on hand. Default false."
                   },
+                  "maxOrderQuantity": {
+                    "nullable": true,
+                    "description": "Most units of this variant one order may hold (ADR 0072), 1 to 999; `null` clears it (no own limit). Default `null`. Applies whatever the stock flags; changing it touches no cart and no stock.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
+                  },
                   "position": {
                     "type": "integer",
                     "minimum": 0,
@@ -65619,6 +65809,13 @@
                     "allowBackorder": {
                       "type": "boolean"
                     },
+                    "maxOrderQuantity": {
+                      "nullable": true,
+                      "description": "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 999
+                    },
                     "attributes": {
                       "type": "object",
                       "additionalProperties": {}
@@ -65673,6 +65870,7 @@
                     "isActive",
                     "trackInventory",
                     "allowBackorder",
+                    "maxOrderQuantity",
                     "attributes",
                     "position",
                     "optionValues",
@@ -65948,6 +66146,12 @@
             "type": "string",
             "description": "Core rule code of a rule_violation or invalid_transition."
           },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "description": "Only on the cart's `rule_violation` `quantity_limit`: the most units the line of that variant may hold (its own order limit, ADR 0072, else 999)."
+          },
           "existingId": {
             "type": "string",
             "format": "uuid",
@@ -66069,7 +66273,7 @@
                     },
                     "maxQuantity": {
                       "nullable": true,
-                      "description": "How many units can be reserved now, given ONLY when `insufficientStock` is true and that number is at most `LOW_STOCK_THRESHOLD`; otherwise null (no stock count above the threshold is ever shown).",
+                      "description": "How many units can be ordered now (the default location's `on_hand - reserved`, at least 0, never above the variant's `maxOrderQuantity`), given whenever `insufficientStock` is true, whatever the count; null exactly when `insufficientStock` is false.",
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
@@ -66178,6 +66382,13 @@
                       },
                       "required": ["amount", "currency"],
                       "additionalProperties": false
+                    },
+                    "maxOrderQuantity": {
+                      "nullable": true,
+                      "description": "The variant's own limit of units per order (ADR 0072), public shop policy; `null` when it has none (the line limit of 999 still applies). The line is over the limit exactly when `quantity` is greater: the checkout then refuses it (`quantity_limit`) until the shopper lowers it.",
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 999
                     }
                   },
                   "required": [
@@ -66197,7 +66408,8 @@
                     "maxQuantity",
                     "notices",
                     "discountAmount",
-                    "paidLineTotal"
+                    "paidLineTotal",
+                    "maxOrderQuantity"
                   ],
                   "additionalProperties": false
                 }

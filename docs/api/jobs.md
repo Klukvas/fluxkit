@@ -160,7 +160,7 @@ For each due event, oldest first (ADR 0025):
 
 | Exit | Meaning |
 |---|---|
-| `0` | every job ran; stdout has one line per job, for example `expire-orders: scanned=2 expired=2 deferred=0 notDue=0 waybillPending=0 failures=0 truncated=false` |
+| `0` | every job ran; stdout has one line per job, for example `expire-orders: scanned=2 expired=2 deferred=0 notDue=0 waybillPending=0 failures=0 truncated=false`, and nothing else: the application's warnings and errors go to stderr |
 | `1` | a job failed (its line says `FAILED` and the full error is on stderr, connection string removed), or the configuration is malformed, `DATABASE_URL` is missing, an argument was given, or the database is unreachable or the lock connection is lost (a friendly message without a stack) |
 | `2` | the lock is held by a running scheduler or another command: nothing was run; stderr says so. A tick takes seconds; run it again, or leave it, the scheduler is doing this work |
 

@@ -732,13 +732,20 @@ export class CatalogSeeder {
 
     for (const { variant, commerce } of matched) {
       // A systematic SKU of the data replaces the proposed one (same rules as PATCH .../variants/{variantId}).
-      if (commerce.allowBackorder === true || commerce.sku !== undefined) {
+      if (
+        commerce.allowBackorder === true ||
+        commerce.sku !== undefined ||
+        commerce.maxOrderQuantity !== undefined
+      ) {
         await this.variants.update(
           productId,
           variant.id,
           parse(updateVariantSchema, {
             ...(commerce.allowBackorder === true ? { allowBackorder: true } : {}),
             ...(commerce.sku === undefined ? {} : { sku: commerce.sku }),
+            ...(commerce.maxOrderQuantity === undefined
+              ? {}
+              : { maxOrderQuantity: commerce.maxOrderQuantity }),
           }),
         );
       }

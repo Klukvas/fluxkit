@@ -84,9 +84,9 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await expect(page.getByRole("list", { name: "Items of the order" })).toContainText(
     "Demo T-shirt",
   );
-  await expect(
-    page.getByText("Payment method: Test payment provider (test only)", { exact: true }),
-  ).toBeVisible();
+  await expect(rowValue(page.getByRole("main"), "Payment method")).toHaveText(
+    "Test payment provider (test only)",
+  );
   // One configured method still uses the real compare-and-set endpoint: same-target selection is a safe no-op.
   await page.getByRole("button", { name: "Change payment method", exact: true }).click();
   const methodChanged = page.waitForResponse(
@@ -106,9 +106,9 @@ test("a guest buys a T-shirt from the home page and manages the order through it
   await expect(
     page.getByRole("button", { name: "Change payment method", exact: true }),
   ).toBeFocused();
-  await expect(
-    page.getByText("Payment method: Test payment provider (test only)", { exact: true }),
-  ).toBeVisible();
+  await expect(rowValue(page.getByRole("main"), "Payment method")).toHaveText(
+    "Test payment provider (test only)",
+  );
   // The attempt (idempotency key and hash) is removed once the order exists.
   expect(
     await page.evaluate(() => window.sessionStorage.getItem("fluxkit.checkoutAttempt")),

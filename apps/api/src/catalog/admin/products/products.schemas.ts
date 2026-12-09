@@ -1,4 +1,4 @@
-import { SLUG_PATTERN, TEXT_LIMITS, validateSlug } from "@fluxkit/core";
+import { MAX_LINE_QUANTITY, SLUG_PATTERN, TEXT_LIMITS, validateSlug } from "@fluxkit/core";
 import { z } from "zod";
 import { timestampSchema, uuidSchema } from "../../../common/openapi-formats.js";
 import { paginationQuerySchema } from "../../../common/pagination.js";
@@ -184,6 +184,10 @@ export const productVariantResponseSchema = z.object({
   isActive: z.boolean(),
   trackInventory: z.boolean(),
   allowBackorder: z.boolean(),
+  maxOrderQuantity: z.number().int().min(1).max(MAX_LINE_QUANTITY).nullable().meta({
+    description:
+      "Most units of this variant one order may hold (ADR 0072); `null` = no own limit (999 per line still applies).",
+  }),
   attributes: attributeValuesResponseSchema,
   position: z.number().int(),
   optionValues: z.array(variantOptionValueResponseSchema),

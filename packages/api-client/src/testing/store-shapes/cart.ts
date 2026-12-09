@@ -46,6 +46,7 @@ const cartLine: Shape<CartLine> = {
     notices: { array: lineNotice },
     discountAmount: { nullable: money },
     paidLineTotal: { nullable: money },
+    maxOrderQuantity: { nullable: "integer" },
   },
 };
 

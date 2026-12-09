@@ -37,6 +37,7 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
       optionalNamesTag,
       addressTag,
       "0035_guest_order_attach",
+      "0036_variant_max_order_quantity",
     ]);
     times = journal.map(({ when }) => String(when));
     previous = times.slice(0, position);
@@ -117,6 +118,10 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
   }
 
   it("runs up/down/up/down, backfills COD only, and preserves API parcels and its journal neighbors", async () => {
+    const variantLimitDown = await readFile(
+      `${migrationsFolder}/0036_variant_max_order_quantity.down.sql`,
+      "utf8",
+    );
     const guestOrderAttachDown = await readFile(
       `${migrationsFolder}/0035_guest_order_attach.down.sql`,
       "utf8",
@@ -126,6 +131,7 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
       `${migrationsFolder}/${optionalNamesTag}.down.sql`,
       "utf8",
     );
+    await pool.query(variantLimitDown);
     await pool.query(guestOrderAttachDown);
     await pool.query(addressDown);
     await pool.query(optionalNamesDown);
@@ -155,6 +161,7 @@ describe("Manual COD migration 0032 (real Postgres)", () => {
       expect((await pool.query("select origin, weight_grams from public.shipment")).rows).toEqual([
         { origin: "api", weight_grams: 1 },
       ]);
+      await pool.query(variantLimitDown);
       await pool.query(guestOrderAttachDown);
       await pool.query(addressDown);
       await pool.query(optionalNamesDown);

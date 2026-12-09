@@ -18,13 +18,19 @@ elapsed=$(( $(date +%s) - started ))
 [ "$elapsed" -ge 1 ] || fail "left DNS immediately (${elapsed}s), before nginx can fail over"
 [ "$elapsed" -le 4 ] || fail "lingered ${elapsed}s, longer than the 1s setting"
 
-FLUXKIT_STOP_LINGER_SECONDS=5 "$wrapper" sh -c 'exit 3' &
+# A crash leaves DNS just as late (the deploy smoke saw a 502 when a crash-looping replica's address vanished), keeps
+# its exit status for the restart policy, and a stop signal during that linger does not cut it short.
+FLUXKIT_STOP_LINGER_SECONDS=2 "$wrapper" sh -c 'exit 3' &
 wrapper_pid=$!
 started=$(date +%s)
+sleep 0.5
+# Already gone means it did not linger: the elapsed check below reports that.
+kill -TERM "$wrapper_pid" 2>/dev/null || true
 wait "$wrapper_pid"
 status=$?
 elapsed=$(( $(date +%s) - started ))
 [ "$status" = 3 ] || fail "a crash exited $status, not 3"
-[ "$elapsed" -le 1 ] || fail "a crash lingered ${elapsed}s; Compose would keep a dead server listed"
+[ "$elapsed" -ge 2 ] || fail "a crash left DNS after ${elapsed}s, before nginx can fail over"
+[ "$elapsed" -le 5 ] || fail "a crash lingered ${elapsed}s, longer than the 2s setting"
 
 printf 'ok\n'

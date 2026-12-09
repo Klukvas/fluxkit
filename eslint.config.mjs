@@ -10,6 +10,7 @@ export default tseslint.config(
       "**/.turbo/**",
       "**/.next/**",
       "**/test-results/**",
+      "**/test-results-prod/**",
       "**/playwright-report/**",
       // scripts/visual-compare.sh: the base tree (`.visual/base-tree`, a whole checkout) and reports.
       "**/.visual/**",

@@ -11,6 +11,7 @@ import { CartBadgeView } from "./cart-badge";
 import { LocaleSwitcherView } from "./locale-switcher";
 import { SiteShell } from "./site-shell";
 import { ErrorView, LoadingView, NotFoundView } from "./status-views";
+import { linkButton, secondaryLinkButton } from "./styles";
 import { customer } from "../lib/test-fixtures";
 import { findElements, leftoverText, sentinelTranslator, textAttributes } from "./test-helpers";
 
@@ -371,8 +372,8 @@ describe("header islands", () => {
 
   it("renders no fragment on the server: the island reads location.hash only in the browser", () => {
     const island = readFileSync(join(import.meta.dirname, "locale-switcher.tsx"), "utf8");
-    // The hash starts empty (server render and hydration) and is read inside an effect only.
-    expect(island).toMatch(/useState\(""\)/);
+    // The hash starts unknown (server render and hydration) and is read inside an effect only.
+    expect(island).toContain("useState<string | null>(null)");
     expect(island).toMatch(
       /useEffect\(\(\) => \{\s*const read = \(\) => setHash\(window\.location\.hash\)/,
     );
@@ -402,12 +403,18 @@ describe("status views", () => {
   });
 
   it("renders the not-found and loading states from messages", () => {
-    const notFound = renderToStaticMarkup(<NotFoundView t={t} homeHref="/en" />);
+    const notFound = renderToStaticMarkup(
+      <NotFoundView t={t} homeHref="/en" catalogHref="/en/catalog" />,
+    );
     expect(notFound).toContain("§notFound.title");
     // Its own page title (the layout's generateMetadata title is the generic site title): React hoists <title> to the head.
     expect(notFound).toMatch(/<title>[^<]*§seo\.pageTitle[^<]*<\/title>/);
     expect(notFound).toContain('href="/en"');
     expect(leftoverText(notFound)).toBe("");
+    // Home stays the one primary action; the catalog is the secondary way on, after it in one row.
+    expect(notFound).toContain(
+      `<div class="mt-2 flex flex-wrap gap-3"><a class="${linkButton}" href="/en">§notFound.home</a><a class="${secondaryLinkButton}" href="/en/catalog">§notFound.catalog</a></div>`,
+    );
     const loading = renderToStaticMarkup(<LoadingView t={t} />);
     expect(loading).toContain('aria-busy="true"');
     expect(loading).toContain('role="status"');

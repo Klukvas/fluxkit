@@ -32,4 +32,6 @@ export const demoCategories: readonly SeedCategory[] = [
       { slug: "demo-digital-templates", name: { uk: "Шаблони", en: "Templates" } },
     ],
   },
+  // A second desktop row on home, including a root with no subcategories or products.
+  { slug: "demo-accessories", name: { uk: "Аксесуари", en: "Accessories" } },
 ];

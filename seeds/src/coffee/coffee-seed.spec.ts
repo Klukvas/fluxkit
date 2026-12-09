@@ -1,6 +1,7 @@
 import {
   CATALOG_LIMITS,
   MAX_AMOUNT,
+  MAX_LINE_QUANTITY,
   MAX_ON_HAND,
   checkBannerContent,
   checkBannerImageLocales,
@@ -280,6 +281,18 @@ describe("coffee demo dataset", () => {
       expect(
         variants.filter(({ variant }) => variant.compareAtAmount !== undefined).length,
       ).toBeGreaterThanOrEqual(3);
+    });
+
+    // ADR 0072: one equipment variant shows the per-variant order limit, below its stock.
+    it("gives only the capsule machine an order limit of 2", () => {
+      const limited = variants.filter(({ variant }) => variant.maxOrderQuantity !== undefined);
+      expect(
+        limited.map(({ product, variant }) => [product.slug, variant.maxOrderQuantity]),
+      ).toEqual([["capsule-machine", 2]]);
+      for (const { variant } of limited) {
+        expect(variant.maxOrderQuantity).toBeLessThanOrEqual(MAX_LINE_QUANTITY);
+        expect(variant.maxOrderQuantity).toBeLessThan(variant.stock ?? 0);
+      }
     });
 
     it("shows every store state: in stock, low stock, out of stock, backorder and untracked digital goods", () => {

@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit",
     "pretest": "node ../../scripts/generate-feature-registry.mjs",
     "test": "vitest run && vitest run -c vitest.brand-fork.config.ts && vitest run -c vitest.home-fork.config.ts",
-    "test:e2e": "playwright test -c e2e/playwright.config.ts"
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "test:e2e:prod": "playwright test -c e2e-prod/playwright.config.ts",
+    "test:e2e:prod:admin-login": "node --experimental-strip-types e2e-prod/admin-login.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

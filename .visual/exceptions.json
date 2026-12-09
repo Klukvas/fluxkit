@@ -162,31 +162,31 @@
     "page": "home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "UX plan 2026-12-09 lane D: on a phone the cards' availability badges are compact ('Немає в наявності' fits one line at 390 px). An element mask covers only the first badge, so the page is masked; the computed styles (home-390, card.badge) still guard it"
   },
   {
     "page": "en-home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
   },
   {
     "page": "catalog",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "UX plan 2026-12-09 lane D: the filter panel's checkboxes are drawn (a 2px border-input edge; the native box ignored its border classes), and on a phone the sort label is visually hidden below lg, so the list moves up one line and the page is shorter; phone card titles may take three lines. An element mask covers only the first checkbox, so the page is masked; the computed styles still guard it"
   },
   {
     "page": "en-catalog",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "UX plan 2026-12-09 lane D: the filter panel's checkboxes are drawn (a 2px border-input edge; the native box ignored its border classes). An element mask covers only the first checkbox, so the page is masked; the computed styles still guard the catalog"
   },
   {
     "page": "search",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): below lg the sort label is visually hidden (it still names the sort button), so everything under the toolbar moves up one line (28 px) and the page is shorter; phone card titles may take three lines. Only a whole-page mask can declare a height change; the computed styles still guard the page"
   },
   {
     "page": "home",
@@ -2980,7 +2980,7 @@
     "page": "not-found",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "Storefront UX plan 2026-12-09, lane C2 (I9): the 404 page offers the catalog, a secondary \"Перейти до каталогу\" link next to the home link; the page is masked in its screenshots, computed styles are still checked"
   },
   {
     "page": "product",
@@ -3013,14 +3013,14 @@
     "theme": "light",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): element shot left out: the element changes size or outline (2px ink outlines; display hero heading and new demo picture); its computed styles are still recorded"
+    "reason": "fix/home-categories-skeleton: the fixture's fourth root category makes the home page taller, so the footer lands on a different sub-pixel offset and only its bottom anti-aliased row differs in the element shot; computed styles show no difference"
   },
   {
     "page": "home",
     "theme": "dark",
     "selector": "footer.contentinfo",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): element shot left out: the element changes size or outline (2px ink outlines; display hero heading and new demo picture); its computed styles are still recorded"
+    "reason": "fix/home-categories-skeleton: the fixture's fourth root category makes the home page taller, so the footer lands on a different sub-pixel offset and only its bottom anti-aliased row differs in the element shot; computed styles show no difference"
   },
   {
     "page": "home",
@@ -3131,5 +3131,225 @@
     "selector": "button.primary",
     "property": "screenshot",
     "reason": "UI audit plan D: the en registration submit reads \"Create an account\" instead of \"Create account\" (full-width button, same box); computed styles stay identical"
+  },
+  {
+    "page": "home-390",
+    "selector": "page.body",
+    "property": "screenshot",
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+  },
+  {
+    "page": "catalog-390",
+    "selector": "page.body",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): below lg the sort label is visually hidden (it still names the sort button), so everything under the toolbar moves up one line (28 px) and the page is shorter; phone card titles may take three lines. Only a whole-page mask can declare a height change; the computed styles still guard the page"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "catalog",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "checkout",
+    "selector": "form.tel",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "en-catalog",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "search",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "checkout",
+    "selector": "button.primary",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+  },
+  {
+    "page": "checkout",
+    "selector": "button.primary",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+  },
+  {
+    "page": "checkout",
+    "selector": "checkout.bottom-bar",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A4: the bar's total uses tabular figures (its digits move by a pixel below lg) and its submit is the secondary variant while an earlier section leads; the bar is masked, computed styles of the submit are declared under button.primary"
+  },
+  {
+    "page": "catalog",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog-390",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog-390",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home-390",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home-390",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "legal-privacy",
+    "theme": "dark",
+    "selector": "feedback.status",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "product",
+    "theme": "dark",
+    "selector": "product.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action), so it is an outlined button instead of the orange fill"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group-2",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "cart",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "checkout",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action); its outlined box is a few pixels wider than the old fill, so the field and the gap beside it move"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-style",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-width",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "outline-offset",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "product",
+    "selector": "main.button",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane D, colour review: the native checkbox ignored its border-input classes (computed border 0); Checkbox is now drawn: a 2px border-input edge on the background, rounded-sm, a primary fill with a check mark when checked"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane D, colour review: the native checkbox ignored its border-input classes (computed border 0); Checkbox is now drawn: a 2px border-input edge on the background, rounded-sm, a primary fill with a check mark when checked"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5), so 'Немає в наявності' fits one line on a 390 px card; it is bounded on both sides (right-5), so at 320 px it wraps inside the card"
+  },
+  {
+    "page": "home-390",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5), so 'Немає в наявності' fits one line on a 390 px card; it is bounded on both sides (right-5), so at 320 px it wraps inside the card"
   }
 ]
