@@ -46,10 +46,12 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 | border / border-input | `#d9b997` / `#2b1a12` | `#65432e` / `#b58b68` |
 | primary / primary-foreground | `#db3b18` / `#ffffff` | `#ff7959` / `#2b1a12` |
 | accent / accent-foreground | `#b17b15` / `#2b1a12` | `#ffd166` / `#2b1a12` |
-| danger / danger-foreground | `#b83224` / `#ffffff` | `#ff9380` / `#2b1a12` |
-| success / warning | `#326b44` / `#925d0d` | `#9be3c0` / `#ffd166` |
+| danger / danger-foreground | `#8d1925` / `#ffffff` | `#ff8fa3` / `#2b1a12` |
+| success / warning | `#326b44` / `#925d0d` | `#9be3c0` / `#f5b041` |
 | ring | `#db3b18` | `#ff7959` |
 | scrim | `#2b1a1280` | `#09050380` |
+
+- 2026-12-09 (colour review C4 and C10, owner decision): `danger` moved from tomato `#b83224` / `#ff9380` to oxblood `#8d1925` and rose `#ff8fa3`, so an error no longer reads as the red brand action and stays apart from `warning` for deuteranopes (the discount badge, the cart count and the mail's danger follow). Dark `warning` moved from butter `#ffd166` (equal to `accent`) to amber `#f5b041`. Clients that set `danger` or `warning` in their overrides are unaffected.
 
 - Radius roles: control/card/overlay `1.5rem`, panel/media `1rem`; scale sm/md/lg `0.375rem` / `0.75rem` / `1.5rem`. Small marks retain the sm step. The 4xl display step is `3.5rem` / `3.75rem`; other type steps and the spacing unit stay unchanged.
 - Shadows: card `3px 3px 0 0`, raised `5px 5px 0 0`, overlay `6px 6px 0 0`, all in ink `#2b1a12` (light) or near-black brown `#090503` (dark); no blur.
