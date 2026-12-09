@@ -3,6 +3,7 @@
 import {
   Alert,
   Button,
+  cn,
   Container,
   Input,
   Skeleton,
@@ -15,6 +16,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { failureText } from "../lib/failure";
+import { LOADING_REVEAL_DELAY_MS } from "../lib/loading-reveal";
 import { localizedHref } from "../lib/locale-path";
 import { guestOrderHref, isOrderNumber, tokenFromFragment } from "../lib/order-links";
 import { guestPaySource } from "../lib/payment-store";
@@ -79,6 +81,52 @@ export function OrderStatusView({
       <Skeleton className="h-32 w-full" />
     </div>
   );
+}
+
+/** False for the first `LOADING_REVEAL_DELAY_MS`: a load that answers sooner never flashes a placeholder. */
+function useLoadingRevealed(): boolean {
+  const [isRevealed, setRevealed] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRevealed(true), LOADING_REVEAL_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return isRevealed;
+}
+
+/**
+ * Loading state of an order page (guest and account), shaped like `OrderDetailsView`: the step line, the heading, the facts
+ * list, the guest page's save-link callout and the payment block, on the same `gap-6` column, so the order replaces it with
+ * little movement (the callout and payment heights are typical sizes, not measured). The placeholders are hidden, not
+ * absent, until the reveal delay: their boxes keep the height.
+ */
+export function OrderLoadingView({
+  t,
+  isRevealed,
+  hasSaveLink,
+}: {
+  t: Translator;
+  isRevealed: boolean;
+  /** The guest page's "Save this link" callout; the account page has none. */
+  hasSaveLink: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-6" aria-busy="true">
+      <Skeleton className={cn("h-6 w-2/3", !isRevealed && "invisible")} />
+      <h1 className={textStyles.pageTitle}>{t("order.title")}</h1>
+      {/* Announced from the start, and out of the flow: it takes no row of the column. */}
+      <VisuallyHidden role="status">{t("order.loading")}</VisuallyHidden>
+      <div className={cn("flex max-w-md flex-col gap-2", !isRevealed && "invisible")}>
+        <Skeleton className="h-6 w-1/2" />
+        <Skeleton className="h-6 w-2/3" />
+      </div>
+      {hasSaveLink ? <Skeleton className={cn("h-40 w-full", !isRevealed && "invisible")} /> : null}
+      <Skeleton className={cn("h-48 w-full", !isRevealed && "invisible")} />
+    </div>
+  );
+}
+
+export function OrderLoading({ t, hasSaveLink }: { t: Translator; hasSaveLink: boolean }) {
+  return <OrderLoadingView t={t} isRevealed={useLoadingRevealed()} hasSaveLink={hasSaveLink} />;
 }
 
 export type CopyState = "idle" | "copied" | "failed";
@@ -215,14 +263,21 @@ export function GuestOrderPage({
       </Page>
     );
   }
-  if (state.load.status !== "ready" || store === null) {
+  if (state.load.status === "loading" || store === null) {
+    return (
+      <Page>
+        <OrderLoading t={t} hasSaveLink />
+      </Page>
+    );
+  }
+  if (state.load.status !== "ready") {
     return (
       <Page>
         <OrderStatusView
-          state={state.load.status === "ready" ? { status: "loading" } : state.load}
+          state={state.load}
           t={t}
           locale={locale}
-          onRetry={() => void store?.load()}
+          onRetry={() => void store.load()}
         />
       </Page>
     );
