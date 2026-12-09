@@ -20,7 +20,8 @@ export function DeliverySteps({ id, headingId, t }: CustomSectionProps) {
           <ul className="grid gap-5 sm:grid-cols-3 lg:col-span-3">
             {STEPS.map((step) => (
               <li key={step} className="flex flex-col gap-1">
-                <strong className="bg-background text-primary">
+                {/* Ink, not green: green means "act" in this shop, and these titles are not links (colour review C10). */}
+                <strong className="text-foreground">
                   {t(`custom.deliverySteps.${step}.title`)}
                 </strong>
                 <p className="text-sm text-muted-foreground">
