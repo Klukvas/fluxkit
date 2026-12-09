@@ -84,6 +84,8 @@ const pairs: [string, string, number][] = [
   // Used by components, once missing from this list (review M3): a rebrand could break them unnoticed.
   ["muted-foreground", "background", textMinimum],
   ["foreground", "muted", textMinimum],
+  // Selected and current marks are an ink fill with page-coloured text: option chips, the current page and step (colour review C7).
+  ["background", "foreground", textMinimum],
   ["ring", "muted", nonTextMinimum],
   ["primary", "background", nonTextMinimum],
   ["primary", "muted", nonTextMinimum],

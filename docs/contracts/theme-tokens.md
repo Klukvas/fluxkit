@@ -302,6 +302,7 @@ The test parses `tokens.css` and the overrides files into their blocks (`package
 | `ring` on `background` | 3:1 (non-text, WCAG 1.4.11) |
 | `muted-foreground` on `background` | 4.5:1 (hints and secondary text) |
 | `foreground` on `muted` | 4.5:1 (alert text) |
+| `background` on `foreground` | 4.5:1 (selected and current marks: the chosen option, the current page and checkout step are an ink fill; added 2026-12-09, colour review C7) |
 | `ring` on `muted` | 3:1 (focus inside an alert) |
 | `primary` on `background` and on `muted` | 3:1 (info alert border) |
 | `border-input` on `background` and on `muted` | 3:1 (non-text, WCAG 1.4.11: the border that identifies a text control; `muted` is the alert surface) |

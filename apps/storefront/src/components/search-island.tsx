@@ -97,12 +97,15 @@ export function SearchPending({
   return <PendingContext.Provider value={value}>{children}</PendingContext.Provider>;
 }
 
-/** The results area: dimmed and `aria-busy` while the next results load, with a status for screen readers. */
+/**
+ * The results area: `aria-busy` with a spinner and a status for screen readers while the next results load. Not dimmed: an
+ * `opacity-60` veil dropped muted text below AA (colour review C10); the cards give way to `SearchPendingResults` instead.
+ */
 export function SearchResultsRegion({ children }: { children: ReactNode }) {
   const { pending } = usePending();
   const { t } = useI18n();
   return (
-    <div aria-busy={pending} className={pending ? "relative opacity-60" : "relative"}>
+    <div aria-busy={pending} className="relative">
       {pending ? (
         <div className="absolute end-2 top-2 z-10">
           <Spinner label={t("searchForm.updating")} />
@@ -110,6 +113,26 @@ export function SearchResultsRegion({ children }: { children: ReactNode }) {
       ) : null}
       {children}
     </div>
+  );
+}
+
+/**
+ * The result cards while the next results load: card skeletons in their place, so stale cards are not read as the new
+ * result. The old list stays mounted but hidden, and comes back unchanged if the navigation is abandoned.
+ */
+export function SearchPendingResults({
+  children,
+  skeleton,
+}: {
+  children: ReactNode;
+  skeleton: ReactNode;
+}) {
+  const { pending } = usePending();
+  return (
+    <>
+      {pending ? skeleton : null}
+      <div hidden={pending}>{children}</div>
+    </>
   );
 }
 
