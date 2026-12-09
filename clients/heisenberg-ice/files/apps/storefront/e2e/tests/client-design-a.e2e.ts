@@ -148,7 +148,7 @@ test("the product page: a sticky summary on the right, the discount, the SKU in 
   // The trust bar right under the purchase form.
   const trust = summary.getByRole("list", { name: "About your purchase" });
   await expect(trust.getByRole("listitem")).toHaveText([
-    "City courier or pickup · Nova Post across Ukraine",
+    "Delivery in the city and across Ukraine",
     "Secure payment",
     "Easy to contact us",
   ]);
