@@ -174,3 +174,13 @@ export function MoonIcon(props: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+/** The glyph of a blocking badge (`blocking-badge.tsx`): an exclamation mark in a circle, so "must fix" is not colour only. */
+export function AlertIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon width="16" height="16" {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5v.01" />
+    </Icon>
+  );
+}

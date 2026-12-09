@@ -3,8 +3,9 @@
 import type { CartLine } from "@fluxkit/api-client";
 import { Button, NumberRoll, type Translator } from "@fluxkit/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { quantityStepperMax } from "../lib/cart-model";
+import { lineLimitHint, quantityStepperMax } from "../lib/cart-model";
 import { failureText } from "../lib/failure";
+import { CartLineLimitHint } from "./cart-line-limit-hint";
 import {
   createQuantityAutosave,
   idleAutosave,
@@ -55,11 +56,15 @@ export function CartDrawerQuantity({
   const unavailable = disabled || autosave === null;
   const cannotDecrease = unavailable || quantity <= 1;
   const cannotIncrease = unavailable || quantity >= quantityStepperMax(line);
+  const limitHint = lineLimitHint(line, quantity);
+  // Its own id: the cart page may render the same line's hint while the drawer is open.
+  const limitHintId = `drawer-line-${variantId}-limit`;
   return (
     <div aria-busy={state.pending} className="flex flex-col gap-1">
       <div
         role="group"
         aria-label={t("cart.line.quantity", { title: line.title })}
+        aria-describedby={limitHint === null ? undefined : limitHintId}
         className="inline-flex items-center gap-2"
       >
         {/* `aria-disabled`, not `disabled` (review Q8a): the press that reaches a bound keeps the keyboard focus. */}
@@ -87,6 +92,7 @@ export function CartDrawerQuantity({
           <span aria-hidden="true">+</span>
         </Button>
       </div>
+      <CartLineLimitHint id={limitHintId} limit={limitHint} t={t} />
       <span className="min-h-5 text-sm text-muted-foreground">
         {state.pending ? t("cart.line.saving") : ""}
       </span>
