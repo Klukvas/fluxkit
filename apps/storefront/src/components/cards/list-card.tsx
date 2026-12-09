@@ -35,10 +35,7 @@ export function ListCard({ card, headingLevel: Heading, eager, locale, t }: Card
     );
   const availabilityText =
     availability === null ? null : availability.badge ? (
-      <Badge
-        variant={availability.variant}
-        className="w-fit whitespace-nowrap max-sm:px-1.5 max-sm:text-xs"
-      >
+      <Badge variant={availability.variant} className="w-fit max-sm:px-1.5 max-sm:text-xs">
         {availability.text}
       </Badge>
     ) : (

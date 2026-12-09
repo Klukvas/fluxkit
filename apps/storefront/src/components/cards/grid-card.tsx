@@ -70,8 +70,9 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
       // Over the image's corner (after the title in reading order): the text column keeps one shape on every card.
       <Badge
         variant={availability.variant}
-        // One line on a phone card, a little smaller there (UX plan 2026-12-09, lane D).
-        className="pointer-events-none absolute top-5 left-5 w-fit whitespace-nowrap shadow-card max-sm:px-1.5 max-sm:text-xs"
+        // A little smaller on a phone card, so it keeps one line at 390 px (UX plan 2026-12-09, lane D); `right-5` keeps it
+        // inside the card where even that does not fit (it wraps at 320 px instead of leaving the card).
+        className="pointer-events-none absolute top-5 right-5 left-5 w-fit shadow-card max-sm:px-1.5 max-sm:text-xs"
       >
         {availability.text}
       </Badge>

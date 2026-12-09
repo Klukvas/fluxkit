@@ -157,7 +157,7 @@ function LegacyProductCard({
       {availability !== null && badgeShown ? (
         <Badge
           variant={availability.variant}
-          className="pointer-events-none absolute top-5 left-5 w-fit whitespace-nowrap shadow-card max-sm:px-1.5 max-sm:text-xs"
+          className="pointer-events-none absolute top-5 right-5 left-5 w-fit shadow-card max-sm:px-1.5 max-sm:text-xs"
         >
           {t(availability.messageKey)}
         </Badge>

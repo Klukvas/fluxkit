@@ -162,7 +162,7 @@
     "page": "home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "UX plan 2026-12-09 lane D: on a phone the cards' availability badges are compact and never wrap ('Немає в наявності' stays one line). An element mask covers only the first badge, so the page is masked; the computed styles (home-390, card.badge) still guard it"
+    "reason": "UX plan 2026-12-09 lane D: on a phone the cards' availability badges are compact ('Немає в наявності' fits one line at 390 px). An element mask covers only the first badge, so the page is masked; the computed styles (home-390, card.badge) still guard it"
   },
   {
     "page": "en-home",
@@ -3302,12 +3302,12 @@
     "page": "catalog-390",
     "selector": "card.badge",
     "property": "*",
-    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5) and never wraps, so 'Немає в наявності' stays one line on a phone card"
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5), so 'Немає в наявності' fits one line on a 390 px card; it is bounded on both sides (right-5), so at 320 px it wraps inside the card"
   },
   {
     "page": "home-390",
     "selector": "card.badge",
     "property": "*",
-    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5) and never wraps, so 'Немає в наявності' stays one line on a phone card"
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5), so 'Немає в наявності' fits one line on a 390 px card; it is bounded on both sides (right-5), so at 320 px it wraps inside the card"
   }
 ]
