@@ -9,7 +9,13 @@ import { ORDER_STATUSES } from "../lib/order-model";
 import { initialOrderState, type CancelState } from "../lib/order-store";
 import { messagesByLocale } from "../messages";
 import { AccountOrdersView } from "./account-orders";
-import { GuestOrderPage, OrderStatusView, SaveLinkView, copyLink } from "./guest-order-page";
+import {
+  GuestOrderLoadingView,
+  GuestOrderPage,
+  OrderStatusView,
+  SaveLinkView,
+  copyLink,
+} from "./guest-order-page";
 import { OrderDetailsView, addressLines, headingParts } from "./order-details";
 import { SiteShell } from "./site-shell";
 import {
@@ -398,6 +404,32 @@ describe("order page states", () => {
     );
     expect(loading).toContain('aria-busy="true"');
   });
+
+  it("loads the guest order in the shape of the page, hidden until the reveal delay", () => {
+    const placeholders = (html: string) =>
+      [...html.matchAll(/<div aria-hidden="true" class="([^"]*)"/g)].map((match) =>
+        (match[1] as string).split(/\s+/).filter((name) => /^[hw]-|^invisible$/.test(name)),
+      );
+    const early = renderToStaticMarkup(<GuestOrderLoadingView t={t} isRevealed={false} />);
+    expect(early).toMatch(/^<div class="flex flex-col gap-6" aria-busy="true">/);
+    expect(early.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(early).toContain("§order.title");
+    // The loading text is announced at once, out of the flow (no row of its own).
+    expect(early).toMatch(/<span class="sr-only" role="status">§order\.loading<\/span>/);
+    // Step line, heading, two facts (in an invisible list), the save-link callout and the payment block.
+    expect(early).toContain('<div class="flex max-w-md flex-col gap-2 invisible">');
+    expect(placeholders(early)).toEqual([
+      ["h-6", "w-2/3", "invisible"],
+      ["h-6", "w-1/2"],
+      ["h-6", "w-2/3"],
+      ["h-40", "w-full", "invisible"],
+      ["h-48", "w-full", "invisible"],
+    ]);
+    expect(leftoverText(early)).toBe("");
+    const revealed = renderToStaticMarkup(<GuestOrderLoadingView t={t} isRevealed />);
+    expect(revealed).not.toContain("invisible");
+    expect(placeholders(revealed)).toHaveLength(5);
+  });
 });
 
 describe("save this link", () => {
@@ -449,6 +481,9 @@ describe("the guest order page on the server", () => {
     );
     expect(html).toContain("§order.title");
     expect(html).toContain('aria-busy="true"');
+    // The shaped placeholders start hidden: a load faster than the reveal delay shows nothing.
+    expect(html).toMatch(/<div aria-hidden="true" class="[^"]* h-40 w-full invisible"/);
+    expect(html).toMatch(/role="status">§order\.loading</);
     expect(html).not.toContain("#t=");
     expect(html).not.toContain("order-link");
     // The locale switcher has no fragment on the server either.
