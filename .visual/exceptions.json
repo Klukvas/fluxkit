@@ -3203,5 +3203,75 @@
     "selector": "main.button",
     "property": "screenshot",
     "reason": "UX plan 2026-12-09 lane A3, colour review C10: the active gallery thumbnail (the product page's first button) gains an ink ring inside its border (outline 2px solid, offset -4px), not only a border colour; the ring stays inside the button's box, so the mask covers it"
+  },
+  {
+    "page": "catalog",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog-390",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog-390",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home-390",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home-390",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "legal-privacy",
+    "theme": "dark",
+    "selector": "feedback.status",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "product",
+    "theme": "dark",
+    "selector": "product.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
   }
 ]
