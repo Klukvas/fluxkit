@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OptionPicker } from "./option-picker";
 import { PriceText } from "./price-text";
 import { ProductImage } from "./product-image";
-import { clampQuantity, QuantityInput } from "./quantity-input";
+import { clampQuantity, QuantityInput, QuantityInputView } from "./quantity-input";
 import { first, render, tags, text } from "./test-helpers";
 
 describe("PriceText", () => {
@@ -46,8 +46,10 @@ describe("QuantityInput", () => {
   // own choice for the server to answer.
   it("stops the increase button at stepMax while a typed number is clamped only to max", () => {
     const changes: number[] = [];
-    const element = QuantityInput({
+    const view = { draft: null, onDraft: () => undefined };
+    const element = QuantityInputView({
       ...props,
+      ...view,
       value: 3,
       min: 1,
       max: 999,
@@ -57,24 +59,25 @@ describe("QuantityInput", () => {
     const [, input, increase] = (
       element.props as { children: { props: Record<string, unknown> }[] }
     ).children;
-    expect(increase?.props.disabled).toBe(true);
+    expect(increase?.props["aria-disabled"]).toBe(true);
     const typed = input?.props.onChange as (event: unknown) => void;
-    typed({ currentTarget: { valueAsNumber: 10 } });
-    typed({ currentTarget: { valueAsNumber: 5000 } });
+    typed({ currentTarget: { value: "10" } });
+    typed({ currentTarget: { value: "5000" } });
     expect(changes).toEqual([10, 999]);
     expect(
       first(render(<QuantityInput {...props} value={2} max={999} stepMax={3} />), "input")
         .attributes,
     ).toMatchObject({ max: "999" });
-    const below = QuantityInput({
+    const below = QuantityInputView({
       ...props,
+      ...view,
       value: 2,
       max: 999,
       stepMax: 3,
       onChange: (next) => changes.push(next),
     });
     const plus = (below.props as { children: { props: Record<string, unknown> }[] }).children[2];
-    expect(plus?.props.disabled).toBe(false);
+    expect(plus?.props["aria-disabled"]).toBe(false);
     (plus?.props.onClick as () => void)();
     expect(changes.at(-1)).toBe(3);
   });
@@ -122,20 +125,20 @@ describe("QuantityInput", () => {
     }
   });
 
-  it("disables decrease at the minimum and increase at the maximum", () => {
+  // Review Q8a: the bounds are `aria-disabled` (still focusable), never natively disabled.
+  it("marks decrease unavailable at the minimum and increase at the maximum", () => {
     const atMin = tags(render(<QuantityInput {...props} value={1} min={1} max={5} />), "button");
-    expect(atMin[0]?.attributes.disabled).toBe(true);
-    expect(atMin[1]?.attributes).not.toHaveProperty("disabled");
+    expect(atMin.map((button) => button.attributes["aria-disabled"])).toEqual(["true", "false"]);
     const atMax = tags(render(<QuantityInput {...props} value={5} min={1} max={5} />), "button");
-    expect(atMax[0]?.attributes).not.toHaveProperty("disabled");
-    expect(atMax[1]?.attributes.disabled).toBe(true);
+    expect(atMax.map((button) => button.attributes["aria-disabled"])).toEqual(["false", "true"]);
+    expect([...atMin, ...atMax].some((button) => "disabled" in button.attributes)).toBe(false);
   });
 
-  it("disables everything when disabled", () => {
+  it("marks both buttons unavailable and disables the field when disabled", () => {
     const markup = render(<QuantityInput {...props} disabled />);
-    expect(tags(markup, "button").every((button) => button.attributes.disabled === true)).toBe(
-      true,
-    );
+    expect(
+      tags(markup, "button").every((button) => button.attributes["aria-disabled"] === "true"),
+    ).toBe(true);
     expect(first(markup, "input").attributes.disabled).toBe(true);
   });
 
