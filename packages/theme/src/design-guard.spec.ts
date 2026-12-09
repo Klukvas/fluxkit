@@ -354,6 +354,74 @@ describe("design guard, the design kit scales", () => {
   });
 });
 
+// Spacing is the numeric scale of `--spacing` (one unit token). A named step (`py-xl`, `space-y-md`) generates NO CSS unless
+// tailwind.css defines `--spacing-<name>`, so the element silently loses its spacing (audit Q11, payment hand-off). Named
+// steps the theme maps later become legal without touching this guard.
+const spacingNames = new Set(
+  [...tailwindCss.matchAll(/--spacing-([a-z0-9-]+):/g)].map((match) => match[1] as string),
+);
+const spacingUtility = /^(-?)(p[xytrblse]?|m[xytrblse]?|gap-[xy]|gap|space-[xy])-(.+)$/;
+
+/** Spacing classes whose suffix is a word the theme does not define (variants and the important marker stripped). */
+function unknownSpacingClasses(
+  source: string,
+  names: ReadonlySet<string> = spacingNames,
+): string[] {
+  return [...quotedClasses(source), ...appliedClasses(source)].filter((name) => {
+    const utility = spacingUtility.exec(name.replace(/^!|!$/g, ""));
+    if (utility === null) return false;
+    const [, negative = "", prefix = "", suffix = ""] = utility;
+    const isMargin = prefix.startsWith("m");
+    // A leading minus is a negative margin (or space); on padding and gap it is not a spacing utility at all.
+    if (negative !== "" && !isMargin && !prefix.startsWith("space")) return false;
+    // Numeric steps, `px`, arbitrary `[...]` and custom-property `(...)` values are not named steps (arbitrary ones have their own rule).
+    if (!/^[a-z]/.test(suffix) || suffix === "px") return false;
+    if (isMargin && suffix === "auto") return false;
+    return !names.has(suffix);
+  });
+}
+
+describe("design guard, named spacing steps", () => {
+  it("flags named spacing steps the theme does not define, and nothing else", () => {
+    expect(
+      unknownSpacingClasses(
+        `"py-xl space-y-md gap-sm mt-lg md:px-lg hover:-mx-md gap-x-md space-x-lg! p-auto"`,
+      ),
+    ).toEqual([
+      "py-xl",
+      "space-y-md",
+      "gap-sm",
+      "mt-lg",
+      "px-lg",
+      "-mx-md",
+      "gap-x-md",
+      "space-x-lg!",
+      "p-auto",
+    ]);
+    expect(
+      unknownSpacingClasses(
+        `"py-8 mx-auto -mt-6 p-px gap-x-6 gap-4 space-y-2 md:ps-0.5 me-1.5 p-[13px] m-(--gap) pe-4 ms-auto -space-x-2"`,
+      ),
+    ).toEqual([]);
+    expect(unknownSpacingClasses(`.fk-x {\n  @apply flex py-xl px-4;\n}`)).toEqual(["py-xl"]);
+  });
+
+  it("accepts a named step once the theme defines it as --spacing-<name>", () => {
+    expect(unknownSpacingClasses(`"py-xl space-y-md"`, new Set(["xl"]))).toEqual(["space-y-md"]);
+  });
+
+  it("finds no undefined named spacing step in components or apps", () => {
+    const offenders = sources
+      .filter((file) => !/\.spec\.tsx?$/.test(file))
+      .flatMap((file) =>
+        unknownSpacingClasses(readFileSync(file, "utf8")).map(
+          (name) => `${file.replace(repoRoot, "")}: ${name}`,
+        ),
+      );
+    expect(offenders).toEqual([]);
+  });
+});
+
 // Heading roles (plan 2026-11-08-design-changeability.md, T1): every heading of the shared UI library and the storefront takes its
 // typography from a `textStyles` role of `@fluxkit/ui`, so a redesign (a display font, another size) changes one place. A heading
 // with no class, or with visibility classes only (`sr-only`, `lg:hidden`), has nothing to restyle. Known limits: the admin
