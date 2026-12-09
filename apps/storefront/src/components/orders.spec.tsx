@@ -59,7 +59,7 @@ function anOrder(overrides: Partial<Order> = {}): Order {
     discounts: [],
     merchandiseDiscountTotal: money(0),
     shippingDiscountTotal: money(0),
-    contact: { email: "§email", phone: "§phone", firstName: "§first", lastName: "§last" },
+    contact: { email: "§email", phone: "+380501234567", firstName: "§first", lastName: "§last" },
     shippingAddress: { countryCode: "UA", city: "§city", line1: "§line1", postalCode: "§zip" },
     billingAddress: null,
     shipping: null,
@@ -90,6 +90,8 @@ function withoutData(html: string): string {
     rest = rest.split(formatMoney({ amount, currency: "UAH" }, 2, "uk")).join(" ");
   for (const at of ["2026-10-19T10:00:00.000Z", "2026-10-19T10:30:00.000Z"])
     rest = rest.split(formatDateTime(at, "uk")).join(" ");
+  // The stored phone as the checkout formats it (data, not wording).
+  rest = rest.split("+380 (50) 123-45-67").join(" ");
   return rest.split("Україна").join(" ");
 }
 
@@ -493,6 +495,12 @@ describe("AccountOrdersView", () => {
     expect(html).toContain('href="/uk/account/orders"');
     expect(html).toContain('aria-current="page"');
     expect(html.match(/<h1/g)).toHaveLength(1);
+    // The whole card is the target (UI audit 2026-12-09, Q18): the order link is stretched over the positioned card.
+    const link = /<a [^>]*href="\/uk\/account\/orders\/AAAA-0001"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(link).toMatch(/after:absolute after:inset-0/);
+    expect(html.slice(0, html.indexOf(link))).toMatch(
+      /<div class="[^"]*\brelative\b[^"]*has-focus-visible:outline-ring[^"]*"[^>]*>\s*<div[^>]*>\s*<h2[^>]*>\s*$/,
+    );
   });
 
   it("labels a cash-on-delivery order in the list with the COD wording", () => {
@@ -769,5 +777,29 @@ describe("OrderDetailsView: delivery and tracking", () => {
       .join(" ");
     expect(leftoverText(rest)).toBe("");
     for (const attribute of textAttributes(html)) expect(leftoverText(attribute)).toBe("");
+  });
+});
+
+describe("OrderDetailsView, the order facts (storefront UX plan 2026-12-09, lane C1)", () => {
+  it("lists the payment method among the order facts, after the heading, not above the steps", () => {
+    const markup = renderToStaticMarkup(details(anOrder({ paymentMethod: "fake" })));
+    const facts = /<dl[^>]*>(.*?)<\/dl>/s.exec(markup)?.[1] ?? "";
+    expect(facts).toContain("§payment.method.label");
+    expect(facts).toContain("§payment.method.fake");
+    expect(markup.indexOf("<h1")).toBeLessThan(markup.indexOf("§payment.method.label"));
+    expect(markup.indexOf("§checkout.steps")).toBeLessThan(markup.indexOf("<h1"));
+  });
+
+  it("confirms the cancel with the danger button, keeps the order with the secondary one", () => {
+    const confirming = details(anOrder(), { ...idle, confirming: true });
+    const [yes, no] = findElements(confirming, (node) => node.type === Button);
+    expect(yes?.props.variant).toBe("danger");
+    expect(no?.props.variant).toBe("secondary");
+  });
+
+  it("shows the stored contact phone in the checkout's format", () => {
+    const markup = renderToStaticMarkup(details(anOrder()));
+    expect(markup).toContain("+380 (50) 123-45-67");
+    expect(markup).not.toContain("+380501234567");
   });
 });

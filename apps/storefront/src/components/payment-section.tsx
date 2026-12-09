@@ -34,6 +34,8 @@ export const PAYMENT_FOCUS_IDS = {
   action: "order-payment-action",
 } as const;
 
+const PAYMENT_LINK_EXPIRY_ID = "order-payment-link-expiry";
+
 const STATUS_BADGE: Record<string, BadgeVariant> = {
   waiting: "warning",
   processing: "warning",
@@ -126,6 +128,14 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
       : null;
   // A refused start has its own message; the old failure explanation of the previous attempt would repeat it.
   const showOutcome = outcome !== null && outcome.kind !== "redirect" && pay.phase !== "pending";
+  const offersPayment = action === "pay" || action === "continue";
+  const canContinue =
+    action === "continue" && model.continueUrl !== null && model.paymentId !== null;
+  // The order's deadline is the one deadline in the text; the open link's own expiry belongs to the button that opens it.
+  const linkExpiry =
+    canContinue && model.expiresAt !== null && model.status === "waiting"
+      ? t("payment.lastAttempt", { time: formatDateTime(model.expiresAt, locale) })
+      : null;
   const payLabel =
     model.status === "failed" || model.status === "expired" || outcome !== null
       ? t("payment.payAgain")
@@ -141,7 +151,8 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
         {t("payment.title")}
       </h2>
 
-      {model.status === null ? null : (
+      {/* An open order's status already says it awaits payment: a waiting attempt adds no second status. */}
+      {model.status === null || (model.status === "waiting" && offersPayment) ? null : (
         <dl className="flex max-w-md flex-col gap-2 text-foreground">
           <div className="flex flex-wrap items-center gap-x-6">
             <dt className="w-40 text-muted-foreground">{t("payment.status.label")}</dt>
@@ -154,18 +165,13 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
         </dl>
       )}
       {failedText === null || showOutcome ? null : <p className="text-foreground">{failedText}</p>}
-      {action === "pay" || action === "continue" ? (
+      {offersPayment ? (
         <>
           <p className="text-foreground">{t("payment.intro")}</p>
           <p className="text-muted-foreground">
             {t("payment.awaiting", { time: formatDateTime(props.orderExpiresAt, locale) })}
           </p>
         </>
-      ) : null}
-      {model.expiresAt !== null && model.status === "waiting" ? (
-        <p className="text-sm text-muted-foreground">
-          {t("payment.lastAttempt", { time: formatDateTime(model.expiresAt, locale) })}
-        </p>
       ) : null}
       {chooseProvider ? (
         <fieldset className="flex flex-col gap-2" disabled={busy}>
@@ -245,11 +251,12 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
             {pay.phase === "pending" ? t("payment.opening") : payLabel}
           </Button>
         ) : null}
-        {action === "continue" && model.continueUrl !== null && model.paymentId !== null ? (
+        {canContinue ? (
           <Button
             id={PAYMENT_FOCUS_IDS.action}
             onClick={() => props.onContinue(model.continueUrl as string, model.paymentId as string)}
             disabled={busy}
+            {...(linkExpiry === null ? {} : { "aria-describedby": PAYMENT_LINK_EXPIRY_ID })}
           >
             {t("payment.continue")}
           </Button>
@@ -266,6 +273,11 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
           </Button>
         ) : null}
       </div>
+      {linkExpiry === null ? null : (
+        <p id={PAYMENT_LINK_EXPIRY_ID} className="text-sm text-muted-foreground">
+          {linkExpiry}
+        </p>
+      )}
     </section>
   );
 }
