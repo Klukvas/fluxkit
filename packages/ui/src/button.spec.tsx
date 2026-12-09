@@ -8,12 +8,12 @@ const baselines: [ButtonVariant, ButtonSize, string][] = [
   [
     "primary",
     "md",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-primary text-primary-foreground enabled:hover:bg-primary/90",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-primary text-primary-foreground enabled:hover:bg-primary-hover",
   ],
   [
     "primary",
     "lg",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-12 px-6 py-2 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-primary text-primary-foreground enabled:hover:bg-primary/90",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-12 px-6 py-2 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring bg-primary text-primary-foreground enabled:hover:bg-primary-hover",
   ],
   [
     "secondary",
@@ -99,5 +99,65 @@ describe("Button additive presentation", () => {
     );
     expect(render(<Button icon={null}>Save</Button>)).toBe(render(<Button>Save</Button>));
     expect(Button({ children: "Save" }).props.children).toBe("Save");
+  });
+});
+
+describe("Button unavailable look (colour review C1)", () => {
+  const unavailableClasses =
+    "inline-flex items-center justify-center rounded-control font-medium min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-not-allowed border-2 border-dashed border-muted-foreground bg-muted text-muted-foreground";
+
+  it("replaces every variant with the quiet dashed look at full opacity and stays focusable", () => {
+    for (const variant of ["primary", "secondary", "danger", "ghost"] as const) {
+      const button = first(
+        render(
+          <Button variant={variant} unavailable>
+            Sold out
+          </Button>,
+        ),
+        "button",
+      );
+      expect(button.attributes.class).toBe(unavailableClasses);
+      expect(button.attributes["aria-disabled"]).toBe("true");
+      expect(button.attributes.disabled).toBeUndefined();
+    }
+  });
+
+  it("keeps a caller's native disabled without the busy fade, and wins over a caller's aria-disabled=false", () => {
+    const disabled = first(
+      render(
+        <Button unavailable disabled>
+          Checkout
+        </Button>,
+      ),
+      "button",
+    );
+    expect(disabled.attributes.disabled).toBe(true);
+    expect(disabled.attributes["aria-disabled"]).toBeUndefined();
+    expect(String(disabled.attributes.class)).not.toContain("opacity-50");
+    const overridden = first(
+      render(
+        <Button unavailable aria-disabled={false}>
+          Add
+        </Button>,
+      ),
+      "button",
+    );
+    expect(overridden.attributes["aria-disabled"]).toBe("true");
+  });
+
+  it("keeps size and caller classes, and leaves an ordinary button unchanged", () => {
+    expect(
+      first(
+        render(
+          <Button unavailable size="lg" className="w-full">
+            Add
+          </Button>,
+        ),
+        "button",
+      ).attributes.class,
+    ).toBe(
+      `${unavailableClasses.replace("min-h-11 px-4 py-2", "min-h-12 px-6 py-2 text-lg")} w-full`,
+    );
+    expect(render(<Button unavailable={false}>Save</Button>)).toBe(render(<Button>Save</Button>));
   });
 });

@@ -161,7 +161,7 @@ describe("checkout page: states of the cart", () => {
     const enabled = render({ cartState, demoNotice: true });
     expect(enabled).toContain("§demo.checkout");
     expect(enabled).toMatch(
-      /role="status"[^>]*class="[^"]*border-primary[^>]*>§demo\.checkout<\/div>/,
+      /role="status"[^>]*class="[^"]*border-foreground[^>]*>§demo\.checkout<\/div>/,
     );
     expect(render({ cartState, demoNotice: false })).not.toContain("§demo.checkout");
     expect(render({ cartState })).not.toContain("§demo.checkout");
