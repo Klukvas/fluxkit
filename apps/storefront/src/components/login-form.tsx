@@ -75,6 +75,8 @@ export function LoginFormView({
         type="email"
         inputMode="email"
         autoComplete="email"
+        autoCapitalize="off"
+        spellCheck={false}
         value={values.email}
         onValueChange={(value) => onValueChange("email", value)}
       />

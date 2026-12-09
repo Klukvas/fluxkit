@@ -17,6 +17,7 @@ import {
   phonePlaceholder,
   checkPhone,
   phoneFailure,
+  storedPhoneDisplay,
 } from "./phone";
 
 const { uk, en } = messagesByLocale;
@@ -894,5 +895,23 @@ describe("phone country picker", () => {
       e164,
     });
     expect(phoneValueOf("", country, "UA")).toBe("");
+  });
+});
+
+describe("stored phone display", () => {
+  it("shows a stored number of the default country like the checkout summary", () => {
+    expect(storedPhoneDisplay("+380501234567", "UA")).toBe("+380 (50) 123-45-67");
+    expect(storedPhoneDisplay("+380501234567", "UA")).toBe(
+      phoneFieldDisplay(phoneFieldText("+380501234567", "UA"), "UA"),
+    );
+  });
+
+  it("shows another country's number in its international format", () => {
+    expect(storedPhoneDisplay("+48601234567", "UA")).toBe("+48 601 234 567");
+  });
+
+  it("keeps every digit of an invalid legacy value", () => {
+    const shown = storedPhoneDisplay("+3805012", "UA");
+    expect(shown.replace(/\D/g, "")).toBe("3805012");
   });
 });
