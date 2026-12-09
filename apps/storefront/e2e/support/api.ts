@@ -391,6 +391,21 @@ export class AdminApi {
     );
   }
 
+  /** `PATCH /admin/products/{id}/variants/{variantId}` with the variant's own order limit (ADR 0072); `null` clears it. */
+  async setMaxOrderQuantity(
+    productId: string,
+    variantId: string,
+    maxOrderQuantity: number | null,
+  ): Promise<void> {
+    await json(
+      await this.context.patch(`/admin/products/${productId}/variants/${variantId}`, {
+        headers: CSRF,
+        data: { maxOrderQuantity },
+      }),
+      200,
+    );
+  }
+
   /** Sets the counted quantity (journalled as an adjustment); reservations of unpaid orders stay as they are. */
   async setOnHand(productId: string, variantId: string, onHand: number): Promise<void> {
     await json(

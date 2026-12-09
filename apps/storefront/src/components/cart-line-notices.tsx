@@ -1,7 +1,12 @@
 import type { CartLine } from "@fluxkit/api-client";
 import { Badge, type Locale, type Translator } from "@fluxkit/ui";
 import type { ReactNode } from "react";
-import { lineStockHint, noticeMoney, stockHintText, type LineFlags } from "../lib/cart-model";
+import {
+  lineQuantityProblem,
+  noticeMoney,
+  quantityProblemText,
+  type LineFlags,
+} from "../lib/cart-model";
 import { formatMoney } from "../lib/money";
 
 export function CartLineNotices({
@@ -21,7 +26,8 @@ export function CartLineNotices({
   exponent: number;
   priceChangeAction?: ReactNode;
 }) {
-  const stock = lineStockHint(line);
+  // The order limit or the stock (`lineQuantityProblem`): one text per line, the one whose fix is the whole fix.
+  const problem = lineQuantityProblem(line);
   return (
     <>
       {flags.priceChanged !== null && (line.unitPrice !== null || priceChangeAction != null) ? (
@@ -50,14 +56,18 @@ export function CartLineNotices({
           <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
             <Badge variant="warning">{t("availability.out_of_stock")}</Badge>
             <span>
-              {stock === null ? t("cart.notice.outOfStock.hint") : stockHintText(t, stock)}
+              {problem === null
+                ? t("cart.notice.outOfStock.hint")
+                : quantityProblemText(t, problem)}
             </span>
           </p>
-        ) : stock !== null ? (
+        ) : problem?.kind === "stock" ? (
           <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
             <Badge variant="warning">{t("cart.stock.badge")}</Badge>
-            <span>{stockHintText(t, stock)}</span>
+            <span>{quantityProblemText(t, problem)}</span>
           </p>
+        ) : problem?.kind === "limit" ? (
+          <p className="text-sm text-foreground">{quantityProblemText(t, problem)}</p>
         ) : !flags.unavailable && line.availability === "low_stock" ? (
           <p className="text-sm text-foreground">
             <Badge variant="warning">{t("availability.low_stock")}</Badge>

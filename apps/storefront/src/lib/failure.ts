@@ -4,6 +4,7 @@ import { isTimeout } from "./request-timeout";
 import {
   fieldErrorMessageKey,
   problemMessageKey,
+  problemMessageValues,
   transportErrorMessageKey,
 } from "./problem-messages";
 
@@ -23,6 +24,8 @@ export interface FieldFailure {
 
 export interface Failure {
   messageKey: string;
+  /** Values the message needs (`{count}` of `errors.rule.quantityLimitCount`); absent when it needs none. */
+  messageValues?: Readonly<Record<string, number>>;
   /** HTTP status, `null` for a failure before an answer arrived (network) or in the client. */
   status: number | null;
   code: string | null;
@@ -61,8 +64,10 @@ export function failureFromResult(result: StoreFailure): Failure {
       messageKey: problemMessageKey(problem),
     });
   }
+  const messageValues = problemMessageValues(problem);
   return {
     messageKey: problemMessageKey(problem),
+    ...(messageValues === undefined ? {} : { messageValues }),
     status: result.status,
     code: problem.code,
     retryAfterSeconds: retryAfterSeconds(result.retryAfter),
@@ -157,7 +162,7 @@ export function mergeFieldFailures(first: Failure | null, second: Failure | null
 
 /** The message of a failure, with the wait of a 429 when the API gave one (`errors.retryAfter`, plural seconds). */
 export function failureText(t: Translator, failure: Failure): string {
-  const message = t(failure.messageKey);
+  const message = t(failure.messageKey, failure.messageValues);
   return failure.retryAfterSeconds === null
     ? message
     : `${message} ${t.plural("errors.retryAfter", failure.retryAfterSeconds)}`;
