@@ -6,6 +6,7 @@ import {
   EmptyState,
   LiveRegion,
   Pagination,
+  Skeleton,
   textStyles,
   type Locale,
   type Translator,
@@ -35,6 +36,8 @@ import {
   type SearchQuery,
 } from "../lib/search-query";
 import type { SearchOutcome } from "../lib/search-data";
+import { GridCardSkeleton } from "./cards/grid-card";
+import { resolveCard } from "./cards/registry";
 import { ProductGrid } from "./product-grid";
 import { SearchFilters } from "./search-filters";
 import {
@@ -42,6 +45,7 @@ import {
   FiltersButton,
   SearchFilterForm,
   SearchPending,
+  SearchPendingResults,
   SearchResultsRegion,
 } from "./search-island";
 import { SortMenu } from "./sort-menu";
@@ -322,18 +326,27 @@ export function FacetedResults({
               {result.items.length === 0 ? (
                 empty
               ) : (
-                <ProductGrid
-                  products={result.items}
-                  kind={query.view ?? DEFAULT_CARD_VIEW}
-                  locale={locale}
-                  t={t}
-                  exponent={exponent}
-                  imageHosts={imageHosts}
-                  headingLevel="h3"
-                  brandPathFor={brandPathFor}
-                  label={listLabel}
-                  offerFor={(item) => cardOffer(item, query)}
-                />
+                <SearchPendingResults
+                  skeleton={
+                    <ResultsSkeleton
+                      kind={query.view ?? DEFAULT_CARD_VIEW}
+                      count={result.items.length}
+                    />
+                  }
+                >
+                  <ProductGrid
+                    products={result.items}
+                    kind={query.view ?? DEFAULT_CARD_VIEW}
+                    locale={locale}
+                    t={t}
+                    exponent={exponent}
+                    imageHosts={imageHosts}
+                    headingLevel="h3"
+                    brandPathFor={brandPathFor}
+                    label={listLabel}
+                    offerFor={(item) => cardOffer(item, query)}
+                  />
+                </SearchPendingResults>
               )}
 
               <Pagination
@@ -458,5 +471,23 @@ export function SearchResultsView(props: SearchResultsViewProps) {
         </>
       )}
     </Container>
+  );
+}
+
+const MAX_SKELETON_CARDS = 8;
+
+/** Stand-ins for the result cards while the next results load (`SearchPendingResults`): as many as the page shows, at most a row or two. */
+function ResultsSkeleton({ kind, count }: { kind: string; count: number }) {
+  const { listClassName } = resolveCard(kind);
+  return (
+    <div aria-hidden="true" className={listClassName}>
+      {Array.from({ length: Math.min(count, MAX_SKELETON_CARDS) }, (_, index) =>
+        kind === "list" ? (
+          <Skeleton key={index} className="h-36 w-full" />
+        ) : (
+          <GridCardSkeleton key={index} />
+        ),
+      )}
+    </div>
   );
 }

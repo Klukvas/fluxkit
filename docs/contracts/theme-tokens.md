@@ -304,6 +304,7 @@ The test parses `tokens.css` and the overrides files into their blocks (`package
 | `ring` on `background` | 3:1 (non-text, WCAG 1.4.11) |
 | `muted-foreground` on `background` | 4.5:1 (hints and secondary text) |
 | `foreground` on `muted` | 4.5:1 (alert text) |
+| `background` on `foreground` | 4.5:1 (selected and current marks: the chosen option, the current page and checkout step are an ink fill; added 2026-12-09, colour review C7) |
 | `ring` on `muted` | 3:1 (focus inside an alert) |
 | `primary` on `background` and on `muted` | 3:1 (selection and current marks: the active tab, the current step, the selected delivery card and gallery thumbnail; since 2026-12-09 the `info` alert border is `foreground`, colour review C3) |
 | `success` on `border` | 3:1 (the free-shipping progress fill on its track, `.fk-progress`; added 2026-12-09) |

@@ -2145,6 +2145,12 @@
     "reason": "plan 2026-11-14-playful-default-design WS-D: opted-in hero adds static accent blob, circular sticker and marker underline; original layout and heading typography remain guarded by computed styles and undecorated frozen bytes."
   },
   {
+    "page": "home-390",
+    "selector": "home.hero",
+    "property": "screenshot",
+    "reason": "plan 2026-11-14-playful-default-design WS-D: opted-in hero adds static accent blob, circular sticker and marker underline; original layout and heading typography remain guarded by computed styles and undecorated frozen bytes."
+  },
+  {
     "page": "home",
     "theme": "light",
     "selector": "home.hero",
@@ -3127,6 +3133,12 @@
     "reason": "UI audit plan D: the en registration submit reads \"Create an account\" instead of \"Create account\" (full-width button, same box); computed styles stay identical"
   },
   {
+    "page": "home-390",
+    "selector": "page.body",
+    "property": "screenshot",
+    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+  },
+  {
     "page": "catalog-390",
     "selector": "page.body",
     "property": "screenshot",
@@ -3237,6 +3249,42 @@
     "selector": "product.badge",
     "property": "*",
     "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action), so it is an outlined button instead of the orange fill"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group-2",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "cart",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "checkout",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action); its outlined box is a few pixels wider than the old fill, so the field and the gap beside it move"
   },
   {
     "page": "*",
