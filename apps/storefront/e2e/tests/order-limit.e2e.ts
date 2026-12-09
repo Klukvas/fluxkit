@@ -3,7 +3,7 @@ import { waitForHydration } from "../support/flows.ts";
 
 /**
  * The variant's own order limit (ADR 0072) in the storefront. Test fixture (`seeds/src/test-fixture/products.ts`): the
- * chisel's one variant has a limit of 3 and 50 in stock, so the stock never decides here. No other file uses the chisel.
+ * chisel's one variant has a limit of 3 and 50 in stock, so the stock never decides here. `cart-line-states.e2e.ts` uses the chisel too (one worker; each puts the limit back).
  * The second test lowers the limit through the admin API and puts it back in a `finally`.
  */
 const SLUG = "demo-chisel";
@@ -69,7 +69,10 @@ test("a cart line above a lowered limit says so, blocks the checkout, and loweri
     // One step down lands on the limit; the server's answer clears the message and the checkout link comes back.
     await page.getByRole("button", { name: "Decrease quantity of Demo Chisel" }).click();
     await expect(quantity).toHaveValue("2");
-    await expect(line.getByText(/per order/)).toHaveCount(0);
+    // At the limit the line only says why "+" stops (review Q5), without the over-limit badge and request.
+    await expect(line.getByText("Lower the quantity", { exact: false })).toHaveCount(0);
+    await expect(line.getByText("Over the order limit")).toHaveCount(0);
+    await expect(quantity).toHaveAccessibleDescription("At most 2 per order.");
     await expect(page.getByRole("link", { name: "Go to checkout", exact: true })).toBeVisible();
   } finally {
     await admin.setMaxOrderQuantity(product.id, variant.id, FIXTURE_LIMIT);

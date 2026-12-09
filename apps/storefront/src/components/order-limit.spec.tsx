@@ -111,10 +111,33 @@ describe("cart line: over the variant's order limit", () => {
     expect(html).not.toContain(en("cart.stock.badge"));
   });
 
-  it("clamps a typed number to the limit and stops the + button there", () => {
+  it("clamps a typed number to the limit and stops the + button there, saying why (review Q5)", () => {
     const html = lineHtml(cartLine("at", { quantity: 3, maxOrderQuantity: 3 }));
     expect(html).toMatch(/<input[^>]*type="number"[^>]*max="3"/);
+    expect(html).toMatch(/<input[^>]*aria-describedby="cart-line-at-limit"/);
+    expect(html).toMatch(
+      /<div aria-live="polite" aria-atomic="true" class="w-0 min-w-full empty:-mt-1"><p id="cart-line-at-limit" class="text-sm text-muted-foreground">At most 3 per order\.<\/p><\/div>/,
+    );
+    expect(html).not.toContain("Lower the quantity");
+    expect(html).not.toContain(en("cart.limit.badge"));
+  });
+
+  it("says nothing about the limit below it", () => {
+    const html = lineHtml(cartLine("below", { quantity: 2, maxOrderQuantity: 3 }));
     expect(html).not.toContain("per order");
+    expect(html).not.toContain("aria-describedby");
+  });
+
+  it("leads an over-limit line with the blocking limit badge (review I2, colour review C2)", () => {
+    const html = lineHtml(over);
+    expect(html).toMatch(
+      new RegExp(
+        `text-danger gap-1"><svg[^>]*>(?:(?!</svg>).)*</svg>${en("cart.limit.badge")}</span>`,
+        "s",
+      ),
+    );
+    // The over-limit text is the whole story: no second "at the limit" hint under the stepper.
+    expect(html).not.toContain('id="cart-line-over-limit"');
   });
 
   it("says the stock instead when the shop has fewer than the limit (lowering to the limit is not enough)", () => {
