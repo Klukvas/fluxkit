@@ -1,5 +1,6 @@
 # Changelog
 
+- Storefront: error and payment pages (UX plan 2026-12-09, lane C2). "Try again" on a route error re-fetches the failed server render; the payment hand-off page gets real spacing and one primary action; the payment method and order page skeletons take the shape of what replaces them; the not-found page also offers the catalog. The design guard fails on named spacing steps the theme does not define (`py-xl`).
 - Cart API: a short line's `maxQuantity` is never above the variant's order limit (the lower of the orderable count and `maxOrderQuantity`, ADR 0072); the limit alone never sets `insufficientStock`. A shop with limits discloses at most the limit.
 - Storefront: per-variant order limit (ADR 0072). The product page shows "At most N per order." under the stepper and stops it at the limit; a cart line above a lowered limit says so, its stepper stops at the limit, and it blocks the checkout link and is listed above the checkout form like a short line until it is lowered; refusals name the limit.
 - Admin: the variant edit and create forms gain "Maximum per order" / "Максимум в одному замовленні" (ADR 0072): a whole number from 1 to 999, empty for no own limit; emptying it on edit clears the limit. The Help article on creating products describes it.
