@@ -300,20 +300,24 @@ export interface UsedPairs {
 /** Exported for its own test below. */
 export function usedPairs(source: string, tokens: readonly string[]): UsedPairs {
   const used: UsedPairs = { text: new Set(), nonText: new Set(), translucent: new Set() };
-  // Longest names first, so `muted-foreground` is not read as `muted`.
-  const ordered = [...tokens].sort((a, b) => b.length - a.length);
+  // One map lookup per class: the scan reads every string literal of three apps, and comparing each class with every
+  // `${prefix}-${token}` (built anew each time) made it slow enough to time out on a busy CI runner. The name before an
+  // opacity modifier is matched exactly, so `muted-foreground` is never read as `muted`.
+  const tokenByClass = new Map<string, string>(
+    ["text", "border", "outline", "ring", "bg"].flatMap((prefix) =>
+      tokens.map((token) => [`${prefix}-${token}`, token] as const),
+    ),
+  );
   const read = (classes: string[], prefix: string): string[] =>
     classes.flatMap((name) => {
       const bare = name.split(":").pop() as string;
-      for (const token of ordered) {
-        if (bare === `${prefix}-${token}`) return [token];
-        // `bg-primary/90` was read as `bg-primary` once, and the lighter hover it paints fell below AA unseen (colour review C11).
-        if (bare.startsWith(`${prefix}-${token}/`)) {
-          used.translucent.add(name);
-          return [token];
-        }
-      }
-      return [];
+      if (!bare.startsWith(`${prefix}-`)) return [];
+      const slash = bare.indexOf("/");
+      const token = tokenByClass.get(slash === -1 ? bare : bare.slice(0, slash));
+      if (token === undefined) return [];
+      // `bg-primary/90` was read as `bg-primary` once, and the lighter hover it paints fell below AA unseen (colour review C11).
+      if (slash !== -1) used.translucent.add(name);
+      return [token];
     });
   for (const match of source.matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
     const classes = (match[2] as string).split(/\s+/);
