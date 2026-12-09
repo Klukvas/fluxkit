@@ -291,7 +291,7 @@ describe("PaymentSectionView", () => {
     // The fieldset groups the radios; no second radiogroup inside it, and each provider is an outlined card (lane D).
     expect(html(dual)).not.toContain('role="radiogroup"');
     const labels =
-      html(dual).match(/<label for="order-payment-provider-[^"]+" class="[^"]*"/g) ?? [];
+      html(dual).match(/<label for="order-payment-provider-\w+" class="(?:(?!").)*"/g) ?? [];
     expect(labels).toHaveLength(2);
     for (const label of labels) {
       expect(label).toContain("has-checked:border-primary");
@@ -516,7 +516,7 @@ describe("PaymentReturnView", () => {
       const links = renderToStaticMarkup(returnView(state, entry)).match(/<a [^>]*>/g) ?? [];
       for (const link of links) {
         expect(link).toContain("focus-visible:outline-ring");
-        expect(link).toMatch(/min-h-(6|11)/);
+        expect(link).toMatch(/min-h-6|min-h-11/);
       }
     },
   );

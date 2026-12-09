@@ -18,7 +18,7 @@ export const optionCardFrame =
 export const optionCard = `${optionCardFrame} cursor-pointer`;
 
 /**
- * The radio inside an `optionCard`: drawn, as Chromium ignores a native radio's border colour (the `border-input` token); a
+ * The radio inside an `optionCard`: drawn, as Chromium ignores a native radio's border colour (`border-border-input`); a
  * thick primary ring when chosen. Forced-colours mode gets the native radio back, as it paints no backgrounds.
  */
 export const optionRadio =

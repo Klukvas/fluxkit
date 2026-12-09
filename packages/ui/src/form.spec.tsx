@@ -86,7 +86,7 @@ describe("Checkbox", () => {
     expect(text(markup)).toBe("Accept");
   });
 
-  it("is drawn with the border-input token, a check mark that dims when disabled, and the native box in forced colours", () => {
+  it("is drawn with the input border token, a check mark that dims when disabled, and the native box in forced colours", () => {
     const markup = render(<Checkbox label="Accept" defaultChecked disabled />);
     const classes = String(first(markup, "input").attributes.class).split(" ");
     expect(classes).toEqual(

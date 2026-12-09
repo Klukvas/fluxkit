@@ -22,7 +22,7 @@ export function SaveAddressCheckbox({
   const full = context.addressBookFull === true;
   return (
     <div className="flex flex-col gap-1">
-      {/* The shared box, so it wears the `border-input` token (UX plan 2026-12-09, lane D). */}
+      {/* The shared box, so it wears `border-border-input` (UX plan 2026-12-09, lane D). */}
       <Checkbox
         name={SAVE_ADDRESS_FIELD}
         checked={checked && !full}

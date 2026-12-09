@@ -21,7 +21,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
         "min-h-11 items-center gap-2 text-foreground",
       )}
     >
-      {/* Drawn, not native: Chromium ignores a native box's border colour, so the `border-input` token would not apply (UX
+      {/* Drawn, not native: Chromium ignores a native box's border colour, so `border-border-input` would not apply (UX
           plan 2026-12-09, lane D). Forced-colours mode gets the native box back, as it paints no backgrounds. */}
       <span className="relative inline-flex shrink-0">
         <input
@@ -29,7 +29,9 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
           id={id}
           type="checkbox"
           className={cn(
-            "peer size-5 cursor-pointer appearance-none rounded-sm border-2 border-border-input bg-background checked:border-primary checked:bg-primary disabled:cursor-not-allowed disabled:opacity-50 forced-colors:appearance-auto",
+            "peer size-5 cursor-pointer appearance-none rounded-sm border-2 border-border-input bg-background disabled:cursor-not-allowed disabled:opacity-50 forced-colors:appearance-auto",
+            // Checked, the border turns primary with the fill: the input border never sits on the primary fill.
+            "checked:border-primary checked:bg-primary",
             focusRing,
             className,
           )}
@@ -38,13 +40,12 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
         <svg
           viewBox="0 0 24 24"
           fill="none"
-          stroke="currentColor"
           strokeWidth={3}
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
           focusable="false"
-          className="pointer-events-none absolute inset-0 m-auto hidden size-4 text-primary-foreground peer-checked:block peer-disabled:opacity-50 forced-colors:hidden"
+          className="pointer-events-none absolute inset-0 m-auto hidden size-4 stroke-primary-foreground peer-checked:block peer-disabled:opacity-50 forced-colors:hidden"
         >
           <path d="m5 12 5 5 9-10" />
         </svg>
