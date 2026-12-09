@@ -18,8 +18,10 @@
  * 6: `form.password` added (the first password field, a screenshot mask for the show/hide toggle drawn inside it).
  * 7: `form.tel` and `filter.price-max` added (the phone field and the upper price box, screenshot masks for placeholders, which
  *    `form.textbox` misses: it masks only the first text field; colour review C8, plan 2026-12-09 lane B1).
+ * 8: `checkout.bottom-bar` added (the checkout's total and submit bar, a screenshot mask for its tabular total and submit
+ *    variant, plan 2026-12-09 lane A4).
  */
-export const SELECTOR_LIST_VERSION = 7;
+export const SELECTOR_LIST_VERSION = 8;
 
 /** Where the search starts: the whole page or one landmark. */
 export type SelectorScope = "page" | "banner" | "main" | "contentinfo";
@@ -158,6 +160,13 @@ export const SELECTORS: readonly SelectorSpec[] = [
     description: "the cart's bottom bar holding the total and the link to the checkout",
     scope: "main",
     steps: [{ css: 'div:has(> a[href$="/checkout"])' }],
+  },
+  {
+    // The bar is the form's only element with the submit as a direct child (the sections' Continue buttons are type="button").
+    name: "checkout.bottom-bar",
+    description: "the checkout's bottom bar holding the total (below lg) and the submit",
+    scope: "main",
+    steps: [{ css: 'form > div:has(> button[type="submit"])' }],
   },
   {
     name: "main.button",

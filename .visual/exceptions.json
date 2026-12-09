@@ -3179,5 +3179,23 @@
     "selector": "filter.price-max",
     "property": "screenshot",
     "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "checkout",
+    "selector": "button.primary",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+  },
+  {
+    "page": "checkout",
+    "selector": "button.primary",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+  },
+  {
+    "page": "checkout",
+    "selector": "checkout.bottom-bar",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane A4: the bar's total uses tabular figures (its digits move by a pixel below lg) and its submit is the secondary variant while an earlier section leads; the bar is masked, computed styles of the submit are declared under button.primary"
   }
 ]
