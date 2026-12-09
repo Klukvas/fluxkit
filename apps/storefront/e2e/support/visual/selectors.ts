@@ -21,8 +21,10 @@
  * 8: `header.search`, `funnel.steps`, `product.option-group` and `product.option-group-2` added (the header search form, the
  *    checkout step list and the product's first two option groups, screenshot masks for colour review C7, plan 2026-12-09
  *    lane B2: the search submit changes width, the selection turns ink).
+ * 9: `checkout.bottom-bar` added (the checkout's total and submit bar, a screenshot mask for its tabular total and submit
+ *    variant, plan 2026-12-09 lane A4).
  */
-export const SELECTOR_LIST_VERSION = 8;
+export const SELECTOR_LIST_VERSION = 9;
 
 /** Where the search starts: the whole page or one landmark. */
 export type SelectorScope = "page" | "banner" | "main" | "contentinfo";
@@ -168,6 +170,13 @@ export const SELECTORS: readonly SelectorSpec[] = [
     description: "the cart's bottom bar holding the total and the link to the checkout",
     scope: "main",
     steps: [{ css: 'div:has(> a[href$="/checkout"])' }],
+  },
+  {
+    // The bar is the form's only element with the submit as a direct child (the sections' Continue buttons are type="button").
+    name: "checkout.bottom-bar",
+    description: "the checkout's bottom bar holding the total (below lg) and the submit",
+    scope: "main",
+    steps: [{ css: 'form > div:has(> button[type="submit"])' }],
   },
   {
     name: "main.button",
