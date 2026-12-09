@@ -30,7 +30,7 @@ import { focusRing } from "./styles";
  * The few client parts of the results page (plan 2026-10-29-search.md, section 9). The page, the facet checkboxes and every
  * label are server markup passed in as children; these parts only add what a script is needed for:
  * - `SearchPending`: one `useTransition` for the filter form, the sort and the results, so a change shows
- *   "updating" (dimmed, `aria-busy`) without moving anything, and the focus goes to the results heading when it is done;
+ *   "updating" (`aria-busy`, a spinner and card skeletons, not dimmed) without moving anything, and the focus goes to the results heading when it is done;
  * - `SearchFilterForm`: the facet form is a plain GET form that works without a script. With one, the submit is checked in
  *   the browser (a bad price box is named, not sent) and navigates with the router, keeping the page's shell and focus;
  * - `FiltersButton` and `FilterSheet`: below the `lg` width the panel is a full-screen modal sheet (mobile batch, review D-05).
