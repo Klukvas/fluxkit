@@ -26,7 +26,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { MAX_LINE_QUANTITY, MIN_LINE_QUANTITY } from "../lib/add-to-cart";
+import { effectiveLineLimit, MAX_LINE_QUANTITY, MIN_LINE_QUANTITY } from "../lib/add-to-cart";
 import { FeatureControls } from "../features/controls";
 import { NO_CONTROLS, type EnabledControls } from "../features/enabled-controls";
 import { cartPageHandlers } from "../lib/cart-handlers";
@@ -38,13 +38,14 @@ import {
   checkoutBlock,
   focusCartHeading,
   focusCheckoutReason,
+  hasLimitProblem,
   hasPriceChange,
   isCartBusy,
   isLineBusy,
   lineFlags,
   lineName,
+  quantityProblems,
   quantityStepperMax,
-  stockProblemLines,
 } from "../lib/cart-model";
 import { LOAD_BUSY_KEY, type CartAnnouncement, type CartState } from "../lib/cart-store";
 import { failureText, type Failure } from "../lib/failure";
@@ -127,7 +128,8 @@ export function LineQuantityView({
   disabled,
   t,
   onChange,
-  stepMax = MAX_LINE_QUANTITY,
+  max = MAX_LINE_QUANTITY,
+  stepMax = max,
 }: {
   title: string;
   variantId: string;
@@ -138,9 +140,12 @@ export function LineQuantityView({
   disabled: boolean;
   t: Translator;
   onChange: (quantity: number) => void;
+  /** The line's limit (the variant's own order limit, else 999; ADR 0072): a typed number is clamped to it. */
+  max?: number;
   /**
-   * Where the step buttons stop (`quantityStepperMax`: the API's stock count when it gave one, else the line limit). A
-   * typed number is limited to the line limit only: above the hint the server answers (review m1 of PR 215).
+   * Where the step buttons stop (`quantityStepperMax`: the API's stock count when it gave one, never above the line's
+   * limit). A typed number is limited to the line's limit only: above the stock hint the server answers (review m1 of
+   * PR 215).
    */
   stepMax?: number;
 }) {
@@ -152,7 +157,7 @@ export function LineQuantityView({
           decreaseLabel={t("cart.line.decrease", { title })}
           increaseLabel={t("cart.line.increase", { title })}
           min={MIN_LINE_QUANTITY}
-          max={MAX_LINE_QUANTITY}
+          max={max}
           stepMax={stepMax}
           value={quantity}
           onChange={onChange}
@@ -224,6 +229,7 @@ function LineQuantity({
       disabled={disabled || autosave === null}
       t={t}
       onChange={(quantity) => autosave?.change(quantity)}
+      max={effectiveLineLimit(line.maxOrderQuantity)}
       stepMax={quantityStepperMax(line)}
     />
   );
@@ -386,6 +392,7 @@ export function CartPageView({
         })
       : "";
   const block = cart === null ? null : checkoutBlock(cart);
+  const problems = cart === null ? [] : quantityProblems(cart);
   return (
     <Container data-cart-page="" className="flex flex-col gap-6 py-8">
       {/* The funnel (review recommendation 3) once there is something to buy; an empty cart is not a step yet. */}
@@ -522,11 +529,17 @@ export function CartPageView({
               />
               {/* The full list of the lines that block the checkout stays in the page; the sticky bar below only counts them
                   and links to the first, so it stays short on a phone (review M1 of PR 216). */}
-              {block === "stock" ? (
+              {block === "quantity" ? (
                 <div className="flex flex-col gap-1 text-sm">
-                  <p className="text-foreground">{t("cart.checkout.stockBlocked")}</p>
+                  <p className="text-foreground">
+                    {t(
+                      hasLimitProblem(problems)
+                        ? "cart.checkout.quantityBlocked"
+                        : "cart.checkout.stockBlocked",
+                    )}
+                  </p>
                   <ul className="flex flex-col gap-1">
-                    {stockProblemLines(cart).map((line) => (
+                    {problems.map(({ line }) => (
                       <li key={line.variantId}>
                         <a
                           href={`#${cartLineAnchor(line.variantId)}`}
@@ -577,29 +590,22 @@ export function CartPageView({
                   >
                     {t("cart.checkout")}
                   </Button>
-                  {block === "stock" ? (
+                  {block === "quantity" ? (
                     <p
                       id={CHECKOUT_REASON_ID}
                       tabIndex={-1}
                       className={`flex flex-wrap items-center gap-x-2 text-sm text-foreground ${focusRing}`}
                     >
-                      <span>
-                        {t.plural(
-                          "cart.checkout.stockBlockedShort",
-                          stockProblemLines(cart).length,
-                        )}
-                      </span>
-                      {stockProblemLines(cart)
-                        .slice(0, 1)
-                        .map((line) => (
-                          <a
-                            key={line.variantId}
-                            href={`#${cartLineAnchor(line.variantId)}`}
-                            className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
-                          >
-                            {t("cart.checkout.firstLine")}
-                          </a>
-                        ))}
+                      <span>{t.plural("cart.checkout.stockBlockedShort", problems.length)}</span>
+                      {problems.slice(0, 1).map(({ line }) => (
+                        <a
+                          key={line.variantId}
+                          href={`#${cartLineAnchor(line.variantId)}`}
+                          className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+                        >
+                          {t("cart.checkout.firstLine")}
+                        </a>
+                      ))}
                     </p>
                   ) : (
                     <p

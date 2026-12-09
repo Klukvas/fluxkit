@@ -8,7 +8,7 @@ import {
 } from "@fluxkit/ui";
 import Link from "next/link";
 import type { FormEvent, Ref } from "react";
-import { MAX_LINE_QUANTITY, MIN_LINE_QUANTITY, type addRoom } from "../lib/add-to-cart";
+import { MIN_LINE_QUANTITY, type addRoom } from "../lib/add-to-cart";
 import { localizedHref } from "../lib/locale-path";
 import {
   chosenValue,
@@ -28,6 +28,8 @@ export type AddStatus =
   | { state: "failed"; messageKey: string; values?: Readonly<Record<string, number>> };
 
 export const LIMIT_NOTE_ID = "product-quantity-limit";
+/** The quiet "at most N per order" hint of a variant with its own order limit; the quantity field names it. */
+export const ORDER_LIMIT_HINT_ID = "product-quantity-order-limit";
 
 interface Props {
   product: Pick<ProductDetail, "id" | "title" | "options" | "variants" | "price" | "availability">;
@@ -46,6 +48,10 @@ interface Props {
   soldOut: boolean;
   inCart: number;
   stock: ReturnType<typeof addRoom>["stock"];
+  /** The line's limit: the variant's own order limit, else 999 (`effectiveLineLimit`). */
+  limit: number;
+  /** The variant's own order limit (ADR 0072), `null` without one: the hint under the stepper shows it. */
+  orderLimit: number | null;
   status: AddStatus;
   formRef: Ref<HTMLFormElement>;
   addButtonRef: Ref<HTMLButtonElement>;
@@ -72,6 +78,8 @@ export function ProductPurchaseForm({
   soldOut,
   inCart,
   stock,
+  limit,
+  orderLimit,
   status,
   formRef,
   addButtonRef,
@@ -147,6 +155,7 @@ export function ProductPurchaseForm({
             value={shownQuantity}
             onChange={onQuantity}
             disabled={pending || atLimit}
+            describedBy={orderLimit === null ? undefined : ORDER_LIMIT_HINT_ID}
           />
           {/* Full width and 48 px on phones (review N8). While adding it stays enabled for the focus (`aria-disabled`,
                     review A1): a disabled button drops the keyboard focus to the page body; `submit` ignores a repeat. */}
@@ -166,6 +175,11 @@ export function ProductPurchaseForm({
             }
           />
         </div>
+        {orderLimit === null ? null : (
+          <p id={ORDER_LIMIT_HINT_ID} className="text-sm text-muted-foreground">
+            {t("product.quantity.orderLimit", { count: orderLimit })}
+          </p>
+        )}
         <noscript>
           <p className="text-sm text-muted-foreground">{t("productReady.noScript")}</p>
         </noscript>
@@ -186,11 +200,22 @@ export function ProductPurchaseForm({
               {t("product.viewCart")}
             </Link>
           </p>
+        ) : atLimit && inCart > limit ? (
+          // The shop lowered the limit after the add: only lowering the line in the cart helps.
+          <p id={LIMIT_NOTE_ID} className="flex flex-wrap gap-x-2 text-sm text-foreground">
+            <span>{t("cart.limit.exceeded", { count: limit })}</span>
+            <Link
+              href={localizedHref(locale, "/cart")}
+              className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+            >
+              {t("product.viewCart")}
+            </Link>
+          </p>
         ) : atLimit ? (
           <p id={LIMIT_NOTE_ID} className="text-sm text-foreground">
             {t("product.quantity.atLimit", {
               count: inCart,
-              max: MAX_LINE_QUANTITY,
+              max: limit,
               room: 0,
             })}
           </p>

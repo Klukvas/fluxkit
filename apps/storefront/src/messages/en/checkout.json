@@ -7,6 +7,7 @@
   "checkout.signIn": "Sign in",
   "checkout.stock.title": "Not enough stock",
   "checkout.stock.description": "The order cannot be placed with these items. Change them in the cart first:",
+  "checkout.quantity.title": "Some items cannot be ordered in this quantity",
   "checkout.contact.title": "Contact details",
   "checkout.field.email": "Email",
   "checkout.field.email.hintCustomer": "If you leave it empty, the email of your account is used.",

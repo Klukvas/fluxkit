@@ -17,6 +17,8 @@ export interface QuantityInputProps {
   stepMax?: number;
   name?: string;
   id?: string;
+  /** Id of a hint the number input is described by (for example a per-order limit), read with its label. */
+  describedBy?: string | undefined;
   disabled?: boolean;
   className?: string;
 }
@@ -49,6 +51,7 @@ export function QuantityInput({
   stepMax,
   name,
   id,
+  describedBy,
   disabled,
   className,
 }: QuantityInputProps) {
@@ -71,6 +74,7 @@ export function QuantityInput({
         type="number"
         inputMode="numeric"
         aria-label={label}
+        aria-describedby={describedBy}
         value={value}
         min={min}
         max={max}

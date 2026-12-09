@@ -144,6 +144,15 @@ describe("statusAfterAdd", () => {
       statusAfterAdd({ status: "failed", failure: failure("errors.rule.quantity_limit") }),
     ).toEqual({ state: "failed", messageKey: "errors.rule.quantity_limit" });
   });
+
+  it("keeps the values a failure's message needs (the order limit of a quantity_limit refusal, ADR 0072)", () => {
+    const limited = { ...failure("errors.rule.quantityLimitCount"), messageValues: { count: 3 } };
+    expect(statusAfterAdd({ status: "failed", failure: limited })).toEqual({
+      state: "failed",
+      messageKey: "errors.rule.quantityLimitCount",
+      values: { count: 3 },
+    });
+  });
 });
 
 it("keeps the split title and merged href in the unhydrated add link", () => {

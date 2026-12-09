@@ -17,7 +17,7 @@ import {
   isCartBusy,
   isLineBusy,
   lineFlags,
-  stockProblemLines,
+  quantityProblemLines,
 } from "../lib/cart-model";
 import type { CartState, CartAnnouncement } from "../lib/cart-store";
 import { cartDiscountRow } from "../lib/discount-lines";
@@ -148,8 +148,8 @@ export function CartDrawerView({
                   {t("cart.checkout")}
                 </Button>
                 <p id="drawer-checkout-reason" className="text-sm">
-                  {block === "stock"
-                    ? t.plural("cart.checkout.stockBlockedShort", stockProblemLines(cart).length)
+                  {block === "quantity"
+                    ? t.plural("cart.checkout.stockBlockedShort", quantityProblemLines(cart).length)
                     : t("cart.checkout.blocked")}
                 </p>
               </>
