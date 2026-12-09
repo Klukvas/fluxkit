@@ -86,7 +86,7 @@
   "payment.method.switchingBlocked": "A payment is already in progress. Continue or check that payment before changing method.",
   "payment.method.stale": "The payment method changed in another session. Check the order and choose again.",
   "payment.method.select": "Use this payment method",
-  "payment.method.saving": "Changing payment method",
+  "payment.method.saving": "Changing payment method…",
   "payment.cod.feeNote": "The money-transfer fee is paid separately at the carrier's rates",
   "payment.cod.unavailable.delivery": "Pay on delivery is not available with the chosen delivery method.",
   "payment.cod.unavailable.backorder": "Pay on delivery is not available: some items are not in stock right now.",

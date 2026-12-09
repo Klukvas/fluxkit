@@ -81,7 +81,14 @@ export function RegisterFormView({
         ids={fieldIds}
         summaryRef={summaryRef}
       />
-      <TextField {...field("email")} type="email" inputMode="email" autoComplete="email" />
+      <TextField
+        {...field("email")}
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        autoCapitalize="off"
+        spellCheck={false}
+      />
       <TextField
         {...field("password")}
         type="password"
