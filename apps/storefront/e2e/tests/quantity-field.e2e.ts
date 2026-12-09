@@ -9,7 +9,7 @@ import { waitForHydration } from "../support/flows.ts";
  */
 const SLUG = "demo-screwdriver";
 
-test("the product page field can be emptied and retyped, and left empty it goes back to the last number", async ({
+test("the product page field can be emptied and retyped, left empty it goes back to the last number, and 0 with Enter adds 1", async ({
   page,
 }) => {
   await page.goto(`/en/p/${SLUG}`);
@@ -33,12 +33,18 @@ test("the product page field can be emptied and retyped, and left empty it goes 
   await page.keyboard.type("4");
   await expect(quantity).toHaveValue("4");
 
+  // A number below 1 left with Enter becomes 1, and the add sends it.
+  await page.keyboard.press("Tab");
+  await quantity.focus();
+  await page.keyboard.type("0");
+  await expect(quantity).toHaveValue("0");
   const adding = page.waitForRequest(
     (request) =>
       request.method() === "POST" && new URL(request.url()).pathname === "/store/cart/items",
   );
-  await page.getByRole("button", { name: "Add to cart", exact: true }).click();
-  expect((await adding).postDataJSON()).toMatchObject({ quantity: 4 });
+  await page.keyboard.press("Enter");
+  expect((await adding).postDataJSON()).toMatchObject({ quantity: 1 });
+  await expect(quantity).toHaveValue("1");
 });
 
 test("a step button that reaches its bound keeps the keyboard focus (review Q8a)", async ({
@@ -92,6 +98,14 @@ test("the cart page saves only the retyped number, never the emptied field or a 
   await page.keyboard.type("3");
   await saving;
   await expect(quantity).toHaveValue("3");
-  expect(saved).toHaveLength(1);
-  expect(saved[0]).toMatchObject({ quantity: 3 });
+  // Leaving the field commits nothing more; a later step is the next save, so a stray write in between would show up.
+  await page.keyboard.press("Tab");
+  const stepping = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" && response.url().includes("/store/cart/items/"),
+  );
+  await page.getByRole("button", { name: "Increase quantity of Demo Screwdriver" }).click();
+  await stepping;
+  await expect(quantity).toHaveValue("4");
+  expect(saved.map((body) => (body as { quantity: number }).quantity)).toEqual([3, 4]);
 });

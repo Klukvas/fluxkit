@@ -34,8 +34,8 @@ export function clampQuantity(value: number, min: number, max: number | undefine
 /**
  * What the text in the field means while the shopper types (review Q1: a controlled number field that ignored an empty
  * value snapped back to the old number, so select-all and typing 3 gave 13). An empty field or a number below `min` is
- * held as a draft (the shopper may still be typing) and commits nothing; any other number commits, clamped, and the field
- * shows the committed value again.
+ * held as a draft (the shopper may still be typing) and commits nothing yet; any other number commits, clamped, and the
+ * field shows the committed value again. `settleQuantityDraft` decides what a held draft becomes when the field is left.
  */
 export function readQuantityDraft(
   text: string,
@@ -49,7 +49,10 @@ export function readQuantityDraft(
   return { draft: null, commit: clampQuantity(typed, min, max) };
 }
 
-/** The number a held draft commits when the field is left (blur or Enter); `null` keeps the last valid number. */
+/**
+ * The number a held draft commits when the field is left (blur or Enter): a number below `min` becomes `min`; `null` (an
+ * empty or unreadable field) keeps the last valid number.
+ */
 export function settleQuantityDraft(
   draft: string | null,
   min: number,
@@ -166,5 +169,13 @@ export function QuantityInputView({
  */
 export function QuantityInput(props: QuantityInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  const disabled = props.disabled ?? false;
+  const [wasDisabled, setWasDisabled] = useState(disabled);
+  // A field disabled while focused gets no blur in Chromium, so a held draft would outlive it: drop it when the field is
+  // disabled (adjusting state during render, not in an effect, so the stale text never paints).
+  if (wasDisabled !== disabled) {
+    setWasDisabled(disabled);
+    if (disabled) setDraft(null);
+  }
   return <QuantityInputView {...props} draft={draft} onDraft={setDraft} />;
 }
