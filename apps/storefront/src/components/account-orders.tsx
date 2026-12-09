@@ -77,7 +77,7 @@ function OrderSummaryCard({
           <h2 className={textStyles.subsectionTitle}>
             <Link
               href={accountOrderHref(locale, order.number)}
-              className="underline-offset-4 after:absolute after:inset-0 after:rounded-card group-hover:underline focus-visible:outline-none"
+              className="underline-offset-4 after:absolute after:inset-0 group-hover:underline focus-visible:outline-none"
             >
               {t("account.orders.number", { number: order.number })}
             </Link>

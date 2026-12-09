@@ -422,11 +422,11 @@ export function OrderDetailsView({
               {order.contact.firstName} {order.contact.lastName}
             </p>
             <p className="break-all text-foreground">{order.contact.email}</p>
-            <p className="text-foreground">
-              {order.contact.phone === null
-                ? null
-                : storedPhoneDisplay(order.contact.phone, checkoutConfig.phoneDefaultCountry)}
-            </p>
+            {order.contact.phone === null ? null : (
+              <p className="text-foreground">
+                {storedPhoneDisplay(order.contact.phone, checkoutConfig.phoneDefaultCountry)}
+              </p>
+            )}
           </>
         )}
       </section>
