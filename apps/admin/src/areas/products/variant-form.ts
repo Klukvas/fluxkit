@@ -17,10 +17,10 @@ import { formErrorsFromProblem } from "../catalog-dictionaries/submit-errors";
 import { attributeReason } from "./attribute-values-form";
 
 /**
- * The Variants tab's model (ADR 0006 sections 6 and 7, ADR 0008, 0013, 0020; `docs/api/catalog.md`): the edit form of one
- * variant (SKU, barcode, the flags; its attributes come from `attribute-values-form.ts` at the variant level), the
- * create form of a draft product's variant, and which row actions the API would refuse (hints only: the API decides and
- * its refusal is shown). Prices and stock are not here (step 7). Pure.
+ * The Variants tab's model (ADR 0006 sections 6 and 7, ADR 0008, 0013, 0020, 0072; `docs/api/catalog.md`): the edit form of
+ * one variant (SKU, barcode, the flags, the order limit; its attributes come from `attribute-values-form.ts` at the variant
+ * level), the create form of a draft product's variant, and which row actions the API would refuse (hints only: the API
+ * decides and its refusal is shown). Prices and stock are not here (step 7). Pure.
  */
 
 /** Core's SKU rules (`packages/core/src/catalog/sku.ts`, `TEXT_LIMITS`; compared in the spec, core is not bundled). */
@@ -47,6 +47,38 @@ function barcodeIssue(raw: string): MessageDescriptor | null {
 
 const barcodeOf = (raw: string): string | null => (raw.trim() === "" ? null : raw.trim());
 
+/**
+ * Core's `MAX_LINE_QUANTITY` (`packages/core/src/cart/limits.ts`; compared in the spec): the highest order limit a variant
+ * may have.
+ */
+export const MAX_ORDER_QUANTITY = 999;
+
+/**
+ * The order limit typed by the admin (ADR 0072): empty is no own limit (`null`), otherwise a whole number from 1 to
+ * `MAX_ORDER_QUANTITY` written in digits only (so `2.5`, `1e2` and `+3` are refused, as the API refuses a fraction).
+ */
+export function parseMaxOrderQuantity(
+  text: string,
+): { ok: true; value: number | null } | { ok: false } {
+  const trimmed = text.trim();
+  if (trimmed === "") return { ok: true, value: null };
+  if (!/^\d{1,4}$/.test(trimmed)) return { ok: false };
+  const value = Number(trimmed);
+  return value >= 1 && value <= MAX_ORDER_QUANTITY ? { ok: true, value } : { ok: false };
+}
+
+function maxOrderQuantityIssue(text: string): MessageDescriptor | null {
+  return parseMaxOrderQuantity(text).ok
+    ? null
+    : issue("products.variants.maxOrderQuantityInvalid", { max: MAX_ORDER_QUANTITY });
+}
+
+/** The parsed limit, or `undefined` for text the form refuses (`validate*` reports it; nothing is sent for it). */
+function maxOrderQuantityOf(text: string): number | null | undefined {
+  const parsed = parseMaxOrderQuantity(text);
+  return parsed.ok ? parsed.value : undefined;
+}
+
 // ------------------------------------------------------------------------------------------- edit
 
 export interface VariantFormValues {
@@ -55,6 +87,8 @@ export interface VariantFormValues {
   isActive: boolean;
   trackInventory: boolean;
   allowBackorder: boolean;
+  /** The order limit as typed (`""`: no own limit). */
+  maxOrderQuantity: string;
 }
 
 export function variantFormFrom(variant: AdminVariant): VariantFormValues {
@@ -64,6 +98,7 @@ export function variantFormFrom(variant: AdminVariant): VariantFormValues {
     isActive: variant.isActive,
     trackInventory: variant.trackInventory,
     allowBackorder: variant.allowBackorder,
+    maxOrderQuantity: variant.maxOrderQuantity === null ? "" : String(variant.maxOrderQuantity),
   };
 }
 
@@ -73,13 +108,16 @@ export function validateVariantForm(values: VariantFormValues): FormIssues {
   if (sku !== null) issues["sku"] = sku;
   const barcode = barcodeIssue(values.barcode);
   if (barcode !== null) issues["barcode"] = barcode;
+  const maxOrderQuantity = maxOrderQuantityIssue(values.maxOrderQuantity);
+  if (maxOrderQuantity !== null) issues["maxOrderQuantity"] = maxOrderQuantity;
   return issues;
 }
 
 /**
  * `PATCH /admin/products/{id}/variants/{variantId}` with the changed fields only (`diffForPatch`): the SKU compared after
- * normalization (typing the stored SKU in lower case is no change), an emptied barcode `null`, each flag on its own, and
- * the variant's attribute map (`{attributes}` from `attributesPatchBody`, whole, only when it changed).
+ * normalization (typing the stored SKU in lower case is no change), an emptied barcode `null`, each flag on its own, the
+ * order limit (emptied: `null`, which clears it; text the form refuses is left out), and the variant's attribute map
+ * (`{attributes}` from `attributesPatchBody`, whole, only when it changed).
  */
 export function variantPatchBody(
   variant: AdminVariant,
@@ -94,6 +132,7 @@ export function variantPatchBody(
         isActive: variant.isActive,
         trackInventory: variant.trackInventory,
         allowBackorder: variant.allowBackorder,
+        maxOrderQuantity: variant.maxOrderQuantity,
       },
       {
         sku: normalizeSku(values.sku),
@@ -101,6 +140,7 @@ export function variantPatchBody(
         isActive: values.isActive,
         trackInventory: values.trackInventory,
         allowBackorder: values.allowBackorder,
+        maxOrderQuantity: maxOrderQuantityOf(values.maxOrderQuantity),
       },
     ),
     ...attributes,
@@ -117,6 +157,8 @@ export interface VariantCreateValues {
   isActive: boolean;
   trackInventory: boolean;
   allowBackorder: boolean;
+  /** The order limit as typed (`""`: no own limit). */
+  maxOrderQuantity: string;
 }
 
 const optionOrder = (product: AdminProduct) =>
@@ -136,6 +178,7 @@ export function newVariantValues(
     isActive: true,
     trackInventory: requiresShipping,
     allowBackorder: false,
+    maxOrderQuantity: "",
   };
 }
 
@@ -161,7 +204,7 @@ export function variantsNeedOptions(product: AdminProduct): boolean {
 
 /**
  * Early feedback: options to choose from at all (`products.variants.needsOptions`), a value per option
- * (`optionValueIds.<optionId>`), a free combination, a valid SKU when typed.
+ * (`optionValueIds.<optionId>`), a free combination, a valid SKU when typed, an order limit from 1 to 999 when typed.
  */
 export function validateVariantCreate(
   values: VariantCreateValues,
@@ -188,16 +231,22 @@ export function validateVariantCreate(
   }
   const barcode = barcodeIssue(values.barcode);
   if (barcode !== null) issues["barcode"] = barcode;
+  const maxOrderQuantity = maxOrderQuantityIssue(values.maxOrderQuantity);
+  if (maxOrderQuantity !== null) issues["maxOrderQuantity"] = maxOrderQuantity;
   return issues;
 }
 
-/** `POST /admin/products/{id}/variants`: the values in the product's option order; the API proposes a SKU when none is typed. */
+/**
+ * `POST /admin/products/{id}/variants`: the values in the product's option order; the API proposes a SKU when none is
+ * typed; the barcode and the order limit only when given (the API's default is none).
+ */
 export function variantCreateBody(
   values: VariantCreateValues,
   product: AdminProduct,
 ): CreateAdminVariantBody {
   const sku = normalizeSku(values.sku);
   const barcode = barcodeOf(values.barcode);
+  const maxOrderQuantity = maxOrderQuantityOf(values.maxOrderQuantity);
   return {
     optionValueIds: optionOrder(product).map((option) => values.valueIds[option.optionId] ?? ""),
     ...(sku === "" ? {} : { sku }),
@@ -205,6 +254,7 @@ export function variantCreateBody(
     isActive: values.isActive,
     trackInventory: values.trackInventory,
     allowBackorder: values.allowBackorder,
+    ...(maxOrderQuantity === null || maxOrderQuantity === undefined ? {} : { maxOrderQuantity }),
   };
 }
 
