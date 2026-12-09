@@ -288,6 +288,15 @@ describe("PaymentSectionView", () => {
     });
     expect(buttons(ready)[0]?.props["disabled"]).toBe(false);
     expect(html(ready)).not.toContain("§payment.provider.required");
+    // The fieldset groups the radios; no second radiogroup inside it, and each provider is an outlined card (lane D).
+    expect(html(dual)).not.toContain('role="radiogroup"');
+    const labels =
+      html(dual).match(/<label for="order-payment-provider-\w+" class="(?:(?!").)*"/g) ?? [];
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      expect(label).toContain("has-checked:border-primary");
+      expect(label).toContain("min-h-11");
+    }
   });
 
   it("has no hardcoded words in any state, and every key exists in uk and en", () => {
@@ -498,6 +507,17 @@ describe("PaymentReturnView", () => {
       expect(markup).toContain("min-h-48");
       // No second live role inside the region (an alert would announce twice).
       expect(markup).not.toContain('role="alert"');
+    },
+  );
+
+  it.each(returnStates)(
+    "%s: every action link shows the focus ring (UX plan 2026-12-09, lane D)",
+    (_name, state, entry) => {
+      const links = renderToStaticMarkup(returnView(state, entry)).match(/<a [^>]*>/g) ?? [];
+      for (const link of links) {
+        expect(link).toContain("focus-visible:outline-ring");
+        expect(link).toMatch(/min-h-6|min-h-11/);
+      }
     },
   );
 

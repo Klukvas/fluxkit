@@ -55,6 +55,18 @@ export function sortChoices(query: SearchQuery): { options: SearchSort[]; select
   return { options, selected };
 }
 
+/**
+ * A decimal for a filter box's placeholder in the page's locale: its decimal separator, no grouping ("1,5" in `uk`, "1.5"
+ * in `en`). The boxes accept both separators (UX plan 2026-12-09, lane D).
+ */
+export function localeDecimal(text: string, locale: string): string {
+  if (!text.includes(".")) return text;
+  const separator =
+    new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")
+      ?.value ?? ".";
+  return text.replace(".", separator);
+}
+
 /** The texts of the price boxes' placeholders: the cheapest and the dearest price of the result, in major units. */
 export function priceBoxHints(
   price: { min: number; max: number } | null,

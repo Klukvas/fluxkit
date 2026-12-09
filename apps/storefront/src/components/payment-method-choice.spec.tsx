@@ -124,6 +124,14 @@ describe("checkout payment chooser", () => {
     ).toBe(true);
     (inputs[1]?.props.onChange as () => void)();
     expect(onSelect).toHaveBeenCalledExactlyOnceWith("liqpay");
+    // Each method is an outlined 44 px card, primary when chosen, like the delivery methods (UX plan 2026-12-09, lane D).
+    const labels = markup.match(/<label class="[^"]*"/g) ?? [];
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      expect(label).toContain("border-2 border-foreground");
+      expect(label).toContain("has-checked:border-primary");
+      expect(label).toContain("min-h-11");
+    }
   });
   it.each(["en", "uk"] as const)(
     "names providers in %s, keeps fake test-only, and never exposes unknown codes or label keys",
