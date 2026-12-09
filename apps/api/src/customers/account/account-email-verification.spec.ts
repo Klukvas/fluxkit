@@ -2,6 +2,7 @@ import { AUTH_TOKEN_LIFETIME_MINUTES } from "@fluxkit/core";
 import type pg from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { ProblemBody } from "../../common/problem.filter.js";
+import { hashAuthToken } from "../../email/auth/auth-token-crypto.js";
 import {
   ACCOUNT_PASSWORD,
   AccountEmailWorld,
@@ -351,8 +352,15 @@ describe("customer email verification (ADR 0031 decision 10, optional)", () => {
     const mails = await world.waitForMails(email, 4);
     const rows = await world.tokenRows(created.id);
     expect(rows).toHaveLength(4);
-    expect(rows.filter((row) => row.used_at === null)).toHaveLength(1);
-    expect((await world.verify(mails[3]?.token ?? "", created.cookie)).status).toBe(204);
+    const open = rows.filter((row) => row.used_at === null);
+    expect(open).toHaveLength(1);
+    // The immediate sends run concurrently, so the provider may accept the four mails in any order:
+    // find the live link by its stored hash, not by its position.
+    const live = mails.filter(
+      (mail) => mail.token !== undefined && hashAuthToken(mail.token) === open[0]?.token_hash,
+    );
+    expect(live).toHaveLength(1);
+    expect((await world.verify(live[0]?.token ?? "", created.cookie)).status).toBe(204);
 
     world.clock.advanceMinutes(61);
     const verified = await resend(created.cookie);
