@@ -627,7 +627,7 @@ export class CartPricingService {
 
   /**
    * What the checkout would say about the line's quantity now (core `cartLineStockHint`, which is `decideReserve` on
-   * the default location's level). No hint on a line whose variant is not sellable: the checkout answers `cart_changed`
+   * the default location's level; a short line's count is capped by the variant's order limit, ADR 0072). No hint on a line whose variant is not sellable: the checkout answers `cart_changed`
    * for it before it looks at stock.
    */
   private stockHint(
@@ -644,6 +644,7 @@ export class CartPricingService {
       { trackInventory: row.trackInventory, allowBackorder: row.allowBackorder },
       level === undefined ? null : { onHand: level.onHand, reserved: level.reserved },
       quantity,
+      row.maxOrderQuantity,
     );
   }
 
