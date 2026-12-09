@@ -37,22 +37,30 @@ async function bottomOf(locator: Locator): Promise<number> {
   return box.y + box.height;
 }
 
+/** The catalog minute of the storefront's product cache plus a margin (`unpublished-product.e2e.ts`). */
+const CATALOG_CACHE_BOUND_MS = 90_000;
+
 test("a low-stock variant's stepper stops at the orderable count and says so; all of it in the cart blocks the add (Q3)", async ({
   page,
   shopper,
   admin,
 }) => {
+  test.setTimeout(CATALOG_CACHE_BOUND_MS + 30_000);
   const hammer = await shopper.variantBySku("demo-hammer", "DEMO-HAMMER");
   const product = await shopper.product("demo-hammer");
   await admin.leaveUnits(product.id, hammer.id, 3);
   const { count } = await orderableCount(shopper, "demo-hammer");
   expect(count, "3 units left for sale").toBe(3);
 
-  await page.goto("/en/p/demo-hammer");
-  await waitForHydration(page);
   const quantity = page.getByRole("spinbutton", { name: "Quantity", exact: true });
   const increase = page.getByRole("button", { name: "Increase quantity", exact: true });
-  await expect(quantity).toHaveAttribute("max", String(count));
+  // The storefront keeps the product answer for the catalog minute (`lib/store-data.ts`), and an earlier file may have sold
+  // the hammer out within it: reload until the page reads the new stock (bound plus a margin, as `unpublished-product`).
+  await expect(async () => {
+    await page.goto("/en/p/demo-hammer");
+    await expect(quantity).toHaveAttribute("max", String(count), { timeout: 1_000 });
+  }).toPass({ timeout: CATALOG_CACHE_BOUND_MS, intervals: [2_000] });
+  await waitForHydration(page);
   await expect(page.getByText(`Only ${String(count)} available.`)).toHaveCount(0);
   for (let step = 1; step < count; step += 1) await increase.click();
   await expect(quantity).toHaveValue(String(count));

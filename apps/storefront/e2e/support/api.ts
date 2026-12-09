@@ -419,14 +419,17 @@ export class AdminApi {
 
   /**
    * Leaves exactly `units` for sale: the counted quantity becomes `reserved + units`, so the result does not depend on orders
-   * (and their reservations) an earlier test or attempt left behind.
+   * (and their reservations) an earlier test or attempt left behind. When the stock already leaves that many (a retry), nothing
+   * is posted: the API refuses an adjustment that changes nothing.
    */
   async leaveUnits(productId: string, variantId: string, units: number): Promise<void> {
-    const stock = await json<{ levels: { reserved: number }[] }>(
+    const stock = await json<{ levels: { onHand: number; reserved: number }[] }>(
       await this.context.get(`/admin/products/${productId}/variants/${variantId}/inventory`),
       200,
     );
     const reserved = stock.levels.reduce((sum, level) => sum + level.reserved, 0);
+    const onHand = stock.levels.reduce((sum, level) => sum + level.onHand, 0);
+    if (onHand === reserved + units) return;
     await this.setOnHand(productId, variantId, reserved + units);
   }
 
