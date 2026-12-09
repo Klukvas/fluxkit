@@ -101,6 +101,23 @@ describe("failureFromResult", () => {
     expect(JSON.stringify(failure)).not.toContain("English detail");
   });
 
+  // ADR 0072: the cart's refusal names the variant's order limit; the message carries it as a value.
+  it("carries the limit of a quantity_limit refusal as the message's count", () => {
+    const failure = failureFromResult(
+      failed(409, "rule_violation", { rule: "quantity_limit", limit: 3 }),
+    );
+    expect(failure).toMatchObject({
+      messageKey: "errors.rule.quantityLimitCount",
+      messageValues: { count: 3 },
+    });
+    expect(failureText(createTranslator(messagesByLocale.en, "en"), failure)).toBe(
+      "You can order at most 3 of this item.",
+    );
+    expect(
+      failureFromResult(failed(409, "rule_violation", { rule: "quantity_limit" })),
+    ).not.toHaveProperty("messageValues");
+  });
+
   it("carries Retry-After of a 429", () => {
     expect(failureFromResult(failed(429, "too_many_requests", {}, "42"))).toMatchObject({
       messageKey: "errors.too_many_requests",

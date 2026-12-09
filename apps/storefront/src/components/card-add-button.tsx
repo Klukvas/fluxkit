@@ -18,13 +18,15 @@ export type CardAddStatus =
   | { state: "idle" }
   | { state: "pending" }
   | { state: "added" }
-  | { state: "failed"; messageKey: string };
+  | { state: "failed"; messageKey: string; values?: Readonly<Record<string, number>> };
 
 /** The button's state after the cart store answered an add: the store's own failure words (`errors.*`), never a made-up one. */
 export function statusAfterAdd(outcome: CartOutcome): CardAddStatus {
-  return outcome.status === "ok"
-    ? { state: "added" }
-    : { state: "failed", messageKey: outcome.failure.messageKey };
+  if (outcome.status === "ok") return { state: "added" };
+  const { messageKey, messageValues } = outcome.failure;
+  return messageValues === undefined
+    ? { state: "failed", messageKey }
+    : { state: "failed", messageKey, values: messageValues };
 }
 
 /**
@@ -148,7 +150,8 @@ export function CardAddButton({
       const next = statusAfterAdd(await store.add(variantId, 1));
       setStatus(next);
       if (next.state === "added") drawer.open(opener);
-      if (next.state === "failed") toasts.push({ tone: "danger", message: t(next.messageKey) });
+      if (next.state === "failed")
+        toasts.push({ tone: "danger", message: t(next.messageKey, next.values) });
     } catch (error) {
       // The store reports every failure the shopper can act on as an outcome; a throw is a bug. Free the button, stay loud.
       setStatus({ state: "failed", messageKey: "errors.generic" });

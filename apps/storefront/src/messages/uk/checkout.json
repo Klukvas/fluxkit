@@ -7,6 +7,7 @@
   "checkout.signIn": "Увійти",
   "checkout.stock.title": "Недостатньо товару в наявності",
   "checkout.stock.description": "З цими товарами замовлення не оформити. Спершу змініть їх у кошику:",
+  "checkout.quantity.title": "Деякі товари не можна замовити в такій кількості",
   "checkout.contact.title": "Контактні дані",
   "checkout.field.email": "Електронна пошта",
   "checkout.field.email.hintCustomer": "Якщо залишити поле порожнім, використаємо пошту вашого акаунта.",
