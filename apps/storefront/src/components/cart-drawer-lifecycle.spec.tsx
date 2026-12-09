@@ -54,6 +54,8 @@ vi.mock("react", async (original) => {
       }
     },
     useContext: () => context.drawer,
+    // The drawer's focus recovery after a removal needs a DOM (e2e `cart-line-states`); these specs have none.
+    useLayoutEffect: () => undefined,
   };
 });
 const context = vi.hoisted(() => ({

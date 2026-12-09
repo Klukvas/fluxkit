@@ -25,6 +25,9 @@ const t = sentinelTranslator();
 const hosts = ["cdn.example.com"];
 
 const money = (amount: number, currency = "UAH") => formatMoney({ amount, currency }, 2, "uk");
+/** The blocked checkout (colour review C1): the dashed `unavailable` look, `aria-disabled`, focusable, with its reason. */
+const UNAVAILABLE_CHECKOUT =
+  /<button[^>]*class="[^"]*border-dashed[^"]*"[^>]*aria-describedby="cart-checkout-reason"[^>]*aria-disabled="true"/;
 
 function handlers() {
   return {
@@ -469,14 +472,15 @@ describe("CartPageView: banner, acknowledge, checkout", () => {
     expect(html).not.toContain("§cart.checkout.blocked");
   });
 
-  it("replaces the checkout link by a disabled button with a visible reason while it is not", () => {
+  it("replaces the checkout link by an unavailable (focusable) button with a visible reason while it is not", () => {
     const html = view(ready(mixedCart));
     expect(html).not.toContain('href="/uk/checkout"');
-    expect(html).toMatch(
-      /<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"|<button[^>]*aria-describedby="cart-checkout-reason"[^>]*disabled=""/,
-    );
+    expect(html).toMatch(UNAVAILABLE_CHECKOUT);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"/);
     expect(html).toContain('id="cart-checkout-reason"');
     expect(html).toContain("§cart.checkout.blocked");
+    // Red like the line badges it points at: the eye goes badge, reason, button (colour review C2).
+    expect(html).toMatch(/id="cart-checkout-reason"[^>]*class="text-sm text-danger[ "]/);
   });
 
   it("shows a failed write with the previous cart still on the page, and dismisses it", () => {
@@ -631,9 +635,8 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
     const html = view(ready(cartOf([fine, short, few])));
     expect(html).toContain('id="cart-line-big"');
     expect(html).not.toContain('href="/uk/checkout"');
-    expect(html).toMatch(
-      /<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"|<button[^>]*aria-describedby="cart-checkout-reason"[^>]*disabled=""/,
-    );
+    expect(html).toMatch(UNAVAILABLE_CHECKOUT);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"/);
     expect(html).toContain("§cart.checkout.stockBlocked");
     // The focus target when the link turns into the blocked button (review m5).
     expect(html).toMatch(
