@@ -46,6 +46,7 @@
   "notFound.title": "Page not found",
   "notFound.description": "This page does not exist or has been moved.",
   "notFound.home": "Back to home",
+  "notFound.catalog": "Browse the catalog",
   "breadcrumbs.label": "Breadcrumb",
   "breadcrumbs.home": "Home",
   "seo.pageTitle": "{title} — {site}",

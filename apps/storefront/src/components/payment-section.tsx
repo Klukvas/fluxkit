@@ -19,6 +19,7 @@ import {
 } from "../lib/payment-model";
 import { paymentMethodKey } from "../lib/payment-method-name";
 import type { PayState } from "../lib/payment-store";
+import { optionCard, optionRadio } from "./styles";
 
 /**
  * The payment section of an order page (ADR 0032, plan step 9): the status of the latest attempt in words (never colour
@@ -33,6 +34,8 @@ export const PAYMENT_FOCUS_IDS = {
   message: "order-payment-message",
   action: "order-payment-action",
 } as const;
+
+const PAYMENT_LINK_EXPIRY_ID = "order-payment-link-expiry";
 
 const STATUS_BADGE: Record<string, BadgeVariant> = {
   waiting: "warning",
@@ -126,6 +129,14 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
       : null;
   // A refused start has its own message; the old failure explanation of the previous attempt would repeat it.
   const showOutcome = outcome !== null && outcome.kind !== "redirect" && pay.phase !== "pending";
+  const offersPayment = action === "pay" || action === "continue";
+  const canContinue =
+    action === "continue" && model.continueUrl !== null && model.paymentId !== null;
+  // The order's deadline is the one deadline in the text; the open link's own expiry belongs to the button that opens it.
+  const linkExpiry =
+    canContinue && model.expiresAt !== null && model.status === "waiting"
+      ? t("payment.lastAttempt", { time: formatDateTime(model.expiresAt, locale) })
+      : null;
   const payLabel =
     model.status === "failed" || model.status === "expired" || outcome !== null
       ? t("payment.payAgain")
@@ -141,7 +152,8 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
         {t("payment.title")}
       </h2>
 
-      {model.status === null ? null : (
+      {/* An open order's status already says it awaits payment: a waiting attempt adds no second status. */}
+      {model.status === null || (model.status === "waiting" && offersPayment) ? null : (
         <dl className="flex max-w-md flex-col gap-2 text-foreground">
           <div className="flex flex-wrap items-center gap-x-6">
             <dt className="w-40 text-muted-foreground">{t("payment.status.label")}</dt>
@@ -154,7 +166,7 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
         </dl>
       )}
       {failedText === null || showOutcome ? null : <p className="text-foreground">{failedText}</p>}
-      {action === "pay" || action === "continue" ? (
+      {offersPayment ? (
         <>
           <p className="text-foreground">{t("payment.intro")}</p>
           <p className="text-muted-foreground">
@@ -162,19 +174,19 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
           </p>
         </>
       ) : null}
-      {model.expiresAt !== null && model.status === "waiting" ? (
-        <p className="text-sm text-muted-foreground">
-          {t("payment.lastAttempt", { time: formatDateTime(model.expiresAt, locale) })}
-        </p>
-      ) : null}
       {chooseProvider ? (
         <fieldset className="flex flex-col gap-2" disabled={busy}>
           <legend className={textStyles.itemTitle}>{t("payment.provider.choose")}</legend>
-          <div className="flex flex-col gap-2" role="radiogroup" aria-required="true">
+          {/* The fieldset and its legend group the radios; no second `radiogroup` inside it (UX plan 2026-12-09, lane D). */}
+          <div className="flex flex-col gap-2">
             {model.providers.map((code) => {
               const id = `order-payment-provider-${code}`;
               return (
-                <label key={code} htmlFor={id} className="flex items-center gap-2 text-foreground">
+                <label
+                  key={code}
+                  htmlFor={id}
+                  className={`${optionCard} min-h-11 items-center text-foreground`}
+                >
                   <input
                     id={id}
                     type="radio"
@@ -182,6 +194,9 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
                     value={code}
                     checked={selectedProvider === code}
                     onChange={() => props.onSelectProvider(code)}
+                    // A choice is required (the group's `aria-required` before lane D).
+                    required
+                    className={optionRadio}
                   />
                   <span>{t(paymentMethodKey(code))}</span>
                 </label>
@@ -245,11 +260,12 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
             {pay.phase === "pending" ? t("payment.opening") : payLabel}
           </Button>
         ) : null}
-        {action === "continue" && model.continueUrl !== null && model.paymentId !== null ? (
+        {canContinue ? (
           <Button
             id={PAYMENT_FOCUS_IDS.action}
             onClick={() => props.onContinue(model.continueUrl as string, model.paymentId as string)}
             disabled={busy}
+            {...(linkExpiry === null ? {} : { "aria-describedby": PAYMENT_LINK_EXPIRY_ID })}
           >
             {t("payment.continue")}
           </Button>
@@ -266,6 +282,11 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
           </Button>
         ) : null}
       </div>
+      {linkExpiry === null ? null : (
+        <p id={PAYMENT_LINK_EXPIRY_ID} className="text-sm text-muted-foreground">
+          {linkExpiry}
+        </p>
+      )}
     </section>
   );
 }

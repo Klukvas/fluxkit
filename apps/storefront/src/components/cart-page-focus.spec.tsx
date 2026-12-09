@@ -70,6 +70,11 @@ class HostElement {
   getAttribute(name: string) {
     return name === "role" ? this.role : null;
   }
+  /** Line title links by selector, for the focus that goes on after a removal (review Q8b). */
+  readonly found = new Map<string, HostElement>();
+  querySelector(selector: string): HostElement | null {
+    return this.found.get(selector) ?? null;
+  }
   focus() {
     host.activeElement = this;
   }
@@ -183,6 +188,42 @@ describe("cart focus after Safari pointer activation", () => {
     button.focus();
     await answerRemoval([cartLine("two")]);
     expect(host.activeElement).toBe(button);
+  });
+
+  it.each([main, region, body, null])(
+    "focuses the next line's title after a local removal that leaves lines (review Q8b, %#)",
+    async (focused) => {
+      vi.stubGlobal("CSS", { escape: (value: string) => value });
+      const titleThree = new HostElement("A", region);
+      region.found.set('[data-cart-undo-line="three"]', titleThree);
+      try {
+        const tree = await load([cartLine("one"), cartLine("two"), cartLine("three")]);
+        host.activeElement = focused;
+        tree.props.onRemove("two");
+        render();
+        await answerRemoval([cartLine("one"), cartLine("three")]);
+        expect(host.activeElement === titleThree).toBe(true);
+      } finally {
+        region.found.clear();
+      }
+    },
+  );
+
+  it("moves no focus when another tab removes a line", async () => {
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+    const titleTwo = new HostElement("A", region);
+    region.found.set('[data-cart-undo-line="two"]', titleTwo);
+    try {
+      await load([cartLine("one"), cartLine("two")]);
+      host.activeElement = main;
+      const pending = store.refresh();
+      api.calls.at(-1)?.answer(json(cartOf([cartLine("two")])));
+      await pending;
+      render();
+      expect(host.activeElement).toBe(main);
+    } finally {
+      region.found.clear();
+    }
   });
 
   it.each([main, body, null])(

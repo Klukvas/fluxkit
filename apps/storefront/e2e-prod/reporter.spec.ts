@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TestCase, TestResult } from "@playwright/test/reporter";
 import ProductionReporter, { safeFailureSummary } from "./reporter.ts";
+import { operatorInstruction } from "./support/privacy-policy.ts";
 import { clsUnavailableReason } from "./support/public-html.ts";
 import {
   novaPostCityUnavailable,
@@ -10,6 +11,15 @@ import {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+});
+
+it("prints only the exact fixed human payment instruction", () => {
+  const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+  const reporter = new ProductionReporter();
+  reporter.onStdOut(
+    `${operatorInstruction}\n${operatorInstruction} private-token\nhttps://payment.invalid/private-token\n`,
+  );
+  expect(stdout.mock.calls.flat().join("")).toBe(`${operatorInstruction}\n`);
 });
 
 const scenario = {
@@ -33,6 +43,33 @@ textbox "Password": ${secret}
 # Test source
 const requestBody = { email: "${email}", accessToken: "${token}" };
 POST /store/account/login { password: "${secret}" }`;
+
+  it.each([
+    "Admin state absent: run the manual headed admin login helper.",
+    "Admin session expired (401): repeat manual headed sign-in.",
+    "Admin role lacks this area permission.",
+    "Admin home automatically fetches an unscoped customer row; passive scope forbids this.",
+    "No existing manual shipping method offers COD; configure an eligible fixture separately.",
+    "Refund requires explicit current-run ledger, order and minor-unit amount.",
+    "Refund requires the manager role.",
+    "An existing product type is required for an owned draft.",
+    "Admin paid-order observation unavailable; paid order retained in the private ledger.",
+  ])(
+    "prints the fixed admin precondition and rejects appended private detail: %s",
+    (description) => {
+      const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      const reporter = new ProductionReporter();
+      for (const reason of [description, `${description} private-token`])
+        reporter.onTestEnd(
+          { ...scenario, annotations: [{ type: "skip", description: reason }] } as TestCase,
+          { status: "skipped", errors: [] } as unknown as TestResult,
+        );
+      const output = stdout.mock.calls.flat().join("");
+      expect(output).toContain(`PRECONDITION ${description}`);
+      expect(output).toContain("PRECONDITION Reason withheld");
+      expect(output).not.toContain("private-token");
+    },
+  );
 
   it.each([novaPostCityUnavailable, novaPostPointsUnavailable])(
     "prints the approved explicit carrier precondition (%s)",

@@ -25,7 +25,7 @@ import { statusReadFor } from "../lib/payment-store";
 import { loginHref } from "../lib/safe-next";
 import { useI18n } from "./i18n-provider";
 import { useStoreClient } from "./session-provider";
-import { linkButton } from "./styles";
+import { focusRing, linkButton } from "./styles";
 
 export const RETURN_RESULT_ID = "payment-return-result";
 
@@ -71,7 +71,7 @@ const ACTION_LABEL: Record<ReturnAction, string> = {
 
 /** Border colour tokens by tone (the `Alert` of the UI library carries its own live role, which must not nest in the region). */
 const TONE_BORDER = {
-  info: "border-primary",
+  info: "border-foreground",
   success: "border-success",
   warning: "border-warning",
   danger: "border-danger",
@@ -144,7 +144,11 @@ export function PaymentReturnView({
             <Link
               key={action}
               href={href}
-              className={index === 0 ? linkButton : "underline underline-offset-4"}
+              className={
+                index === 0
+                  ? linkButton
+                  : `inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`
+              }
             >
               {t(ACTION_LABEL[action])}
             </Link>

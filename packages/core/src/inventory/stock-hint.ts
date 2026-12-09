@@ -1,6 +1,6 @@
 import { effectiveLineLimit } from "../cart/limits.js";
 import { decideReserve } from "./decisions.js";
-import { assertValidLevel } from "./types.js";
+import { assertValidFlags, assertValidLevel } from "./types.js";
 import type { StockFlags, StockLevel } from "./types.js";
 
 export interface CartLineStockHint {
@@ -41,6 +41,35 @@ export function cartLineStockHint(
     return { insufficientStock: false, maxQuantity: null };
   }
   return { insufficientStock: true, maxQuantity: orderableNow(current, limit) };
+}
+
+/**
+ * The count a product page may offer of one variant (UX plan 2026-12-09, owner's answer Q3): the units that can be ordered
+ * now, by the same rule as a short cart line's `maxQuantity` (`onHand - reserved` of the default location's level, at
+ * least 0, capped by the variant's order limit), but only when that stock is low or gone (at most `lowStockThreshold`),
+ * where a shopper could otherwise ask for more than there is. `null` above the threshold, and for untracked and backorder
+ * variants (never short). The limit alone gives no count: it is policy, already public as `maxOrderQuantity`.
+ * A hint like the cart's: nothing is reserved, and the checkout stays the judge.
+ * Throws RangeError for corrupt flags, levels or limit, or a threshold that is not a non-negative integer.
+ */
+export function orderableQuantityHint(
+  flags: StockFlags,
+  level: StockLevel | null,
+  maxOrderQuantity: number | null,
+  lowStockThreshold: number,
+): number | null {
+  assertValidFlags(flags);
+  const current = level ?? { onHand: 0, reserved: 0 };
+  assertValidLevel(current);
+  const limit = effectiveLineLimit(maxOrderQuantity);
+  if (!Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0) {
+    throw new RangeError("The low stock threshold must be a non-negative integer");
+  }
+  if (!flags.trackInventory || flags.allowBackorder) {
+    return null;
+  }
+  const reservable = Math.max(0, current.onHand - current.reserved);
+  return reservable <= lowStockThreshold ? orderableNow(current, limit) : null;
 }
 
 /**

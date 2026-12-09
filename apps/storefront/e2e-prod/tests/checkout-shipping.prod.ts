@@ -18,7 +18,7 @@ test(
   async ({ page, smoke }) => {
     const locale = "uk";
     await desktopViewport(page, { width: 375, height: 812 });
-    const identity = smoke.identity("shipping-directory");
+    const identity = smoke.guestIdentity("shipping-directory");
     const product = await openAvailableProduct(page, smoke.api, { locale });
     await addProductToCart(page, product, locale);
     const { options } = await smoke.api.json<ShippingOptions>(

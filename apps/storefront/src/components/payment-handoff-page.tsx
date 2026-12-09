@@ -47,32 +47,32 @@ export function PaymentHandoffView({ t, state, entry }: PaymentHandoffViewProps)
             ? t("payment.handoff.unavailable")
             : t("payment.handoff.error");
   const orderHref = entry === null ? null : returnOrderHref(locale, entry);
+  const isWorking = state.kind === "loading" || state.kind === "submitting";
   return (
-    <Container className="py-xl">
-      <div role="status" aria-live="polite" className="mx-auto max-w-lg space-y-md">
+    <Container className="py-8">
+      <div role="status" aria-live="polite" className="mx-auto flex max-w-lg flex-col gap-4">
         <h1 className={textStyles.pageTitle}>{title}</h1>
-        <p className="mt-2">{body}</p>
-        {orderHref !== null && state.kind !== "loading" && state.kind !== "submitting" ? (
-          <p>
-            <Link href={orderHref} className={linkButton}>
-              {t("payment.return.backToOrder")}
-            </Link>
-          </p>
-        ) : null}
-        {state.kind === "error" || state.kind === "unavailable" ? (
-          <p>
-            <Button type="button" onClick={() => window.location.reload()}>
-              {t("payment.handoff.retry")}
-            </Button>
-          </p>
-        ) : null}
-        {orderHref === null && state.kind !== "loading" && state.kind !== "submitting" ? (
-          <p>
-            <Link href={localizedHref(locale, "/")} className={linkButton}>
-              {t("nav.home")}
-            </Link>
-          </p>
-        ) : null}
+        <p>{body}</p>
+        {isWorking ? null : (
+          <div className="flex flex-wrap gap-3">
+            {orderHref !== null ? (
+              <Link href={orderHref} className={linkButton}>
+                {t("payment.return.backToOrder")}
+              </Link>
+            ) : null}
+            {/* Secondary: the link beside it is the one primary action of this state. */}
+            {state.kind === "error" || state.kind === "unavailable" ? (
+              <Button type="button" variant="secondary" onClick={() => window.location.reload()}>
+                {t("payment.handoff.retry")}
+              </Button>
+            ) : null}
+            {orderHref === null ? (
+              <Link href={localizedHref(locale, "/")} className={linkButton}>
+                {t("nav.home")}
+              </Link>
+            ) : null}
+          </div>
+        )}
       </div>
     </Container>
   );

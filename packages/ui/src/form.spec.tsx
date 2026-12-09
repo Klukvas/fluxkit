@@ -86,6 +86,31 @@ describe("Checkbox", () => {
     expect(text(markup)).toBe("Accept");
   });
 
+  it("is drawn with the input border token, a check mark that dims when disabled, and the native box in forced colours", () => {
+    const markup = render(<Checkbox label="Accept" defaultChecked disabled />);
+    const classes = String(first(markup, "input").attributes.class).split(" ");
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "peer",
+        "appearance-none",
+        "border-border-input",
+        "checked:bg-primary",
+        "disabled:opacity-50",
+        "forced-colors:appearance-auto",
+      ]),
+    );
+    const mark = String(first(markup, "svg").attributes.class).split(" ");
+    expect(mark).toEqual(
+      expect.arrayContaining([
+        "peer-checked:block",
+        "peer-disabled:opacity-50",
+        "forced-colors:hidden",
+      ]),
+    );
+    expect(first(markup, "svg").attributes["aria-hidden"]).toBe("true");
+    expect(text(markup)).toBe("Accept");
+  });
+
   it("links a description through aria-describedby", () => {
     const input = first(
       render(<Checkbox label="A" aria-describedby="terms-error" aria-invalid="true" />),

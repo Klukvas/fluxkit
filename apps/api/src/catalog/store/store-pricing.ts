@@ -1,6 +1,7 @@
 import {
   availabilityOf,
   isSupportedCurrency,
+  orderableQuantityHint,
   pickSellablePrice,
   type Availability,
   type Price,
@@ -20,6 +21,12 @@ export interface StoreVariantPricing {
   /** Shop currency only. */
   readonly price: Price;
   readonly availability: Availability;
+  /**
+   * The units the product page may offer when stock is low or gone (core `orderableQuantityHint`: the default location's
+   * reservable count, capped by the order limit); `null` above the low-stock threshold and for untracked or backorder
+   * variants. Only the product detail serializes it.
+   */
+  readonly orderableQuantity: number | null;
 }
 
 export interface StoreProductPricing {
@@ -49,10 +56,17 @@ export function priceVariants(
   pricing: PricingConfig,
 ): Map<string, StoreVariantPricing> {
   const levelsByVariant = new Map<string, StockLevel[]>();
+  const defaultLevelByVariant = new Map<string, StockLevel>();
   for (const level of levels) {
     const entry = levelsByVariant.get(level.variantId) ?? [];
     entry.push({ onHand: level.onHand, reserved: level.reserved });
     levelsByVariant.set(level.variantId, entry);
+    if (level.isDefaultLocation) {
+      defaultLevelByVariant.set(level.variantId, {
+        onHand: level.onHand,
+        reserved: level.reserved,
+      });
+    }
   }
   const result = new Map<string, StoreVariantPricing>();
   for (const variant of variants) {
@@ -72,11 +86,21 @@ export function priceVariants(
     if (picked === undefined || !picked.ok) {
       continue;
     }
+    const flags = {
+      trackInventory: variant.trackInventory,
+      allowBackorder: variant.allowBackorder,
+    };
     result.set(variant.id, {
       price: picked.price,
       availability: availabilityOf(
-        { trackInventory: variant.trackInventory, allowBackorder: variant.allowBackorder },
+        flags,
         levelsByVariant.get(variant.id) ?? [],
+        pricing.lowStockThreshold,
+      ),
+      orderableQuantity: orderableQuantityHint(
+        flags,
+        defaultLevelByVariant.get(variant.id) ?? null,
+        variant.maxOrderQuantity,
         pricing.lowStockThreshold,
       ),
     });

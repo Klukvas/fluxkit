@@ -5,11 +5,14 @@ import { Alert, Badge, PriceText, textStyles, type Locale, type Translator } fro
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  MAX_LINE_QUANTITY,
   MIN_LINE_QUANTITY,
   addQuantityRefusal,
-  addRoom,
   effectiveLineLimit,
+  purchaseRoom,
   quantityLimitRefusal,
+  quantityNote,
+  stockOnlyCount,
 } from "../lib/add-to-cart";
 import { cartLineFacts, type CartLineFacts } from "../lib/cart-model";
 import { availabilityDisplay, canAddToCart } from "../lib/availability";
@@ -106,6 +109,9 @@ export function ProductPurchaseView({
   const [quantity, setQuantity] = useState(MIN_LINE_QUANTITY);
   const [activeImage, setActiveImage] = useState(0);
   const [status, setStatus] = useState<AddStatus>({ state: "idle" });
+  // The limit a `quantity_limit` refusal named, per variant (review Q14): the shop may have changed it since the page
+  // loaded, and the server's number wins over the page's.
+  const [serverLimits, setServerLimits] = useState<ReadonlyMap<string, number>>(new Map());
   // False in the server HTML and until this island has hydrated: before that a tap on the buy button cannot reach `submit`
   // (the browser would post the form and reload the page with nothing added), so the button is disabled and looks it (UX
   // round 2, batch 3A item 6). Without a script it stays so and a `noscript` line says why (adding always needed one).
@@ -138,16 +144,27 @@ export function ProductPurchaseView({
   const shownAvailability = variant?.availability ?? product.availability;
   const availability = availabilityDisplay(shownAvailability);
   // What the cart already holds of this variant (review SQ-02) and its stock hint (plan 2026-11-03): the stepper offers
-  // only the room left on the line under the variant's own order limit (ADR 0072, else 999), and nothing when the cart's
-  // line already holds more than the shop can sell.
-  const orderLimit = variant?.maxOrderQuantity ?? null;
+  // only the room left on the line under the variant's own order limit (ADR 0072, else 999) and, while stock is low, under
+  // the variant's orderable count (owner's Q3), and nothing when the cart's line already holds more than the shop can sell.
+  const serverLimit = variant === null ? undefined : serverLimits.get(variant.id);
+  // 999 is the line limit every variant has: a refusal naming it means "no own limit".
+  const orderLimit =
+    serverLimit === undefined
+      ? (variant?.maxOrderQuantity ?? null)
+      : serverLimit >= MAX_LINE_QUANTITY
+        ? null
+        : serverLimit;
   const limit = effectiveLineLimit(orderLimit);
-  const { inCart, room, stock } = addRoom(
+  const { inCart, room, stock, stockBound } = purchaseRoom(
     variant === null ? undefined : cartLines?.get(variant.id),
     limit,
+    variant !== null && canAddToCart(variant.availability)
+      ? stockOnlyCount(variant.orderableQuantity, effectiveLineLimit(variant.maxOrderQuantity))
+      : null,
   );
   const shownQuantity = Math.min(quantity, Math.max(MIN_LINE_QUANTITY, room));
   const atLimit = room === 0;
+  const hint = quantityNote({ inCart, room, limit, stock, stockBound, quantity: shownQuantity });
   const purchasable = variant !== null && canAddToCart(variant.availability) && !atLimit;
   const pending = status.state === "pending";
   const shownPrice =
@@ -160,11 +177,17 @@ export function ProductPurchaseView({
         );
   // One separator for the chosen values above the pickers and in the phone's buy bar (review m6 of PR 234).
   const chosen = selectionSummary(product, selection, t("product.bar.separator"));
-  const barNote = !purchasable
-    ? atLimit
-      ? t("product.bar.atLimit", { count: inCart })
-      : t(availability.messageKey)
-    : chosen;
+  // A failed add shows in the bar too (review Q7): the inline alert is off screen while the bar is.
+  const barNote =
+    status.state === "failed"
+      ? t(status.messageKey, status.values)
+      : !purchasable
+        ? atLimit
+          ? hint?.kind === "stockNone"
+            ? t("product.quantity.stockNone")
+            : t("product.bar.atLimit", { count: inCart })
+          : t(availability.messageKey)
+        : chosen;
 
   useEffect(() => {
     if (status.state !== "added") return;
@@ -189,12 +212,21 @@ export function ProductPurchaseView({
     setStatus({ state: "pending" });
     try {
       const outcome = await onAddToCart({ variantId: variant.id, quantity: shownQuantity });
+      const isLimitRefusal =
+        outcome.status === "failed" && QUANTITY_LIMIT_KEYS.has(outcome.messageKey);
+      const refusedLimit = isLimitRefusal ? outcome.values?.["count"] : undefined;
+      if (refusedLimit !== undefined) {
+        setServerLimits((known) => new Map(known).set(variant.id, refusedLimit));
+      }
       // The API's `quantity_limit` does not know what the shopper sees: name the cart's quantity, but only the one read
       // again after the refusal (the tab's own may be stale, PR 213 review m1); otherwise the API's text stays.
-      const limitRefusal =
-        outcome.status === "failed" && QUANTITY_LIMIT_KEYS.has(outcome.messageKey)
-          ? quantityLimitRefusal(shownQuantity, outcome.cartQuantity, limit)
-          : null;
+      const limitRefusal = isLimitRefusal
+        ? quantityLimitRefusal(
+            shownQuantity,
+            outcome.status === "failed" ? outcome.cartQuantity : undefined,
+            refusedLimit ?? limit,
+          )
+        : null;
       if (outcome.status === "added") onAdded?.(opener);
       setStatus(
         outcome.status === "added"
@@ -315,8 +347,7 @@ export function ProductPurchaseView({
               ready,
               soldOut,
               inCart,
-              stock,
-              limit,
+              hint,
               orderLimit,
               status,
               formRef,
@@ -354,6 +385,8 @@ export function ProductPurchaseView({
           min={MIN_LINE_QUANTITY}
           max={Math.max(MIN_LINE_QUANTITY, room)}
           canAdd={purchasable && ready && !pending}
+          unavailable={!purchasable}
+          noteTone={status.state === "failed" ? "danger" : "muted"}
           state={pending ? "loading" : status.state === "added" ? "done" : "idle"}
           loadingLabel={t("product.adding")}
           doneLabel={t("product.card.added")}

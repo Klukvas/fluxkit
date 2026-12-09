@@ -142,7 +142,7 @@ export function SearchBoxView(props: SearchBoxViewProps) {
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseMove={() => props.onHighlight(index)}
                 onClick={() => props.onChoose(index)}
-                className="cursor-pointer px-3 py-2 aria-selected:bg-primary aria-selected:text-primary-foreground"
+                className="flex min-h-11 cursor-pointer items-center px-3 py-2 aria-selected:bg-primary aria-selected:text-primary-foreground"
               >
                 {option.title}
               </li>
@@ -158,7 +158,10 @@ export function SearchBoxView(props: SearchBoxViewProps) {
         </div>
         <LiveRegion visuallyHidden>{searchBoxAnnouncement(t, props)}</LiveRegion>
       </div>
-      <Button type="submit">{t("searchBox.submit")}</Button>
+      {/* Outlined: in the header the search is not the page's action (colour review C7). */}
+      <Button type="submit" variant="secondary">
+        {t("searchBox.submit")}
+      </Button>
     </form>
   );
 }

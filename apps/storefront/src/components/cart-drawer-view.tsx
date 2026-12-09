@@ -11,9 +11,11 @@ import {
   type Translator,
 } from "@fluxkit/ui";
 import Link from "next/link";
+import type { CartLine } from "@fluxkit/api-client";
 import type { MouseEvent, ReactNode } from "react";
 import {
   checkoutBlock,
+  drawerLineAnchor,
   isCartBusy,
   isLineBusy,
   lineFlags,
@@ -58,6 +60,47 @@ const announcements: Record<CartAnnouncement, string> = {
   cleared: "cart.announce.cleared",
   acknowledged: "cart.announce.acknowledged",
 };
+
+/**
+ * Why the drawer's checkout is blocked by quantities, with a way to the first problem line (review Q15): the button scrolls
+ * that line into view inside the drawer and focuses its stepper, where the fix is (its title when it has no stepper).
+ */
+export function DrawerQuantityBlockReason({
+  lines,
+  t,
+}: {
+  lines: readonly CartLine[];
+  t: Translator;
+}) {
+  const first = lines[0];
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-sm text-danger">
+      {/* Only the sentence describes the checkout button, not the "Go to the first" label after it. */}
+      <span id="drawer-checkout-reason">
+        {t.plural("cart.checkout.stockBlockedShort", lines.length)}
+      </span>
+      {first === undefined ? null : (
+        <button
+          type="button"
+          className={`inline-flex min-h-6 items-center underline underline-offset-4 ${focusRing}`}
+          onClick={() => {
+            const item = document.getElementById(drawerLineAnchor(first.variantId));
+            item?.scrollIntoView({ block: "center" });
+            // The stepper comes after the title in the line, so a selector list would find the title first.
+            const target =
+              item?.querySelector<HTMLElement>('[role="group"] button') ??
+              item?.querySelector<HTMLElement>(
+                `[data-cart-undo-line="${CSS.escape(first.variantId)}"]`,
+              );
+            target?.focus({ preventScroll: true });
+          }}
+        >
+          {t("cart.checkout.firstLine")}
+        </button>
+      )}
+    </p>
+  );
+}
 
 /** Pure cart presentation. Every displayed amount is a field from the latest server cart. */
 export function CartDrawerView({
@@ -144,14 +187,17 @@ export function CartDrawerView({
               </Link>
             ) : (
               <>
-                <Button disabled aria-describedby="drawer-checkout-reason">
+                {/* Unavailable, not disabled (colour review C1): it stays focusable with its reason, and does nothing. */}
+                <Button unavailable aria-describedby="drawer-checkout-reason">
                   {t("cart.checkout")}
                 </Button>
-                <p id="drawer-checkout-reason" className="text-sm">
-                  {block === "quantity"
-                    ? t.plural("cart.checkout.stockBlockedShort", quantityProblemLines(cart).length)
-                    : t("cart.checkout.blocked")}
-                </p>
+                {block === "quantity" ? (
+                  <DrawerQuantityBlockReason lines={quantityProblemLines(cart)} t={t} />
+                ) : (
+                  <p id="drawer-checkout-reason" className="text-sm text-danger">
+                    {t("cart.checkout.blocked")}
+                  </p>
+                )}
               </>
             )}
           </div>
@@ -159,6 +205,7 @@ export function CartDrawerView({
       }
     >
       <div
+        data-cart-drawer-status=""
         role="status"
         aria-live="polite"
         aria-atomic="true"
@@ -206,6 +253,7 @@ export function CartDrawerView({
             return (
               <li
                 key={line.variantId}
+                id={drawerLineAnchor(line.variantId)}
                 className="fk-cart-line-enter flex flex-col gap-3 border-b border-border pb-4"
                 aria-busy={isLineBusy(state, line.variantId) || removing}
               >
@@ -224,7 +272,7 @@ export function CartDrawerView({
                       <Link
                         data-cart-undo-line={line.variantId}
                         href={localizedHref(locale, `/p/${encodeURIComponent(line.productSlug)}`)}
-                        className={`font-semibold hover:underline ${focusRing}`}
+                        className={`inline-flex min-h-6 items-center font-semibold hover:underline ${focusRing}`}
                         onClick={onClose}
                       >
                         {line.title}

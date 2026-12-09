@@ -7,6 +7,7 @@ import {
   facetTitle,
   facetValueLabel,
   cardOffer,
+  localeDecimal,
   priceBoxHints,
   selectedFilters,
   sortChoices,
@@ -343,4 +344,14 @@ it("keeps a group-local match separate from the group's add authority", () => {
     variantCount: 1,
   });
   expect(item.defaultVariantId).toBeNull();
+});
+
+describe("localeDecimal", () => {
+  it("writes a placeholder's decimal with the locale's separator and no grouping (UX plan 2026-12-09, lane D)", () => {
+    expect(localeDecimal("19.99", "uk")).toBe("19,99");
+    expect(localeDecimal("19.99", "en")).toBe("19.99");
+    expect(localeDecimal("2500", "uk")).toBe("2500");
+    expect(localeDecimal("12500.5", "uk")).toBe("12500,5");
+    expect(localeDecimal("", "uk")).toBe("");
+  });
 });
