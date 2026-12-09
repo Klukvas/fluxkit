@@ -193,3 +193,72 @@ test("two submits of the create form in one task send one create", async ({
   );
   expect(stored.items.map((item) => item.slug)).toEqual([slug]);
 });
+
+test("a variant's maximum per order: refused out of range, set, kept after a reload, cleared", async ({
+  page,
+  signIn,
+  guard,
+  owner,
+}, testInfo) => {
+  const u = unique(testInfo);
+  const type = await owner.post<{ id: string }>(
+    "/admin/product-types",
+    { code: `limit_${u}`, name: { uk: `Ліміт ${u}`, en: `Limit ${u}` }, requiresShipping: false },
+    201,
+  );
+  const product = await owner.post<{ id: string; variants: { id: string; sku: string }[] }>(
+    "/admin/products",
+    { productTypeId: type.id, title: { uk: `Лід ${u}`, en: `Ice ${u}` }, slug: `e2e-limit-${u}` },
+    201,
+  );
+  const variant = product.variants[0];
+  if (variant === undefined) throw new Error("a new product has its default variant");
+  const storedLimit = async () =>
+    (
+      await owner.get<{ maxOrderQuantity: number | null }>(
+        `/admin/products/${product.id}/variants/${variant.id}`,
+      )
+    ).maxOrderQuantity;
+  const patches = () =>
+    guard.writes().filter((write) => write.method === "PATCH" && write.url.includes(variant.id));
+
+  await signIn("manager");
+  const main = page.getByRole("main");
+  const sku = variant.sku;
+  async function openEditor(): Promise<Locator> {
+    await page.goto(`${SPA}/products/${product.id}?tab=variants`);
+    const variants = tab(page, "Variants");
+    await variants.getByRole("button", { name: `Edit variant ${sku}` }).click();
+    const field = variants.getByRole("textbox", { name: "Maximum per order" });
+    await expect(field).toHaveAccessibleDescription("Empty means no limit (up to 999).");
+    return field;
+  }
+
+  // No limit yet: the field is empty. 0 is refused on the field before anything is sent.
+  let field = await openEditor();
+  await expect(field).toHaveValue("");
+  await field.fill("0");
+  await main.getByRole("button", { name: "Save the variant" }).click();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    main.getByText("Enter a whole number from 1 to 999, or leave the field empty."),
+  ).toBeVisible();
+  expect(patches(), "nothing sent for a refused limit").toHaveLength(0);
+
+  // A limit of 5 is saved, stored and shown again after a reload.
+  await field.fill("5");
+  await main.getByRole("button", { name: "Save the variant" }).click();
+  await expect(main.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(await storedLimit()).toBe(5);
+  field = await openEditor();
+  await expect(field).toHaveValue("5");
+
+  // Emptying the field clears the limit.
+  await field.fill("");
+  await main.getByRole("button", { name: "Save the variant" }).click();
+  await expect(main.getByText("Saved.", { exact: true })).toBeVisible();
+  expect(await storedLimit()).toBeNull();
+  field = await openEditor();
+  await expect(field).toHaveValue("");
+  expect(patches()).toHaveLength(2);
+});
