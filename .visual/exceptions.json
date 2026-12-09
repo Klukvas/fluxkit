@@ -2980,7 +2980,7 @@
     "page": "not-found",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "Polish round 2026-11-15 (plan 2026-11-14-playful-default-design.md): 2px ink outlines on cards and controls (the header search field and the footer theme options on every page; cards grow by 2px, so full frames shift) and the display hero heading; the changed selectors' computed styles are recorded and declared"
+    "reason": "Storefront UX plan 2026-12-09, lane C2 (I9): the 404 page offers the catalog, a secondary \"Перейти до каталогу\" link next to the home link; the page is masked in its screenshots, computed styles are still checked"
   },
   {
     "page": "product",
