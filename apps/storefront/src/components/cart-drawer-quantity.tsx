@@ -20,6 +20,8 @@ export interface DrawerQuantityProps {
   registerLine(id: string, autosave: QuantityAutosave): () => void;
 }
 
+const STEP_BUTTON_CLASSES = "min-w-11 aria-disabled:opacity-50 aria-disabled:hover:bg-background";
+
 /** A display draft only: the shared autosave applies server answers and flushes even when the drawer closes. */
 export function CartDrawerQuantity({
   line,
@@ -51,6 +53,8 @@ export function CartDrawerQuantity({
   }, [variantId, onSetQuantity, registerLine]);
   const quantity = state.draft ?? line.quantity;
   const unavailable = disabled || autosave === null;
+  const cannotDecrease = unavailable || quantity <= 1;
+  const cannotIncrease = unavailable || quantity >= quantityStepperMax(line);
   return (
     <div aria-busy={state.pending} className="flex flex-col gap-1">
       <div
@@ -58,22 +62,27 @@ export function CartDrawerQuantity({
         aria-label={t("cart.line.quantity", { title: line.title })}
         className="inline-flex items-center gap-2"
       >
+        {/* `aria-disabled`, not `disabled` (review Q8a): the press that reaches a bound keeps the keyboard focus. */}
         <Button
           variant="secondary"
-          className="min-w-11"
+          className={STEP_BUTTON_CLASSES}
           aria-label={t("cart.line.decrease", { title: line.title })}
-          disabled={unavailable || quantity <= 1}
-          onClick={() => autosave?.change(quantity - 1)}
+          aria-disabled={cannotDecrease}
+          onClick={() => {
+            if (!cannotDecrease) autosave?.change(quantity - 1);
+          }}
         >
           <span aria-hidden="true">−</span>
         </Button>
         <NumberRoll value={quantity} className="min-w-8 text-center" />
         <Button
           variant="secondary"
-          className="min-w-11"
+          className={STEP_BUTTON_CLASSES}
           aria-label={t("cart.line.increase", { title: line.title })}
-          disabled={unavailable || quantity >= quantityStepperMax(line)}
-          onClick={() => autosave?.change(quantity + 1)}
+          aria-disabled={cannotIncrease}
+          onClick={() => {
+            if (!cannotIncrease) autosave?.change(quantity + 1);
+          }}
         >
           <span aria-hidden="true">+</span>
         </Button>
