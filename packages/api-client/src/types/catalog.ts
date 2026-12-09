@@ -207,6 +207,14 @@ export interface ProductVariant {
   attributes: Record<string, AttributeValue>;
   price: { amount: number; currency: string; compareAtAmount: number | null };
   availability: Availability;
+  /** Most units of this variant one order may hold (ADR 0072); `null` without an own limit (999 per line still applies). */
+  maxOrderQuantity: number | null;
+  /**
+   * Units that can be ordered now when stock is low or gone (the default location's count, capped by
+   * `maxOrderQuantity`; the cart's `maxQuantity` rule); `null` with more stock than the low-stock threshold, untracked or
+   * backordered. A hint: the checkout stays the judge (additive 2026-12-09).
+   */
+  orderableQuantity: number | null;
 }
 
 export interface ProductMedia {

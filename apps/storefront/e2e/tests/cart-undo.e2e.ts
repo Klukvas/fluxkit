@@ -52,6 +52,39 @@ test.beforeEach(async ({ shopper }) => {
   await shopper.addToCart(pack.id, 1);
 });
 
+for (const movedToHeader of [false, true]) {
+  test(`Safari-style last removal preserves focus: ${movedToHeader ? "header control" : "cart heading"}`, async ({
+    page,
+  }) => {
+    const removal = holdRequest();
+    await page.route(/\/store\/cart\/items\//, async (route) => {
+      if (route.request().method() === "DELETE") await removal.pending;
+      await route.continue();
+    });
+    await page.goto("/en/cart");
+    await waitForHydration(page);
+    const main = page.getByRole("main");
+    const remove = main.getByRole("button", { name: `Remove ${title}`, exact: true });
+    await expect(remove).toBeEnabled();
+    // Chromium normally focuses the pressed button. Keep Safari's ancestor focus instead.
+    await remove.evaluate((element) => {
+      element.addEventListener("mousedown", (event) => event.preventDefault(), { once: true });
+    });
+    await main.focus();
+    const requested = page.waitForRequest((request) => request.method() === "DELETE");
+    await remove.click();
+    await requested;
+    await expect(main).toBeFocused();
+    const target = movedToHeader
+      ? page.locator("header a[href]:visible").first()
+      : main.getByRole("heading", { name: "Cart", level: 1 });
+    if (movedToHeader) await target.focus();
+    removal.release();
+    await expect(remove).toHaveCount(0);
+    await expect(target).toBeFocused();
+  });
+}
+
 test("the cart page restores the saved quantity and focuses the restored title", async ({
   page,
 }) => {

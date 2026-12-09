@@ -253,7 +253,12 @@ test("a guest pays online: the pay step, the redirect, the return page, and 'Con
   await expect(
     page.getByRole("heading", { level: 1, name: `Order ${order.number}` }),
   ).toBeVisible();
-  await expect(paymentSection(page).getByText("Waiting for payment")).toBeVisible();
+  // One status and one deadline in the default view (plan 2026-12-09): the order's status says it awaits payment, and the
+  // open link's own expiry describes the Continue button.
+  await expect(paymentSection(page).getByText("Payment status")).toHaveCount(0);
+  await expect(
+    paymentSection(page).getByRole("button", { name: "Continue payment" }),
+  ).toHaveAccessibleDescription(/^Last payment link valid until /);
   await paymentSection(page).getByRole("button", { name: "Continue payment" }).click();
   await page.waitForURL(body.redirectUrl);
   expect(visited).toEqual([body.redirectUrl, body.redirectUrl]);

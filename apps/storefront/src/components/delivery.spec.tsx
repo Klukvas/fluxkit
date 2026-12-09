@@ -306,8 +306,8 @@ describe("delivery section", () => {
     expect(html).toMatch(/<fieldset[^>]*id="checkout-shipping-methodCode"[^>]*tabindex="-1"/i);
     expect(html).toMatch(/<legend[^>]*><h2>§checkout\.shipping\.title<\/h2><\/legend>/);
     expect(html.match(/type="radio"/g)).toHaveLength(5);
-    expect(radioTag(html, "courier")).toContain("checked");
-    expect(radioTag(html, "store")).not.toContain("checked");
+    expect(radioTag(html, "courier")).toMatch(/ checked=""/);
+    expect(radioTag(html, "store")).not.toMatch(/ checked=""/);
     expect(html).toContain("§courier");
     expect(html).toContain("§store");
   });
@@ -321,8 +321,8 @@ describe("delivery section", () => {
 
   it("disables a method that cannot be chosen and says why, linked to the radio", () => {
     const html = renderSection();
-    expect(radioTag(html, "down")).toContain("disabled");
-    expect(radioTag(html, "courier")).not.toContain("disabled");
+    expect(radioTag(html, "down")).toMatch(/ disabled=""/);
+    expect(radioTag(html, "courier")).not.toMatch(/ disabled=""/);
     expect(html).toContain("§checkout.shipping.unavailable.country_not_served");
     expect(html).toMatch(/aria-describedby="checkout-shipping-methodCode-down-detail"/);
     expect(html).toContain('id="checkout-shipping-methodCode-down-detail"');

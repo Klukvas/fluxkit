@@ -2,7 +2,7 @@ import type { SearchFacet } from "@fluxkit/api-client";
 import { Button, Checkbox, Input, textStyles, VisuallyHidden, type Translator } from "@fluxkit/ui";
 import type { ReactNode } from "react";
 import { openFacetKeys } from "../lib/mobile-ux";
-import { facetTitle, facetValueLabel, priceBoxHints } from "../lib/search-facets";
+import { facetTitle, facetValueLabel, localeDecimal, priceBoxHints } from "../lib/search-facets";
 import { minorUnitsToInput } from "../lib/search-money";
 import { rangeOf, type SearchQuery } from "../lib/search-query";
 import { ChevronDownIcon } from "./icons";
@@ -81,10 +81,12 @@ function RangeBoxes({
   facet,
   query,
   t,
+  locale,
 }: {
   facet: SearchFacet;
   query: SearchQuery;
   t: Translator;
+  locale: string;
 }) {
   const chosen = rangeOf(query, facet.key);
   return (
@@ -100,7 +102,9 @@ function RangeBoxes({
             inputMode="decimal"
             autoComplete="off"
             defaultValue={chosen?.min ?? ""}
-            {...(facet.range === null ? {} : { placeholder: String(facet.range.min) })}
+            {...(facet.range === null
+              ? {}
+              : { placeholder: localeDecimal(String(facet.range.min), locale) })}
           />
         </label>
         <label className="flex flex-col gap-1 text-sm text-foreground">
@@ -110,7 +114,9 @@ function RangeBoxes({
             inputMode="decimal"
             autoComplete="off"
             defaultValue={chosen?.max ?? ""}
-            {...(facet.range === null ? {} : { placeholder: String(facet.range.max) })}
+            {...(facet.range === null
+              ? {}
+              : { placeholder: localeDecimal(String(facet.range.max), locale) })}
           />
         </label>
       </div>
@@ -126,8 +132,11 @@ export function SearchFilters({
   currency,
   exponent,
   clearHref,
+  locale,
 }: {
   t: Translator;
+  /** For the placeholders' decimal separator. */
+  locale: string;
   query: SearchQuery;
   /** The same list without filters (the "Clear" link next to Apply), `null` when nothing is chosen. */
   clearHref: string | null;
@@ -161,7 +170,7 @@ export function SearchFilters({
               defaultValue={
                 chosenPrice.min === null ? "" : minorUnitsToInput(chosenPrice.min, exponent)
               }
-              placeholder={hints.min}
+              placeholder={localeDecimal(hints.min, locale)}
             />
           </label>
           <label className="flex flex-col gap-1 text-sm text-foreground">
@@ -174,7 +183,7 @@ export function SearchFilters({
               defaultValue={
                 chosenPrice.max === null ? "" : minorUnitsToInput(chosenPrice.max, exponent)
               }
-              placeholder={hints.max}
+              placeholder={localeDecimal(hints.max, locale)}
             />
           </label>
         </div>
@@ -182,7 +191,7 @@ export function SearchFilters({
       {facets.map((facet) =>
         facet.kind === "range" ? (
           <FacetGroup key={facet.key} title={facetTitle(t, facet)} open={open.has(facet.key)}>
-            <RangeBoxes facet={facet} query={query} t={t} />
+            <RangeBoxes facet={facet} query={query} t={t} locale={locale} />
           </FacetGroup>
         ) : facet.values.length === 0 ? null : (
           <FacetGroup key={facet.key} title={facetTitle(t, facet)} open={open.has(facet.key)}>

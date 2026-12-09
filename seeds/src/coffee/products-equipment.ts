@@ -97,7 +97,8 @@ export const coffeeEquipmentProducts: readonly SeedProduct[] = [
     brand: "crema-works",
     categories: MACHINES,
     attributes: { machine_kind: "capsule", power_w: 1300, voltage_v: 230, capacity_ml: 1000 },
-    variants: { "": v(649900, 12) },
+    // A promotional machine: at most 2 per order (ADR 0072), so the demo shows the limit.
+    variants: { "": v(649900, 12, { maxOrderQuantity: 2 }) },
   }),
   coffeeProduct({
     slug: "grinder-on-demand-64",

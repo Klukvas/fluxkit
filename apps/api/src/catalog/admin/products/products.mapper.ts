@@ -79,6 +79,7 @@ export function toVariantResponse(
     isActive: row.isActive,
     trackInventory: row.trackInventory,
     allowBackorder: row.allowBackorder,
+    maxOrderQuantity: row.maxOrderQuantity,
     attributes: row.attributes,
     position: row.position,
     optionValues: optionValues

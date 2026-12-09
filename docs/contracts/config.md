@@ -193,3 +193,26 @@ For managed integrations declaring `fluxkit.environments.env`, presence locks th
 ## Managed shipping runtime
 
 With `shippingDelegated`, discovery loads managed factories independently from env Nest modules. Nova Post declares `fluxkit.environments: {values: ["sandbox", "production"], default: "sandbox", env: "NOVA_POST_ENVIRONMENT"}`. Presence of that variable locks the environment (blank selects sandbox); absence uses the immutable credential version environment. Its managed factory reads no process environment. Nonblank `NOVA_POST_API_KEY` blocks managed activation; unset/blank delegates the field to storage. Existing bound DB work always retains its own bytes/environment even if env enablement is later set. See [integrations](integrations.md) and [deployment](../deployment.md).
+
+## Manual production regression runner only
+
+These variables belong to `apps/storefront/e2e-prod`, never the deployed apps. No credential environment variables are accepted or read.
+
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `PROD_SMOKE_BASE_URL` | yes | none | HTTPS origin only. Payment/operator/refund also require exact human TEST-origin attestation below. |
+| `PROD_SMOKE_ALLOW_CREDENTIAL_ENTRY` | no | off | Exact `1` is human opt-in for suite-generated synthetic account credentials and full account-ui (mobile remains @mobile); agents MUST NOT set on non-local/non-test-labelled hosts. Admin stays storageState-only, card/provider entry human-only; standalone account recovery remains separately authorized. |
+| `PROD_SMOKE_TEST_PAYMENT_ORIGIN` | payment/operator/refund | none | Human attests this deployment uses provider TEST token; must equal raw `PROD_SMOKE_BASE_URL` and its validated origin exactly, without trailing slash/path/alias normalization. Suite never inspects token. |
+| `PROD_SMOKE_EMAIL_TEMPLATE` | yes | none | Operator-controlled synthetic alias containing `{tag}`; guest contact/reset address, never a real customer. |
+| `PROD_SMOKE_UNPUBLISHED_SLUG` | no | none | Operator-attested unpublished product slug for passive reads. |
+| `PROD_SMOKE_VERBOSE` | no | off | `1` enables fixed redacted failure categories only. |
+| `PROD_SMOKE_PAYMENT_OPERATOR` | operator project | off | Exactly `1` and effective `--headed` permit a human TEST-payment step. |
+| `PROD_SMOKE_ADMIN_STATE` | admin tests | private default | Operator-created storageState JSON path loaded only into an isolated admin context, never global `use.storageState`. |
+| `PROD_SMOKE_REFUND_LEDGER` | refund | none | Explicit exact current operator payment ledger, basename `ledger-payment-operator-<generated-id>.json`, private path checked before read; no generic/historical credential ledgers or prior-run search. |
+| `PROD_SMOKE_REFUND_ORDER` | refund | none | Exact paid owned order number linked to that ledger. |
+| `PROD_SMOKE_REFUND_AMOUNT` | refund | none | Positive integer minor-unit amount, bounded by the owned paid payment's remaining amount. |
+| `FLUXKIT_SMOKE_INTERNAL_RUN_ID` | internal | generated | Runner-owned ID; do not set it. Refund continuation validates its supplied ledger's separate ownership metadata. |
+| `DEBUG`, `PWDEBUG` | no | unset | Sensitive production/admin login runs refuse nonempty debug flags to avoid raw transport diagnostics. |
+| `PLAYWRIGHT_NO_COPY_PROMPT` | internal | forced `1` | Suppresses Playwright's automatic DOM error snapshot. Sensitive fixtures additionally replace recorded errors with a fixed category. |
+
+Sensitive payment/admin captures (trace, screenshot, video) and debugger/UI modes are refused before execution. Global storageState is refused for every project; safe storefront failure diagnostics remain enabled. Account/customer credential projects require exact human opt-in; default account-ui keeps audited input-free titles, while opt-in permits full desktop/Safari or @mobile selection using suite-generated synthetic credentials. Normal fixture teardown restores/erases only its own QA account. Standalone cleanup still refuses account-bearing ledgers (including interrupted opt-in runs); historical/customer recovery needs separate operator authorization. Admin remains isolated storageState-only and provider/card entry human-only regardless of the account flag.

@@ -55,6 +55,10 @@ export interface StickyBuyBarProps {
   min: number;
   max: number;
   canAdd: boolean;
+  /** The add cannot happen now (sold out, nothing more fits): the dashed "unavailable" look (colour review C1). */
+  unavailable?: boolean;
+  /** `danger` while the note is a failed add (review Q7): the inline alert is off screen while the bar shows. */
+  noteTone?: "muted" | "danger";
   addLabel: string;
   decreaseLabel: string;
   increaseLabel: string;
@@ -80,8 +84,10 @@ export function StickyBuyBar(props: StickyBuyBarProps) {
     <div
       aria-hidden="true"
       data-testid="buy-bar"
+      // `fk-sticky-bottom` while shown: the page's scroll padding then keeps a focused control above the bar (WCAG 2.4.11,
+      // `globals.css`).
       className={`fk-bottom-bar fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background px-4 pt-3 shadow-overlay motion-safe:transition-transform md:hidden ${
-        props.visible ? "translate-y-0" : "invisible translate-y-full"
+        props.visible ? "fk-sticky-bottom translate-y-0" : "invisible translate-y-full"
       }`}
     >
       <div className="flex items-center gap-3">
@@ -91,7 +97,11 @@ export function StickyBuyBar(props: StickyBuyBarProps) {
               {props.price}
             </span>
           )}
-          <span className="truncate text-sm text-muted-foreground">{props.note}</span>
+          {props.noteTone === "danger" ? (
+            <span className="line-clamp-2 text-sm text-danger">{props.note}</span>
+          ) : (
+            <span className="truncate text-sm text-muted-foreground">{props.note}</span>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button
@@ -124,6 +134,7 @@ export function StickyBuyBar(props: StickyBuyBarProps) {
         idleLabel={props.addLabel}
         loadingLabel={props.loadingLabel ?? props.addLabel}
         doneLabel={props.doneLabel ?? props.addLabel}
+        unavailable={props.unavailable ?? false}
         aria-disabled={!props.canAdd}
         onClick={(event) => {
           if (!props.canAdd) {
@@ -132,7 +143,8 @@ export function StickyBuyBar(props: StickyBuyBarProps) {
           }
           props.onAdd(event.currentTarget);
         }}
-        className="mt-2 inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50 aria-disabled:opacity-50 aria-disabled:hover:bg-primary"
+        // The look comes from `Button` (primary, or unavailable); only busy fades (colour review C1).
+        className="mt-2 min-h-12 w-full aria-busy:opacity-50 aria-busy:hover:bg-primary"
       />
     </div>
   );

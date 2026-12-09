@@ -391,6 +391,21 @@ export class AdminApi {
     );
   }
 
+  /** `PATCH /admin/products/{id}/variants/{variantId}` with the variant's own order limit (ADR 0072); `null` clears it. */
+  async setMaxOrderQuantity(
+    productId: string,
+    variantId: string,
+    maxOrderQuantity: number | null,
+  ): Promise<void> {
+    await json(
+      await this.context.patch(`/admin/products/${productId}/variants/${variantId}`, {
+        headers: CSRF,
+        data: { maxOrderQuantity },
+      }),
+      200,
+    );
+  }
+
   /** Sets the counted quantity (journalled as an adjustment); reservations of unpaid orders stay as they are. */
   async setOnHand(productId: string, variantId: string, onHand: number): Promise<void> {
     await json(
@@ -403,16 +418,24 @@ export class AdminApi {
   }
 
   /**
-   * Leaves exactly one unit for sale: the counted quantity becomes `reserved + 1`, so the result does not depend on orders
-   * (and their reservations) an earlier attempt of the same test left behind.
+   * Leaves exactly `units` for sale: the counted quantity becomes `reserved + units`, so the result does not depend on orders
+   * (and their reservations) an earlier test or attempt left behind. When the stock already leaves that many (a retry), nothing
+   * is posted: the API refuses an adjustment that changes nothing.
    */
-  async leaveOneUnit(productId: string, variantId: string): Promise<void> {
-    const stock = await json<{ levels: { reserved: number }[] }>(
+  async leaveUnits(productId: string, variantId: string, units: number): Promise<void> {
+    const stock = await json<{ levels: { onHand: number; reserved: number }[] }>(
       await this.context.get(`/admin/products/${productId}/variants/${variantId}/inventory`),
       200,
     );
     const reserved = stock.levels.reduce((sum, level) => sum + level.reserved, 0);
-    await this.setOnHand(productId, variantId, reserved + 1);
+    const onHand = stock.levels.reduce((sum, level) => sum + level.onHand, 0);
+    if (onHand === reserved + units) return;
+    await this.setOnHand(productId, variantId, reserved + units);
+  }
+
+  /** Leaves exactly one unit for sale (`leaveUnits`). */
+  async leaveOneUnit(productId: string, variantId: string): Promise<void> {
+    await this.leaveUnits(productId, variantId, 1);
   }
 
   /**

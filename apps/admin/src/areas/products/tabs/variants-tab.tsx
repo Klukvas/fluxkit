@@ -65,12 +65,14 @@ import {
 } from "../../catalog-dictionaries/use-option-definitions";
 import {
   BARCODE_MAX_LENGTH,
+  MAX_ORDER_QUANTITY,
   SKU_MAX_LENGTH,
   activeToggle,
   defaultBlock,
   deleteBlock,
   newVariantValues,
   normalizeSku,
+  parseMaxOrderQuantity,
   validateVariantCreate,
   validateVariantForm,
   variantCreateBody,
@@ -396,9 +398,9 @@ export interface VariantEditorViewProps {
 }
 
 /**
- * One variant's form: SKU (normalized like the API: trimmed, upper case), barcode, the flags, and the variant-level
- * attributes generated from the product type (`level=variant`, the same model as the product's). Saved with a PATCH of
- * the changed fields only.
+ * One variant's form: SKU (normalized like the API: trimmed, upper case), barcode, the flags, the order limit, and the
+ * variant-level attributes generated from the product type (`level=variant`, the same model as the product's). Saved
+ * with a PATCH of the changed fields only.
  */
 export function VariantEditorView({
   t,
@@ -478,6 +480,17 @@ export function VariantEditorView({
             onChange={(event) => onChange({ ...values, allowBackorder: event.target.checked })}
           />
         </fieldset>
+        <TextField
+          t={t}
+          id="variant-maxOrderQuantity"
+          name="maxOrderQuantity"
+          label={t("products.variants.maxOrderQuantity")}
+          hint={t("products.variants.maxOrderQuantityHint", { max: MAX_ORDER_QUANTITY })}
+          value={values.maxOrderQuantity}
+          inputMode="numeric"
+          error={issues["maxOrderQuantity"]}
+          onChange={(maxOrderQuantity) => onChange({ ...values, maxOrderQuantity })}
+        />
         {specs.length === 0 ? (
           <p className="text-muted-foreground">{t("products.variants.noAttributeFields")}</p>
         ) : (
@@ -527,7 +540,10 @@ export interface VariantCreateViewProps {
   onCancel: () => void;
 }
 
-/** A new variant of a draft product: one value of every option, an optional SKU (the API proposes one), the flags. */
+/**
+ * A new variant of a draft product: one value of every option, an optional SKU (the API proposes one), the flags, an
+ * optional order limit.
+ */
 export function VariantCreateView({
   t,
   naming,
@@ -641,6 +657,17 @@ export function VariantCreateView({
             onChange={(event) => onChange({ ...values, allowBackorder: event.target.checked })}
           />
         </fieldset>
+        <TextField
+          t={t}
+          id="variant-new-maxOrderQuantity"
+          name="maxOrderQuantity"
+          label={t("products.variants.maxOrderQuantity")}
+          hint={t("products.variants.maxOrderQuantityHint", { max: MAX_ORDER_QUANTITY })}
+          value={values.maxOrderQuantity}
+          inputMode="numeric"
+          error={issues["maxOrderQuantity"]}
+          onChange={(maxOrderQuantity) => onChange({ ...values, maxOrderQuantity })}
+        />
         <p className="text-sm text-muted-foreground">
           {t("products.variants.createAttributesLater")}
         </p>
@@ -694,6 +721,7 @@ function VariantEditor({
       "isActive",
       "trackInventory",
       "allowBackorder",
+      "maxOrderQuantity",
       ...attributeFieldNames(specs, content.locales),
     ],
     [specs, content.locales],
@@ -701,8 +729,11 @@ function VariantEditor({
   const form = useFormSubmit(fieldNames, variantErrorsFromProblem);
   const mode = product.status === "active" ? "publish" : "draft";
   const changedAttributes = attributesDirty(initialAttributes, attributes);
+  // Text the form refuses is left out of the PATCH body, yet it is a change the admin would lose by leaving.
   const dirty =
-    (changedAttributes || Object.keys(variantPatchBody(variant, values)).length > 0) &&
+    (changedAttributes ||
+      Object.keys(variantPatchBody(variant, values)).length > 0 ||
+      !parseMaxOrderQuantity(values.maxOrderQuantity).ok) &&
     !form.state.busy;
   const blocker = useUnsavedChangesGuard(dirty);
   useReportDirty(dirty, onDirtyChange);
@@ -799,6 +830,7 @@ function VariantCreator({
   const form = useFormSubmit([
     "sku",
     "barcode",
+    "maxOrderQuantity",
     "optionValueIds",
     ...product.options.map((option) => `optionValueIds.${option.optionId}`),
   ]);

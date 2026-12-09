@@ -37,4 +37,9 @@ child=$!
 wait "$child"
 status=$?
 child=
+# The server exited on its own (a crash, or a broken release that never became healthy): its address would leave DNS
+# at once and meet the same rebuild, so linger as on a stop, then exit with its status for the restart policy. A stop
+# signal now must not cut the linger short (it is ignored, and so is it by `sleep`).
+trap '' TERM INT
+sleep "$seconds"
 exit "$status"

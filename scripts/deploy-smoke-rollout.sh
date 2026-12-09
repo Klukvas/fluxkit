@@ -472,6 +472,8 @@ pass "backup and restore drill against the released smoke stack, including uploa
 
 PREVIOUS_API_IDS=$(compose ps -q api | sort)
 mv "$WORK/roll-requests.log" "$WORK/successful-roll-requests.log"
+# Each phase reports its own curl errors: the edge restart's refusals above are not the failed release's.
+mv "$WORK/roll-curl.log" "$WORK/successful-roll-curl.log"
 rm "$WORK/stop-requests"
 request_loop &
 REQUEST_PID=$!

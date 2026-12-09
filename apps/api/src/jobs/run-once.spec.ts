@@ -5,11 +5,13 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import pg from "pg";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { keyToRelativePath, type MediaKey } from "@fluxkit/core";
 import { requireTestDatabaseUrl } from "../test/env.js";
 import { ensureMigrated } from "../test/migrate.js";
+import { ShippingMethods } from "../test/shipping-fixtures.js";
 import { JobsRepository } from "./jobs.repository.js";
 import { JOB_NAMES } from "./jobs-runner.js";
 import { SCHEDULER_LOCK_KEY } from "./scheduler-lock.js";
@@ -60,6 +62,28 @@ function spawnEntry(args: string[], env: Record<string, string | undefined>): Pr
   });
 }
 
+/** The command's result: exactly one line per job, in job order, none of them FAILED. */
+function expectOnlyJobLines(stdout: string): string[] {
+  const lines = stdout.trim().split("\n");
+  expect(lines.map((line) => line.split(":")[0])).toEqual([...JOB_NAMES]);
+  expect(lines.every((line) => !line.includes("FAILED"))).toBe(true);
+  return lines;
+}
+
+const NEST_WARN_LINE = /^\[Nest\] \d+ +- .+? +WARN \[[^\]]+\] /;
+
+/**
+ * Diagnostics go to stderr. A warning there is legitimate: the process runs against this worker's database, which earlier
+ * spec files leave in any state (an active method of a provider this process does not load makes the startup check warn).
+ * An error, a failed job or any other output is not.
+ */
+function expectOnlyWarnings(stderr: string): void {
+  const lines = stripVTControlCharacters(stderr)
+    .split("\n")
+    .filter((line) => line !== "");
+  expect(lines.filter((line) => !NEST_WARN_LINE.test(line))).toEqual([]);
+}
+
 describe("pnpm jobs:run-once (real Postgres)", () => {
   const databaseUrl = requireTestDatabaseUrl();
   const env = { DATABASE_URL: databaseUrl };
@@ -91,14 +115,35 @@ describe("pnpm jobs:run-once (real Postgres)", () => {
   describe("the built entry (a real process)", () => {
     it("runs every job once, prints one line of counts per job and exits 0", async () => {
       const result = await runEntry([], env);
-      expect(result.stderr).toBe("");
+      expectOnlyWarnings(result.stderr);
       expect(result.code).toBe(0);
-      const lines = result.stdout.trim().split("\n");
-      expect(lines.map((line) => line.split(":")[0])).toEqual([...JOB_NAMES]);
+      const lines = expectOnlyJobLines(result.stdout);
       expect(lines[0]).toMatch(
         /^expire-orders: scanned=\d+ expired=\d+ deferred=\d+ notDue=\d+ waybillPending=\d+ failures=0 truncated=false$/,
       );
-      expect(lines.every((line) => !line.includes("FAILED"))).toBe(true);
+    });
+
+    // Regression (CI run 47714447524): Nest's ConsoleLogger writes warnings to stdout, so a startup warning became an
+    // extra first line of the report whenever an earlier spec file left such a method active in the worker's database.
+    it("writes the application's warnings to stderr, never into the job lines on stdout", async () => {
+      const pool = new pg.Pool({ connectionString: databaseUrl });
+      const methods = new ShippingMethods(pool);
+      try {
+        const ghost = await methods.create({ kind: "pickup_point", providerCode: "ghost" });
+        const result = await runEntry([], env);
+        expect(result.code).toBe(0);
+        expectOnlyJobLines(result.stdout);
+        expectOnlyWarnings(result.stderr);
+        expect(stripVTControlCharacters(result.stderr)).toContain(
+          `${ghost.code} (pickup_point, provider ghost)`,
+        );
+      } finally {
+        try {
+          await methods.cleanup();
+        } finally {
+          await pool.end();
+        }
+      }
     });
 
     it("deletes an abandoned upload and its file in a real process (a real MEDIA_DIR)", async () => {
@@ -119,7 +164,7 @@ describe("pnpm jobs:run-once (real Postgres)", () => {
             MEDIA_DIR: mediaDir,
             MEDIA_PUBLIC_BASE_URL: "https://shop.example.test/media",
           });
-          expect(result.stderr).toBe("");
+          expectOnlyWarnings(result.stderr);
           expect(result.code).toBe(0);
           const line = result.stdout
             .split("\n")

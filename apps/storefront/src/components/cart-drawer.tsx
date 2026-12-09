@@ -1,9 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import { cartPageHandlers } from "../lib/cart-handlers";
-import { checkoutBlock } from "../lib/cart-model";
+import { checkoutBlock, lineToFocusAfterRemoval } from "../lib/cart-model";
+import { isFocusLost } from "../lib/focus-lost";
 import { createAutosaveRegistry } from "../lib/quantity-autosave";
 import { localizedHref } from "../lib/locale-path";
 import { useCartDrawer } from "./cart-drawer-provider";
@@ -41,6 +50,37 @@ export function CartDrawer({
     if (!drawer.isOpen) cancelNavigation();
     return cancelNavigation;
   }, [drawer.isOpen, cancelNavigation]);
+  // A removal pressed here drops the focus with its line: it goes on from the line that took its place, else to the
+  // drawer's own first focus (its close button) once the cart is empty (review Q8b).
+  const localRemovals = useRef(new Set<string>());
+  const previousCart = useRef(state.cart);
+  useLayoutEffect(() => {
+    const before = previousCart.current;
+    const after = state.cart;
+    previousCart.current = after;
+    if (after === null) {
+      localRemovals.current.clear();
+      return;
+    }
+    const beforeIds = before?.lines.map((line) => line.variantId) ?? [];
+    const afterIds = after.lines.map((line) => line.variantId);
+    const remaining = new Set(afterIds);
+    let removedHere: string | null = null;
+    for (const variantId of beforeIds) {
+      if (!remaining.has(variantId) && localRemovals.current.delete(variantId)) {
+        removedHere = variantId;
+      }
+    }
+    // The status region is there in every state of the drawer, the emptied one included.
+    const dialog = document.querySelector("[data-cart-drawer-status]")?.closest("dialog") ?? null;
+    if (removedHere === null || dialog === null || !isFocusLost(dialog)) return;
+    const next = lineToFocusAfterRemoval(beforeIds, afterIds, removedHere);
+    const target =
+      next === null
+        ? dialog.querySelector<HTMLElement>("[data-autofocus]")
+        : dialog.querySelector<HTMLElement>(`[data-cart-undo-line="${CSS.escape(next)}"]`);
+    target?.focus();
+  }, [state.cart]);
   function close() {
     cancelNavigation();
     drawer.close();
@@ -78,7 +118,11 @@ export function CartDrawer({
       imageHosts={imageHosts}
       {...handlers}
       onRemove={(variantId) => {
-        void handlers.onRemove(variantId);
+        if (store.getState().removing.includes(variantId)) return;
+        localRemovals.current.add(variantId);
+        void handlers.onRemove(variantId).then((removed) => {
+          if (!removed) localRemovals.current.delete(variantId);
+        });
       }}
       undoNotices={
         <CartUndoNotices

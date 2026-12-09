@@ -26,7 +26,7 @@ export const emailTheme = deepFreeze({
     border: "#c5d9cc",
     primary: "#1f7a4d",
     primaryForeground: "#ffffff",
-    danger: "#b3261e",
+    danger: "#8a1619",
     success: "#1b7047",
     warning: "#8a5a00",
   },

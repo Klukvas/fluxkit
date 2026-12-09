@@ -14,7 +14,7 @@ import {
   type AttemptStorage,
 } from "./checkout-attempt";
 import { initialCheckoutValues, type CheckoutValues } from "./checkout-form";
-import { stockProblemLines } from "./cart-model";
+import { quantityProblemLines } from "./cart-model";
 import {
   checkoutBlock,
   createCheckoutStore,
@@ -387,7 +387,7 @@ describe("checkout store: the other outcomes", () => {
     reads[1]?.answer(json(fresh));
     await settle();
     expect(cart.getState().cart).toEqual(fresh);
-    expect(stockProblemLines(fresh)).toHaveLength(1);
+    expect(quantityProblemLines(fresh)).toHaveLength(1);
     // The refused line keeps its error over the re-read cart: the same lines (`sameLines`).
     expect(sameLines(checkout.getState().lineErrors?.cart ?? null, cart.getState().cart)).toBe(
       true,
@@ -421,10 +421,49 @@ describe("checkout store: the other outcomes", () => {
     ]);
   });
 
+  // ADR 0072: the shop may have changed a variant's order limit since this page read the cart. The re-read brings the
+  // current limits (the list above the form names them); a limit error of a line no longer over its limit is dropped.
+  it("checkout_refused with quantity_limit reads the cart again and keeps only the lines still over their limit", async () => {
+    const two = cartOf([cartLine("a", { quantity: 3 }), cartLine("b", { quantity: 3 })], {
+      total: { amount: 1999, currency: "UAH" },
+    });
+    const { checkout, cart, calls } = await setup({ cart: two });
+    const result = checkout.submit(values(), { signedIn: false });
+    (await sentCheckouts(calls, 1))[0]?.answer(
+      problem(409, "checkout_refused", {
+        errors: [
+          { path: "lines.0", code: "quantity_limit" },
+          { path: "lines.1", code: "quantity_limit" },
+        ],
+      }),
+    );
+    expect((await result).kind).toBe("refused");
+    expect(checkout.getState().lineErrors?.errors).toEqual([
+      { index: 0, code: "quantity_limit", messageKey: "errors.field.quantity_limit" },
+      { index: 1, code: "quantity_limit", messageKey: "errors.field.quantity_limit" },
+    ]);
+    const reads = calls.filter((call) => call.url.startsWith("/store/cart"));
+    expect(reads).toHaveLength(2);
+    const fresh = cartOf(
+      [
+        cartLine("a", { quantity: 3, maxOrderQuantity: 2 }),
+        cartLine("b", { quantity: 3, maxOrderQuantity: null }),
+      ],
+      { total: two.total },
+    );
+    reads[1]?.answer(json(fresh));
+    await settle();
+    expect(cart.getState().cart).toEqual(fresh);
+    expect(quantityProblemLines(fresh)).toEqual([fresh.lines[0]]);
+    expect(checkout.getState().lineErrors?.errors).toEqual([
+      { index: 0, code: "quantity_limit", messageKey: "errors.field.quantity_limit" },
+    ]);
+  });
+
   // PR 215 review m6: the 409 path itself: the cart before has no hints, the cart of the 409 has, and it is applied.
   it("409 cart_changed applies the answer's cart with its stock hints", async () => {
     const { checkout, cart, calls } = await setup();
-    expect(stockProblemLines(cart.getState().cart ?? cartOf([]))).toHaveLength(0);
+    expect(quantityProblemLines(cart.getState().cart ?? cartOf([]))).toHaveLength(0);
     const flagged = cartOf(
       [cartLine("a", { quantity: 4, insufficientStock: true, maxQuantity: 2 })],
       {
@@ -435,7 +474,7 @@ describe("checkout store: the other outcomes", () => {
     (await sentCheckouts(calls, 1))[0]?.answer(problem(409, "cart_changed", { cart: flagged }));
     expect((await result).kind).toBe("cartChanged");
     expect(cart.getState().cart).toEqual(flagged);
-    expect(stockProblemLines(cart.getState().cart ?? cartOf([]))).toEqual(flagged.lines);
+    expect(quantityProblemLines(cart.getState().cart ?? cartOf([]))).toEqual(flagged.lines);
     expect(checkout.getState().needsConfirmation).toBe(true);
   });
 

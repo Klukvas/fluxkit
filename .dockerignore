@@ -15,6 +15,7 @@
 **/coverage
 **/*.tsbuildinfo
 **/test-results
+**/test-results-prod
 **/playwright-report
 **/blob-report
 .git

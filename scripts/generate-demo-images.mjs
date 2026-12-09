@@ -132,6 +132,20 @@ function wrench() {
   );
 }
 
+function chisel() {
+  return frame(
+    "tools",
+    `<g transform="rotate(-35 400 400)">
+      <rect x="360" y="90" width="80" height="250" rx="30" fill="${HANDLE.fill}" stroke="${HANDLE.line}" stroke-width="6"/>
+      <path d="M385 115 L385 315 M415 115 L415 315" stroke="${HANDLE.light}" stroke-width="8" stroke-linecap="round"/>
+      <rect x="372" y="335" width="56" height="40" rx="8" fill="${GRIP.fill}" stroke="${GRIP.line}" stroke-width="6"/>
+      <path d="M380 375 L420 375 L430 690 L370 690 Z" fill="${METAL.fill}" stroke="${METAL.line}" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M370 690 L430 690 L425 725 L375 725 Z" fill="${METAL.light}" stroke="${METAL.line}" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M392 390 L388 675" stroke="${METAL.light}" stroke-width="6" stroke-linecap="round"/>
+    </g>`,
+  );
+}
+
 function eBook() {
   return frame(
     "digital",
@@ -212,6 +226,7 @@ const IMAGES = {
   screwdriver,
   hammer,
   wrench,
+  chisel,
   "e-book-cover": eBook,
   "template-pack": templatePack,
   "banner-season": () => storefrontBanner("banner-1.svg"),

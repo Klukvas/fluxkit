@@ -193,7 +193,7 @@ export function CartUndoNotices({
             action={
               notice.tone === "neutral" ? (
                 <Button
-                  variant="ghost"
+                  variant="secondary"
                   aria-label={actionName(notice.name)}
                   onClick={() => {
                     void undo(notice);

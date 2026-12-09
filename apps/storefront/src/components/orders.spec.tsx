@@ -9,7 +9,13 @@ import { ORDER_STATUSES } from "../lib/order-model";
 import { initialOrderState, type CancelState } from "../lib/order-store";
 import { messagesByLocale } from "../messages";
 import { AccountOrdersView } from "./account-orders";
-import { GuestOrderPage, OrderStatusView, SaveLinkView, copyLink } from "./guest-order-page";
+import {
+  OrderLoadingView,
+  GuestOrderPage,
+  OrderStatusView,
+  SaveLinkView,
+  copyLink,
+} from "./guest-order-page";
 import { OrderDetailsView, addressLines, headingParts } from "./order-details";
 import { SiteShell } from "./site-shell";
 import {
@@ -59,7 +65,7 @@ function anOrder(overrides: Partial<Order> = {}): Order {
     discounts: [],
     merchandiseDiscountTotal: money(0),
     shippingDiscountTotal: money(0),
-    contact: { email: "§email", phone: "§phone", firstName: "§first", lastName: "§last" },
+    contact: { email: "§email", phone: "+380501234567", firstName: "§first", lastName: "§last" },
     shippingAddress: { countryCode: "UA", city: "§city", line1: "§line1", postalCode: "§zip" },
     billingAddress: null,
     shipping: null,
@@ -90,6 +96,8 @@ function withoutData(html: string): string {
     rest = rest.split(formatMoney({ amount, currency: "UAH" }, 2, "uk")).join(" ");
   for (const at of ["2026-10-19T10:00:00.000Z", "2026-10-19T10:30:00.000Z"])
     rest = rest.split(formatDateTime(at, "uk")).join(" ");
+  // The stored phone as the checkout formats it (data, not wording).
+  rest = rest.split("+380 (50) 123-45-67").join(" ");
   return rest.split("Україна").join(" ");
 }
 
@@ -398,6 +406,42 @@ describe("order page states", () => {
     );
     expect(loading).toContain('aria-busy="true"');
   });
+
+  it("loads the guest order in the shape of the page, hidden until the reveal delay", () => {
+    const placeholders = (html: string) =>
+      [...html.matchAll(/<div aria-hidden="true" class="([^"]*)"/g)].map((match) =>
+        (match[1] as string).split(/\s+/).filter((name) => /^[hw]-|^invisible$/.test(name)),
+      );
+    const early = renderToStaticMarkup(<OrderLoadingView t={t} isRevealed={false} hasSaveLink />);
+    expect(early).toMatch(/^<div class="flex flex-col gap-6" aria-busy="true">/);
+    expect(early.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(early).toContain("§order.title");
+    // The loading text is announced at once, out of the flow (no row of its own).
+    expect(early).toMatch(/<span class="sr-only" role="status">§order\.loading<\/span>/);
+    // Step line, heading, two facts (in an invisible list), the save-link callout and the payment block.
+    expect(early).toContain('<div class="flex max-w-md flex-col gap-2 invisible">');
+    expect(placeholders(early)).toEqual([
+      ["h-6", "w-2/3", "invisible"],
+      ["h-6", "w-1/2"],
+      ["h-6", "w-2/3"],
+      ["h-40", "w-full", "invisible"],
+      ["h-48", "w-full", "invisible"],
+    ]);
+    expect(leftoverText(early)).toBe("");
+    const revealed = renderToStaticMarkup(<OrderLoadingView t={t} isRevealed hasSaveLink />);
+    expect(revealed).not.toContain("invisible");
+    expect(placeholders(revealed)).toHaveLength(5);
+    // The account order page has no save-link callout, so no callout placeholder.
+    const account = renderToStaticMarkup(
+      <OrderLoadingView t={t} isRevealed={false} hasSaveLink={false} />,
+    );
+    expect(placeholders(account)).toEqual([
+      ["h-6", "w-2/3", "invisible"],
+      ["h-6", "w-1/2"],
+      ["h-6", "w-2/3"],
+      ["h-48", "w-full", "invisible"],
+    ]);
+  });
 });
 
 describe("save this link", () => {
@@ -449,6 +493,9 @@ describe("the guest order page on the server", () => {
     );
     expect(html).toContain("§order.title");
     expect(html).toContain('aria-busy="true"');
+    // The shaped placeholders start hidden: a load faster than the reveal delay shows nothing.
+    expect(html).toMatch(/<div aria-hidden="true" class="[^"]* h-40 w-full invisible"/);
+    expect(html).toMatch(/role="status">§order\.loading</);
     expect(html).not.toContain("#t=");
     expect(html).not.toContain("order-link");
     // The locale switcher has no fragment on the server either.
@@ -493,6 +540,12 @@ describe("AccountOrdersView", () => {
     expect(html).toContain('href="/uk/account/orders"');
     expect(html).toContain('aria-current="page"');
     expect(html.match(/<h1/g)).toHaveLength(1);
+    // The whole card is the target (UI audit 2026-12-09, Q18): the order link is stretched over the positioned card.
+    const link = /<a [^>]*href="\/uk\/account\/orders\/AAAA-0001"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(link).toMatch(/after:absolute after:inset-0/);
+    expect(html.slice(0, html.indexOf(link))).toMatch(
+      /<div class="[^"]*\brelative\b[^"]*has-focus-visible:outline-ring[^"]*"[^>]*>\s*<div[^>]*>\s*<h2[^>]*>\s*$/,
+    );
   });
 
   it("labels a cash-on-delivery order in the list with the COD wording", () => {
@@ -769,5 +822,29 @@ describe("OrderDetailsView: delivery and tracking", () => {
       .join(" ");
     expect(leftoverText(rest)).toBe("");
     for (const attribute of textAttributes(html)) expect(leftoverText(attribute)).toBe("");
+  });
+});
+
+describe("OrderDetailsView, the order facts (storefront UX plan 2026-12-09, lane C1)", () => {
+  it("lists the payment method among the order facts, after the heading, not above the steps", () => {
+    const markup = renderToStaticMarkup(details(anOrder({ paymentMethod: "fake" })));
+    const facts = /<dl[^>]*>(.*?)<\/dl>/s.exec(markup)?.[1] ?? "";
+    expect(facts).toContain("§payment.method.label");
+    expect(facts).toContain("§payment.method.fake");
+    expect(markup.indexOf("<h1")).toBeLessThan(markup.indexOf("§payment.method.label"));
+    expect(markup.indexOf("§checkout.steps")).toBeLessThan(markup.indexOf("<h1"));
+  });
+
+  it("confirms the cancel with the danger button, keeps the order with the secondary one", () => {
+    const confirming = details(anOrder(), { ...idle, confirming: true });
+    const [yes, no] = findElements(confirming, (node) => node.type === Button);
+    expect(yes?.props.variant).toBe("danger");
+    expect(no?.props.variant).toBe("secondary");
+  });
+
+  it("shows the stored contact phone in the checkout's format", () => {
+    const markup = renderToStaticMarkup(details(anOrder()));
+    expect(markup).toContain("+380 (50) 123-45-67");
+    expect(markup).not.toContain("+380501234567");
   });
 });

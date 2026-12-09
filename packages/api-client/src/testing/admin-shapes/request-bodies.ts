@@ -406,6 +406,7 @@ export const body = {
       isActive: { optional: "boolean" },
       trackInventory: { optional: "boolean" },
       allowBackorder: { optional: "boolean" },
+      maxOrderQuantity: { optional: { nullable: "integer" } },
     },
   } satisfies Shape<Admin.CreateAdminVariantBody>,
   updateVariant: {
@@ -416,6 +417,7 @@ export const body = {
       isActive: { optional: "boolean" },
       trackInventory: { optional: "boolean" },
       allowBackorder: { optional: "boolean" },
+      maxOrderQuantity: { optional: { nullable: "integer" } },
       position: { optional: "integer" },
       isDefault: { optional: "boolean" },
     },

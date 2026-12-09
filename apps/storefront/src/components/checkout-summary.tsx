@@ -6,9 +6,10 @@ import {
   lineFlags,
   noticeMoney,
   cartLineAnchor,
+  hasLimitProblem,
   lineName,
-  stockHintText,
-  stockProblems,
+  quantityProblemText,
+  quantityProblems,
 } from "../lib/cart-model";
 import { sameLines } from "../lib/checkout-store";
 import { localizedHref } from "../lib/locale-path";
@@ -20,6 +21,7 @@ import {
   type ShippingState,
 } from "../lib/shipping-model";
 import { shippingPriceText } from "../lib/shipping-text";
+import { BlockingBadge } from "./blocking-badge";
 import { CheckoutDiscountNotes, CheckoutDiscountRows } from "./checkout-discount";
 import type { ReactNode } from "react";
 import type { CheckoutBlock, CheckoutState } from "../lib/checkout-store";
@@ -32,12 +34,20 @@ const SUMMARY_DETAILS_ID = "checkout-summary-details";
 
 /** The stock warning's sentence: the submit button names it as its description while the warning is shown. */
 export const STOCK_WARNING_ID = "checkout-stock-warning";
+/**
+ * The confirmation the checkout waits for (prices changed, a new total, a new delivery price; one at a time): the bar's
+ * "Review" scrolls to it and focuses it (UX plan 2026-12-09, review finding 3).
+ */
+export const CONFIRM_ALERT_ID = "checkout-confirm-alert";
+const confirmTarget = `rounded-control outline-offset-2 focus:outline-2 focus:outline-ring`;
 
 /**
- * The lines the checkout would refuse for stock (the cart's `insufficientStock`, plan 2026-11-03; review SQ-02), shown as
- * soon as the page loads, above the form, so the shopper learns it before filling the form in: each line links to itself
- * in the cart with what to do (the count only when the API gives one). The submit stays enabled: the server judges the
- * order (a refusal names the lines and reads the cart again), and a hint can be older than the stock.
+ * The lines the checkout would refuse for stock (the cart's `insufficientStock`, plan 2026-11-03; review SQ-02) or for
+ * their variant's order limit (ADR 0072; `lineQuantityProblem`), shown as soon as the page loads, above the form, so the
+ * shopper learns it before filling the form in: each line links to itself in the cart with what to do (the count only
+ * when the API gives one). The title speaks of stock only while every listed line is a stock problem. The submit stays
+ * enabled: the server judges the order (a refusal names the lines and reads the cart again), and a hint can be older than
+ * the stock or the limit.
  */
 export function StockWarningsView({
   cart,
@@ -48,13 +58,15 @@ export function StockWarningsView({
   t: Translator;
   locale: Locale;
 }) {
-  const lines = stockProblems(cart);
+  const lines = quantityProblems(cart);
   if (lines.length === 0) return null;
+  const title = hasLimitProblem(lines) ? "checkout.quantity.title" : "checkout.stock.title";
   return (
-    <Alert variant="warning" title={t("checkout.stock.title")}>
+    // Red: these lines must change before the order can be placed (colour review C2: amber is only "worth knowing").
+    <Alert variant="danger" title={t(title)}>
       <p id={STOCK_WARNING_ID}>{t("checkout.stock.description")}</p>
       <ul className="mt-2 flex flex-col gap-1">
-        {lines.map(({ line, hint }) => (
+        {lines.map(({ line, problem }) => (
           <li key={line.variantId} className="flex flex-wrap gap-x-2">
             <Link
               href={localizedHref(locale, `/cart#${cartLineAnchor(line.variantId)}`)}
@@ -62,7 +74,7 @@ export function StockWarningsView({
             >
               {lineName(line)}
             </Link>
-            <span>{stockHintText(t, hint)}</span>
+            <span>{quantityProblemText(t, problem)}</span>
           </li>
         ))}
       </ul>
@@ -123,11 +135,9 @@ function SummaryLine({
             </span>
           </p>
         ) : null}
-        {flags.unavailable ? <Badge variant="danger">{t("cart.notice.unavailable")}</Badge> : null}
-        {flags.outOfStock ? (
-          <Badge variant="warning">{t("availability.out_of_stock")}</Badge>
-        ) : null}
-        {flags.outOfRange ? <Badge variant="danger">{t("cart.notice.outOfRange")}</Badge> : null}
+        {flags.unavailable ? <BlockingBadge>{t("cart.notice.unavailable")}</BlockingBadge> : null}
+        {flags.outOfStock ? <BlockingBadge>{t("availability.out_of_stock")}</BlockingBadge> : null}
+        {flags.outOfRange ? <BlockingBadge>{t("cart.notice.outOfRange")}</BlockingBadge> : null}
         {refusal === null ? null : (
           <p id={refusalId} className="text-sm text-danger">
             {t("checkout.line.refused", { message: refusal })}
@@ -201,39 +211,63 @@ export function CheckoutSummary(props: CheckoutSummaryProps) {
         </button>
       </h2>
       {hasPriceChange(cart) ? (
-        <Alert variant="warning" title={t("cart.banner.title")}>
-          <p>{t("cart.banner.description")}</p>
-          <Button className="mt-3" onClick={props.onAcknowledge}>
-            {t("cart.banner.ok")}
-          </Button>
-        </Alert>
+        <div
+          id={CONFIRM_ALERT_ID}
+          tabIndex={-1}
+          role="group"
+          aria-label={t("cart.banner.title")}
+          className={confirmTarget}
+        >
+          <Alert variant="warning" title={t("cart.banner.title")}>
+            <p>{t("cart.banner.description")}</p>
+            <Button className="mt-3" onClick={props.onAcknowledge}>
+              {t("cart.banner.ok")}
+            </Button>
+          </Alert>
+        </div>
       ) : null}
       {block === "confirmTotal" ? (
-        <Alert variant="warning" title={t("checkout.confirm.title")}>
-          <p>
-            {t("checkout.confirm.total", {
-              total: money(plan.kind === "ship" ? plan.total : itemsTotal),
-            })}
-          </p>
-          <Button className="mt-3" onClick={props.onConfirmTotal}>
-            {t("checkout.confirm.button")}
-          </Button>
-        </Alert>
+        <div
+          id={CONFIRM_ALERT_ID}
+          tabIndex={-1}
+          role="group"
+          aria-label={t("checkout.confirm.title")}
+          className={confirmTarget}
+        >
+          <Alert variant="warning" title={t("checkout.confirm.title")}>
+            <p>
+              {t("checkout.confirm.total", {
+                total: money(plan.kind === "ship" ? plan.total : itemsTotal),
+              })}
+            </p>
+            <Button className="mt-3" onClick={props.onConfirmTotal}>
+              {t("checkout.confirm.button")}
+            </Button>
+          </Alert>
+        </div>
       ) : null}
       {block === "confirmShipping" && plan.kind === "ship" && checkout.shippingConsent !== null ? (
-        <Alert variant="warning" title={t("checkout.shippingChanged.title")}>
-          <p>
-            {t("checkout.shippingChanged.body", {
-              method: plan.option.title,
-              price: shippingPriceText(t, plan.option, money),
-              total: money(plan.total),
-              previousTotal: money(checkout.shippingConsent.previousTotal),
-            })}
-          </p>
-          <Button className="mt-3" onClick={props.onConfirmShipping}>
-            {t("checkout.shippingChanged.button")}
-          </Button>
-        </Alert>
+        <div
+          id={CONFIRM_ALERT_ID}
+          tabIndex={-1}
+          role="group"
+          aria-label={t("checkout.shippingChanged.title")}
+          className={confirmTarget}
+        >
+          <Alert variant="warning" title={t("checkout.shippingChanged.title")}>
+            <p>
+              {t("checkout.shippingChanged.body", {
+                method: plan.option.title,
+                price: shippingPriceText(t, plan.option, money),
+                total: money(plan.total),
+                previousTotal: money(checkout.shippingConsent.previousTotal),
+              })}
+            </p>
+            <Button className="mt-3" onClick={props.onConfirmShipping}>
+              {t("checkout.shippingChanged.button")}
+            </Button>
+          </Alert>
+        </div>
       ) : null}
       {checkout.shippingConsent !== null &&
       plan.kind === "blocked" &&

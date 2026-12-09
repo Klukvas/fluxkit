@@ -110,6 +110,38 @@ describe("PaymentSectionView", () => {
     expect(html(view)).toContain("§payment.continue");
   });
 
+  it("shows one status and one deadline for a waiting attempt: the link expiry belongs to the Continue button", () => {
+    const view = section({
+      model: model({
+        action: "continue",
+        status: "waiting",
+        continueUrl: PAGE,
+        paymentId: ID,
+        expiresAt: "2026-10-29T11:57:00.000Z",
+      }),
+    });
+    const markup = html(view);
+    expect(markup).not.toContain("§payment.status.label");
+    expect(markup).toContain("§payment.awaiting");
+    expect(markup.indexOf("§payment.continue")).toBeLessThan(
+      markup.indexOf("§payment.lastAttempt"),
+    );
+    expect(buttons(view)[0]?.props["aria-describedby"]).toBe("order-payment-link-expiry");
+    expect(markup).toMatch(/id="order-payment-link-expiry"[^>]*>§payment\.lastAttempt/);
+  });
+
+  it("shows no link expiry without a link to continue", () => {
+    const view = section({
+      model: model({
+        status: "failed",
+        failureCategory: "declined",
+        expiresAt: "2026-10-29T11:57:00.000Z",
+      }),
+    });
+    expect(html(view)).not.toContain("§payment.lastAttempt");
+    expect(buttons(view)[0]?.props["aria-describedby"]).toBeUndefined();
+  });
+
   it("offers the status check, not a new payment, while the attempt is processing", () => {
     const onCheckStatus = vi.fn();
     const view = section({
@@ -256,6 +288,15 @@ describe("PaymentSectionView", () => {
     });
     expect(buttons(ready)[0]?.props["disabled"]).toBe(false);
     expect(html(ready)).not.toContain("§payment.provider.required");
+    // The fieldset groups the radios; no second radiogroup inside it, and each provider is an outlined card (lane D).
+    expect(html(dual)).not.toContain('role="radiogroup"');
+    const labels =
+      html(dual).match(/<label for="order-payment-provider-\w+" class="(?:(?!").)*"/g) ?? [];
+    expect(labels).toHaveLength(2);
+    for (const label of labels) {
+      expect(label).toContain("has-checked:border-primary");
+      expect(label).toContain("min-h-11");
+    }
   });
 
   it("has no hardcoded words in any state, and every key exists in uk and en", () => {
@@ -466,6 +507,17 @@ describe("PaymentReturnView", () => {
       expect(markup).toContain("min-h-48");
       // No second live role inside the region (an alert would announce twice).
       expect(markup).not.toContain('role="alert"');
+    },
+  );
+
+  it.each(returnStates)(
+    "%s: every action link shows the focus ring (UX plan 2026-12-09, lane D)",
+    (_name, state, entry) => {
+      const links = renderToStaticMarkup(returnView(state, entry)).match(/<a [^>]*>/g) ?? [];
+      for (const link of links) {
+        expect(link).toContain("focus-visible:outline-ring");
+        expect(link).toMatch(/min-h-6|min-h-11/);
+      }
     },
   );
 

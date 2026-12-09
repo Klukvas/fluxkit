@@ -153,7 +153,7 @@ function lineNoticesOf(
  * number of statements, whatever the number of lines, and applies the sellable rule of the store (`isVariantSellable`:
  * active product, active variant, price in the shop currency). It never does money arithmetic itself, never reads a
  * quantity of stock beyond feeding core's `availabilityOf` and `cartLineStockHint`, and returns a quantity only as that
- * hint's `maxQuantity` (at most `LOW_STOCK_THRESHOLD`).
+ * hint's `maxQuantity` (given only on a short line).
  */
 @Injectable()
 export class CartPricingService {
@@ -568,6 +568,7 @@ export class CartPricingService {
       ),
       notices: lineNoticesOf(line, overflowing),
       ...lineDiscountFields(discount, line.variantId, line.lineTotal),
+      maxOrderQuantity: row.maxOrderQuantity,
     };
   }
 
@@ -626,7 +627,7 @@ export class CartPricingService {
 
   /**
    * What the checkout would say about the line's quantity now (core `cartLineStockHint`, which is `decideReserve` on
-   * the default location's level). No hint on a line whose variant is not sellable: the checkout answers `cart_changed`
+   * the default location's level; a short line's count is capped by the variant's order limit, ADR 0072). No hint on a line whose variant is not sellable: the checkout answers `cart_changed`
    * for it before it looks at stock.
    */
   private stockHint(
@@ -643,7 +644,7 @@ export class CartPricingService {
       { trackInventory: row.trackInventory, allowBackorder: row.allowBackorder },
       level === undefined ? null : { onHand: level.onHand, reserved: level.reserved },
       quantity,
-      this.pricing.lowStockThreshold,
+      row.maxOrderQuantity,
     );
   }
 

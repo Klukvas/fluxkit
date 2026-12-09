@@ -2,6 +2,7 @@ import type { Cart, CartLine } from "@fluxkit/api-client";
 import { Button, createTranslator, QuantityInput } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { quantityStepperMax } from "../lib/cart-model";
 import { initialCartState, type CartState } from "../lib/cart-store";
 import { formatMoney } from "../lib/money";
 import { cartLine, cartOf } from "../lib/test-fixtures";
@@ -24,6 +25,9 @@ const t = sentinelTranslator();
 const hosts = ["cdn.example.com"];
 
 const money = (amount: number, currency = "UAH") => formatMoney({ amount, currency }, 2, "uk");
+/** The blocked checkout (colour review C1): the dashed `unavailable` look, `aria-disabled`, focusable, with its reason. */
+const UNAVAILABLE_CHECKOUT =
+  /<button[^>]*class="[^"]*border-dashed[^"]*"[^>]*aria-describedby="cart-checkout-reason"[^>]*aria-disabled="true"/;
 
 function handlers() {
   return {
@@ -335,7 +339,10 @@ describe("CartPageView: lines and notices", () => {
   it("disables the controls of a line while its write is in flight", () => {
     const busy = view(ready(cartOf([cartLine("a", { title: "§a" })]), { busy: ["a"] }));
     expect(busy).toContain('aria-busy="true"');
-    expect(busy.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(3);
+    // The field is disabled; the step buttons are `aria-disabled` so a press keeps the focus (review Q8a).
+    expect(busy).toMatch(/<input[^>]*type="number"[^>]*disabled=""/);
+    expect(busy).toMatch(/<button[^>]*aria-label="§cart\.line\.decrease"[^>]*aria-disabled="true"/);
+    expect(busy).toMatch(/<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/);
     const idle = view(ready(cartOf([cartLine("a", { title: "§a" })])));
     expect(idle).not.toContain('aria-busy="true"');
   });
@@ -465,14 +472,15 @@ describe("CartPageView: banner, acknowledge, checkout", () => {
     expect(html).not.toContain("§cart.checkout.blocked");
   });
 
-  it("replaces the checkout link by a disabled button with a visible reason while it is not", () => {
+  it("replaces the checkout link by an unavailable (focusable) button with a visible reason while it is not", () => {
     const html = view(ready(mixedCart));
     expect(html).not.toContain('href="/uk/checkout"');
-    expect(html).toMatch(
-      /<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"|<button[^>]*aria-describedby="cart-checkout-reason"[^>]*disabled=""/,
-    );
+    expect(html).toMatch(UNAVAILABLE_CHECKOUT);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"/);
     expect(html).toContain('id="cart-checkout-reason"');
     expect(html).toContain("§cart.checkout.blocked");
+    // Red like the line badges it points at: the eye goes badge, reason, button (colour review C2).
+    expect(html).toMatch(/id="cart-checkout-reason"[^>]*class="text-sm text-danger[ "]/);
   });
 
   it("shows a failed write with the previous cart still on the page, and dismisses it", () => {
@@ -538,7 +546,7 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
       />,
     );
 
-  it("says 'not enough stock, reduce or remove' without a count (999 of 22)", () => {
+  it("says 'not enough stock, reduce or remove' for a short line without a count (defensive: an API older than 2026-12-08)", () => {
     const html = lineHtml(short);
     expect(html).toContain("§cart.stock.badge");
     expect(html).toContain("§cart.stock.short");
@@ -564,10 +572,41 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
           stepMax,
         }),
       );
-    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*disabled=""/;
+    const increaseDisabled =
+      /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
     expect(stepper(8, 3)).toMatch(increaseDisabled);
     expect(stepper(8, 3)).toMatch(/<input[^>]*max="999"/);
     expect(stepper(30, 999)).not.toMatch(increaseDisabled);
+  });
+
+  it("names a count above the low-stock threshold too and stops the + button there (96 of 22, owner 2026-12-08)", () => {
+    const many = cartLine("many", {
+      title: "§many",
+      quantity: 96,
+      insufficientStock: true,
+      maxQuantity: 22,
+    });
+    const html = lineHtml(many);
+    expect(html).toContain("§cart.stock.badge");
+    expect(html).toContain("§cart.stock.only");
+    expect(html).not.toContain("§cart.stock.short");
+    const stepper = (quantity: number) =>
+      renderToStaticMarkup(
+        LineQuantityView({
+          title: "§many",
+          variantId: "many",
+          quantity,
+          autosave: idleAutosave,
+          disabled: false,
+          t,
+          onChange: vi.fn(),
+          stepMax: quantityStepperMax(many),
+        }),
+      );
+    const increaseDisabled =
+      /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
+    expect(stepper(22)).toMatch(increaseDisabled);
+    expect(stepper(21)).not.toMatch(increaseDisabled);
   });
 
   it("announces a line's stock hint politely when it changes (review m5)", () => {
@@ -596,9 +635,8 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
     const html = view(ready(cartOf([fine, short, few])));
     expect(html).toContain('id="cart-line-big"');
     expect(html).not.toContain('href="/uk/checkout"');
-    expect(html).toMatch(
-      /<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"|<button[^>]*aria-describedby="cart-checkout-reason"[^>]*disabled=""/,
-    );
+    expect(html).toMatch(UNAVAILABLE_CHECKOUT);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="cart-checkout-reason"/);
     expect(html).toContain("§cart.checkout.stockBlocked");
     // The focus target when the link turns into the blocked button (review m5).
     expect(html).toMatch(

@@ -39,6 +39,10 @@ const itemClasses = cn(
   "inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border-2 border-foreground px-3 text-foreground",
   focusRing,
 );
+const currentItemClasses = cn(
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-control border-2 border-foreground bg-foreground px-3 text-background",
+  focusRing,
+);
 
 export function Pagination({
   label,
@@ -79,10 +83,10 @@ export function Pagination({
                 href={hrefForPage(item)}
                 aria-label={pageLabel(item)}
                 aria-current={item === currentPage ? "page" : undefined}
-                className={cn(
-                  itemClasses,
-                  item === currentPage && "bg-primary text-primary-foreground",
-                )}
+                className={
+                  // The current page is an ink fill (selection), not the action colour (colour review C7).
+                  item === currentPage ? currentItemClasses : itemClasses
+                }
               >
                 {item}
               </a>

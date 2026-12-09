@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
 import type { HomeBanner } from "@fluxkit/api-client";
 import {
   homeSections,
@@ -19,10 +19,12 @@ import { storeBannerViews } from "../lib/home-banners";
 import { isTemplateHomeComposition, TEMPLATE_DEFAULT_ONLY } from "../lib/home-template-default";
 import type { HomeSectionResult } from "../lib/home-data";
 import { category, summary } from "../lib/test-fixtures";
-import { HomeSectionsView, pageHeadingId, type HomeContext } from "./home-sections";
-import { leftoverText, sentinelTranslator, textAttributes } from "./test-helpers";
+import { HomeSections, HomeSectionsView, pageHeadingId, type HomeContext } from "./home-sections";
+import { deferred, leftoverText, sentinelTranslator, textAttributes } from "./test-helpers";
 
 // The home page of design batch B (plan 2026-11-03-storefront-design-b.md, review D-18): sections from `config/home.ts`.
+// Custom card geometry is covered separately in home-sections-custom-cards.spec.tsx.
+vi.mock("./cards/custom", () => import("../test-support/template-defaults"));
 
 const t = sentinelTranslator();
 const context: HomeContext = { locale: "uk", t, imageHosts: ["cdn.example.com"] };
@@ -202,16 +204,79 @@ describe("home data sections: empty, error and loading", () => {
     expect(html).toContain('href="/uk/p/a"');
   });
 
-  it("shows a skeleton of the section's size while it loads, marked busy, with its heading", () => {
+  it("only reserves product rows while data loads; category counts cannot be guessed", () => {
     const html = render([tiles, row], {});
-    expect(html.match(/aria-busy="true"/g)).toHaveLength(2);
-    expect(html).toContain("§c.title");
+    expect(html.match(/aria-busy="true"/g)).toHaveLength(1);
+    expect(html).not.toContain("§c.title");
     expect(html).toContain("§loading.page");
-    // The tiles: as many boxes as the section's limit; the row: up to two rows of four.
-    expect(html.match(/aspect-video/g)).toHaveLength(2);
-    // A config limit above a row still shows one row of tile skeletons.
-    expect(render([{ ...tiles, limit: 6 }], {}).match(/aspect-video/g)).toHaveLength(3);
+    expect(html).not.toContain("aspect-video");
     expect(html.match(/aspect-square/g)).toHaveLength(8);
+    expect(render([{ ...row, limit: 12 }], {}).match(/aspect-square/g)).toHaveLength(12);
+  });
+
+  it.each([0, 1, 3, 4, 6, 9])(
+    "puts %i loaded categories in the first shell while products can still stream",
+    async (count) => {
+      const categories = { ...tiles, limit: 6 };
+      const categoryResult: HomeSectionResult = {
+        status: "ok",
+        data: {
+          kind: "categories",
+          categories: Array.from({ length: Math.min(count, categories.limit) }, (_, index) =>
+            category(`category-${index}`),
+          ),
+        },
+      };
+      const pendingCategories = deferred<HomeSectionResult>();
+      const pendingProducts = deferred<HomeSectionResult>();
+      const stream = renderToReadableStream(
+        <HomeSections
+          sections={[categories, row, about]}
+          context={context}
+          load={(section) =>
+            section.kind === "categories" ? pendingCategories.promise : pendingProducts.promise
+          }
+        />,
+      );
+      // Give React a turn to flush a shell if the categories incorrectly have their own boundary.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      pendingCategories.resolve(categoryResult);
+      const reader = (await stream).getReader();
+      try {
+        let html = "";
+        while (!html.includes('data-home-section-id="about"')) {
+          const chunk = await reader.read();
+          if (chunk.done) throw new Error("The home shell has no about section");
+          html += new TextDecoder().decode(chunk.value);
+        }
+        expect(html).toContain('data-home-section-id="about"');
+        expect(html).toContain('aria-busy="true" data-home-section="productRow"');
+        expect(html).not.toContain('aria-busy="true" data-home-section="categories"');
+        expect(html.match(/href="\/uk\/c\/category-/g) ?? []).toHaveLength(
+          Math.min(count, categories.limit),
+        );
+        if (count === 0) expect(html).not.toContain('data-home-section="categories"');
+      } finally {
+        pendingProducts.resolve(loaded.row as HomeSectionResult);
+        while (!(await reader.read()).done) {
+          // Drain the stream so no async server render survives this test.
+        }
+        reader.releaseLock();
+      }
+    },
+  );
+
+  it("reserves the grid card's brand line and purchase action while products stream", () => {
+    const html = render([row], {});
+    // A shorter skeleton clamps native scroll restoration near the footer before the real cards arrive.
+    expect(html.match(/min-h-6/g)).toHaveLength(row.limit);
+    expect(html.match(/min-h-11 flex-col/g)).toHaveLength(row.limit);
+  });
+
+  it("reserves two title lines in skeletons without constraining loaded titles", () => {
+    const html = render([row], {});
+    expect(html.match(/h-lh w-3\/4/g)).toHaveLength(row.limit);
+    expect(html.match(/h-lh w-1\/2/g)).toHaveLength(row.limit * 2);
   });
 });
 

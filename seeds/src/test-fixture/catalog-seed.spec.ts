@@ -1,5 +1,6 @@
 import {
   MAX_AMOUNT,
+  MAX_LINE_QUANTITY,
   MAX_ON_HAND,
   checkBannerContent,
   checkBannerImageLocales,
@@ -49,7 +50,12 @@ describe("catalog seed data", () => {
     expect(countOf("clothing")).toBeGreaterThanOrEqual(3);
     expect(countOf("hand_tool")).toBeGreaterThanOrEqual(3);
     expect(countOf("digital_product")).toBeGreaterThanOrEqual(2);
-    expect(categories.every((category) => (category.children ?? []).length > 0)).toBe(true);
+    expect(categories).toHaveLength(4);
+    expect(categories.slice(0, 3).every((category) => (category.children ?? []).length > 0)).toBe(
+      true,
+    );
+    expect(categories[3]).toMatchObject({ slug: "demo-accessories" });
+    expect(categories[3]?.children ?? []).toHaveLength(0);
   });
 
   // Plan 2026-11-13-product-type-guide-page: only clothing links the size guide (the e2e checks it on demo-t-shirt).
@@ -274,6 +280,22 @@ describe("catalog seed data", () => {
             expect(variant.stock, where).toBeLessThanOrEqual(MAX_ON_HAND);
           }
         }
+      }
+    });
+
+    // ADR 0072: exactly one variant has its own order limit, a whole number from 1 to MAX_LINE_QUANTITY below its stock.
+    it("gives one tracked variant an order limit below its stock", () => {
+      const limited = products.flatMap((product) =>
+        product.variants
+          .filter((variant) => variant.maxOrderQuantity !== undefined)
+          .map((variant) => ({ product, variant })),
+      );
+      expect(limited.map(({ product }) => product.slug)).toEqual(["demo-chisel"]);
+      for (const { variant } of limited) {
+        expect(Number.isInteger(variant.maxOrderQuantity)).toBe(true);
+        expect(variant.maxOrderQuantity).toBeGreaterThanOrEqual(1);
+        expect(variant.maxOrderQuantity).toBeLessThanOrEqual(MAX_LINE_QUANTITY);
+        expect(variant.maxOrderQuantity).toBeLessThan(variant.stock ?? 0);
       }
     });
 

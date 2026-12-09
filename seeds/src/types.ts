@@ -102,6 +102,11 @@ export interface SeedVariantCommerce {
   /** The variant sells beyond its stock; the runner sets the flag through the variant admin service. */
   allowBackorder?: boolean;
   /**
+   * Most units of this variant one order may hold (ADR 0072), 1 to 999; omitted means no own limit. The runner sets it
+   * through the variant admin service when it creates the product.
+   */
+  maxOrderQuantity?: number;
+  /**
    * An explicit SKU (core `validateSku` format), set through the variant admin service. Omitted: the SKU core proposes from
    * the slug and the value codes stays (the test fixture relies on those).
    */
