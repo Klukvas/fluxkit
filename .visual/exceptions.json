@@ -162,7 +162,7 @@
     "page": "home",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+    "reason": "UX plan 2026-12-09 lane D: on a phone the cards' availability badges are compact and never wrap ('Немає в наявності' stays one line). An element mask covers only the first badge, so the page is masked; the computed styles (home-390, card.badge) still guard it"
   },
   {
     "page": "en-home",
@@ -174,19 +174,19 @@
     "page": "catalog",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+    "reason": "UX plan 2026-12-09 lane D: the filter panel's checkboxes are drawn (a 2px border-input edge; the native box ignored its border classes), and on a phone the sort label is visually hidden below lg, so the list moves up one line and the page is shorter; phone card titles may take three lines. An element mask covers only the first checkbox, so the page is masked; the computed styles still guard it"
   },
   {
     "page": "en-catalog",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+    "reason": "UX plan 2026-12-09 lane D: the filter panel's checkboxes are drawn (a 2px border-input edge; the native box ignored its border classes). An element mask covers only the first checkbox, so the page is masked; the computed styles still guard the catalog"
   },
   {
     "page": "search",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "owner design 2026-11-13 (add to cart from a product card): every in-stock card gains an Add to cart button or a Choose options link under its price, so the cards and the page grow taller; the page is masked"
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): below lg the sort label is visually hidden (it still names the sort button), so everything under the toolbar moves up one line (28 px) and the page is shorter; phone card titles may take three lines. Only a whole-page mask can declare a height change; the computed styles still guard the page"
   },
   {
     "page": "home",
@@ -2145,12 +2145,6 @@
     "reason": "plan 2026-11-14-playful-default-design WS-D: opted-in hero adds static accent blob, circular sticker and marker underline; original layout and heading typography remain guarded by computed styles and undecorated frozen bytes."
   },
   {
-    "page": "home-390",
-    "selector": "home.hero",
-    "property": "screenshot",
-    "reason": "plan 2026-11-14-playful-default-design WS-D: opted-in hero adds static accent blob, circular sticker and marker underline; original layout and heading typography remain guarded by computed styles and undecorated frozen bytes."
-  },
-  {
     "page": "home",
     "theme": "light",
     "selector": "home.hero",
@@ -3133,16 +3127,10 @@
     "reason": "UI audit plan D: the en registration submit reads \"Create an account\" instead of \"Create account\" (full-width button, same box); computed styles stay identical"
   },
   {
-    "page": "home-390",
-    "selector": "page.body",
-    "property": "screenshot",
-    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
-  },
-  {
     "page": "catalog-390",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): below lg the sort label is visually hidden (it still names the sort button), so everything under the toolbar moves up one line (28 px) and the page is shorter; phone card titles may take three lines. Only a whole-page mask can declare a height change; the computed styles still guard the page"
   },
   {
     "page": "*",
@@ -3249,5 +3237,29 @@
     "selector": "product.badge",
     "property": "*",
     "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane D, colour review: the native checkbox ignored its border-input classes (computed border 0); Checkbox is now drawn: a 2px border-input edge on the background, rounded-sm, a primary fill with a check mark when checked"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "screenshot",
+    "reason": "UX plan 2026-12-09 lane D, colour review: the native checkbox ignored its border-input classes (computed border 0); Checkbox is now drawn: a 2px border-input edge on the background, rounded-sm, a primary fill with a check mark when checked"
+  },
+  {
+    "page": "catalog-390",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5) and never wraps, so 'Немає в наявності' stays one line on a phone card"
+  },
+  {
+    "page": "home-390",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5) and never wraps, so 'Немає в наявності' stays one line on a phone card"
   }
 ]
