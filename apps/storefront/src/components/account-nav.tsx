@@ -3,12 +3,28 @@
 import { Breadcrumbs, Container, type Locale, type Translator } from "@fluxkit/ui";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { accountLinks, currentAccountLink } from "../layout/navigation";
 import { accountTrail } from "../lib/account-trail";
 import { localizedHref } from "../lib/locale-path";
 import { useI18n } from "./i18n-provider";
 import { focusRing } from "./styles";
+
+/** The scroll offset that centres an item in a sideways-scrolling row, kept inside the row's scroll range. */
+export function centredScrollLeft({
+  rowWidth,
+  contentWidth,
+  itemLeft,
+  itemWidth,
+}: {
+  rowWidth: number;
+  contentWidth: number;
+  itemLeft: number;
+  itemWidth: number;
+}): number {
+  const centred = itemLeft - (rowWidth - itemWidth) / 2;
+  return Math.max(0, Math.min(centred, contentWidth - rowWidth));
+}
 
 /**
  * The account pages' own menu (owner decision 2026-11-02): a labelled `nav` of links with `aria-current="page"` on the
@@ -25,9 +41,27 @@ export function AccountNavView({
   /** The locale-less href of the current section, `null` for none. */
   current: string | null;
 }) {
+  const row = useRef<HTMLUListElement>(null);
+  // Phone tab row: the current tab may start off screen (the 4th or 5th section at 375 px). Scroll the row only, never the
+  // page (no `scrollIntoView`), and instantly; the `lg` side menu does not overflow, so it is left alone.
+  useEffect(() => {
+    const list = row.current;
+    if (list === null || list.scrollWidth <= list.clientWidth) return;
+    const link = list.querySelector<HTMLElement>('[aria-current="page"]');
+    if (link === null) return;
+    list.scrollLeft = centredScrollLeft({
+      rowWidth: list.clientWidth,
+      contentWidth: list.scrollWidth,
+      itemLeft: link.offsetLeft,
+      itemWidth: link.offsetWidth,
+    });
+  }, [current]);
   return (
     <nav aria-label={t("nav.account.sections")}>
-      <ul className="-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 lg:mx-0 lg:flex-col lg:border-b-0 lg:px-0">
+      <ul
+        ref={row}
+        className="relative -mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 lg:mx-0 lg:flex-col lg:border-b-0 lg:px-0"
+      >
         {accountLinks.map((link) => {
           const isCurrent = link.href === current;
           return (
