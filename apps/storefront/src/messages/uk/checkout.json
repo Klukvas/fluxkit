@@ -99,6 +99,8 @@
   "checkout.blocked.shippingError": "Не вдалося завантажити способи доставки. Спробуйте ще раз, щоб продовжити.",
   "checkout.blocked.confirmShipping": "Вартість доставки змінилася. Перевірте її та підтвердьте, щоб продовжити.",
   "checkout.blocked.shippingMethod": "Оберіть доступний спосіб доставки, щоб продовжити.",
+  "checkout.blocked.quantity": "Спершу змініть товари в кошику.",
+  "checkout.blocked.review": "Переглянути",
   "checkout.shippingChanged.title": "Вартість доставки змінилася",
   "checkout.shippingChanged.body": "{method}: {price}. Сума замовлення тепер {total} (раніше {previousTotal}).",
   "checkout.shippingChanged.button": "Погоджуюся з новою ціною",
