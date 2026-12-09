@@ -12,6 +12,7 @@ import {
 } from "@fluxkit/ui";
 import { CANCEL_FOCUS_IDS } from "../lib/cancel-focus";
 import { isCodOrder } from "../lib/cash-on-delivery";
+import { checkoutConfig } from "../config/checkout";
 import { formatDateTime } from "../lib/date";
 import { failureText } from "../lib/failure";
 import { canCancel, orderMoney, orderStatusKey, type ShopMoney } from "../lib/order-model";
@@ -19,6 +20,7 @@ import { STATUS_BADGE } from "../lib/order-status-badge";
 import type { CancelState } from "../lib/order-store";
 import { orderShippingPriceText, pickupKindKey, shipmentStatusKey } from "../lib/shipping-text";
 import { paymentMethodKey } from "../lib/payment-method-name";
+import { storedPhoneDisplay } from "../lib/phone";
 import {
   orderDiscountRows,
   orderLineDiscountDetail,
@@ -182,11 +184,6 @@ export function OrderDetailsView({
   return (
     <div className="flex flex-col gap-6">
       {/* The last funnel step while the order still waits for its payment; a paid or closed order is history, not a step. */}
-      {order.paymentMethod == null ? null : (
-        <p className="text-foreground">
-          {t("payment.method.label")}: {t(paymentMethodKey(order.paymentMethod))}
-        </p>
-      )}
       {order.status === "awaiting_payment" ? (
         <CheckoutSteps t={t} locale={locale} current="order" />
       ) : null}
@@ -213,6 +210,12 @@ export function OrderDetailsView({
           <dt className="w-40 text-muted-foreground">{t("order.placedAt")}</dt>
           <dd>{formatDateTime(order.placedAt, locale)}</dd>
         </div>
+        {order.paymentMethod == null ? null : (
+          <div className="flex flex-wrap gap-x-6">
+            <dt className="w-40 text-muted-foreground">{t("payment.method.label")}</dt>
+            <dd>{t(paymentMethodKey(order.paymentMethod))}</dd>
+          </div>
+        )}
       </dl>
       {afterHeading}
 
@@ -239,6 +242,7 @@ export function OrderDetailsView({
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button
+                  variant="danger"
                   onClick={onConfirmCancel}
                   disabled={cancel.pending}
                   aria-describedby="order-cancel-question"
@@ -418,7 +422,11 @@ export function OrderDetailsView({
               {order.contact.firstName} {order.contact.lastName}
             </p>
             <p className="break-all text-foreground">{order.contact.email}</p>
-            <p className="text-foreground">{order.contact.phone}</p>
+            {order.contact.phone === null ? null : (
+              <p className="text-foreground">
+                {storedPhoneDisplay(order.contact.phone, checkoutConfig.phoneDefaultCountry)}
+              </p>
+            )}
           </>
         )}
       </section>

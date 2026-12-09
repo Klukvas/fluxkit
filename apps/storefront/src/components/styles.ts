@@ -6,7 +6,25 @@
 export const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-export const linkButton = `inline-flex min-h-11 items-center justify-center rounded-control bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary/90 ${focusRing}`;
+/**
+ * One look for every radio choice of the checkout and the order page (delivery method, payment method, payment provider,
+ * saved address): an outlined card, primary when chosen, with the focus ring around the card (UX plan 2026-12-09, lane D,
+ * Q16). Add the alignment: `items-start` for several lines, `min-h-11 items-center` for one. `optionCardFrame` is the same
+ * card without the pointer, for a card whose label is only a part of it (a payment method with its note).
+ */
+export const optionCardFrame =
+  "flex gap-3 rounded-control border-2 border-foreground p-3 has-checked:border-primary has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring";
+
+export const optionCard = `${optionCardFrame} cursor-pointer`;
+
+/**
+ * The radio inside an `optionCard`: drawn, as Chromium ignores a native radio's border colour (`border-border-input`); a
+ * thick primary ring when chosen. Forced-colours mode gets the native radio back, as it paints no backgrounds.
+ */
+export const optionRadio =
+  "size-5 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-border-input bg-background checked:border-6 checked:border-primary disabled:cursor-not-allowed forced-colors:appearance-auto";
+
+export const linkButton = `inline-flex min-h-11 items-center justify-center rounded-control bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary-hover ${focusRing}`;
 
 export const secondaryLinkButton = `inline-flex min-h-11 items-center justify-center rounded-control border-2 border-foreground bg-background px-4 py-2 font-medium text-foreground hover:bg-muted ${focusRing}`;
 

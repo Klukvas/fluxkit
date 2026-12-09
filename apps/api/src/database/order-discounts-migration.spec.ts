@@ -25,6 +25,7 @@ const newerTags = [
   "0033_customer_optional_names",
   "0034_customer_address",
   "0035_guest_order_attach",
+  "0036_variant_max_order_quantity",
 ];
 
 interface SchemaState {

@@ -322,9 +322,9 @@ describe("catalog seed (real app, real Postgres)", () => {
     // The pickup point demo method needs the test-only fake provider, which this run does not load.
     expect(firstRun.skippedShippingMethods).toEqual(["demo_pickup_point"]);
     expect(formatSummary(firstRun)).toContain("skipped (provider not loaded");
-    // 3 + 8 + 4 clothing variants, one default variant for each of the 5 products without options.
-    expect(firstRun.variantsCreated).toBe(9 + 8 + 4 + 5);
-    expect(formatSummary(firstRun)).toContain("products      created   8");
+    // 3 + 8 + 4 clothing variants, one default variant for each of the 6 products without options.
+    expect(firstRun.variantsCreated).toBe(9 + 8 + 4 + 6);
+    expect(formatSummary(firstRun)).toContain("products      created   9");
   });
 
   it("writes no synonym group with search off (no DB side effect of search) and says why", async () => {
@@ -399,7 +399,7 @@ describe("catalog seed (real app, real Postgres)", () => {
     it("counts products per top-level category including descendants, and paginates", async () => {
       const perCategory: Record<string, number> = {
         "demo-clothing": 3,
-        "demo-tools": 3,
+        "demo-tools": 4,
         "demo-digital-goods": 2,
       };
       for (const [slug, total] of Object.entries(perCategory)) {
@@ -502,7 +502,7 @@ describe("catalog seed (real app, real Postgres)", () => {
       }
     });
 
-    it("shows the seeded prices and compare-at prices on every variant, in the shop currency", async () => {
+    it("shows the seeded prices, compare-at prices and order limits on every variant, in the shop currency", async () => {
       for (const product of products) {
         const detail = await http<StoreProductDetail>(
           running.baseUrl,
@@ -519,8 +519,15 @@ describe("catalog seed (real app, real Postgres)", () => {
             currency: "UAH",
             compareAtAmount: commerce.compareAtAmount ?? null,
           });
+          expect(variant.maxOrderQuantity, `${product.slug} ${key}`).toBe(
+            commerce.maxOrderQuantity ?? null,
+          );
         }
       }
+      // The data really holds a limit, so the check above is not only about nulls (ADR 0072).
+      expect(products.some((product) => product.variants.some((v) => v.maxOrderQuantity))).toBe(
+        true,
+      );
     });
 
     it("shows each availability state of the seed data per variant, per product and in the list", async () => {

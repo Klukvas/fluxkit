@@ -1,7 +1,7 @@
 # seeds (`@fluxkit/seeds`)
 
 - `package.json` - private workspace package; no runtime dependencies (`@fluxkit/core` is a dev dependency for types and for the data checks).
-- `src/types.ts` - data shapes of the seed (`CatalogSeed`, `SeedProduct`, `SeedVariantCommerce` with an optional explicit `sku`, `SeedBanner`, `SeedProductType.splitListingOptionCode`, ...). Entities refer to each other by code or slug, never by id; a variant is identified by its option values. The one exception: a demo banner has a fixed id (banners have no code or slug).
+- `src/types.ts` - data shapes of the seed (`CatalogSeed`, `SeedProduct`, `SeedVariantCommerce` with an optional explicit `sku` and `maxOrderQuantity`, `SeedBanner`, `SeedProductType.splitListingOptionCode`, ...). Entities refer to each other by code or slug, never by id; a variant is identified by its option values. The one exception: a demo banner has a fixed id (banners have no code or slug).
 - `src/index.ts` - public entry: `coffeeCatalogSeed`, `testCatalogSeed`, `seedDatasets` (`coffee`, `test`), `DEFAULT_SEED_DATASET` (`coffee`), the named parts of the test fixture and the types. Must contain no I/O and no client data.
 - `src/datasets.spec.ts` - the two datasets and the default; they share no code, slug, banner id or synonym term, only the shipping methods; a split option must be assigned to its type.
 - `src/shared/shipping.ts` - the demo delivery methods of both datasets (`demo_courier` address, `demo_pickup_point` with the test-only `fake` provider, `demo_store_pickup`), placeholder texts and prices; the runner creates them inactive.
@@ -20,14 +20,14 @@
 ## `src/test-fixture/` - the test fixture of `pnpm seed:test` (values asserted by tests; change only with them)
 
 - `index.ts` - `testCatalogSeed`.
-- `dictionaries.ts` - attributes (with select options) and options (color, size). `presets.ts` - `clothing` (splits by color), `hand_tool`, `digital_product`. `taxonomy.ts` - one brand and the two-level category tree.
-- `products.ts` - 8 products (placeholder texts, image files of `assets/`) with the price, compare-at price, stock and backorder flag of every variant; SKUs proposed by core.
+- `dictionaries.ts` - attributes (with select options) and options (color, size). `presets.ts` - `clothing` (splits by color), `hand_tool`, `digital_product`. `taxonomy.ts` - one brand and the two-level category tree: three roots with two children each, plus empty `demo-accessories` (four roots exercise the home cold-scroll regression).
+- `products.ts` - 9 products (placeholder texts, image files of `assets/`) with the price, compare-at price, stock and backorder flag of every variant, and one order limit (`demo-chisel`, 3); SKUs proposed by core.
 - `synonyms.ts` - synonym groups (generic words, the `нозі` stemmer miss, irregular English plurals, Russian query words of the fixture titles). `banners.ts` - three home banners with fixed ids.
 - `catalog-seed.spec.ts` - the data checks of the fixture, including its colour split assignment.
 
 ## Assets
 
 - Seeds create no customers, carts or orders (the runner in `apps/api/src/seed/` writes catalog, price, stock, inactive demo shipping method and demo home banner data only; the README Checkout walkthrough shows the cart and order flow).
-- `assets/*.webp` - the fixture pictures (committed, drawn by `scripts/generate-demo-images.mjs`): 11 product illustrations (800 x 800) and 4 banner pictures (1280 x 640).
+- `assets/*.webp` - the fixture pictures (committed, drawn by `scripts/generate-demo-images.mjs`): 12 product illustrations (800 x 800) and 4 banner pictures (1280 x 640).
 - `assets/coffee/*.webp` - the coffee pictures (committed, drawn by `scripts/generate-coffee-images.mjs`): 91 product pictures (1200 x 1200) and 4 banner pictures (1280 x 640), 1.3 MB. The media service accepts no SVG; the runner uploads the WebP through it.
 - `README.md` - the datasets, what is seeded, how to run it, runner rules, how to add a preset.

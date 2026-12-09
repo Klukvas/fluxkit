@@ -1,13 +1,16 @@
 import type { AdminProduct, AdminVariant, ProblemDetails } from "@fluxkit/api-client";
 import {
+  MAX_LINE_QUANTITY,
   SKU_PATTERN as CORE_SKU_PATTERN,
   TEXT_LIMITS,
+  effectiveLineLimit,
   normalizeSku as coreNormalizeSku,
   validateSku,
 } from "@fluxkit/core";
 import { describe, expect, it } from "vitest";
 import {
   BARCODE_MAX_LENGTH,
+  MAX_ORDER_QUANTITY,
   SKU_MAX_LENGTH,
   SKU_PATTERN,
   activeToggle,
@@ -16,6 +19,7 @@ import {
   deleteBlock,
   newVariantValues,
   normalizeSku,
+  parseMaxOrderQuantity,
   skuIssue,
   validateVariantCreate,
   validateVariantForm,
@@ -37,6 +41,7 @@ function variant(id: string, overrides: Partial<AdminVariant> = {}): AdminVarian
     isActive: true,
     trackInventory: true,
     allowBackorder: false,
+    maxOrderQuantity: null,
     attributes: {},
     position: 0,
     optionValues: [],
@@ -112,6 +117,106 @@ describe("SKU rules, copied from core and compared with it", () => {
   });
 });
 
+/** Whether core's `effectiveLineLimit` takes the value as a variant limit (it throws a RangeError for a corrupt one). */
+function coreAcceptsLimit(value: number): boolean {
+  try {
+    effectiveLineLimit(value);
+    return true;
+  } catch (error) {
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
+}
+
+describe("the order limit field (ADR 0072), copied from core and compared with it", () => {
+  const invalid = { key: "products.variants.maxOrderQuantityInvalid", values: { max: 999 } };
+
+  it("has core's ceiling", () => {
+    expect(MAX_ORDER_QUANTITY).toBe(MAX_LINE_QUANTITY);
+  });
+
+  it("reads empty as no limit, digits from 1 to 999 as the limit, and refuses everything else", () => {
+    expect(parseMaxOrderQuantity("")).toEqual({ ok: true, value: null });
+    expect(parseMaxOrderQuantity("   ")).toEqual({ ok: true, value: null });
+    expect(parseMaxOrderQuantity("1")).toEqual({ ok: true, value: 1 });
+    expect(parseMaxOrderQuantity(" 12 ")).toEqual({ ok: true, value: 12 });
+    expect(parseMaxOrderQuantity("999")).toEqual({ ok: true, value: 999 });
+    for (const text of ["0", "1000", "2.5", "abc", "-3", "+3", "1e2", "1 000", "0x10", "12345"]) {
+      expect(parseMaxOrderQuantity(text), text).toEqual({ ok: false });
+    }
+  });
+
+  it("accepts a number exactly when core accepts it as a limit", () => {
+    for (const value of [-1, 0, 1, 2, 500, 998, 999, 1000, 1001]) {
+      expect(parseMaxOrderQuantity(String(value)).ok, String(value)).toBe(coreAcceptsLimit(value));
+    }
+  });
+
+  it("is checked on the edit and the create form", () => {
+    const edit = variantFormFrom(variant("x"));
+    expect(validateVariantForm({ ...edit, maxOrderQuantity: "10" })).toEqual({});
+    expect(validateVariantForm({ ...edit, maxOrderQuantity: "" })).toEqual({});
+    for (const text of ["0", "1000", "2.5", "many"]) {
+      expect(validateVariantForm({ ...edit, maxOrderQuantity: text })["maxOrderQuantity"]).toEqual(
+        invalid,
+      );
+    }
+    const fresh = { ...newVariantValues(product(), true), valueIds: { B: "b2", A: "a1" } };
+    const free = product({ variants: [product().variants[0] as AdminVariant] });
+    expect(validateVariantCreate({ ...fresh, maxOrderQuantity: "3" }, free)).toEqual({});
+    expect(
+      validateVariantCreate({ ...fresh, maxOrderQuantity: "0" }, free)["maxOrderQuantity"],
+    ).toEqual(invalid);
+  });
+
+  it("starts the edit form from the stored limit, empty without one", () => {
+    expect(variantFormFrom(variant("x", { maxOrderQuantity: 10 })).maxOrderQuantity).toBe("10");
+    expect(variantFormFrom(variant("x")).maxOrderQuantity).toBe("");
+  });
+
+  it("PATCHes a new limit, null to clear it, nothing when unchanged or refused", () => {
+    const limited = variant("x", { maxOrderQuantity: 10 });
+    const values = variantFormFrom(limited);
+    expect(variantPatchBody(limited, values)).toEqual({});
+    expect(variantPatchBody(limited, { ...values, maxOrderQuantity: " 10 " })).toEqual({});
+    expect(variantPatchBody(limited, { ...values, maxOrderQuantity: "3" })).toEqual({
+      maxOrderQuantity: 3,
+    });
+    expect(variantPatchBody(limited, { ...values, maxOrderQuantity: "" })).toEqual({
+      maxOrderQuantity: null,
+    });
+    expect(variantPatchBody(limited, { ...values, maxOrderQuantity: "2.5" })).toEqual({});
+    const unlimited = variant("y");
+    expect(variantPatchBody(unlimited, { ...variantFormFrom(unlimited) })).toEqual({});
+    expect(
+      variantPatchBody(unlimited, { ...variantFormFrom(unlimited), maxOrderQuantity: "999" }),
+    ).toEqual({ maxOrderQuantity: 999 });
+  });
+
+  it("sends a typed limit on create and leaves it out when empty (the API's default is none)", () => {
+    const values = { ...newVariantValues(product(), true), valueIds: { A: "a1", B: "b2" } };
+    expect(variantCreateBody(values, product())).not.toHaveProperty("maxOrderQuantity");
+    expect(variantCreateBody({ ...values, maxOrderQuantity: "1" }, product())).toMatchObject({
+      maxOrderQuantity: 1,
+    });
+  });
+
+  it("shows the API's 400 at maxOrderQuantity on the field", () => {
+    const problem: ProblemDetails = {
+      type: "about:blank",
+      title: "x",
+      detail: "x",
+      status: 400,
+      code: "validation_failed",
+      errors: [{ path: "maxOrderQuantity", code: "too_big" }],
+    };
+    expect(variantErrorsFromProblem(problem, 400, ["sku", "maxOrderQuantity"])).toEqual({
+      fields: { maxOrderQuantity: { key: "errors.reason.too_big" } },
+      other: [],
+    });
+  });
+});
+
 describe("the variant edit form", () => {
   const stored = variant("v1", { sku: "SKU-1", barcode: "4006381333931", allowBackorder: true });
 
@@ -122,6 +227,7 @@ describe("the variant edit form", () => {
       isActive: true,
       trackInventory: true,
       allowBackorder: true,
+      maxOrderQuantity: "",
     });
     expect(variantFormFrom(variant("x")).barcode).toBe("");
   });
@@ -169,6 +275,7 @@ describe("creating a variant by hand (draft products)", () => {
       isActive: true,
       trackInventory: true,
       allowBackorder: false,
+      maxOrderQuantity: "",
     });
     expect(newVariantValues(product(), false).trackInventory).toBe(false);
   });

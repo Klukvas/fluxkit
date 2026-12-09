@@ -11,7 +11,7 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
 
 /** Same value in every spec that needs the migrated schema: they run in parallel workers on one database. */
 const SCHEMA_LOCK_KEY = 7_426_001;
-const FULL_MIGRATION_COUNT = 36; // 0000 through 0035, inclusive.
+const FULL_MIGRATION_COUNT = 37; // 0000 through 0036, inclusive.
 
 const catalogTables = [
   "attribute",
@@ -375,6 +375,12 @@ describe("migrations", () => {
       file === "0017_email_suppression.down.sql" ||
       file === "0018_email_provider_routing.down.sql"
     ) {
+      const variantLimitWhen = await journalWhen("0036_variant_max_order_quantity");
+      if ((await journalRowCount(variantLimitWhen)) > 0) {
+        await pool.query(
+          await readFile(`${migrationsFolder}/0036_variant_max_order_quantity.down.sql`, "utf8"),
+        );
+      }
       const guestOrderAttachWhen = await journalWhen("0035_guest_order_attach");
       if ((await journalRowCount(guestOrderAttachWhen)) > 0) {
         await pool.query(
@@ -2272,7 +2278,7 @@ describe("migrations", () => {
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "stock_movement" t) as movement,
            (select coalesce(jsonb_agg(jsonb_build_object('expiry_held', false) || to_jsonb(t) order by t.id), '[]') from "reservation" t) as reservation,
            (select coalesce(jsonb_agg(to_jsonb(t) order by t.code), '[]') from "location" t) as location,
-           (select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]') from "variant" t) as variant`,
+           (select coalesce(jsonb_agg(jsonb_build_object('max_order_quantity', null) || to_jsonb(t) order by t.id), '[]') from "variant" t) as variant`,
       );
       return result.rows[0];
     }

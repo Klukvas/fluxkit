@@ -108,6 +108,14 @@ export class ProblemDetailsDoc {
   @ApiPropertyOptional({ description: "Core rule code of a rule_violation or invalid_transition." })
   rule?: string;
   @ApiPropertyOptional({
+    type: "integer",
+    minimum: 1,
+    maximum: 999,
+    description:
+      "Only on the cart's `rule_violation` `quantity_limit`: the most units the line of that variant may hold (its own order limit, ADR 0072, else 999).",
+  })
+  limit?: number;
+  @ApiPropertyOptional({
     format: "uuid",
     description: "The existing entry of a saved_address_duplicate problem.",
   })

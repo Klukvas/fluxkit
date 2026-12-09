@@ -184,6 +184,7 @@ function variant(id: string, overrides: Partial<AdminVariant> = {}): AdminVarian
     isActive: true,
     trackInventory: true,
     allowBackorder: false,
+    maxOrderQuantity: null,
     attributes: {},
     position: 0,
     optionValues: [
@@ -549,7 +550,7 @@ describe("Variants tab", () => {
     expect(html).not.toContain("§products.variants.columnActions");
   });
 
-  it("the edit form: SKU, barcode, flags and the variant-level attributes (never product-level), posted", () => {
+  it("the edit form: SKU, barcode, flags, the order limit and the variant-level attributes (never product-level), posted", () => {
     const stored = product().variants[0] as AdminVariant;
     const html = renderInRouter(
       <VariantEditorView
@@ -557,13 +558,19 @@ describe("Variants tab", () => {
         uiLocale="en"
         content={content}
         variant={stored}
-        values={{ ...variantFormFrom(stored), sku: "sku-v1 " }}
+        values={{ ...variantFormFrom(stored), sku: "sku-v1 ", maxOrderQuantity: "0" }}
         onChange={noop}
         specs={variantSpecs}
         attributes={attributeFormFrom(variantSpecs, stored.attributes, content.locales)}
         onAttributesChange={noop}
         mode="draft"
-        issues={{ "attributes.per_variant": { key: "products.attributeReason.required" } }}
+        issues={{
+          "attributes.per_variant": { key: "products.attributeReason.required" },
+          maxOrderQuantity: {
+            key: "products.variants.maxOrderQuantityInvalid",
+            values: { max: 999 },
+          },
+        }}
         summary={[]}
         busy={false}
         onSubmit={noop}
@@ -577,6 +584,17 @@ describe("Variants tab", () => {
     expect(tag(html, "variant-attribute-variant_note-uk")).not.toBe("");
     expect(html).not.toContain("only_on_product");
     expect(html).not.toContain('id="product-attribute-');
+    const limit = tag(html, "variant-maxOrderQuantity");
+    expect(limit).toContain('name="maxOrderQuantity"');
+    expect(limit).toContain('value="0"');
+    expect(limit).toContain('inputMode="numeric"');
+    expect(limit).toContain('aria-invalid="true"');
+    expect(limit).toContain(
+      'aria-describedby="variant-maxOrderQuantity-hint variant-maxOrderQuantity-error"',
+    );
+    expect(html).toContain("§products.variants.maxOrderQuantity");
+    expect(html).toContain("§products.variants.maxOrderQuantityHint");
+    expect(html).toContain("§products.variants.maxOrderQuantityInvalid");
   });
 
   it("the create form asks one value per option", () => {
@@ -598,6 +616,10 @@ describe("Variants tab", () => {
     expect(tag(html, "variant-new-axis_a")).toMatch(/^<select/);
     expect(html).toContain("A two");
     expect(html).toContain("§products.variants.combinationTaken");
+    const limit = tag(html, "variant-new-maxOrderQuantity");
+    expect(limit).toContain('name="maxOrderQuantity"');
+    expect(limit).toContain('value=""');
+    expect(limit).toContain('aria-describedby="variant-new-maxOrderQuantity-hint"');
   });
 });
 

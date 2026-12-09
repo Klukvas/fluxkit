@@ -6,6 +6,7 @@ import type {
   CustomSection,
   HeroSection,
   HomeSection,
+  ProductRowSection,
   RichTextSection,
   TrustSection,
 } from "../config/home";
@@ -43,16 +44,26 @@ const context: HomeContext = { locale: "uk", t, imageHosts: [] };
 
 const hero: HeroSection = { kind: "hero", id: "hero", headlineKey: "h.title" };
 const tiles: CategoriesSection = { kind: "categories", id: "tiles", titleKey: "c.title", limit: 2 };
+const row: ProductRowSection = {
+  kind: "productRow",
+  id: "row",
+  titleKey: "p.title",
+  limit: 8,
+  source: { sort: "newest" },
+};
 const trust: TrustSection = { kind: "trust", id: "trust", titleKey: "t.title" };
 const about: RichTextSection = { kind: "richText", id: "about", bodyKey: "a.body" };
 const strip: CustomSection = { kind: "custom", id: "strip", name: "brandStrip" };
 
 const results: Record<string, HomeSectionResult> = {
+  row: { status: "ok", data: { kind: "productRow", products: [], exponent: 2 } },
   tiles: {
     status: "ok",
     data: { kind: "categories", categories: [category("books", [], { name: "§books" })] },
   },
 };
+
+vi.mock("./cards/custom", () => import("../test-support/template-defaults"));
 
 function render(sections: readonly HomeSection[], loaded = results): string {
   return renderToStaticMarkup(
@@ -135,10 +146,9 @@ describe("home section width", () => {
   });
 
   it("frames a skeleton, an error and an empty contained section; an empty frame hides itself (no extra gap)", () => {
-    const loading = render([wide, tiles], {});
-    expect(loading).toContain(
-      `${contained}<section aria-labelledby="tiles-title" aria-busy="true"`,
-    );
+    const loading = render([wide, row], {});
+    expect(loading).toContain(`${contained}<section aria-labelledby="row-title" aria-busy="true"`);
+    expect(render([wide, tiles], {})).toContain(`${contained}</div>`);
     const empty = render([wide, tiles], {
       tiles: { status: "ok", data: { kind: "categories", categories: [] } },
     });
@@ -259,8 +269,8 @@ describe("the streaming route with width and custom sections", () => {
     );
     let html = "";
     for await (const chunk of prelude) html += String(chunk);
-    // Only the category tiles stream behind a boundary.
-    expect(html.match(/<!--\$-->/g)).toHaveLength(1);
+    // Categories are awaited; custom sections add no boundary either.
+    expect(html).not.toContain("<!--$-->");
     expect(html).not.toContain('aria-busy="true"');
     expect(html.replace(/<!--\/?\$-->/g, "")).toBe(render(sections));
   });
@@ -284,12 +294,12 @@ describe("reveals across home layouts", () => {
     );
   });
   it("keeps a streamed data boundary inside its reveal wrapper", async () => {
-    const section = { ...tiles, reveal: "fade-up" as const };
+    const section = { ...row, reveal: "fade-up" as const };
     const { prelude } = await prerenderToNodeStream(
       <HomeSections
         sections={[hero, section]}
         context={context}
-        load={() => Promise.resolve(results.tiles as HomeSectionResult)}
+        load={() => Promise.resolve({ status: "error" })}
       />,
       { progressiveChunkSize: Number.POSITIVE_INFINITY },
     );

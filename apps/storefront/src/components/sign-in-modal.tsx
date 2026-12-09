@@ -54,7 +54,7 @@ export function SignInModalView({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={`fk-sign-in-modal fixed m-auto max-w-md rounded-overlay border border-border bg-background p-6 text-foreground shadow-card ${backdrop} [&_h1]:min-h-11 [&_h1]:content-center [&_h1]:pe-12 [&_h1]:wrap-anywhere`}
+      className={`fk-sign-in-modal fixed m-auto max-w-md rounded-overlay border border-border bg-background p-6 text-foreground shadow-overlay ${backdrop} [&_h1]:min-h-11 [&_h1]:content-center [&_h1]:pe-12 [&_h1]:wrap-anywhere`}
       onClickCapture={(event) => {
         if (
           event.defaultPrevented ||

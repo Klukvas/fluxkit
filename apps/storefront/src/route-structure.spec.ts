@@ -148,11 +148,10 @@ describe("route structure", () => {
   });
 
   it("keeps a loading.tsx only on pages that never call notFound() for missing content", () => {
-    // The home page checks the locale (already checked by the layout) and is the one page under a loading.tsx.
     const offenders = pagesCallingNotFound(localeRoot)
       .filter((page) => loadingFilesAbove(page).length > 0)
       .map((page) => relative(localeRoot, page));
-    expect(offenders).toEqual(["(site)/(home)/page.tsx"]);
+    expect(offenders).toEqual([]);
   });
 
   it.each(mustRenderBeforeHydration)(
@@ -164,12 +163,12 @@ describe("route structure", () => {
     },
   );
 
-  it("has exactly one loading view: the home page's own group (ADR 0048)", () => {
-    // Home needs its script anyway (streamed sections); every other page renders inside the shell. A new loading.tsx is a
-    // decision for ADR 0048 (it hides the page from a browser without a script), not a default.
-    expect(loadingFiles(appRoot)).toEqual(["[locale]/(site)/(home)/loading.tsx"]);
+  it("renders the home section shell before the footer, without a route loading view", () => {
+    // A screen-tall route fallback exposes the footer at a restored scroll position, then the real home pushes it down.
+    // Keep the configured section shell (and its own skeletons) in the first HTML; navigation feedback lives in the shell.
+    expect(loadingFiles(appRoot)).toEqual([]);
     const home = readdirSync(join(localeRoot, "(site)", "(home)")).sort();
-    expect(home).toEqual(["loading.tsx", "page.tsx"]);
+    expect(home).toEqual(["page.tsx"]);
   });
 
   it("wraps no page in a Suspense boundary of its own in the layouts and the shell (ADR 0048)", () => {

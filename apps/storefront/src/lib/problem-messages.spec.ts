@@ -9,6 +9,7 @@ import {
   fieldErrorMessage,
   problemMessage,
   problemMessageKey,
+  problemMessageValues,
   fieldErrorMessageKey,
   transportErrorMessageKey,
 } from "./problem-messages";
@@ -113,5 +114,52 @@ describe("problem message map", () => {
       vi.unstubAllEnvs();
       warn.mockRestore();
     }
+  });
+});
+
+describe("the order limit of a quantity_limit refusal (ADR 0072)", () => {
+  const refusal = (limit?: number) => ({
+    code: "rule_violation",
+    rule: "quantity_limit",
+    ...(limit === undefined ? {} : { limit }),
+  });
+
+  it("says the limit when the refusal carries it, and keeps the plain rule text without it", () => {
+    expect(problemMessageKey(refusal(3))).toBe("errors.rule.quantityLimitCount");
+    expect(problemMessageValues(refusal(3))).toEqual({ count: 3 });
+    expect(problemMessageKey(refusal())).toBe("errors.rule.quantity_limit");
+    expect(problemMessageValues(refusal())).toBeUndefined();
+  });
+
+  it("ignores a limit that is no usable count", () => {
+    for (const limit of [0, -1, 2.5, Number.NaN]) {
+      expect(problemMessageKey(refusal(limit))).toBe("errors.rule.quantity_limit");
+      expect(problemMessageValues(refusal(limit))).toBeUndefined();
+    }
+  });
+
+  it("reads the limit of the quantity_limit rule only", () => {
+    expect(problemMessageKey({ code: "rule_violation", rule: "too_many_lines", limit: 3 })).toBe(
+      "errors.rule.too_many_lines",
+    );
+    expect(problemMessageValues({ code: "rule_violation", rule: "too_many_lines", limit: 3 })).toBe(
+      undefined,
+    );
+  });
+
+  it("words it in both languages", () => {
+    const en = createTranslator(messagesByLocale.en, "en");
+    const uk = createTranslator(messagesByLocale.uk, "uk");
+    expect(problemMessage(en, refusal(3))).toBe("You can order at most 3 of this item.");
+    expect(problemMessage(uk, refusal(3))).toBe("Можна замовити не більше 3 шт. цього товару.");
+    expect(problemMessage(en, refusal())).toBe(messagesByLocale.en["errors.rule.quantity_limit"]);
+  });
+
+  it("maps the checkout's quantity_limit line code to its own field message", () => {
+    expect(fieldErrorMessageKey("quantity_limit")).toBe("errors.field.quantity_limit");
+    const en = createTranslator(messagesByLocale.en, "en");
+    expect(fieldErrorMessage(en, { path: "lines.0", code: "quantity_limit" })).toBe(
+      "Too many for one order. Lower the quantity in your cart.",
+    );
   });
 });

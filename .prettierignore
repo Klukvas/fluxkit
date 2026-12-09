@@ -5,6 +5,7 @@ dist
 pnpm-lock.yaml
 *.md
 test-results
+apps/storefront/test-results-prod
 playwright-report
 blob-report
 

@@ -52,6 +52,7 @@ export const problemDetails: Shape<ProblemDetails> = {
     constraint: { optional: "string" },
     existingId: { optional: "string" },
     rule: { optional: "string" },
+    limit: { optional: "integer" },
     cart: { optional: cart },
     shipping: { optional: shippingChanged },
     reason: {

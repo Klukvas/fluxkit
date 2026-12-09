@@ -197,6 +197,9 @@ export class VariantsService {
           ...initialStockFlags(await this.products.requiresShipping(tx, product.productTypeId)),
           ...(body.trackInventory === undefined ? {} : { trackInventory: body.trackInventory }),
           ...(body.allowBackorder === undefined ? {} : { allowBackorder: body.allowBackorder }),
+          ...(body.maxOrderQuantity === undefined
+            ? {}
+            : { maxOrderQuantity: body.maxOrderQuantity }),
           attributes,
           position: existing.reduce((highest, row) => Math.max(highest, row.position), -1) + 1,
         });
@@ -262,6 +265,9 @@ export class VariantsService {
           ...(body.position === undefined ? {} : { position: body.position }),
           ...(body.trackInventory === undefined ? {} : { trackInventory: body.trackInventory }),
           ...(body.allowBackorder === undefined ? {} : { allowBackorder: body.allowBackorder }),
+          ...(body.maxOrderQuantity === undefined
+            ? {}
+            : { maxOrderQuantity: body.maxOrderQuantity }),
           ...(body.isDefault === undefined ? {} : { isDefault: body.isDefault }),
         };
 

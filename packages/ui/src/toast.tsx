@@ -136,8 +136,9 @@ export function Toast({
           <p aria-atomic="true">{message}</p>
           {action}
         </div>
+        {/* Quiet dismiss: the recovery action of a toast (Undo) carries the emphasis (colour review C9). */}
         <Button
-          variant="secondary"
+          variant="ghost"
           className="min-h-11 min-w-11"
           aria-label={dismissLabel}
           onClick={onDismiss}

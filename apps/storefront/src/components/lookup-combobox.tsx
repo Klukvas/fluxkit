@@ -142,7 +142,7 @@ export function LookupComboboxView(props: LookupComboboxViewProps) {
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseMove={() => props.onHighlight(index)}
                   onClick={() => props.onChoose(index)}
-                  className="cursor-pointer px-3 py-2 aria-selected:bg-primary aria-selected:text-primary-foreground"
+                  className="flex min-h-11 cursor-pointer items-center px-3 py-2 aria-selected:bg-primary aria-selected:text-primary-foreground"
                 >
                   {option.text}
                 </li>

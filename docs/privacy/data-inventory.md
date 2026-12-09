@@ -174,7 +174,7 @@ Purposes and legal bases are proposals taken from the plan. TODO(fluxkit): legal
 | `stock_movement` | `reason` | free text (F) | D21 | excluded | keep | Append-only inventory journal with admin free text; not data about a shopper. |
 | `stock_movement` | `reference` | pseudonymous (Q) | D21 | excluded | keep | May hold an order number; inventory journal, append-only. |
 | `stock_movement` | `actor_id` | staff (S) | D20 | excluded | set_null | Admin actor id; admin ids are not exported. |
-| `variant` | all 14 columns | none | D24 | not_applicable | not_applicable | |
+| `variant` | all 15 columns | none | D24 | not_applicable | not_applicable | |
 | `variant_option_value` | all 5 columns | none | D24 | not_applicable | not_applicable | |
 
 ## Rows: purpose and retention
