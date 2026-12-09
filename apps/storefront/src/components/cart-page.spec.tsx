@@ -568,7 +568,8 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
           stepMax,
         }),
       );
-    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
+    const increaseDisabled =
+      /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
     expect(stepper(8, 3)).toMatch(increaseDisabled);
     expect(stepper(8, 3)).toMatch(/<input[^>]*max="999"/);
     expect(stepper(30, 999)).not.toMatch(increaseDisabled);
@@ -598,7 +599,8 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
           stepMax: quantityStepperMax(many),
         }),
       );
-    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
+    const increaseDisabled =
+      /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
     expect(stepper(22)).toMatch(increaseDisabled);
     expect(stepper(21)).not.toMatch(increaseDisabled);
   });
