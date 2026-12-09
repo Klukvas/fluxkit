@@ -71,12 +71,13 @@ function OrderSummaryCard({
 }) {
   return (
     <li>
-      <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
+      {/* The whole card opens the order (its number link is stretched over it); the card shows the focus ring. */}
+      <Card className="group relative flex flex-wrap items-center justify-between gap-4 p-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className={textStyles.subsectionTitle}>
             <Link
               href={accountOrderHref(locale, order.number)}
-              className={`underline-offset-4 hover:underline ${focusRing}`}
+              className="underline-offset-4 after:absolute after:inset-0 after:rounded-card group-hover:underline focus-visible:outline-none"
             >
               {t("account.orders.number", { number: order.number })}
             </Link>
