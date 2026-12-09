@@ -19,6 +19,7 @@ import {
 } from "../lib/payment-model";
 import { paymentMethodKey } from "../lib/payment-method-name";
 import type { PayState } from "../lib/payment-store";
+import { optionCard, optionRadio } from "./styles";
 
 /**
  * The payment section of an order page (ADR 0032, plan step 9): the status of the latest attempt in words (never colour
@@ -176,11 +177,16 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
       {chooseProvider ? (
         <fieldset className="flex flex-col gap-2" disabled={busy}>
           <legend className={textStyles.itemTitle}>{t("payment.provider.choose")}</legend>
-          <div className="flex flex-col gap-2" role="radiogroup" aria-required="true">
+          {/* The fieldset and its legend group the radios; no second `radiogroup` inside it (UX plan 2026-12-09, lane D). */}
+          <div className="flex flex-col gap-2">
             {model.providers.map((code) => {
               const id = `order-payment-provider-${code}`;
               return (
-                <label key={code} htmlFor={id} className="flex items-center gap-2 text-foreground">
+                <label
+                  key={code}
+                  htmlFor={id}
+                  className={`${optionCard} min-h-11 items-center text-foreground`}
+                >
                   <input
                     id={id}
                     type="radio"
@@ -188,6 +194,9 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
                     value={code}
                     checked={selectedProvider === code}
                     onChange={() => props.onSelectProvider(code)}
+                    // A choice is required (the group's `aria-required` before lane D).
+                    required
+                    className={optionRadio}
                   />
                   <span>{t(paymentMethodKey(code))}</span>
                 </label>

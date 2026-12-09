@@ -272,7 +272,7 @@ export function CartDrawerView({
                       <Link
                         data-cart-undo-line={line.variantId}
                         href={localizedHref(locale, `/p/${encodeURIComponent(line.productSlug)}`)}
-                        className={`font-semibold hover:underline ${focusRing}`}
+                        className={`inline-flex min-h-6 items-center font-semibold hover:underline ${focusRing}`}
                         onClick={onClose}
                       >
                         {line.title}

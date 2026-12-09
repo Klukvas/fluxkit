@@ -230,6 +230,7 @@ export function FacetedResults({
             >
               <SearchFilters
                 t={t}
+                locale={locale}
                 query={query}
                 facets={facets}
                 price={result.price}

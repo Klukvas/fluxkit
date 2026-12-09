@@ -2,11 +2,15 @@
 
 import { VisuallyHidden } from "@fluxkit/ui";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SearchIcon } from "./icons";
 
 /** Id of the header's search row: the target of the toggle link (and of `:target` without a script). */
 export const SITE_SEARCH_ID = "site-search";
+
+const subscribeHydration = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
 
 /**
  * The header's search below `lg` (review D-04, mobile batch): the row with the box is hidden behind a search icon, so the
@@ -22,6 +26,9 @@ export function HeaderSearchToggle({ label, children }: { label: string; childre
   const opened = useRef(false);
   const pathname = usePathname();
   const shownPath = useRef(pathname);
+  // A link in the server HTML (it works without a script); a button once a script toggles the row (UX plan 2026-12-09, lane
+  // D): a screen reader then names what it does, and Space presses it like a button.
+  const hydrated = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
 
   // A navigation (a search submitted, a suggestion chosen) closes the row.
   useEffect(() => {
@@ -48,9 +55,17 @@ export function HeaderSearchToggle({ label, children }: { label: string; childre
         href={`#${SITE_SEARCH_ID}`}
         aria-controls={SITE_SEARCH_ID}
         aria-expanded={open}
+        role={hydrated ? "button" : undefined}
         className="fk-header-button lg:hidden"
         onClick={(event) => {
           event.preventDefault();
+          setOpen((current) => !current);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== " ") return;
+          event.preventDefault();
+          // Once per press, as a button: a held Space must not flicker the row.
+          if (event.repeat) return;
           setOpen((current) => !current);
         }}
       >

@@ -94,7 +94,8 @@ test("the header is one sticky row; the search opens behind its icon and Escape 
   expect((await box(header)).y).toBe(0);
   await expect(header.getByRole("link", { name: /Кошик/ })).toBeInViewport();
 
-  const toggle = header.getByRole("link", { name: "Пошук", exact: true });
+  // A button once hydrated (a link only without a script, UX plan 2026-12-09 lane D): Space presses it too.
+  const toggle = header.getByRole("button", { name: "Пошук", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -102,6 +103,12 @@ test("the header is one sticky row; the search opens behind its icon and Escape 
   await expect(searchBox).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(searchBox).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(searchBox).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await page.keyboard.press("Escape");
   await expect(toggle).toBeFocused();
   expect(errors.filter((line) => HYDRATION.test(line))).toEqual([]);
 });
@@ -131,7 +138,8 @@ test("the cart drawer closes before the header search row is used", async ({ pag
   await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
-  await page.getByRole("banner").getByRole("link", { name: "Search", exact: true }).click();
+  // The toggle, not the row's submit button of the same name.
+  await page.getByRole("banner").locator('a[href="#site-search"][role="button"]').click();
   const searchBox = page.getByRole("combobox", { name: "Search products" });
   await expect(searchBox).toBeFocused({ timeout: 2000 });
   const hit = await searchBox.evaluate((element) => {
@@ -429,7 +437,6 @@ for (const width of [1024, 1280]) {
       await hydrated(page);
       const header = page.getByRole("banner");
       await expect(header.locator('a[href="#site-search"]')).toBeHidden();
-      await expect(header.getByRole("link", { name: "Search", exact: true })).toHaveCount(0);
       // The whole banner keeps a 64 px budget, minus a filled header.top slot (its items render before the row).
       const aboveRow = await header.evaluate((banner) => {
         const row = banner.querySelector(":scope > .fk-header-row");

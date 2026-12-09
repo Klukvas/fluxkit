@@ -161,6 +161,10 @@ describe("CartDrawerView", () => {
     expect(html).toContain('href="/en/cart"');
     expect(html).toContain('href="/en/checkout"');
     expect(html).toContain("Decrease quantity of Screwdriver");
+    // The title link is a 24 px target, as on the cart page (UX plan 2026-12-09, lane D).
+    expect(html).toMatch(
+      /<a data-cart-undo-line="[^"]+" class="inline-flex min-h-6 items-center [^"]*"[^>]*>Screwdriver</,
+    );
   });
   it("makes View cart secondary while keeping Checkout primary", () => {
     const tree = CartDrawerView(props(ready(cartOf([cartLine("drawer")]))));

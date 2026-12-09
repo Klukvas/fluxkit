@@ -117,7 +117,10 @@ function LegacyProductCard({
           {product.brand.name}
         </Link>
       )}
-      <Heading className={`${textStyles.cardTitle} line-clamp-2`} title={product.title}>
+      <Heading
+        className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+        title={product.title}
+      >
         <Link
           href={href}
           className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none"
@@ -154,7 +157,7 @@ function LegacyProductCard({
       {availability !== null && badgeShown ? (
         <Badge
           variant={availability.variant}
-          className="pointer-events-none absolute top-5 left-5 w-fit shadow-card"
+          className="pointer-events-none absolute top-5 left-5 w-fit whitespace-nowrap shadow-card max-sm:px-1.5 max-sm:text-xs"
         >
           {t(availability.messageKey)}
         </Badge>

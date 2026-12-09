@@ -35,7 +35,10 @@ export function ListCard({ card, headingLevel: Heading, eager, locale, t }: Card
     );
   const availabilityText =
     availability === null ? null : availability.badge ? (
-      <Badge variant={availability.variant} className="w-fit">
+      <Badge
+        variant={availability.variant}
+        className="w-fit whitespace-nowrap max-sm:px-1.5 max-sm:text-xs"
+      >
         {availability.text}
       </Badge>
     ) : (
@@ -62,7 +65,11 @@ export function ListCard({ card, headingLevel: Heading, eager, locale, t }: Card
             {brand}
           </>
         )}
-        <Heading className={`${textStyles.cardTitle} line-clamp-2`} title={card.title}>
+        {/* Three lines on a phone, where similar products differ only at the end of the title (UX plan 2026-12-09, lane D). */}
+        <Heading
+          className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+          title={card.title}
+        >
           <Link
             href={card.href}
             className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none"

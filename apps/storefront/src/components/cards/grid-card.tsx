@@ -70,7 +70,8 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
       // Over the image's corner (after the title in reading order): the text column keeps one shape on every card.
       <Badge
         variant={availability.variant}
-        className="pointer-events-none absolute top-5 left-5 w-fit shadow-card"
+        // One line on a phone card, a little smaller there (UX plan 2026-12-09, lane D).
+        className="pointer-events-none absolute top-5 left-5 w-fit whitespace-nowrap shadow-card max-sm:px-1.5 max-sm:text-xs"
       >
         {availability.text}
       </Badge>
@@ -98,9 +99,13 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
           {card.brand.name}
         </Link>
       )}
-      {/* The full title as a tooltip where two lines cut it (review m5 of PR 217); on the heading, not the link, so the
-          link's name is not repeated as its description. */}
-      <Heading className={`${textStyles.cardTitle} line-clamp-2`} title={card.title}>
+      {/* The full title as a tooltip where the clamp cuts it (review m5 of PR 217); on the heading, not the link, so the
+          link's name is not repeated as its description. Three lines on a phone, where similar products differ only at the
+          end of the title (UX plan 2026-12-09, lane D, Q10). */}
+      <Heading
+        className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+        title={card.title}
+      >
         <Link
           href={card.href}
           className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none"

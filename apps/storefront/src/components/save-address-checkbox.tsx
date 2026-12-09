@@ -1,4 +1,4 @@
-import type { Translator } from "@fluxkit/ui";
+import { Checkbox, type Translator } from "@fluxkit/ui";
 import { useId } from "react";
 import {
   SAVE_ADDRESS_FIELD,
@@ -22,18 +22,15 @@ export function SaveAddressCheckbox({
   const full = context.addressBookFull === true;
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex min-w-0 items-start gap-2 py-2 has-enabled:cursor-pointer">
-        <input
-          type="checkbox"
-          name={SAVE_ADDRESS_FIELD}
-          checked={checked && !full}
-          disabled={full}
-          aria-describedby={full ? hintId : undefined}
-          onChange={(event) => onChange(event.currentTarget.checked)}
-          className="mt-1 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-ring"
-        />
-        <span>{t("savedAddresses.saveAtCheckout")}</span>
-      </label>
+      {/* The shared box, so it wears the `border-input` token (UX plan 2026-12-09, lane D). */}
+      <Checkbox
+        name={SAVE_ADDRESS_FIELD}
+        checked={checked && !full}
+        disabled={full}
+        aria-describedby={full ? hintId : undefined}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+        label={t("savedAddresses.saveAtCheckout")}
+      />
       {full ? (
         <p id={hintId} className="text-sm text-muted-foreground">
           {t("errors.saved_address_limit")}

@@ -171,7 +171,8 @@ test("a mobile search suggestion starts feedback at the bottom of the scrolled s
     await waitForHydration(page);
     await markDocument(page);
     const header = page.getByRole("banner");
-    const toggle = header.getByRole("link", { name: "Search", exact: true });
+    // The toggle (a button once hydrated), not the open row's submit button of the same name.
+    const toggle = header.locator('a[href="#site-search"][role="button"]');
     const bar = pendingBar(page);
     await page.mouse.wheel(0, 1200);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);

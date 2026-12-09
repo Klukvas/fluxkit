@@ -2,6 +2,7 @@ import { Alert, Button, Skeleton, textStyles, type Translator } from "@fluxkit/u
 import type { PaymentMethodsState } from "../lib/payment-methods-store";
 import { codIneligibleHintKey } from "../lib/cash-on-delivery";
 import { paymentMethodKey } from "../lib/payment-method-name";
+import { optionCard, optionCardFrame, optionRadio } from "./styles";
 
 export const PAYMENT_METHOD_ERROR_ID = "checkout-payment-error";
 
@@ -33,8 +34,16 @@ export function PaymentMethodRadios({
       {codes.map((code) => {
         const note = notes[code];
         const noteId = `${name}-${code}-note`;
+        // The card holds the note too, so the chosen method's card frames its note (UX plan 2026-12-09, lane D, Q16).
         const radio = (
-          <label key={code} className="flex min-h-11 items-center gap-2 text-foreground">
+          <label
+            key={code}
+            className={
+              note === undefined
+                ? `${optionCard} min-h-11 items-center text-foreground`
+                : "flex cursor-pointer items-center gap-3 text-foreground"
+            }
+          >
             <input
               type="radio"
               name={name}
@@ -43,6 +52,7 @@ export function PaymentMethodRadios({
               required
               onChange={() => onSelect(code)}
               {...(note === undefined ? {} : { "aria-describedby": noteId })}
+              className={optionRadio}
             />
             <span>{t(paymentMethodKey(code))}</span>
           </label>
@@ -51,9 +61,10 @@ export function PaymentMethodRadios({
         return note === undefined ? (
           radio
         ) : (
-          <div key={code} className="flex flex-col">
+          // Only the label row selects (the note stays out of the radio's name), so the frame has no pointer of its own.
+          <div key={code} className={`${optionCardFrame} min-h-11 flex-col`}>
             {radio}
-            <span id={noteId} className="ps-6 text-sm text-muted-foreground">
+            <span id={noteId} className="ps-8 text-sm text-muted-foreground">
               {note}
             </span>
           </div>

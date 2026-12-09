@@ -54,6 +54,9 @@ it("renders a closed native dialog with a named close button and no extra headin
       </SignInModalView>,
     );
     expect(html).toContain('<dialog aria-labelledby="form-title"');
+    // An overlay's shadow, as the other dialogs have (UX plan 2026-12-09, lane D).
+    expect(html).toMatch(/<dialog[^>]*class="[^"]*\bshadow-overlay\b/);
+    expect(html).not.toMatch(/<dialog[^>]*class="[^"]*\bshadow-card\b/);
     expect(html).toContain('<h1 id="form-title">');
     expect(html.match(/<h[12]\b/g)).toHaveLength(1);
     expect(html).toMatch(/<dialog[^>]*><button type="button" aria-label="[^"]+"[^>]*><span/);

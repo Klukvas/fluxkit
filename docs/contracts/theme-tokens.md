@@ -313,7 +313,8 @@ The test parses `tokens.css` and the overrides files into their blocks (`package
 **Three different "accent"s (2026-11-08):** the banner tone NAME `accent` (stored by the API in `banner.tone`, kept for compatibility),
 the colour TOKEN `--fk-color-accent` that tone uses (`bg-accent text-accent-foreground`; before 2026-11-08 the tone used the primary
 classes, with the same pixels), and Tailwind's own `accent-*` utilities, which set the CSS `accent-color` of checkboxes and radios
-(`accent-primary` in `Checkbox` stays as it is). A fork sets the accent pair in all three theme blocks; the pairs above must pass.
+(the admin's radios use `accent-primary`; since 2026-12-09 `Checkbox` and the storefront's option radios are drawn instead, with
+`border-input`, `primary` and `primary-foreground`, as Chromium ignores a native box's border colour). A fork sets the accent pair in all three theme blocks; the pairs above must pass.
 
 The scrim is checked separately on the same EFFECTIVE values (including overrides) in light, dark, both system device states and the admin: composite `--fk-color-scrim` over `background` and `foreground` with browser-style sRGB alpha blending before computing luminance. Neither surface may become lighter, and the lighter surface must retain 15–35% of its original luminance. Scrim is an overlay, not a text/background contrast pair.
 
