@@ -377,6 +377,8 @@ function unknownSpacingClasses(
     // Numeric steps, `px`, arbitrary `[...]` and custom-property `(...)` values are not named steps (arbitrary ones have their own rule).
     if (!/^[a-z]/.test(suffix) || suffix === "px") return false;
     if (isMargin && suffix === "auto") return false;
+    // `space-x-reverse` flips the order of the spacing, it is not a step.
+    if (prefix.startsWith("space") && suffix === "reverse") return false;
     return !names.has(suffix);
   });
 }
@@ -400,7 +402,7 @@ describe("design guard, named spacing steps", () => {
     ]);
     expect(
       unknownSpacingClasses(
-        `"py-8 mx-auto -mt-6 p-px gap-x-6 gap-4 space-y-2 md:ps-0.5 me-1.5 p-[13px] m-(--gap) pe-4 ms-auto -space-x-2"`,
+        `"py-8 mx-auto -mt-6 p-px gap-x-6 gap-4 space-y-2 md:ps-0.5 me-1.5 p-[13px] m-(--gap) pe-4 ms-auto -space-x-2 space-x-reverse md:space-y-reverse"`,
       ),
     ).toEqual([]);
     expect(unknownSpacingClasses(`.fk-x {\n  @apply flex py-xl px-4;\n}`)).toEqual(["py-xl"]);

@@ -95,8 +95,9 @@ function useLoadingRevealed(): boolean {
 
 /**
  * Loading state of an order page (guest and account), shaped like `OrderDetailsView`: the step line, the heading, the facts
- * list, the guest page's save-link callout and the payment block, on the same `gap-6` column, so the order replaces it
- * without moving the page. The placeholders are hidden, not absent, until the reveal delay: their boxes keep the height.
+ * list, the guest page's save-link callout and the payment block, on the same `gap-6` column, so the order replaces it with
+ * little movement (the callout and payment heights are typical sizes, not measured). The placeholders are hidden, not
+ * absent, until the reveal delay: their boxes keep the height.
  */
 export function OrderLoadingView({
   t,
