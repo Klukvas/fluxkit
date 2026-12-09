@@ -1,5 +1,6 @@
 # Changelog
 
+- Storefront: the quantity field (`QuantityInput`, product page and cart page) can be emptied while typing: select-all and typing 3 gives 3 (it gave 13, and the cart autosaved it). An empty field commits nothing and goes back to the last number when left; focus selects the number. Step buttons at a bound (also the drawer's) are `aria-disabled` and keep the keyboard focus instead of dropping it to the page.
 - Cart API: a short line's `maxQuantity` is never above the variant's order limit (the lower of the orderable count and `maxOrderQuantity`, ADR 0072); the limit alone never sets `insufficientStock`. A shop with limits discloses at most the limit.
 - Storefront: per-variant order limit (ADR 0072). The product page shows "At most N per order." under the stepper and stops it at the limit; a cart line above a lowered limit says so, its stepper stops at the limit, and it blocks the checkout link and is listed above the checkout form like a short line until it is lowered; refusals name the limit.
 - Admin: the variant edit and create forms gain "Maximum per order" / "Максимум в одному замовленні" (ADR 0072): a whole number from 1 to 999, empty for no own limit; emptying it on edit clears the limit. The Help article on creating products describes it.

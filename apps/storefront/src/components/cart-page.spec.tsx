@@ -336,7 +336,10 @@ describe("CartPageView: lines and notices", () => {
   it("disables the controls of a line while its write is in flight", () => {
     const busy = view(ready(cartOf([cartLine("a", { title: "§a" })]), { busy: ["a"] }));
     expect(busy).toContain('aria-busy="true"');
-    expect(busy.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(3);
+    // The field is disabled; the step buttons are `aria-disabled` so a press keeps the focus (review Q8a).
+    expect(busy).toMatch(/<input[^>]*type="number"[^>]*disabled=""/);
+    expect(busy).toMatch(/<button[^>]*aria-label="§cart\.line\.decrease"[^>]*aria-disabled="true"/);
+    expect(busy).toMatch(/<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/);
     const idle = view(ready(cartOf([cartLine("a", { title: "§a" })])));
     expect(idle).not.toContain('aria-busy="true"');
   });
@@ -565,7 +568,7 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
           stepMax,
         }),
       );
-    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*disabled=""/;
+    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
     expect(stepper(8, 3)).toMatch(increaseDisabled);
     expect(stepper(8, 3)).toMatch(/<input[^>]*max="999"/);
     expect(stepper(30, 999)).not.toMatch(increaseDisabled);
@@ -595,7 +598,7 @@ describe("CartPageView: stock hints of the API (insufficientStock, maxQuantity; 
           stepMax: quantityStepperMax(many),
         }),
       );
-    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*disabled=""/;
+    const increaseDisabled = /<button[^>]*aria-label="§cart\.line\.increase"[^>]*aria-disabled="true"/;
     expect(stepper(22)).toMatch(increaseDisabled);
     expect(stepper(21)).not.toMatch(increaseDisabled);
   });
