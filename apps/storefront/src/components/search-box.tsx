@@ -158,7 +158,10 @@ export function SearchBoxView(props: SearchBoxViewProps) {
         </div>
         <LiveRegion visuallyHidden>{searchBoxAnnouncement(t, props)}</LiveRegion>
       </div>
-      <Button type="submit">{t("searchBox.submit")}</Button>
+      {/* Outlined: in the header the search is not the page's action (colour review C7). */}
+      <Button type="submit" variant="secondary">
+        {t("searchBox.submit")}
+      </Button>
     </form>
   );
 }

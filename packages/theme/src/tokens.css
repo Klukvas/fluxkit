@@ -28,7 +28,12 @@
    */
   --fk-color-accent: #b17b15;
   --fk-color-accent-foreground: #2b1a12;
-  --fk-color-danger: #b83224;
+  /*
+   * Oxblood, not tomato (colour review C4, owner decision 2026-12-09): an error no longer reads as the red brand action and
+   * stays apart from `warning` for deuteranopes. The dark/system blocks use rose #ff8fa3 and a deeper amber warning #f5b041,
+   * so a caution notice no longer equals the butter accent.
+   */
+  --fk-color-danger: #8d1925;
   --fk-color-danger-foreground: #ffffff;
   --fk-color-success: #326b44;
   --fk-color-warning: #925d0d;
@@ -104,10 +109,10 @@
   --fk-color-primary-foreground: #2b1a12;
   --fk-color-accent: #ffd166;
   --fk-color-accent-foreground: #2b1a12;
-  --fk-color-danger: #ff9380;
+  --fk-color-danger: #ff8fa3;
   --fk-color-danger-foreground: #2b1a12;
   --fk-color-success: #9be3c0;
-  --fk-color-warning: #ffd166;
+  --fk-color-warning: #f5b041;
   --fk-color-ring: #ff7959;
   --fk-color-scrim: #09050380;
   --fk-shadow-card: 3px 3px 0 0 #090503;
@@ -132,10 +137,10 @@
     --fk-color-primary-foreground: #2b1a12;
     --fk-color-accent: #ffd166;
     --fk-color-accent-foreground: #2b1a12;
-    --fk-color-danger: #ff9380;
+    --fk-color-danger: #ff8fa3;
     --fk-color-danger-foreground: #2b1a12;
     --fk-color-success: #9be3c0;
-    --fk-color-warning: #ffd166;
+    --fk-color-warning: #f5b041;
     --fk-color-ring: #ff7959;
     --fk-color-scrim: #09050380;
     --fk-shadow-card: 3px 3px 0 0 #090503;

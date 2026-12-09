@@ -3143,5 +3143,147 @@
     "selector": "page.body",
     "property": "screenshot",
     "reason": "per-variant order limit PR 1 (plan 2026-12-08-variant-max-order-quantity, ADR 0072): the test fixture gains a ninth product, demo-chisel (the e2e product with an order limit of 3), which is the newest, so it joins the home \"new arrivals\" row and the catalog grid and changes which cards show and the page height; only a whole-page mask can declare that. No style changes: the computed styles still guard these pages. Re-baseline after merge."
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "catalog",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "checkout",
+    "selector": "form.tel",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "en-catalog",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "search",
+    "selector": "filter.price-max",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B1, colour review C8: placeholders are muted-foreground (an AA pair) instead of the browser default (text at 50 %); in light they are darker, in dark and system-dark lighter (header search, form fields, the checkout phone, the upper price box), nothing else in the frame changes"
+  },
+  {
+    "page": "catalog",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog-390",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "catalog-390",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home-390",
+    "theme": "dark",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "home-390",
+    "theme": "light",
+    "selector": "card.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C4 (owner decision): template danger is oxblood #8d1925 in light and rose #ff8fa3 in dark, so the discount badge follows"
+  },
+  {
+    "page": "legal-privacy",
+    "theme": "dark",
+    "selector": "feedback.status",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "product",
+    "theme": "dark",
+    "selector": "product.badge",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action), so it is an outlined button instead of the orange fill"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group-2",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "cart",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "checkout",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action); its outlined box is a few pixels wider than the old fill, so the field and the gap beside it move"
   }
 ]

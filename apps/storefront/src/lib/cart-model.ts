@@ -106,6 +106,18 @@ export function lineQuantityProblem(line: CartLine): LineQuantityProblem | null 
   return hint === null ? null : { kind: "stock", hint };
 }
 
+/**
+ * The order limit a line's stepper has reached (review Q5): at `quantity === maxOrderQuantity` its "+" stops, and the line
+ * says why ("At most N per order") instead of leaving a dead button. `quantity` is what the stepper shows (the draft while
+ * one exists). `null` without a limit, below it, on a line that cannot change its quantity, and while the line already
+ * shows a quantity problem (`lineQuantityProblem`), whose text is then the whole story.
+ */
+export function lineLimitHint(line: CartLine, quantity: number): number | null {
+  const limit = line.maxOrderQuantity;
+  if (limit === null || quantity !== limit || !lineFlags(line).canEditQuantity) return null;
+  return lineQuantityProblem(line) === null ? limit : null;
+}
+
 /** The text of a line's quantity problem (the cart line and the checkout's list say the same). */
 export function quantityProblemText(t: Translator, problem: LineQuantityProblem): string {
   return problem.kind === "limit"
@@ -226,6 +238,30 @@ export function focusCartHeading(
   removedHere: boolean,
 ): boolean {
   return removedHere && before !== null && before > 0 && after === 0 && focusLost;
+}
+
+/**
+ * The line whose title takes the focus after a removal pressed here left other lines (review Q8b; the last line's removal
+ * focuses the heading, `focusCartHeading`): the first line after the removed one that is still there, else the nearest
+ * one before it. `before` and `after` are the variant ids of the lines in cart order; `null` when no line remains or the
+ * removed line was not in `before`.
+ */
+export function lineToFocusAfterRemoval(
+  before: readonly string[],
+  after: readonly string[],
+  removed: string,
+): string | null {
+  const index = before.indexOf(removed);
+  if (index === -1) return null;
+  const remaining = new Set(after);
+  const next = before.slice(index + 1).find((variantId) => remaining.has(variantId));
+  if (next !== undefined) return next;
+  return before.slice(0, index).findLast((variantId) => remaining.has(variantId)) ?? null;
+}
+
+/** The id of a cart line's element in the drawer: its "Go to the first" button scrolls to it (review Q15). */
+export function drawerLineAnchor(variantId: string): string {
+  return `drawer-line-${variantId}`;
 }
 
 /** A whole-cart write (acknowledge, clear) is in flight. */
