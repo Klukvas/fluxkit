@@ -4,9 +4,11 @@ import type { Customer } from "@fluxkit/api-client";
 import { Alert, Button, textStyles, type Locale, type Translator } from "@fluxkit/ui";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { checkoutConfig } from "../config/checkout";
 import { failureText, type Failure } from "../lib/failure";
 import { formatDate } from "../lib/date";
 import { localizedHref } from "../lib/locale-path";
+import { storedPhoneDisplay } from "../lib/phone";
 import { AccountGate } from "./account-gate";
 import { VerifyEmailNotice } from "./account-verify-notice";
 import { useI18n } from "./i18n-provider";
@@ -62,7 +64,11 @@ export function AccountOverviewView({
         </div>
         <div className="flex flex-wrap gap-x-6">
           <dt className="w-40 text-muted-foreground">{t("account.field.phone")}</dt>
-          <dd className="min-w-0">{customer.phone ?? t("account.overview.noPhone")}</dd>
+          <dd className="min-w-0">
+            {customer.phone == null
+              ? t("account.overview.noPhone")
+              : storedPhoneDisplay(customer.phone, checkoutConfig.phoneDefaultCountry)}
+          </dd>
         </div>
         <div className="flex flex-wrap gap-x-6">
           <dt className="w-40 text-muted-foreground">{t("account.overview.since")}</dt>
