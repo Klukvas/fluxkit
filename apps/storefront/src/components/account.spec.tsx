@@ -10,7 +10,7 @@ import { messagesByLocale } from "../messages";
 import { pickClientMessages } from "../lib/client-messages";
 import { currentAccountLink } from "../layout/navigation";
 import { AccountGateView } from "./account-gate";
-import { AccountNavView } from "./account-nav";
+import { AccountNavView, centredScrollLeft } from "./account-nav";
 import { AccountOverviewView } from "./account-overview";
 import {
   AlreadySignedInView,
@@ -176,6 +176,8 @@ describe("LoginFormView", () => {
     const email = inputOf(html, "login-email");
     expect(email).toContain('type="email"');
     expect(email).toContain('autoComplete="email"');
+    expect(email).toContain('autoCapitalize="off"');
+    expect(email).toContain('spellCheck="false"');
     expect(email).toContain("required");
     const password = inputOf(html, "login-password");
     expect(password).toContain('type="password"');
@@ -357,6 +359,7 @@ describe("ProfileFormView and PasswordFormView", () => {
     const html = renderToStaticMarkup(
       <PasswordFormView
         {...formBase}
+        email="shopper@example.com"
         values={{ currentPassword: "", newPassword: "" }}
         onValueChange={vi.fn()}
       />,
@@ -369,6 +372,13 @@ describe("ProfileFormView and PasswordFormView", () => {
     expect(next).toContain('type="password"');
     expect(next).toContain('aria-describedby="password-new-hint"');
     expect(html).toContain("§account.password.rules");
+    // The hidden username lets password managers update the saved login (UI audit 2026-12-09, Q19).
+    const username = html.match(/<input[^>]*name="username"[^>]*>/)?.[0] ?? "";
+    expect(username).toContain('autoComplete="username"');
+    expect(username).toContain('value="shopper@example.com"');
+    expect(username).toContain('tabindex="-1"');
+    expect(username).toContain('class="sr-only"');
+    expect(html.indexOf('name="username"')).toBeLessThan(html.indexOf('id="password-new"'));
   });
 
   it("map the API's wrong-current-password error to the current password field", () => {
@@ -378,6 +388,7 @@ describe("ProfileFormView and PasswordFormView", () => {
     const html = renderToStaticMarkup(
       <PasswordFormView
         {...formBase}
+        email="shopper@example.com"
         failure={failure}
         values={{ currentPassword: "", newPassword: "" }}
         onValueChange={vi.fn()}
@@ -558,7 +569,7 @@ describe("account views: language and text", () => {
   const createdAt = "2026-10-01T10:00:00.000Z";
   const signedIn = {
     status: "signedIn",
-    customer: customer({ firstName: "§n", lastName: "§l", email: "§e", phone: "§p" }),
+    customer: customer({ firstName: "§n", lastName: "§l", email: "§e", phone: "+380501234567" }),
   } as const;
   const views = (translator: typeof t, locale: "uk" | "en") => ({
     login: <LoginFormView {...loginProps({ t: translator })} />,
@@ -581,6 +592,7 @@ describe("account views: language and text", () => {
     password: (
       <PasswordFormView
         {...formBase}
+        email="shopper@example.com"
         t={translator}
         saved
         values={{ currentPassword: "", newPassword: "" }}
@@ -606,7 +618,10 @@ describe("account views: language and text", () => {
   it("has no hardcoded text and no untranslated label", () => {
     for (const [name, element] of Object.entries(views(t, "uk"))) {
       // The member-since date is formatted data, like a price.
-      const html = renderToStaticMarkup(element).replaceAll(formatDate(createdAt, "uk"), "");
+      // Dates and the stored phone (formatted as the checkout shows it) are data, not wording.
+      const html = renderToStaticMarkup(element)
+        .replaceAll(formatDate(createdAt, "uk"), "")
+        .replaceAll("+380 (50) 123-45-67", "");
       // Calling codes are formatted phone data, like dates and prices.
       expect(
         leftoverText(
@@ -640,6 +655,21 @@ describe("account views: language and text", () => {
 });
 
 describe("account menu of the account pages (side menu on desktop, tabs on a phone)", () => {
+  it("scrolls the phone tab row so the current tab is centred, within the row's scroll range", () => {
+    // A 375 px row with 718 px of tabs: "Мої адреси" starts at 377 px (measured, UI audit 2026-12-09 Q9).
+    expect(
+      centredScrollLeft({ rowWidth: 375, contentWidth: 718, itemLeft: 377, itemWidth: 121 }),
+    ).toBe(250);
+    // The last tab cannot scroll past the end of the row.
+    expect(
+      centredScrollLeft({ rowWidth: 375, contentWidth: 718, itemLeft: 600, itemWidth: 118 }),
+    ).toBe(343);
+    // The first tab never gives a negative offset.
+    expect(
+      centredScrollLeft({ rowWidth: 375, contentWidth: 718, itemLeft: 16, itemWidth: 110 }),
+    ).toBe(0);
+  });
+
   it("lists the account sections as links in a labelled nav and marks the current one", () => {
     const html = renderToStaticMarkup(
       <AccountNavView t={t} locale="uk" current={currentAccountLink("/account/orders/AB-12")} />,
