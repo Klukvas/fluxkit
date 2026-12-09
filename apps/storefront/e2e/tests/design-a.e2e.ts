@@ -320,7 +320,9 @@ async function resolvedColor(page: Page, token: string): Promise<string> {
   }, token);
 }
 
-test("the chosen option keeps its primary border under the mouse (review m1)", async ({ page }) => {
+test("the chosen option keeps its ink border under the mouse (review m1; ink since colour review C7)", async ({
+  page,
+}) => {
   await page.goto("/en/p/demo-t-shirt?opt.color=black&opt.size=m");
   await waitForHydration(page);
   const chosen = page
@@ -331,10 +333,10 @@ test("the chosen option keeps its primary border under the mouse (review m1)", a
     .getByText("S", { exact: true });
   const border = (locator: Locator) =>
     locator.evaluate((element) => getComputedStyle(element).borderTopColor);
-  const primary = await resolvedColor(page, "--fk-color-primary");
+  const ink = await resolvedColor(page, "--fk-color-foreground");
   const input = await resolvedColor(page, "--fk-color-border-input");
   await chosen.hover();
-  expect(await border(chosen)).toBe(primary);
+  expect(await border(chosen)).toBe(ink);
   // An unchosen value still answers the mouse.
   await other.hover();
   expect(await border(other)).toBe(input);

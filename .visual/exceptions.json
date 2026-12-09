@@ -3249,5 +3249,41 @@
     "selector": "product.badge",
     "property": "*",
     "reason": "storefront UX plan 2026-12-09 lane B3, colour review C10: the dark warning is amber #f5b041 instead of the accent's butter #ffd166, so warning badges and notices follow"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "*",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action), so it is an outlined button instead of the orange fill"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "product",
+    "selector": "product.option-group-2",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: selection is ink, so the chosen option chip is an ink fill instead of orange; the option chips' computed styles are not recorded, the e2e design-a check pins the ink border"
+  },
+  {
+    "page": "cart",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "checkout",
+    "selector": "funnel.steps",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the current checkout step is an ink fill and a done step shows a check instead of its number"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "screenshot",
+    "reason": "storefront UX plan 2026-12-09 lane B2, colour review C7: the header search submit is secondary (search is navigation, not the page's main action); its outlined box is a few pixels wider than the old fill, so the field and the gap beside it move"
   }
 ]
