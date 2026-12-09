@@ -37,6 +37,8 @@
   "cart.stock.short": "Not enough stock. Reduce the quantity or remove the item.",
   "cart.stock.none": "Out of stock. Remove the item to place the order.",
   "cart.limit.exceeded": "At most {count} per order. Lower the quantity to {count}.",
+  "cart.limit.badge": "Over the order limit",
+  "cart.limit.hint": "At most {count} per order.",
   "cart.notice.outOfRange": "Amount too large",
   "cart.notice.outOfRange.hint": "Lower the quantity or remove the item.",
   "cart.freeShipping.remaining": "{amount} more for free delivery",
