@@ -1332,6 +1332,7 @@ describe("store API (public, real app, real Postgres)", () => {
             attributes: { [attributeCode("weight")]: { value: 180, unit: "g" } },
             price: { amount: 1200, currency: "UAH", compareAtAmount: null },
             availability: "in_stock",
+            maxOrderQuantity: null,
           },
           {
             id: expect.stringMatching(UUID),
@@ -1343,6 +1344,7 @@ describe("store API (public, real app, real Postgres)", () => {
             attributes: { [attributeCode("weight")]: { value: 181, unit: "g" } },
             price: { amount: 1500, currency: "UAH", compareAtAmount: 1800 },
             availability: "in_stock",
+            maxOrderQuantity: null,
           },
           {
             id: expect.stringMatching(UUID),
@@ -1354,6 +1356,7 @@ describe("store API (public, real app, real Postgres)", () => {
             attributes: { [attributeCode("weight")]: { value: 182, unit: "g" } },
             price: { amount: 1000, currency: "UAH", compareAtAmount: null },
             availability: "in_stock",
+            maxOrderQuantity: null,
           },
         ],
         media: [
@@ -1426,6 +1429,7 @@ describe("store API (public, real app, real Postgres)", () => {
           attributes: {},
           price: { amount: 1000, currency: "UAH", compareAtAmount: null },
           availability: "in_stock",
+          maxOrderQuantity: null,
         },
       ]);
     });
@@ -2191,7 +2195,15 @@ describe("store API (public, real app, real Postgres)", () => {
         expect(Object.keys(product.price).sort()).toEqual(["currency", "from", "to"]);
         for (const entry of product.variants) {
           expect(Object.keys(entry).sort()).toEqual(
-            ["attributes", "availability", "id", "optionValues", "price", "sku"].sort(),
+            [
+              "attributes",
+              "availability",
+              "id",
+              "maxOrderQuantity",
+              "optionValues",
+              "price",
+              "sku",
+            ].sort(),
           );
           expect(Object.keys(entry.price).sort()).toEqual([
             "amount",

@@ -372,6 +372,7 @@ describe("admin products API (real app, real Postgres)", () => {
             isActive: true,
             trackInventory: true,
             allowBackorder: false,
+            maxOrderQuantity: null,
             attributes: {},
             position: 0,
             optionValues: [],

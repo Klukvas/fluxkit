@@ -18,8 +18,8 @@ Every route is public (no login needed), sends `Cache-Control: no-store` (errors
 | Endpoint | Purpose | Request | Response | Errors |
 |---|---|---|---|---|
 | `GET /store/cart` | The cart, repriced with the current catalog | `?locale` | `200` cart (the empty cart when there is none; a line that no longer fits the money limit is marked, see Amounts) | `400` locale or an unknown query field; `409` only when the SUBTOTAL does not fit (see Amounts) |
-| `POST /store/cart/items` | Add a variant, or add to the quantity of its line (a new line goes last); creates the cart and the cookie on the first write | `{variantId, quantity}` (strict). `variantId` is a variant id (a product id is `404`), `quantity` a whole number from 1 to 999 | `200` cart | `400` structure, `unknown_field`, or `errors[0] = {path: "quantity", code: "invalid_quantity"}` for 0, negatives, fractions and anything that is not a JSON number (a missing `quantity` is `required`); `404` unknown variant; `409 rule_violation` with `rule` `variant_not_sellable`, `quantity_limit` (line would exceed 999, also for a first add of 1000), `too_many_lines`, or an amount rule; `429` |
-| `PATCH /store/cart/items/{variantId}` | Set the quantity of a line (1 to 999) | `{quantity}` (strict) | `200` cart | `400` as above; `404` the cart has no such line (also: no cart, malformed id); `409 quantity_limit`; `429` |
+| `POST /store/cart/items` | Add a variant, or add to the quantity of its line (a new line goes last); creates the cart and the cookie on the first write | `{variantId, quantity}` (strict). `variantId` is a variant id (a product id is `404`), `quantity` a whole number from 1 to 999 | `200` cart | `400` structure, `unknown_field`, or `errors[0] = {path: "quantity", code: "invalid_quantity"}` for 0, negatives, fractions and anything that is not a JSON number (a missing `quantity` is `required`); `404` unknown variant; `409 rule_violation` with `rule` `variant_not_sellable`, `quantity_limit` (line would exceed the variant's `maxOrderQuantity`, or 999 without one, also for a first add above it; see "Per-variant order limit"), `too_many_lines`, or an amount rule; `429` |
+| `PATCH /store/cart/items/{variantId}` | Set the quantity of a line (1 to 999) | `{quantity}` (strict) | `200` cart | `400` as above; `404` the cart has no such line (also: no cart, malformed id); `409 quantity_limit` (above the variant's limit or 999); `429` |
 | `DELETE /store/cart/items/{variantId}` | Remove a line (the cart stays, possibly empty) | none | `200` cart | `404` no such line; `409` unpriceable (see Amounts); `429` |
 | `DELETE /store/cart` | Delete the whole cart (row and lines) and clear the cookie; the next add starts a new cart. Creates nothing | none | `204` | `429` |
 | `POST /store/cart/acknowledge` | Accept the current prices: each available line takes its current unit price as the price the shopper has seen, which ends its `price_changed` notice. Unavailable lines are unchanged | none | `200` cart (the empty cart when there is none) | `409` unpriceable (see Amounts); `429` |
@@ -41,7 +41,8 @@ A write is one transaction that locks the cart row first, so parallel writes of 
     availability: "in_stock" | "low_stock" | "out_of_stock",
     insufficientStock: boolean, maxQuantity: integer | null,
     notices: [{code: "price_changed", previousAmount: {amount, currency}} | {code: "unavailable"} | {code: "line_total_out_of_range"} | {code: "out_of_stock"}],
-    discountAmount: {amount, currency} | null, paidLineTotal: {amount, currency} | null
+    discountAmount: {amount, currency} | null, paidLineTotal: {amount, currency} | null,
+    maxOrderQuantity: integer | null
   }],
   subtotal: {amount, currency}, total: {amount, currency},
   itemCount, purchasable, requiresShipping,
@@ -80,6 +81,13 @@ One discount code per cart, owned by a feature (its `source`); stored on the car
 ## Limits (core constants, not contract)
 
 At most 100 lines per cart (the 101st different variant is `409 too_many_lines`; an existing line can still grow), 1 to 999 units per line (going above 999 is `409 quantity_limit` and is never capped silently: the shopper typed the number; only the merge at sign-in caps), one line per variant. Bad quantities are `400 invalid_quantity` and are judged by the core cart rules, not by this layer.
+
+### Per-variant order limit (ADR 0072)
+
+- A variant may have its own `maxOrderQuantity` (1 to 999, set in the admin; `null` = none, then 999 applies). Every cart line shows it (additive, 2026-12-08; public shop policy). A line is over its limit exactly when `quantity > maxOrderQuantity`.
+- `POST /store/cart/items` and `PATCH /store/cart/items/{variantId}` refuse a quantity above the effective limit with `409 rule_violation`, `rule: "quantity_limit"` and the additive member `limit` (the effective limit: the variant's, or 999). `detail`: "This variant allows at most N units per order." with a variant limit, unchanged "A cart line holds at most 999 units." without one. Never capped silently.
+- A limit lowered in the admin changes no stored line: the line keeps its quantity, `purchasable` keeps its meaning, the checkout refuses the line (`quantity_limit`, `docs/api/orders.md`) until the shopper lowers it. An add to such a line is refused; a `PATCH` to any quantity up to the limit works. `POST /store/cart/acknowledge` does not judge the limit, so acknowledging a price change on an over-limit line works.
+- The merge at sign-in caps a line both carts hold at the variant's limit (`docs/api/customers.md`).
 
 ## Amounts that do not fit (decision)
 

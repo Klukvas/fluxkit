@@ -25,11 +25,21 @@ describe("guest order compatibility migration 0035 (real Postgres)", () => {
   it("runs up/down/up/down, restoring the guest owner and keeping the token", async () => {
     await ensureMigrated([], { reset: true });
     const journal = await readJournal(migrationsFolder);
-    expect(journal.at(-1)?.tag).toBe(tag);
-    expect(journal.at(-2)?.tag).toBe("0034_customer_address");
+    expect(journal.at(-1)?.tag).toBe("0036_variant_max_order_quantity");
+    expect(journal.at(-2)?.tag).toBe(tag);
+    expect(journal.at(-3)?.tag).toBe("0034_customer_address");
     const times = journal.map(({ when }) => when);
-    const previous = times.slice(0, -1);
+    const previous = times.slice(0, -2);
     const down = await readFile(`${migrationsFolder}/${tag}.down.sql`, "utf8");
+    const variantLimitDown = await readFile(
+      `${migrationsFolder}/0036_variant_max_order_quantity.down.sql`,
+      "utf8",
+    );
+    // 0036 is newer: its journal row would stop the migrator from re-applying 0035.
+    const rollBack = async (): Promise<void> => {
+      await pool.query(variantLimitDown);
+      await pool.query(down);
+    };
     const applied = () => appliedTimestamps(pool, CORE_MIGRATIONS_TABLE);
     const email = "guest-order-migration@example.test";
     const tokenHash = createHash("sha256").update(randomUUID()).digest("hex");
@@ -41,7 +51,7 @@ describe("guest order compatibility migration 0035 (real Postgres)", () => {
     };
     const attachedAt = new Date("2031-02-01T10:00:00Z");
 
-    await pool.query(down);
+    await rollBack();
     expect(await applied()).toEqual(previous);
     const customerId = await insertCustomerRow(pool, email);
     const savedAddress = (
@@ -148,7 +158,7 @@ describe("guest order compatibility migration 0035 (real Postgres)", () => {
         customer_attached_at: attachedAt,
       });
 
-      await pool.query(down);
+      await rollBack();
       expect(await applied()).toEqual(previous);
       expect(await order()).toEqual(original);
       expect(

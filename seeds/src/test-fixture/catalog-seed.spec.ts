@@ -1,5 +1,6 @@
 import {
   MAX_AMOUNT,
+  MAX_LINE_QUANTITY,
   MAX_ON_HAND,
   checkBannerContent,
   checkBannerImageLocales,
@@ -279,6 +280,22 @@ describe("catalog seed data", () => {
             expect(variant.stock, where).toBeLessThanOrEqual(MAX_ON_HAND);
           }
         }
+      }
+    });
+
+    // ADR 0072: exactly one variant has its own order limit, a whole number from 1 to MAX_LINE_QUANTITY below its stock.
+    it("gives one tracked variant an order limit below its stock", () => {
+      const limited = products.flatMap((product) =>
+        product.variants
+          .filter((variant) => variant.maxOrderQuantity !== undefined)
+          .map((variant) => ({ product, variant })),
+      );
+      expect(limited.map(({ product }) => product.slug)).toEqual(["demo-chisel"]);
+      for (const { variant } of limited) {
+        expect(Number.isInteger(variant.maxOrderQuantity)).toBe(true);
+        expect(variant.maxOrderQuantity).toBeGreaterThanOrEqual(1);
+        expect(variant.maxOrderQuantity).toBeLessThanOrEqual(MAX_LINE_QUANTITY);
+        expect(variant.maxOrderQuantity).toBeLessThan(variant.stock ?? 0);
       }
     });
 

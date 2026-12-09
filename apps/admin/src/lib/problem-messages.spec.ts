@@ -121,6 +121,8 @@ const NOT_ERROR_CODES = new Set([
   "cod_profile_missing",
   "no_shipping_method",
   "shipping_not_cod",
+  // Store cart and checkout only (ADR 0072, docs/api/orders.md step 3a): no admin operation receives this rule or field code.
+  "quantity_limit",
 ]);
 
 function documentedWords(): Set<string> {

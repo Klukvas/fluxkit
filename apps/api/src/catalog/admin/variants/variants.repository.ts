@@ -29,6 +29,7 @@ export type VariantChanges = Partial<
     | "position"
     | "trackInventory"
     | "allowBackorder"
+    | "maxOrderQuantity"
   >
 >;
 export type NewVariantOptionValue = typeof variantOptionValue.$inferInsert;

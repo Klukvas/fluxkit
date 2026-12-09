@@ -38,6 +38,7 @@ export const variant: Shape<AdminVariant> = {
     isActive: "boolean",
     trackInventory: "boolean",
     allowBackorder: "boolean",
+    maxOrderQuantity: { nullable: "integer" },
     attributes: json,
     position: "integer",
     optionValues: {

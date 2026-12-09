@@ -45,6 +45,8 @@ export function variant(
     attributes: {},
     price: overrides.price ?? { amount: 1999, currency: "UAH", compareAtAmount: null },
     availability: overrides.availability ?? "in_stock",
+    // No own order limit (ADR 0072), as most variants.
+    maxOrderQuantity: null,
   };
 }
 
@@ -124,6 +126,8 @@ export function cartLine(variantId: string, overrides: Partial<CartLine> = {}): 
     // The API's additive discount fields with no code selected (discounts PR 2).
     discountAmount: { amount: 0, currency: "UAH" },
     paidLineTotal: { amount: 1999, currency: "UAH" },
+    // The variant's own order limit (ADR 0072): none.
+    maxOrderQuantity: null,
     ...overrides,
   };
 }

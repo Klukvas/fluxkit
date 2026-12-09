@@ -184,6 +184,7 @@ function variant(id: string, overrides: Partial<AdminVariant> = {}): AdminVarian
     isActive: true,
     trackInventory: true,
     allowBackorder: false,
+    maxOrderQuantity: null,
     attributes: {},
     position: 0,
     optionValues: [
