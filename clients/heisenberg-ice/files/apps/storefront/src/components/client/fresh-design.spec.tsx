@@ -60,7 +60,6 @@ describe("direction D client surfaces", () => {
           ? [/міст/iu, /кур’єр/u, /самовивіз|забрати/u, /Україн/u, /Нов(?:а|ою) пошт(?:а|ою)/u]
           : [/city/i, /courier/i, /pickup|pick up/i, /Ukraine/i, /Nova Post/i];
       for (const key of [
-        "trust.delivery",
         "shopPages.delivery.summary",
         "shopPages.delivery.methods.courier.method",
         "shopPages.faq.delivery.answer",
@@ -72,6 +71,17 @@ describe("direction D client surfaces", () => {
         expect(text, key).not.toMatch(/1\s*[-–—]\s*3/u);
       }
       expect(copy["shopPages.delivery.methods.courier.time"]).not.toMatch(/\d/u);
+    });
+
+    it(`${locale}: the trust row makes a short delivery claim; the product note keeps the full sentence`, () => {
+      // Improve UI plan 8 (2026-12-09): the same sentence twice, 100 px apart on the product page, read as a repeat.
+      const copy = messagesByLocale[locale];
+      expect(copy["trust.delivery"]).toBe(
+        locale === "uk"
+          ? "Доставка містом і по Україні"
+          : "Delivery in the city and across Ukraine",
+      );
+      expect(copy["shopPages.delivery.summary"]).not.toContain(copy["trust.delivery"]);
     });
 
     it(`${locale}: explains carrier payment without promising a delivery quote`, () => {
