@@ -18,10 +18,13 @@
  * 6: `form.password` added (the first password field, a screenshot mask for the show/hide toggle drawn inside it).
  * 7: `form.tel` and `filter.price-max` added (the phone field and the upper price box, screenshot masks for placeholders, which
  *    `form.textbox` misses: it masks only the first text field; colour review C8, plan 2026-12-09 lane B1).
- * 8: `checkout.bottom-bar` added (the checkout's total and submit bar, a screenshot mask for its tabular total and submit
+ * 8: `header.search`, `funnel.steps`, `product.option-group` and `product.option-group-2` added (the header search form, the
+ *    checkout step list and the product's first two option groups, screenshot masks for colour review C7, plan 2026-12-09
+ *    lane B2: the search submit changes width, the selection turns ink).
+ * 9: `checkout.bottom-bar` added (the checkout's total and submit bar, a screenshot mask for its tabular total and submit
  *    variant, plan 2026-12-09 lane A4).
  */
-export const SELECTOR_LIST_VERSION = 8;
+export const SELECTOR_LIST_VERSION = 9;
 
 /** Where the search starts: the whole page or one landmark. */
 export type SelectorScope = "page" | "banner" | "main" | "contentinfo";
@@ -90,6 +93,13 @@ export const SELECTORS: readonly SelectorSpec[] = [
     description: "the first visible link of the header's main navigation",
     scope: "banner",
     steps: [{ role: "navigation" }, { role: "link" }],
+  },
+  {
+    // The whole form: a submit that changes width moves the gap between field and button, which no element covers.
+    name: "header.search",
+    description: "the header search form (field, gap and submit)",
+    scope: "banner",
+    steps: [{ role: "search" }],
   },
   {
     name: "header.search-input",
@@ -248,6 +258,24 @@ export const SELECTORS: readonly SelectorSpec[] = [
     description: "the availability badge of the product page",
     scope: "main",
     steps: [{ css: "#product-availability" }],
+  },
+  {
+    name: "product.option-group",
+    description: "the first option group (fieldset) of the product's purchase form",
+    scope: "main",
+    steps: [{ css: "[data-product-summary] fieldset" }],
+  },
+  {
+    name: "product.option-group-2",
+    description: "the second option group (fieldset) of the product's purchase form",
+    scope: "main",
+    steps: [{ css: "[data-product-summary] fieldset ~ fieldset" }],
+  },
+  {
+    name: "funnel.steps",
+    description: "the cart and checkout step list (the navigation that marks the current step)",
+    scope: "main",
+    steps: [{ css: 'nav:has([aria-current="step"])' }],
   },
   {
     name: "product.summary",

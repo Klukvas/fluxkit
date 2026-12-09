@@ -96,8 +96,8 @@
       "blob": "27459c38a7c900b697164736e74832f771c45409"
     },
     "apps/storefront/e2e/tests/design-a.e2e.ts": {
-      "sha256": "33b557bb5c623d53f7be92b34eedd4786afa720139ef5d178480b433026f9bfb",
-      "blob": "39af6a58174182edfad3f3bb3f387e90dfeafe27"
+      "sha256": "fa181458095a8b677e2889bf27fac7908dd9bdf068193ed92753b67ee748101a",
+      "blob": "33964717d0238985b0a2461f00d970365ce4914f"
     },
     "apps/storefront/e2e/tests/design-b.e2e.ts": {
       "sha256": "23df5925bdddbfa46bdd68cb1e1749e02c752e2a12543a7f3fad468eabc8de08",
