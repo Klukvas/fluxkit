@@ -58,7 +58,7 @@ test("a cart line above a lowered limit says so, blocks the checkout, and loweri
     // The checkout, opened directly, lists the line above the form with the limit.
     await page.goto("/en/checkout");
     const warning = page
-      .getByRole("status")
+      .getByRole("alert")
       .filter({ hasText: "Some items cannot be ordered in this quantity" });
     await expect(warning).toBeVisible();
     await expect(warning.getByText("At most 2 per order. Lower the quantity to 2.")).toBeVisible();

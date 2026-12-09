@@ -1,6 +1,6 @@
 import { Button, createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkoutConfig } from "../config/checkout";
 import { messagesByLocale } from "../messages";
@@ -367,8 +367,17 @@ describe("checkout page: blocks and confirmations", () => {
     "keeps submit in the Tab order when payment methods are %s, but guards activation",
     (_name, paymentMethods) => {
       const onSubmit = vi.fn();
-      const element = CheckoutPageView(props({ paymentMethods, onSubmit }));
+      // Review finding 2 (UX plan 2026-12-09, A4): while an earlier section leads, the bar does not ask for a payment
+      // method the shopper cannot choose yet, and the submit steps back to secondary (one primary per view).
+      const early = renderToStaticMarkup(CheckoutPageView(props({ paymentMethods, onSubmit })));
+      expect(early).not.toContain('id="checkout-blocked-reason"');
+      expect(early).toMatch(
+        /<button type="submit"[^>]*border-2 border-foreground bg-background[ "]/,
+      );
+      const element = CheckoutPageView(props({ paymentMethods, onSubmit, openSection: "payment" }));
       const html = renderToStaticMarkup(element);
+      expect(html).toMatch(/<button type="submit"[^>]*bg-primary[ "]/);
+      expect(html).toMatch(/<p[^>]*id="checkout-blocked-reason"[^>]*class="[^"]*text-foreground"/);
       const button = submitButton(html);
       expect(button).not.toMatch(/\sdisabled(?:[\s=>])/);
       expect(button).not.toContain('tabindex="-1"');
@@ -461,21 +470,18 @@ describe("checkout page: blocks and confirmations", () => {
   // Review SQ-02 (2026-11-02), plan 2026-11-03: the stock refusal came only after the whole form was filled in; the cart's
   // `insufficientStock` now says which lines the checkout would refuse.
   it("lists the lines the checkout would refuse for stock above the form, links each to the cart and flags the submit", () => {
-    const html = render({
-      cartState: ready(
-        cartOf([
-          cartLine("a", {
-            title: "§title-a",
-            availability: "out_of_stock",
-            notices: [{ code: "out_of_stock" }],
-            insufficientStock: true,
-            maxQuantity: 0,
-          }),
-          cartLine("b", { title: "§title-b", availability: "low_stock", quantity: 3 }),
-          cartLine("c", { title: "§title-c", quantity: 999, insufficientStock: true }),
-        ]),
-      ),
-    });
+    const flaggedCart = cartOf([
+      cartLine("a", {
+        title: "§title-a",
+        availability: "out_of_stock",
+        notices: [{ code: "out_of_stock" }],
+        insufficientStock: true,
+        maxQuantity: 0,
+      }),
+      cartLine("b", { title: "§title-b", availability: "low_stock", quantity: 3 }),
+      cartLine("c", { title: "§title-c", quantity: 999, insufficientStock: true }),
+    ]);
+    const html = render({ cartState: ready(flaggedCart) });
     const form = html.indexOf("<form");
     const alert = html.indexOf("§checkout.stock.title");
     expect(alert).toBeGreaterThan(-1);
@@ -485,10 +491,38 @@ describe("checkout page: blocks and confirmations", () => {
     expect(html).not.toContain("#cart-line-b");
     expect(html).toContain("§cart.stock.none");
     expect(html).toContain("§cart.stock.short");
-    // Flagged, not blocked: the server judges the order, and a hint can be older than the stock.
-    expect(submitButton(html)).not.toContain("disabled");
-    expect(submitButton(html)).toContain('aria-describedby="checkout-stock-warning"');
+    // Owner's Q2 (UX plan 2026-12-09, A4): unavailable, not disabled: focusable, dashed, with the reason and the cart link.
+    expect(submitButton(html)).not.toMatch(/\sdisabled(?:[\s=>])/);
+    expect(submitButton(html)).toContain('aria-disabled="true"');
+    expect(submitButton(html)).toContain('aria-describedby="checkout-blocked-reason"');
+    expect(html).toMatch(/<button type="submit"[^>]*border-dashed[ "]/);
+    expect(html).toMatch(
+      /<p id="checkout-blocked-reason" role="status" tabindex="-1" class="[^"]*text-danger"><span>§checkout.blocked.quantity<\/span> <a[^>]*href="\/uk\/cart">§checkout.goToCart<\/a><\/p>/,
+    );
     expect(html).toContain('id="checkout-stock-warning"');
+    // Enter in a field (or a click) submits nothing and takes the shopper to the reason, next to the cart link.
+    const onSubmit = vi.fn();
+    const blocked = CheckoutPageView(props({ cartState: ready(flaggedCart), onSubmit }));
+    const [blockedForm] = findElements(blocked, (node) => node.type === "form");
+    const preventDefault = vi.fn();
+    const reason = { focus: vi.fn() };
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => (id === "checkout-blocked-reason" ? reason : null),
+    });
+    try {
+      (blockedForm?.props.onSubmit as (event: FormEvent<HTMLFormElement>) => void)({
+        preventDefault,
+      } as unknown as FormEvent<HTMLFormElement>);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(reason.focus).toHaveBeenCalledTimes(1);
+    // Colour review C2: lines that must change are red, not amber.
+    expect(html).toMatch(
+      /role="alert"[^>]*class="[^"]*border-danger|class="[^"]*border-danger[^"]*"[^>]*role="alert"/,
+    );
     // A low-stock line that fits says nothing here (the PR 213 "confirmed at checkout" note is gone).
     const low = render({
       cartState: ready(cartOf([cartLine("b", { availability: "low_stock", quantity: 3 })])),
@@ -510,6 +544,80 @@ describe("checkout page: blocks and confirmations", () => {
     });
     expect(html.indexOf("§checkout.stock.title")).toBeLessThan(html.indexOf("<form"));
     expect(html).toContain("§cart.stock.only");
+  });
+
+  // UX plan 2026-12-09, lane A4 (review finding 3): the confirm button is in the summary, out of sight from the bar.
+  it("offers Review in the bar for a confirmation, which scrolls to the summary's alert and focuses it", () => {
+    const element = CheckoutPageView(
+      props({ checkout: { ...initialCheckoutState, needsConfirmation: true } }),
+    );
+    const html = renderToStaticMarkup(element);
+    expect(html).toMatch(
+      /<div id="checkout-confirm-alert" tabindex="-1"[^>]*>.*§checkout.confirm.title/,
+    );
+    expect(html).toMatch(
+      /<p id="checkout-blocked-reason"[^>]*><span>§checkout.blocked.confirmTotal<\/span> <button type="button"[^>]*>§checkout.blocked.review<\/button>/,
+    );
+    const alert = { scrollIntoView: vi.fn(), focus: vi.fn() };
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => (id === "checkout-confirm-alert" ? alert : null),
+    });
+    try {
+      // The reason line is its own component: render it to reach its button.
+      const [reason] = findElements(
+        element,
+        (node) => typeof node.type === "function" && node.type.name === "BarReason",
+      );
+      const line = (reason?.type as (props: unknown) => ReactNode)(reason?.props);
+      const [review] = findElements(line, (node) => node.type === "button");
+      (review?.props.onClick as () => void)();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(alert.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(alert.focus).toHaveBeenCalledWith({ preventScroll: true });
+    // A step still to take has no Review: its fix is in the form, next to the bar.
+    const method = render({ openSection: "payment" });
+    expect(method).not.toContain("§checkout.blocked.review");
+  });
+
+  it("shows one alert per refusal: the form's summary, not also the stock list (colour review C2)", () => {
+    const flagged = cartOf([
+      cartLine("a", {
+        title: "§title-a",
+        availability: "out_of_stock",
+        notices: [{ code: "out_of_stock" }],
+        insufficientStock: true,
+        maxQuantity: 0,
+      }),
+    ]);
+    const before = render({ cartState: ready(flagged) });
+    expect(before).toContain("§checkout.stock.title");
+    expect(before).toMatch(
+      /class="[^"]*border-danger text-danger[^"]*">§availability.out_of_stock/,
+    );
+    expect(before).toMatch(/<span class="text-end tabular-nums">/);
+    const errors = [
+      { index: 0, code: "insufficient_stock", messageKey: "errors.field.insufficient_stock" },
+    ];
+    const refused = render({
+      cartState: ready(flagged),
+      checkout: { ...initialCheckoutState, lineErrors: { cart: flagged, errors } },
+      failure: clientFailure("errors.checkout_refused"),
+    });
+    expect(refused).not.toContain("§checkout.stock.title");
+    expect(refused).toContain("§errors.checkout_refused");
+    expect(refused).toContain('id="checkout-line-0-refusal"');
+    // The cart changed since the refusal: no line is marked any more, so the stock list is the guidance again.
+    const stale = render({
+      cartState: ready(flagged),
+      checkout: {
+        ...initialCheckoutState,
+        lineErrors: { cart: cartOf([cartLine("z")]), errors },
+      },
+      failure: clientFailure("errors.checkout_refused"),
+    });
+    expect(stale).toContain("§checkout.stock.title");
   });
 
   it("marks the refused lines of checkout_refused, only for the cart they were refused in", () => {

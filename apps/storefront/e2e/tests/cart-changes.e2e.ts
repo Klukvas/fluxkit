@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import {
-  fillCheckoutForm,
-  openCheckoutSection,
-  orderNumberOnPage,
-  storedAttempt,
-  uah,
-} from "../support/flows.ts";
+import { fillCheckoutForm, orderNumberOnPage, storedAttempt, uah } from "../support/flows.ts";
 import { returnFromProvider, stubProviderPages } from "../support/payment-pages.ts";
 
 test("a price changed by the admin between the cart and the checkout blocks the order until it is acknowledged, then the order is placed at the new total", async ({
@@ -66,7 +60,7 @@ test("a price changed by the admin between the cart and the checkout blocks the 
   await expect(totals).not.toContainText(uah(oldPrice));
 });
 
-test("the last unit sold to another session refuses the checkout on its line, and a retry keeps the idempotency key", async ({
+test("the last unit sold to another session refuses the checkout on its line, makes the submit unavailable, and the retry after a restock keeps the idempotency key", async ({
   page,
   shopper,
   otherShopper,
@@ -101,7 +95,17 @@ test("the last unit sold to another session refuses the checkout on its line, an
   const line = page.getByRole("list", { name: "Items in the order" }).getByRole("listitem");
   await expect(line).toContainText("Cannot be ordered: Not enough in stock for this quantity.");
   await expect(page).toHaveURL(/\/en\/checkout$/);
-  await expect(page.getByRole("button", { name: "Place the order" })).toBeEnabled();
+  // The cart read again after the refusal flags the line: the submit is unavailable until the cart changes (owner's Q2,
+  // UX plan 2026-12-09 lane A4), and Enter or a click sends nothing.
+  const place = page.getByRole("button", { name: "Place the order" });
+  await expect(place).toHaveAttribute("aria-disabled", "true");
+  await expect(place).toHaveAccessibleDescription(
+    "Change the items in your cart first. Go to the cart",
+  );
+  await place.focus();
+  await page.keyboard.press("Enter");
+  // The guarded submit takes the shopper to the reason, next to the link to the cart.
+  await expect(page.locator("#checkout-blocked-reason")).toBeFocused();
   expect(keys).toHaveLength(1);
 
   // The refusal keeps the attempt: an idempotency key, a random salt and a salted hash, no personal data, and it survives a reload.
@@ -116,19 +120,16 @@ test("the last unit sold to another session refuses the checkout on its line, an
   await page.reload();
   expect(await storedAttempt(page)).toBe(attempt);
 
-  // The same request again (the form's draft survives the reload since review SQ-05; filling it again changes nothing)
-  // reuses the same key ...
+  // A unit comes back: the cart no longer flags the line, and the same request again (the form's draft survives the reload
+  // since review SQ-05; filling it again changes nothing) reuses the same key and places the order. A changed request's new
+  // key is covered by `checkout-attempt.spec.ts`.
+  await admin.leaveOneUnit(product.id, hammer.id);
+  await page.reload();
   await fillCheckoutForm(page, { email });
-  await page.getByRole("button", { name: "Place the order" }).click();
-  await expect(line).toContainText("Cannot be ordered: Not enough in stock for this quantity.");
-  expect(keys).toHaveLength(2);
+  await expect(place).not.toHaveAttribute("aria-disabled", "true");
+  await stubProviderPages(page);
+  await place.click();
+  await expect.poll(() => keys.length).toBe(2);
   expect(keys[1]).toBe(keys[0]);
-
-  // ... and a changed request gets a new one.
-  await openCheckoutSection(page, "Delivery");
-  await page.getByLabel("City", { exact: true }).fill("Lviv");
-  await page.getByRole("button", { name: "Place the order" }).click();
-  await expect.poll(() => keys.length).toBe(3);
-  expect(keys[2]).not.toBe(keys[0]);
-  expect(await storedAttempt(page)).not.toBe(attempt);
+  await expect(page).not.toHaveURL(/\/en\/checkout$/);
 });
