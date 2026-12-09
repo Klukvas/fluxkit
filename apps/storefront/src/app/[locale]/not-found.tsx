@@ -6,5 +6,11 @@ import { localizedHref } from "../../lib/locale-path";
 
 export default function LocaleNotFound() {
   const { locale, t } = useI18n();
-  return <NotFoundView t={t} homeHref={localizedHref(locale, "/")} />;
+  return (
+    <NotFoundView
+      t={t}
+      homeHref={localizedHref(locale, "/")}
+      catalogHref={localizedHref(locale, "/catalog")}
+    />
+  );
 }
