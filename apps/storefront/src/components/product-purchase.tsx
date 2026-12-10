@@ -23,6 +23,7 @@ import { buyBarShown, selectionSummary } from "../lib/mobile-ux";
 import { galleryFor, type GalleryItem } from "../lib/product-media";
 import {
   findVariant,
+  hasVariantChoice,
   initialSelection,
   selectedValueIds,
   selectionQuery,
@@ -33,7 +34,13 @@ import { useCart } from "./session-provider";
 import { useCartDrawer } from "./cart-drawer-provider";
 import { SelectedSkuProvider } from "./selected-sku";
 import { StoreTrustBar } from "./trust-bar";
-import { PHONE_QUERY, StickyBuyBar, useInView, useMediaQuery } from "./sticky-buy-bar";
+import {
+  PHONE_QUERY,
+  StickyBuyBar,
+  useInView,
+  useMediaQuery,
+  useViewState,
+} from "./sticky-buy-bar";
 import { focusRing } from "./styles";
 import { ProductPurchaseGallery } from "./product-purchase-gallery";
 import { ProductPurchaseForm, type AddStatus } from "./product-purchase-form";
@@ -125,7 +132,7 @@ export function ProductPurchaseView({
   const inFlight = useRef(false);
   // The bar exists on phones only: no second, hidden copy of the price and the button on wider screens.
   const phone = useMediaQuery(PHONE_QUERY);
-  const ctaInView = useInView(addButtonRef, phone);
+  const ctaView = useViewState(addButtonRef, phone);
   const footerInView = useInView("footer", phone) ?? false;
   // An address that asked for option values (a card link, a language switch) is rewritten once to the selection the page
   // actually starts from, so a value that matches nothing (`?opt.color=nope`) does not stay in it (PR 213 review m7).
@@ -378,7 +385,12 @@ export function ProductPurchaseView({
       </div>
       {phone ? (
         <StickyBuyBar
-          visible={buyBarShown({ ctaInView, footerInView })}
+          visible={buyBarShown({
+            ctaInView: ctaView?.inView ?? null,
+            ctaAbove: ctaView?.above ?? false,
+            needsChoice: hasVariantChoice(product),
+            footerInView,
+          })}
           price={shownPrice}
           note={barNote}
           quantity={shownQuantity}

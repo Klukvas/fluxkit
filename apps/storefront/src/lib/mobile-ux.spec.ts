@@ -18,11 +18,21 @@ const query = (facets: string[], price: SearchQuery["price"] = null): SearchQuer
 
 describe("the product page's sticky buy bar (plan 2026-11-03-storefront-mobile-ux.md, item 2)", () => {
   it("shows only while the inline button is out of view and the footer is not in view", () => {
-    expect(buyBarShown({ ctaInView: false, footerInView: false })).toBe(true);
-    expect(buyBarShown({ ctaInView: true, footerInView: false })).toBe(false);
-    expect(buyBarShown({ ctaInView: false, footerInView: true })).toBe(false);
+    const base = { ctaInView: false, ctaAbove: false, needsChoice: false, footerInView: false };
+    expect(buyBarShown(base)).toBe(true);
+    expect(buyBarShown({ ...base, ctaInView: true })).toBe(false);
+    expect(buyBarShown({ ...base, footerInView: true })).toBe(false);
     // Before the first observation nothing is known: the bar stays hidden (no flash on load).
-    expect(buyBarShown({ ctaInView: null, footerInView: false })).toBe(false);
+    expect(buyBarShown({ ...base, ctaInView: null })).toBe(false);
+  });
+
+  it("waits until the button is above the viewport when a variant still has to be chosen", () => {
+    const base = { ctaInView: false, ctaAbove: false, needsChoice: true, footerInView: false };
+    // The button is below the fold: the option picker has not been passed, one tap would add the default variant.
+    expect(buyBarShown(base)).toBe(false);
+    expect(buyBarShown({ ...base, ctaAbove: true })).toBe(true);
+    expect(buyBarShown({ ...base, ctaAbove: true, footerInView: true })).toBe(false);
+    expect(buyBarShown({ ...base, ctaInView: null, ctaAbove: true })).toBe(false);
   });
 
   it("names the chosen option values in the options' order, skipping an option without a choice", () => {

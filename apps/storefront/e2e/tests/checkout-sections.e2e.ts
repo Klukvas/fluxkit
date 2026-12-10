@@ -142,6 +142,72 @@ for (const activation of ["click", "Enter"] as const) {
   });
 }
 
+test("an error link on a phone leaves the field's label below the sticky header, with the input focused", async ({
+  page,
+  shopper,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const item = await shopper.variantBySku("demo-screwdriver", "DEMO-SCREWDRIVER");
+  await shopper.addToCart(item.id, 1);
+  await page.goto("/en/checkout");
+  await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "label-visible") });
+  await openCheckoutSection(page, "Contact details");
+  await field(page, "First name").fill("");
+  await field(page, "Phone").fill("1");
+  await place(page).click();
+  // A hint sits between the phone's label and its input: the label must still be visible, not only the input.
+  for (const [href, name] of [
+    ["#checkout-firstName", "First name"],
+    ["#checkout-phone", "Phone"],
+  ] as const) {
+    const link = page.locator(`a[href="${href}"]`);
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(field(page, name)).toBeFocused();
+    // The reveal scrolls smoothly: poll until it has settled.
+    await expect
+      .poll(
+        async () => {
+          const headerBottom = await page
+            .getByRole("banner")
+            .evaluate((element) => element.getBoundingClientRect().bottom);
+          const labelTop = await page
+            .locator(`label[for="${href.slice(1)}"]`)
+            .evaluate((element) => element.getBoundingClientRect().top);
+          return labelTop - headerBottom;
+        },
+        { message: `${name} label under the header` },
+      )
+      .toBeGreaterThanOrEqual(-1);
+  }
+});
+
+test("focusAfterFailure leaves the first invalid field's label under the sticky header after a failed submit on a phone", async ({
+  page,
+  shopper,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const item = await shopper.variantBySku("demo-screwdriver", "DEMO-SCREWDRIVER");
+  await shopper.addToCart(item.id, 1);
+  await page.goto("/en/checkout");
+  await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "label-after-submit") });
+  await openCheckoutSection(page, "Contact details");
+  await field(page, "First name").fill("");
+  await place(page).click();
+  await expect(field(page, "First name")).toBeFocused();
+  await expect
+    .poll(async () => {
+      const headerBottom = await page
+        .getByRole("banner")
+        .evaluate((element) => element.getBoundingClientRect().bottom);
+      const labelTop = await page
+        .locator('label[for="checkout-firstName"]')
+        .evaluate((element) => element.getBoundingClientRect().top);
+      return labelTop - headerBottom;
+    })
+    .toBeGreaterThanOrEqual(-1);
+});
+
 test("Delivery Continue preserves earlier Contact errors after following the Street error link", async ({
   page,
   shopper,

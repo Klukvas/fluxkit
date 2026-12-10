@@ -390,6 +390,17 @@ describe("order page states", () => {
     expect(leftoverText(html)).toBe("");
   });
 
+  it("offers the order list first and home second on the not-found state", () => {
+    const html = renderToStaticMarkup(
+      <OrderStatusView state={{ status: "notFound" }} t={t} locale="uk" onRetry={vi.fn()} />,
+    );
+    const links = [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)];
+    expect(links.map((link) => [link[1]?.match(/href="([^"]*)"/)?.[1], link[2]])).toEqual([
+      ["/uk/account/orders", "§account.orders.title"],
+      ["/uk", "§nav.home"],
+    ]);
+  });
+
   it("shows an error with a retry and a loading state", () => {
     const onRetry = vi.fn();
     const element = OrderStatusView({

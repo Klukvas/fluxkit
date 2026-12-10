@@ -117,7 +117,7 @@ function PrivacyPointers({
         {t("legal.privacy.rightsTitle")}
       </h2>
       <Paragraphs text={t("legal.privacy.rightsBody", values)} />
-      <p className="text-foreground">
+      <p className="max-w-prose text-foreground">
         {parts.map((part, index) =>
           part.kind === "text" ? (
             <span key={index}>{part.text}</span>
@@ -132,7 +132,7 @@ function PrivacyPointers({
           ),
         )}
       </p>
-      <p className="text-foreground">{t("legal.privacy.guests", values)}</p>
+      <p className="max-w-prose text-foreground">{t("legal.privacy.guests", values)}</p>
     </section>
   );
 }

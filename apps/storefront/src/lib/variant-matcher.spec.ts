@@ -6,6 +6,7 @@ import { option, product, variant } from "./test-fixtures";
 import {
   findVariant,
   hasOptionPicker,
+  hasVariantChoice,
   initialSelection,
   isValueAvailable,
   isValueSoldOut,
@@ -89,6 +90,40 @@ describe("hasOptionPicker", () => {
   it("is false for a product with one default variant and no options, true otherwise", () => {
     expect(hasOptionPicker(product())).toBe(false);
     expect(hasOptionPicker(shirt)).toBe(true);
+  });
+});
+
+describe("hasVariantChoice", () => {
+  it("is false for one default variant and for one purchasable variant among sold out ones", () => {
+    expect(hasVariantChoice(product())).toBe(false);
+    const oneLeft = product({
+      options: shirt.options,
+      variants: [
+        variant("black-s", { color: "black", size: "s" }, { availability: "out_of_stock" }),
+        variant("black-m", { color: "black", size: "m" }),
+      ],
+    });
+    expect(hasVariantChoice(oneLeft)).toBe(false);
+    const allSoldOut = product({
+      options: shirt.options,
+      variants: [
+        variant("black-s", { color: "black", size: "s" }, { availability: "out_of_stock" }),
+        variant("black-m", { color: "black", size: "m" }, { availability: "out_of_stock" }),
+      ],
+    });
+    expect(hasVariantChoice(allSoldOut)).toBe(false);
+  });
+
+  it("is true when more than one variant can be added to the cart", () => {
+    expect(hasVariantChoice(shirt)).toBe(true);
+    const lowStock = product({
+      options: shirt.options,
+      variants: [
+        variant("black-s", { color: "black", size: "s" }, { availability: "low_stock" }),
+        variant("black-m", { color: "black", size: "m" }),
+      ],
+    });
+    expect(hasVariantChoice(lowStock)).toBe(true);
   });
 });
 

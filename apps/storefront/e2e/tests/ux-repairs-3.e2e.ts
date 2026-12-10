@@ -115,3 +115,16 @@ test("the product page names the chosen values and links the size guide on a pro
   await expect(page.locator("#product-chosen")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("link", { name: "Size guide" })).toHaveCount(0);
 });
+
+test("an order link without a valid token offers My orders first and Back to home second", async ({
+  page,
+}) => {
+  await page.goto("/en/order/E2E-NO-SUCH-ORDER");
+  await waitForHydration(page);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Order not found", exact: true })).toBeVisible();
+  const links = main.getByRole("link");
+  await expect(links).toHaveText(["My orders", "Back to home"]);
+  await expect(links.nth(0)).toHaveAttribute("href", "/en/account/orders");
+  await expect(links.nth(1)).toHaveAttribute("href", "/en");
+});

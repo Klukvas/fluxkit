@@ -132,8 +132,16 @@ test.describe("on a phone", () => {
   test("a control the keyboard reaches is never left under the buy bar (WCAG 2.4.11)", async ({
     page,
   }) => {
+    // A short screen: passing the add button must not bring the footer (and so hide the bar) into view.
+    await page.setViewportSize({ width: 375, height: 500 });
     await page.goto("/en/p/demo-t-shirt");
     await waitForHydration(page);
+    // A product with a variant choice shows the bar once its button is above the screen.
+    const inline = page.getByRole("button", { name: "Add to cart", exact: true });
+    const below = await inline.evaluate((element) => element.getBoundingClientRect().bottom);
+    await page.mouse.wheel(0, below + 8);
+    await expect(inline).not.toBeInViewport();
+    await expect(page.locator("footer")).not.toBeInViewport();
     await expect(page.getByTestId("buy-bar")).toBeVisible();
     const guide = page.getByRole("link", { name: "Size guide", exact: true });
     let reached = false;

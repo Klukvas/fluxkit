@@ -1,6 +1,6 @@
 import { Button, createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { phoneFailure, phonePlaceholder } from "../lib/phone";
 import { checkoutConfig } from "../config/checkout";
 import { formatDate } from "../lib/date";
@@ -11,6 +11,7 @@ import { pickClientMessages } from "../lib/client-messages";
 import { currentAccountLink } from "../layout/navigation";
 import { AccountGateView } from "./account-gate";
 import { AccountNavView, centredScrollLeft } from "./account-nav";
+import { FormErrorSummary } from "./form-parts";
 import { AccountOverviewView } from "./account-overview";
 import {
   AlreadySignedInView,
@@ -223,6 +224,120 @@ describe("LoginFormView", () => {
     expect(inputOf(markup, "login-password")).not.toContain('aria-invalid="true"');
     // The summary wrapper can take the focus.
     expect(markup).toMatch(/<div tabindex="-1"[^>]*>|<div[^>]*tabindex="-1"/i);
+  });
+});
+
+describe("FormErrorSummary links", () => {
+  const summaryFailure: Failure = {
+    ...clientFailure("errors.network"),
+    fieldErrors: [{ path: "email", code: "required", messageKey: "errors.required" }],
+  };
+
+  function renderLink(onNavigate: (path: string) => void) {
+    const view = FormErrorSummary({
+      failure: summaryFailure,
+      t: sentinelTranslator(),
+      labels: { email: "Email" },
+      ids: { email: "login-email" },
+      summaryRef: null,
+      onNavigate,
+    });
+    const [link] = findElements(view, (element) => element.type === "a");
+    return link as NonNullable<typeof link>;
+  }
+
+  function stubDocument(control: object | null) {
+    vi.stubGlobal("document", { getElementById: () => control });
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+  }
+
+  function click(
+    link: ReturnType<typeof renderLink>,
+    defaultPrevented = false,
+    modifiers: Record<string, unknown> = {},
+  ) {
+    const event = { defaultPrevented, button: 0, preventDefault: vi.fn(), ...modifiers };
+    (link.props["onClick"] as (event: unknown) => void)(event);
+    return event;
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the fragment href for a visitor without a script", () => {
+    expect(renderLink(vi.fn()).props["href"]).toBe("#login-email");
+  });
+
+  it("focuses without scrolling, then scrolls the field's wrapper into view, and stops the browser's own jump", () => {
+    const calls: string[] = [];
+    const wrapper = {
+      contains: () => true,
+      scrollIntoView: (options: unknown) => calls.push(`wrapper ${JSON.stringify(options)}`),
+    };
+    stubDocument({
+      labels: [{ parentElement: wrapper }],
+      focus: (options: unknown) => calls.push(`focus ${JSON.stringify(options)}`),
+      scrollIntoView: () => calls.push("control"),
+    });
+    const onNavigate = vi.fn();
+    const event = click(renderLink(onNavigate));
+    expect(onNavigate).toHaveBeenCalledWith("email");
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(calls).toEqual([
+      'focus {"preventScroll":true}',
+      'wrapper {"block":"nearest","behavior":"smooth"}',
+    ]);
+  });
+
+  it("scrolls without animation under reduced motion", () => {
+    const scrollIntoView = vi.fn();
+    vi.stubGlobal("document", {
+      getElementById: () => ({ focus: vi.fn(), scrollIntoView }),
+    });
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    click(renderLink(vi.fn()));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "instant" });
+  });
+
+  it("scrolls the control itself when its label's parent does not contain it", () => {
+    const scrollIntoView = vi.fn();
+    stubDocument({
+      labels: [{ parentElement: { contains: () => false, scrollIntoView: vi.fn() } }],
+      focus: vi.fn(),
+      scrollIntoView,
+    });
+    click(renderLink(vi.fn()));
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the default jump alone when the target does not exist", () => {
+    stubDocument(null);
+    const onNavigate = vi.fn();
+    const event = click(renderLink(onNavigate));
+    expect(onNavigate).toHaveBeenCalledWith("email");
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("leaves modified and non-primary clicks to the browser", () => {
+    stubDocument({ focus: vi.fn(), scrollIntoView: vi.fn() });
+    for (const modifiers of [
+      { metaKey: true },
+      { ctrlKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ]) {
+      const onNavigate = vi.fn();
+      const event = click(renderLink(onNavigate), false, modifiers);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(onNavigate).not.toHaveBeenCalled();
+    }
+  });
+
+  it("does nothing when another handler already revealed the field", () => {
+    stubDocument({ focus: vi.fn(), scrollIntoView: vi.fn() });
+    const onNavigate = vi.fn();
+    click(renderLink(onNavigate), true);
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 });
 
