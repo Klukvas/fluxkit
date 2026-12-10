@@ -27,7 +27,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.mjs", ".github/actions/**/*.mjs"],
+    files: ["scripts/**/*.mjs", ".github/actions/**/*.mjs", ".claude/skills/**/*.mjs"],
     languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly" } },
   },
   {
