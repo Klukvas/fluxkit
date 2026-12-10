@@ -11,8 +11,8 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 |---|---|---|
 | `--fk-color-background` / `-foreground` | `bg-background` / `text-foreground` | page background and text |
 | `--fk-color-muted` / `-muted-foreground` | `bg-muted` / `text-muted-foreground` | secondary surfaces and text |
-| `--fk-color-border` | `border-border` | hairline dividers, inline panels, menus, dialogs, toasts, tables, tabs and side navigation; cards and outlined controls use `border-2 border-foreground` (ink in light, cream in dark), neutral badges too; status and accent borders keep their colours |
-| `--fk-color-border-input` | `border-border-input` | the identifying border of inputs, textareas, selects, search and lookup fields, and quantity number fields: `border-2 border-border-input`; native checkboxes keep their existing width (WCAG 1.4.11, at least 3:1). Light ink `#2b1a12`, dark/system `#b58b68` |
+| `--fk-color-border` | `border-border` | hairline dividers, inline panels, menus, dialogs, toasts, tables, tabs and side navigation; cards and outlined controls use `border-2 border-foreground` (ink in light, off-white in dark), neutral badges too; status and accent borders keep their colours |
+| `--fk-color-border-input` | `border-border-input` | the identifying border of inputs, textareas, selects, search and lookup fields, and quantity number fields: `border-2 border-border-input`; native checkboxes keep their existing width (WCAG 1.4.11, at least 3:1). Light ink `#16161a`, dark/system `#8f8f8f` |
 | `--fk-color-primary` / `-primary-foreground` | `bg-primary` / `text-primary-foreground` | primary actions |
 | `--fk-color-accent` / `-accent-foreground` | `bg-accent`, `border-accent` / `text-accent-foreground` | a second brand colour: the `accent` tone of a home banner card (`BannerCard`), otherwise **reserved for client code**. Light: ochre `#b17b15` (the concept's butter darkened for contrast), dark: butter `#ffd166`, both with ink text ("Playful defaults" below). Added 2026-11-08 |
 | `--fk-color-danger` | `text-danger`, `bg-danger`, `border-danger` | destructive and error states |
@@ -37,24 +37,26 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 
 ## Playful defaults (2026-11-14)
 
-- Light accent: ochre `#b17b15` with ink text, the concept's butter `#ffd166` darkened until the three accent pairs pass on cream (butter itself is 1.32:1 there, below the 3:1 of `accent`/`background`); the dark theme uses butter as is. No contrast guard is relaxed and no colour token is added. A pure butter fill in light mode needs a new colour token or a changed accent pair: an owner decision.
+- Light accent: ochre `#b17b15` with ink text, the concept's butter `#ffd166` darkened until the three accent pairs pass on the light background (butter itself is about 1.4:1 on white, below the 3:1 of `accent`/`background`); the dark theme uses butter as is. No contrast guard is relaxed and no colour token is added. A pure butter fill in light mode needs a new colour token or a changed accent pair: an owner decision.
 
 | Colour role | Light | Dark (also system on a dark device) |
 |---|---|---|
-| background / foreground | `#fff3e3` / `#2b1a12` | `#1f130d` / `#fff3e3` |
-| muted / muted-foreground | `#fae9d3` / `#75543e` | `#352217` / `#d2b397` |
-| border / border-input | `#d9b997` / `#2b1a12` | `#65432e` / `#b58b68` |
-| primary / primary-foreground | `#db3b18` / `#ffffff` | `#ff7959` / `#2b1a12` |
-| accent / accent-foreground | `#b17b15` / `#2b1a12` | `#ffd166` / `#2b1a12` |
-| danger / danger-foreground | `#8d1925` / `#ffffff` | `#ff8fa3` / `#2b1a12` |
+| background / foreground | `#ffffff` / `#16161a` | `#141414` / `#f4f4f5` |
+| muted / muted-foreground | `#f1f1f1` / `#5c5c5c` | `#262626` / `#b3b3b3` |
+| border / border-input | `#cfcfd4` / `#16161a` | `#404040` / `#8f8f8f` |
+| primary / primary-foreground | `#db3b18` / `#ffffff` | `#ff7959` / `#16161a` |
+| accent / accent-foreground | `#b17b15` / `#16161a` | `#ffd166` / `#16161a` |
+| danger / danger-foreground | `#8d1925` / `#ffffff` | `#ff8fa3` / `#16161a` |
 | success / warning | `#326b44` / `#925d0d` | `#9be3c0` / `#f5b041` |
 | ring | `#db3b18` | `#ff7959` |
-| scrim | `#2b1a1280` | `#09050380` |
+| scrim | `#16161a80` | `#05050580` |
+
+- 2026-12-10 (owner decision, supersedes the cream/brown neutrals of 2026-11-14): the neutrals are cool greys, white `#ffffff` and ink `#16161a` in light, `#141414` and `#f4f4f5` in dark, so the template no longer opens on a cream page. Brand hues (primary, accent, danger, success, warning, ring) are unchanged. Token names are unchanged; clients that set these colours in their overrides are unaffected.
 
 - 2026-12-09 (colour review C4 and C10, owner decision): `danger` moved from tomato `#b83224` / `#ff9380` to oxblood `#8d1925` and rose `#ff8fa3`, so an error no longer reads as the red brand action and stays apart from `warning` for deuteranopes (the discount badge, the cart count and the mail's danger follow). Dark `warning` moved from butter `#ffd166` (equal to `accent`) to amber `#f5b041`. Clients that set `danger` or `warning` in their overrides are unaffected.
 
 - Radius roles: control/card/overlay `1.5rem`, panel/media `1rem`; scale sm/md/lg `0.375rem` / `0.75rem` / `1.5rem`. Small marks retain the sm step. The 4xl display step is `3.5rem` / `3.75rem`; other type steps and the spacing unit stay unchanged.
-- Shadows: card `3px 3px 0 0`, raised `5px 5px 0 0`, overlay `6px 6px 0 0`, all in ink `#2b1a12` (light) or near-black brown `#090503` (dark); no blur.
+- Shadows: card `3px 3px 0 0`, raised `5px 5px 0 0`, overlay `6px 6px 0 0`, all in ink `#16161a` (light) or near-black `#050505` (dark); no blur.
 
 Design kit rules (review D-19, plan `docs/plans/2026-11-03-storefront-design-a.md`; enforced by `packages/theme/src/design-guard.spec.ts`): font sizes only
 `text-xs` to `text-4xl`, radii only the roles `rounded-control|card|panel|overlay|media` (plus the shape `rounded-full` and `rounded-none`; the steps

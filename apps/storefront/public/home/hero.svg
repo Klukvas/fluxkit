@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" width="640" height="480">
   <!-- Placeholder demo art. Fixed hex colours because an <img> cannot read tokens.
        TODO(fluxkit): a fork replaces it with its own picture of the same size (config/home.ts). -->
-  <rect width="640" height="480" rx="24" fill="#ffe2c2"/>
-  <g stroke="#2b1a12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+  <rect width="640" height="480" rx="24" fill="#e9e9ec"/>
+  <g stroke="#16161a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
     <path d="M101 375h437" fill="none"/>
-    <path d="M163 168l190-14 31 206-243 17z" fill="#2b1a12"/>
+    <path d="M163 168l190-14 31 206-243 17z" fill="#16161a"/>
     <path d="M150 155l190-14 31 206-243 17z" fill="#ff5a36"/>
     <path d="M191 166l-3-42c-5-66 94-74 99-7l3 42" fill="none"/>
-    <path d="M169 198l-11 133 29-2" fill="none" stroke="#fff3e3"/>
+    <path d="M169 198l-11 133 29-2" fill="none" stroke="#ffffff"/>
     <path d="M316 154c25 4 50 18 58 42" fill="none"/>
     <g transform="rotate(22 378 219)">
       <path d="M356 189l22-21 23 21v69h-45z" fill="#b17b15"/>
-      <circle cx="378" cy="190" r="5" fill="#fff3e3" stroke-width="6"/>
-      <path d="M368 226h21m-21 13h13" fill="none" stroke="#fff3e3" stroke-width="6"/>
+      <circle cx="378" cy="190" r="5" fill="#ffffff" stroke-width="6"/>
+      <path d="M368 226h21m-21 13h13" fill="none" stroke="#ffffff" stroke-width="6"/>
     </g>
-    <path d="M376 286l119-20 39 33v72l-119 18-39-33z" fill="#2b1a12"/>
-    <path d="M365 275l119-20 39 33v72l-119 18-39-33z" fill="#fae9d3"/>
+    <path d="M376 286l119-20 39 33v72l-119 18-39-33z" fill="#16161a"/>
+    <path d="M365 275l119-20 39 33v72l-119 18-39-33z" fill="#ffffff"/>
     <path d="M365 275l39 32 119-19m-119 19v71" fill="none"/>
     <path d="M414 267l39 32 1 30 28-5v-30l-39-32z" fill="#b17b15"/>
     <path d="M427 349l28-5" fill="none"/>

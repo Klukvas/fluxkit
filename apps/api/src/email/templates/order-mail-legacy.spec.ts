@@ -5,8 +5,8 @@ import { OrderExpiredEmailTemplate } from "./order-expired.template.js";
 import { OrderPaidEmailTemplate } from "./order-paid.template.js";
 import { OrderPlacedEmailTemplate } from "./order-placed.template.js";
 import { ShipmentCreatedEmailTemplate } from "./shipment-created.template.js";
+import type { EmailTheme } from "@fluxkit/core";
 import { renderEmail, type RegisteredEmailTemplate } from "./email-renderer.js";
-import { EMAIL_THEME } from "./email-theme.js";
 import { ORDER_PLACED_SAMPLE } from "./order-mail-variables.js";
 
 /*
@@ -15,7 +15,30 @@ import { ORDER_PLACED_SAMPLE } from "./order-mail-variables.js";
  * version bump). The digests were taken from the templates BEFORE the cash-on-delivery mail step (ADR 0063 step 5) and
  * prove that the COD variants changed nothing for them. A legitimate change of these bytes raises the template version
  * (and then this table).
+ * The theme is an input of the shop, not of the template version: a rebrand changes every mail's colours on purpose. So the
+ * digests are taken with the design values the template had when they were recorded (the 2026-12-01 `emailTheme`), never
+ * with the live `EMAIL_THEME`; `email-render.spec.ts` checks that templates take their styles from the theme.
  */
+const GOLDEN_THEME: EmailTheme = {
+  color: {
+    background: "#fff3e3",
+    foreground: "#2b1a12",
+    muted: "#fae9d3",
+    mutedForeground: "#75543e",
+    border: "#d9b997",
+    primary: "#db3b18",
+    primaryForeground: "#ffffff",
+    danger: "#8d1925",
+    success: "#326b44",
+    warning: "#925d0d",
+  },
+  font: { sans: "ui-sans-serif, system-ui, sans-serif", mono: "ui-monospace, monospace" },
+  radius: { sm: "6px", md: "12px", lg: "24px" },
+  space: { xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "32px" },
+  fontSize: { small: "13px", body: "15px", heading: "20px" },
+  lineHeight: "1.5",
+  contentWidth: 600,
+};
 
 type Provider = { template: unknown; catalogs: RegisteredEmailTemplate["catalogs"] };
 const entryOf = (provider: Provider): RegisteredEmailTemplate => ({
@@ -73,7 +96,7 @@ function digestOf(templateName: keyof typeof TEMPLATES, variables: Record<string
       const mail = renderEmail(TEMPLATES[templateName], variables, {
         locale,
         defaultLocale: "uk",
-        theme: EMAIL_THEME,
+        theme: GOLDEN_THEME,
         links: { storefront: `https://shop.example.com/${locale}`, action },
         shopName: "Shop",
       });
