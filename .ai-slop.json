@@ -1,16 +1,20 @@
 {
   "scopes": [
     {
-      "name": "template",
-      "paths": [
-        "packages/ui/src",
-        "packages/theme/src",
-        "packages/features",
-        "apps/storefront/src",
-        "apps/admin/src"
-      ]
+      "name": "storefront",
+      "kind": "marketing",
+      "paths": ["apps/storefront/src", "packages/ui/src", "packages/theme/src", "packages/features"]
     },
-    { "name": "{*}", "paths": ["clients/*/files"] }
+    {
+      "name": "admin",
+      "kind": "app",
+      "paths": ["apps/admin/src"]
+    },
+    {
+      "name": "{*}",
+      "kind": "marketing",
+      "paths": ["clients/*/files"]
+    }
   ],
   "ignore": [
     "packages/theme/src/fork-fixture",
@@ -31,14 +35,24 @@
       "reason": "Uses the sticky buy bar's visibility hook, not a reveal animation."
     },
     {
-      "rule": "italic-word",
-      "path": "packages/ui/src/markdown-view.tsx",
-      "reason": "Renders emphasis the shop owner wrote in Markdown; not a design choice in a headline."
-    },
-    {
       "rule": "left-borders",
       "path": "packages/ui/src/markdown-view.tsx",
       "reason": "Blockquote rule in rendered Markdown, the typographic convention for quotes."
+    },
+    {
+      "rule": "left-borders",
+      "path": "packages/ui/src/alert.tsx",
+      "reason": "Alert component: the accent stripe marks an alert, the convention the rule allows."
+    },
+    {
+      "rule": "left-borders",
+      "path": "apps/storefront/src/components/payment-return-page.tsx",
+      "reason": "Payment status message styled as an alert."
+    },
+    {
+      "rule": "three-cards",
+      "path": "apps/storefront/src/components/home-sections.tsx",
+      "reason": "Banner pictures, category image tiles and product grids, not icon feature cards."
     }
   ]
 }
