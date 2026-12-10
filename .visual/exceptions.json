@@ -197,18 +197,6 @@
   {
     "page": "*",
     "selector": "button.primary",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "button.primary",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "button.primary",
     "property": "border-bottom-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -221,24 +209,6 @@
   {
     "page": "*",
     "selector": "button.primary",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "button.primary",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "button.primary",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "button.primary",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -247,12 +217,6 @@
     "selector": "button.primary",
     "property": "border-top-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "button.primary",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -262,24 +226,6 @@
   },
   {
     "page": "*",
-    "selector": "button.primary",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "button.secondary",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "button.secondary",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
     "selector": "button.secondary",
     "property": "border-bottom-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
@@ -293,24 +239,6 @@
   {
     "page": "*",
     "selector": "button.secondary",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "button.secondary",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "button.secondary",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "button.secondary",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -319,12 +247,6 @@
     "selector": "button.secondary",
     "property": "border-top-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "button.secondary",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -334,24 +256,6 @@
   },
   {
     "page": "*",
-    "selector": "button.secondary",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "card.article",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "card.article",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
     "selector": "card.article",
     "property": "border-bottom-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
@@ -365,24 +269,6 @@
   {
     "page": "*",
     "selector": "card.article",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "card.article",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "card.article",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "card.article",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -391,12 +277,6 @@
     "selector": "card.article",
     "property": "border-top-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "card.article",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -406,18 +286,6 @@
   },
   {
     "page": "*",
-    "selector": "card.article",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "card.badge",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
     "selector": "card.badge",
     "property": "border-bottom-color",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
@@ -463,12 +331,6 @@
     "selector": "card.badge",
     "property": "border-top-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "card.badge",
-    "property": "box-shadow",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): offset ink sticker shadows (no blur) replace the soft elevation shadows"
   },
   {
     "page": "*",
@@ -491,104 +353,14 @@
   {
     "page": "*",
     "selector": "card.title",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "card.title",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "card.title",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "card.title",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "card.title",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "card.title",
-    "property": "font-family",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "card.title",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "cart.checkout-bar",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "cart.checkout-bar",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "cart.checkout-bar",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "cart.checkout-bar",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "cart.checkout-bar",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "cart.checkout-bar",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "cart.checkout-bar",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
     "selector": "cart.checkout-bar",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "feedback.status",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "feedback.status",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
+    "property": "font-family",
+    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
@@ -605,24 +377,6 @@
   {
     "page": "*",
     "selector": "feedback.status",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "feedback.status",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "feedback.status",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "feedback.status",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -635,50 +389,8 @@
   {
     "page": "*",
     "selector": "feedback.status",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "feedback.status",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "feedback.status",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "footer.contentinfo",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "footer.contentinfo",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "footer.contentinfo",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "footer.contentinfo",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "footer.contentinfo",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -688,18 +400,6 @@
   },
   {
     "page": "*",
-    "selector": "footer.contentinfo",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "footer.link",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
     "selector": "footer.link",
     "property": "border-bottom-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
@@ -709,24 +409,6 @@
     "selector": "footer.link",
     "property": "border-bottom-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "footer.link",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "footer.link",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "footer.link",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -743,50 +425,8 @@
   {
     "page": "*",
     "selector": "footer.link",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "footer.link",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "footer.link",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "form.checkbox",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.checkbox",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.checkbox",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.checkbox",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.checkbox",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -796,51 +436,9 @@
   },
   {
     "page": "*",
-    "selector": "form.checkbox",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "form.radio",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.radio",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.radio",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.radio",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.radio",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
     "selector": "form.radio",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "form.radio",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
   },
   {
     "page": "*",
@@ -851,12 +449,6 @@
   {
     "page": "*",
     "selector": "form.select",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.select",
     "property": "border-bottom-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -865,24 +457,6 @@
     "selector": "form.select",
     "property": "border-bottom-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "form.select",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.select",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.select",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -917,18 +491,6 @@
   {
     "page": "*",
     "selector": "form.textbox",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "form.textbox",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.textbox",
     "property": "border-bottom-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -937,24 +499,6 @@
     "selector": "form.textbox",
     "property": "border-bottom-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "form.textbox",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.textbox",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "form.textbox",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -971,74 +515,14 @@
   {
     "page": "*",
     "selector": "form.textbox",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "form.textbox",
-    "property": "font-family",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "form.textbox",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "header.banner",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.banner",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.banner",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.banner",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.banner",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.banner",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.banner",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
     "selector": "header.banner",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "header.button",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
+    "property": "font-family",
+    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
@@ -1055,24 +539,6 @@
   {
     "page": "*",
     "selector": "header.button",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.button",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.button",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.button",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1085,26 +551,8 @@
   {
     "page": "*",
     "selector": "header.button",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.button",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "header.button",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "header.first-link",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -1121,24 +569,6 @@
   {
     "page": "*",
     "selector": "header.first-link",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.first-link",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.first-link",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.first-link",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1151,32 +581,8 @@
   {
     "page": "*",
     "selector": "header.first-link",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.first-link",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "header.first-link",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-button",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-button",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -1193,24 +599,6 @@
   {
     "page": "*",
     "selector": "header.search-button",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-button",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-button",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-button",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1223,32 +611,8 @@
   {
     "page": "*",
     "selector": "header.search-button",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-button",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-button",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-input",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-input",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -1265,24 +629,6 @@
   {
     "page": "*",
     "selector": "header.search-input",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-input",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-input",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-input",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1295,74 +641,14 @@
   {
     "page": "*",
     "selector": "header.search-input",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-input",
-    "property": "font-family",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "header.search-input",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "home.banner-card",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.banner-card",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.banner-card",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.banner-card",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.banner-card",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "home.banner-card",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
     "selector": "home.banner-card",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "home.hero",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "home.hero",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
+    "property": "font-family",
+    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
@@ -1379,24 +665,6 @@
   {
     "page": "*",
     "selector": "home.hero",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.hero",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.hero",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.hero",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1409,20 +677,8 @@
   {
     "page": "*",
     "selector": "home.hero",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "home.hero",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "home.hero",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
   },
   {
     "page": "*",
@@ -1457,18 +713,6 @@
   {
     "page": "*",
     "selector": "home.trust-bar",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "home.trust-bar",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.trust-bar",
     "property": "border-bottom-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1477,24 +721,6 @@
     "selector": "home.trust-bar",
     "property": "border-bottom-right-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
-  },
-  {
-    "page": "*",
-    "selector": "home.trust-bar",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.trust-bar",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "home.trust-bar",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -1511,26 +737,8 @@
   {
     "page": "*",
     "selector": "home.trust-bar",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "home.trust-bar",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "home.trust-bar",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "main.breadcrumb-link",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -1547,24 +755,6 @@
   {
     "page": "*",
     "selector": "main.breadcrumb-link",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.breadcrumb-link",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.breadcrumb-link",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.breadcrumb-link",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1577,32 +767,8 @@
   {
     "page": "*",
     "selector": "main.breadcrumb-link",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "main.breadcrumb-link",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "main.breadcrumb-link",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "main.button",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "main.button",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -1619,24 +785,6 @@
   {
     "page": "*",
     "selector": "main.button",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.button",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.button",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.button",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1649,50 +797,8 @@
   {
     "page": "*",
     "selector": "main.button",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "main.button",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "main.button",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "main.h1",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h1",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h1",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h1",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h1",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -1702,105 +808,21 @@
   },
   {
     "page": "*",
-    "selector": "main.h1",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "main.h2",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h2",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h2",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h2",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h2",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
     "selector": "main.h2",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
-    "selector": "main.h2",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "main.h3",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h3",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h3",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h3",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.h3",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
     "selector": "main.h3",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "main.h3",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
   },
   {
     "page": "*",
     "selector": "main.link",
     "property": "background-color",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "main.link",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
   },
   {
     "page": "*",
@@ -1817,24 +839,6 @@
   {
     "page": "*",
     "selector": "main.link",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.link",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.link",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "main.link",
     "property": "border-top-left-radius",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): larger role radii (control/card/overlay 1.5rem, panel/media 1rem, sm 0.375rem)"
   },
@@ -1847,56 +851,8 @@
   {
     "page": "*",
     "selector": "main.link",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "main.link",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "main.link",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "page.body",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "page.body",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "page.body",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "page.body",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "page.body",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "page.body",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -1906,57 +862,9 @@
   },
   {
     "page": "*",
-    "selector": "page.body",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "price.text",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "price.text",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "price.text",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "price.text",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "price.text",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
     "selector": "price.text",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "price.text",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "product.badge",
-    "property": "background-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
   },
   {
     "page": "*",
@@ -2027,86 +935,14 @@
   {
     "page": "*",
     "selector": "product.summary",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "product.summary",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "product.summary",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "product.summary",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "product.summary",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "product.summary",
-    "property": "font-family",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
-  },
-  {
-    "page": "*",
-    "selector": "product.summary",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
-  },
-  {
-    "page": "*",
-    "selector": "results.toolbar",
-    "property": "border-bottom-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "results.toolbar",
-    "property": "border-left-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "results.toolbar",
-    "property": "border-right-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "results.toolbar",
-    "property": "border-top-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): border and border-input take the warm palette"
-  },
-  {
-    "page": "*",
-    "selector": "results.toolbar",
-    "property": "color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): cream/ink/tomato palette and its derived dark theme replace the neutral colour tokens"
-  },
-  {
-    "page": "*",
-    "selector": "results.toolbar",
     "property": "font-family",
     "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
     "selector": "results.toolbar",
-    "property": "outline-color",
-    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the focus ring follows the new primary (tomato)"
+    "property": "font-family",
+    "reason": "plan 2026-11-14-playful-default-design WS-A (owner decision 1: playful look is the new master default): the template font Rubik (lib/template-fonts.ts) replaces the system stack for body and headings"
   },
   {
     "page": "*",
@@ -3351,5 +2187,1487 @@
     "selector": "card.badge",
     "property": "*",
     "reason": "UX plan 2026-12-09 lane D (orchestrator decision): the cards' availability badge is compact below sm (text-xs, px-1.5), so 'Немає в наявності' fits one line on a 390 px card; it is bounded on both sides (right-5), so at 320 px it wraps inside the card"
+  },
+  {
+    "page": "*",
+    "selector": "button.primary",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.primary",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.primary",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.primary",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.primary",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.primary",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.primary",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.secondary",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.secondary",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.secondary",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.secondary",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.secondary",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.secondary",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "button.secondary",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.article",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.article",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.article",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.article",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.article",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.article",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.article",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.badge",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.badge",
+    "property": "box-shadow",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.title",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.title",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.title",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.title",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.title",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "card.title",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "cart.checkout-bar",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "cart.checkout-bar",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "cart.checkout-bar",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "cart.checkout-bar",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "cart.checkout-bar",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "cart.checkout-bar",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "cart.checkout-bar",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "checkout.bottom-bar",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "checkout.bottom-bar",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "checkout.bottom-bar",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "checkout.bottom-bar",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "checkout.bottom-bar",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "checkout.bottom-bar",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "checkout.bottom-bar",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "feedback.status",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "feedback.status",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "feedback.status",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "feedback.status",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "feedback.status",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "feedback.status",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "feedback.status",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "filter.price-max",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "filter.price-max",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "filter.price-max",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "filter.price-max",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "filter.price-max",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "filter.price-max",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "filter.price-max",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.contentinfo",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.contentinfo",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.contentinfo",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.contentinfo",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.contentinfo",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.contentinfo",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.link",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.link",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.link",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.link",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.link",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "footer.link",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.checkbox",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.password",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.password",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.password",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.password",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.password",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.password",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.password",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.radio",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.radio",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.radio",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.radio",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.radio",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.radio",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.select",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.select",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.select",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.select",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.tel",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.tel",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.tel",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.tel",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.tel",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.tel",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.tel",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "form.textbox",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "funnel.steps",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "funnel.steps",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "funnel.steps",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "funnel.steps",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "funnel.steps",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "funnel.steps",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.banner",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.banner",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.banner",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.banner",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.banner",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.banner",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.banner",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.button",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.button",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.button",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.button",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.button",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.button",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.first-link",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.first-link",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.first-link",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.first-link",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.first-link",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.first-link",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-button",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "header.search-input",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.banner-card",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.banner-card",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.banner-card",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.banner-card",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.banner-card",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.banner-card",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.hero",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.hero",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.hero",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.hero",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.hero",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.hero",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.hero",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.trust-bar",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.trust-bar",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.trust-bar",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.trust-bar",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.trust-bar",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.trust-bar",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "home.trust-bar",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.breadcrumb-link",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.breadcrumb-link",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.breadcrumb-link",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.breadcrumb-link",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.breadcrumb-link",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.breadcrumb-link",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.button",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.button",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.button",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.button",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.button",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.button",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.button",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h1",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h1",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h1",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h1",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h1",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h1",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h2",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h2",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h2",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h2",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h2",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h2",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h3",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h3",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h3",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h3",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h3",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.h3",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.link",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.link",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.link",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.link",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.link",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "main.link",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "page.body",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "page.body",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "page.body",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "page.body",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "page.body",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "page.body",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "page.body",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "price.text",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "price.text",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "price.text",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "price.text",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "price.text",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "price.text",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.badge",
+    "property": "background-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group-2",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group-2",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group-2",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group-2",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group-2",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.option-group-2",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.summary",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.summary",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.summary",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.summary",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.summary",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "product.summary",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "results.toolbar",
+    "property": "border-bottom-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "results.toolbar",
+    "property": "border-left-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "results.toolbar",
+    "property": "border-right-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "results.toolbar",
+    "property": "border-top-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "results.toolbar",
+    "property": "color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "*",
+    "selector": "results.toolbar",
+    "property": "outline-color",
+    "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
   }
 ]

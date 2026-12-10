@@ -9,6 +9,6 @@ Design tokens (`tokens.css`, `light` and `dark`, plus the opt-in `system` mode b
 File map: `docs/files/theme.md`.
 - Use `border-input` (not `border`) for the border of anything that is an input; the contrast test checks it at 3:1 and fails for a component pair that is not covered.
 
-- Playful defaults (2026-11-14): cream/ink palette, tomato actions, rounded controls/cards/overlays (1.5rem), panels/media (1rem), scale radii 0.375/0.75/1.5rem and ink offset shadows (3/5/6px, no blur). Type scale and spacing unit stay unchanged.
+- Playful defaults (2026-11-14): white/ink palette (neutral greys since 2026-12-10), tomato actions, rounded controls/cards/overlays (1.5rem), panels/media (1rem), scale radii 0.375/0.75/1.5rem and ink offset shadows (3/5/6px, no blur). Type scale and spacing unit stay unchanged.
 - Body and display stacks start with `var(--font-template-sans, ui-sans-serif)`: storefront Rubik comes from `lib/template-fonts.ts`; the admin uses the internal fallback. A fork's light font overrides win; no template font is downloaded once neither stack names it (`preload: false`).
 - Motion: fast/base/slow durations (150/250/400ms), standard/emphasized/spring easings; `duration-fast|base|slow`, `ease-standard|emphasized|spring`, and plain transition utilities follow tokens. `html:root` zeroes durations under reduced motion, beating fork overrides; do not wait solely for transition/animation end events at 0ms. Retune in the light rule of the fork-owned overrides file.

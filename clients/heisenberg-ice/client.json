@@ -10,12 +10,12 @@
       "blob": "4bf7ce684fc130d22d892613a9b5c581baa81461"
     },
     "packages/theme/src/email-theme.ts": {
-      "sha256": "9792d6d9a3d64b1e5bb8219aee9cb2dffc1491f0181c8106e6a8ea61f1e0f8d5",
-      "blob": "cd7ddb8e15305d102cdcdad4c5ff632a46e4d77c"
+      "sha256": "d1e110d3673aeb10705b418416f2afd2c82e7990a865c2317b716d0aeddf32ae",
+      "blob": "4548221633d8d10e832d0fda99309050d9000dbb"
     },
     "packages/theme/src/theme-color.ts": {
-      "sha256": "75bf4462f6d9f236fa6d25e0795d3d8f4666415515dc024fb9570446315bd0ba",
-      "blob": "ca582ac49a973004e17ced621d0107a1301037a9"
+      "sha256": "25b2d0069c715cb723bc0444edee61552fdbfe283ebe2db7436f2208e857d46a",
+      "blob": "875fe711fd9275d6f2bdf958295060a55c9c0857"
     },
     "apps/storefront/src/config/home.ts": {
       "sha256": "9cefb4aaff6070ae6a45b6df7449c023a2d65b786ca6cb8868a4e9e0ffd6f16b",
@@ -100,8 +100,8 @@
       "blob": "33964717d0238985b0a2461f00d970365ce4914f"
     },
     "apps/storefront/e2e/tests/design-b.e2e.ts": {
-      "sha256": "23df5925bdddbfa46bdd68cb1e1749e02c752e2a12543a7f3fad468eabc8de08",
-      "blob": "598ca74fe2fb04d32c20c9a1b3cc1a6f518bb18f"
+      "sha256": "741367ab8bac05690043820d5c81e5d1866857cfca4796d671eb765604c99606",
+      "blob": "32202661409fbc98f9f1bfee4a1d87d686285d92"
     },
     "apps/storefront/e2e/tests/home-banners.e2e.ts": {
       "sha256": "d9fbcd2361d494069ef94f4402711007cd6c32599bc151c0bc2d023ed125ba83",
