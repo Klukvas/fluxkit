@@ -241,7 +241,6 @@ describe.skipIf(!isTemplateHomeComposition(homeSections))(
           source: "admin",
           id: "home-banners",
           titleKey: "home.banners.title",
-          reveal: "fade-up",
         },
       ]);
     });

@@ -54,7 +54,7 @@ Not contract: the markup and classes of the frames, the default home composition
 ## Hero decoration and section reveal (2026-11-14, WS-D)
 
 Additive/minor: every new field is optional. Omitting `decoration` and `reveal` preserves the previous markup byte for byte;
-only the template's default composition opts in. No API, DB, feature flag or client script is added.
+the template's default composition opts in only to the hero `popIn` (since the 2026-12-10 cleanup it sets no blob, sticker, highlight or reveal). No API, DB, feature flag or client script is added.
 
 | Field | Shape | Behaviour |
 |---|---|---|
@@ -65,7 +65,7 @@ only the template's default composition opts in. No API, DB, feature flag or cli
 | `decoration.popIn` | `boolean`, optional | Stagger heading, subline, action and picture on first paint. Picture animates transform only, never opacity (LCP). |
 | `reveal` on every section kind, including `custom` | `"fade-up" \| "pop-in"`, optional | `HOME_SECTION_REVEALS` lists values; `checkHomeSections` rejects unknown values. A div with `data-home-reveal` surrounds the section, including its streamed skeleton; empty output leaves no gap. Omitted: no wrapper. |
 
-The default hero uses `popIn`, not `reveal`; sections after it use reveals (categories pop in, others fade up). Both shared-container
+The default hero uses `popIn` only; no default section sets `reveal` (the default composition is not contract). Both shared-container
 and per-section-frame layouts support them. Scroll effects use CSS view timelines in the entry phase; unsupported browsers show
 all content without hiding it. All animations live inside `prefers-reduced-motion: no-preference`; reduced motion leaves the static
 shapes and full marker. Durations/easings use existing motion tokens, colours use existing colour tokens. No scroll listeners.
@@ -74,6 +74,6 @@ While a section is entering (and below the viewport) its reveal animates `transf
 animation effect stays on it (fill mode `backwards`).
 
 Texts live under `home.hero.*` in both locale home message files. Default titles stay `Welcome` / `Ласкаво просимо`; highlight
-phrases are `Welcome` / `просимо`. Forks retune or remove the options in `config/home.ts`.
+phrases are `Welcome` / `просимо`; `home.hero.sticker` and `home.hero.highlight` stay as demo strings for forks that opt in. Forks retune or remove the options in `config/home.ts`.
 
 2026-11-14 additive/minor: UI `Hero` accepts a phrasing-only `ReactNode` title, section `data-*` attributes, `mediaClassName` and an `aria-hidden` ornament slot; the decorated home reuses it with unchanged markup.

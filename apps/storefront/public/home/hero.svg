@@ -19,10 +19,5 @@
     <path d="M365 275l39 32 119-19m-119 19v71" fill="none"/>
     <path d="M414 267l39 32 1 30 28-5v-30l-39-32z" fill="#b17b15"/>
     <path d="M427 349l28-5" fill="none"/>
-    <path d="M98 126l9-25 10 25 25 10-25 9-10 26-9-26-26-9z" fill="#ffd166"/>
-    <path d="M493 178l7-19 7 19 19 7-19 8-7 19-7-19-19-8z" fill="#fff3e3"/>
-    <path d="M446 86v23m-11-12h23M99 275v18m-9-9h18" fill="none"/>
-    <path d="M381 113c63-9 119 12 154 48 23 23 30 53 16 74" fill="none" stroke-width="6" stroke-dasharray="2 17"/>
-    <path d="M535 230l14 12 16-9" fill="none" stroke-width="6"/>
   </g>
 </svg>
