@@ -622,7 +622,7 @@ Plan `docs/plans/2026-11-03-storefront-design-b.md` (before/after measurements a
   when the store cannot answer; the hero and the other sections still render. No JSON-LD on the home (no correct, useful type without the
   client's identity).
 - **Playful home (2026-11-14, WS-D):** optional `decoration` on a hero (`blob`, `sticker: { textKey }`, `highlightKey`, `popIn`)
-  and `reveal: "fade-up" | "pop-in"` on every section kind. The template opts in; omitted options keep the previous markup.
+  and `reveal: "fade-up" | "pop-in"` on every section kind. The template's default hero opts in only to `popIn`; blob, sticker, highlight and reveals are off by default and a fork opts in through `config/home.ts` (snippet in the `HeroDecoration` doc comment). Omitted options keep the previous markup.
   `components/home-sections-hero.tsx` mirrors `Hero` without changing the UI library; `home-sections-reveal.tsx` wraps only
   opted-in sections; `home-sections-motion.css` uses existing tokens, view timelines and a no-preference media query.
   Reduced motion renders static shapes and the full underline, and the LCP picture always stays opaque. Contract:

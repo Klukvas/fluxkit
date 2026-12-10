@@ -36,7 +36,10 @@ export const HOME_SECTION_WIDTHS = ["contained", "full"] as const;
 
 export type HomeSectionWidth = (typeof HOME_SECTION_WIDTHS)[number];
 
-/** Progressive CSS-only entry effects; omitted sections keep their original markup. */
+/**
+ * Progressive CSS-only entry effects; omitted sections keep their original markup. Off in the template's default composition;
+ * a fork opts a section in with `reveal: "fade-up"` (or `"pop-in"`) on its entry in `homeSections`.
+ */
 export const HOME_SECTION_REVEALS = ["fade-up", "pop-in"] as const;
 export type HomeSectionReveal = (typeof HOME_SECTION_REVEALS)[number];
 
@@ -49,7 +52,12 @@ interface HomeSectionBase {
   reveal?: HomeSectionReveal;
 }
 
-/** Optional hero ornaments; all motion is disabled under prefers-reduced-motion. */
+/**
+ * Optional hero ornaments; all motion is disabled under prefers-reduced-motion. The template's default hero only sets `popIn`;
+ * a fork opts into the rest with, for example,
+ * `decoration: { blob: true, sticker: { textKey: "home.hero.sticker" }, highlightKey: "home.hero.highlight", popIn: true }`
+ * (the `home.hero.sticker` and `home.hero.highlight` messages are kept as demo strings for this).
+ */
 export interface HeroDecoration {
   /** Soft morphing shape behind the picture; ignored without an image. */
   blob?: boolean;
@@ -305,42 +313,33 @@ export const homeSections: readonly HomeSection[] = [
     sublineKey: "home.hero.description",
     cta: { labelKey: "home.hero.cta", href: "/catalog" },
     image: { src: "/home/hero.svg", width: 640, height: 480, altKey: null },
-    decoration: {
-      blob: true,
-      sticker: { textKey: "home.hero.sticker" },
-      highlightKey: "home.hero.highlight",
-      popIn: true,
-    },
+    decoration: { popIn: true },
   },
   {
     kind: "banners",
     source: "admin",
     id: "home-banners",
     titleKey: "home.banners.title",
-    reveal: "fade-up",
   },
   {
     kind: "categories",
     id: "home-categories",
-    reveal: "pop-in",
     titleKey: "home.categoryTiles.title",
     limit: 6,
   },
   {
     kind: "productRow",
     id: "home-new-products",
-    reveal: "fade-up",
     titleKey: "home.newProducts.title",
     limit: 8,
     source: { sort: "newest" },
     viewAll: { labelKey: "home.newProducts.all" },
   },
-  { kind: "trust", id: "home-trust", titleKey: "home.trust.title", reveal: "fade-up" },
+  { kind: "trust", id: "home-trust", titleKey: "home.trust.title" },
   {
     kind: "richText",
     id: "home-about",
     titleKey: "home.about.title",
     bodyKey: "home.about.body",
-    reveal: "fade-up",
   },
 ];

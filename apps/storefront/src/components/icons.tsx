@@ -115,14 +115,14 @@ export function CategoryIcon(props: SVGProps<SVGSVGElement>) {
 }
 
 /**
- * Sort icons (`sort-menu.tsx`): a sparkle (newest), arrows up and down (price low to high, high to low), a target (best
+ * Sort icons (`sort-menu.tsx`): a clock (newest), arrows up and down (price low to high, high to low), a target (best
  * match); 20 px beside the sort's own label, which names it.
  */
-export function SparkleIcon(props: SVGProps<SVGSVGElement>) {
+export function ClockIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Icon width="20" height="20" {...props}>
-      <path d="M11 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z" />
-      <path d="M19 16v5M16.5 18.5h5" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
     </Icon>
   );
 }
