@@ -1,0 +1,58 @@
+{
+  "scopes": [
+    {
+      "name": "storefront",
+      "kind": "marketing",
+      "paths": ["apps/storefront/src", "packages/ui/src", "packages/theme/src", "packages/features"]
+    },
+    {
+      "name": "admin",
+      "kind": "app",
+      "paths": ["apps/admin/src"]
+    },
+    {
+      "name": "{*}",
+      "kind": "marketing",
+      "paths": ["clients/*/files"]
+    }
+  ],
+  "ignore": [
+    "packages/theme/src/fork-fixture",
+    "apps/storefront/src/test-support",
+    "apps/storefront/src/lib/messages-extra-fork-fixture"
+  ],
+  "softBudget": 4,
+  "allowlist": [
+    {
+      "rule": "fade-on-scroll",
+      "path": "apps/storefront/src/components/sticky-buy-bar.tsx",
+      "reason": "IntersectionObserver shows the sticky buy bar when the add-to-cart button leaves the screen; nothing fades in."
+    },
+    {
+      "rule": "fade-on-scroll",
+      "path": "apps/storefront/src/components/product-purchase.tsx",
+      "contains": "useInView",
+      "reason": "Uses the sticky buy bar's visibility hook, not a reveal animation."
+    },
+    {
+      "rule": "left-borders",
+      "path": "packages/ui/src/markdown-view.tsx",
+      "reason": "Blockquote rule in rendered Markdown, the typographic convention for quotes."
+    },
+    {
+      "rule": "left-borders",
+      "path": "packages/ui/src/alert.tsx",
+      "reason": "Alert component: the accent stripe marks an alert, the convention the rule allows."
+    },
+    {
+      "rule": "left-borders",
+      "path": "apps/storefront/src/components/payment-return-page.tsx",
+      "reason": "Payment status message styled as an alert."
+    },
+    {
+      "rule": "three-cards",
+      "path": "apps/storefront/src/components/home-sections.tsx",
+      "reason": "Banner pictures, category image tiles and product grids, not icon feature cards."
+    }
+  ]
+}
