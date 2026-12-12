@@ -4,6 +4,24 @@ import { failureText, type Failure } from "../lib/failure";
 import { focusRing } from "./styles";
 
 /**
+ * Focuses the field an error link points at and scrolls its whole `Field` (label, hint, control) into view. The browser's
+ * own jump to `#id` would put the control just under the sticky header and leave its label half hidden; `scroll-padding-top`
+ * applies to `scrollIntoView`, so the label stays visible. Returns false when the id matches nothing (the link then keeps
+ * its default behaviour).
+ */
+function revealField(id: string | undefined): boolean {
+  const control = id === undefined ? null : document.getElementById(id);
+  if (control === null) return false;
+  control.focus({ preventScroll: true });
+  const wrapper = (control as HTMLInputElement).labels?.[0]?.parentElement;
+  (wrapper?.contains(control) ? wrapper : control).scrollIntoView({
+    block: "nearest",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+  return true;
+}
+
+/**
  * The error summary of a form: one `role="alert"` box that lists every field error as a link to its field (or the single
  * message of a failure that belongs to no field: a wrong password, a 429, a network error). It receives the focus when no
  * field does (`focusAfterFailure`), hence `tabIndex={-1}` on its wrapper.
@@ -41,7 +59,21 @@ export function FormErrorSummary({
               <li key={`${error.path}-${error.code}`}>
                 <a
                   href={`#${ids[error.path]}`}
-                  onClick={onNavigate === undefined ? undefined : () => onNavigate(error.path)}
+                  onClick={(event) => {
+                    // The sign-in modal's own handler has already revealed the field.
+                    if (event.defaultPrevented) return;
+                    // A new-tab or modified click keeps the browser's own behaviour.
+                    if (
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    )
+                      return;
+                    onNavigate?.(error.path);
+                    if (revealField(ids[error.path])) event.preventDefault();
+                  }}
                   className={`underline underline-offset-4 ${focusRing}`}
                 >
                   {t("account.form.errorItem", {

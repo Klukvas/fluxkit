@@ -414,6 +414,8 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
                 type="email"
                 inputMode="email"
                 autoComplete="email"
+                autoCapitalize="off"
+                spellCheck={false}
                 required={!signedIn}
                 {...(signedIn ? { hint: t("checkout.field.email.hintCustomer") } : {})}
               />

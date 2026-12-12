@@ -1,4 +1,5 @@
 import type { ProductDetail, ProductVariant } from "@fluxkit/api-client";
+import { canAddToCart } from "./availability";
 
 /**
  * Variant selection for the product page. Pure, and niche-neutral: option and value CODES are data from the API
@@ -29,6 +30,14 @@ function valueOf(variant: ProductVariant, optionCode: string): string | undefine
 /** False for a product with one default variant and no options: nothing to choose. */
 export function hasOptionPicker(product: MatcherProduct): boolean {
   return product.options.length > 0;
+}
+
+/**
+ * Whether the shopper has a real choice to make: more than one variant that can still be added to the cart. A product with
+ * one purchasable variant (or one default variant) adds it without any decision.
+ */
+export function hasVariantChoice(product: MatcherProduct): boolean {
+  return product.variants.filter((variant) => canAddToCart(variant.availability)).length > 1;
 }
 
 /**

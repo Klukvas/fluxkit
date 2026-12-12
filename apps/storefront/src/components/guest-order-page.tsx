@@ -18,7 +18,12 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { failureText } from "../lib/failure";
 import { LOADING_REVEAL_DELAY_MS } from "../lib/loading-reveal";
 import { localizedHref } from "../lib/locale-path";
-import { guestOrderHref, isOrderNumber, tokenFromFragment } from "../lib/order-links";
+import {
+  accountOrdersHref,
+  guestOrderHref,
+  isOrderNumber,
+  tokenFromFragment,
+} from "../lib/order-links";
 import { guestPaySource } from "../lib/payment-store";
 import { orderPaymentSection, type ShopMoney } from "../lib/order-model";
 import {
@@ -34,7 +39,7 @@ import { guestMethodChangeSource } from "../lib/payment-method-change";
 import { OrderPayment } from "./order-payment";
 import { useCancelFocus } from "./use-cancel-focus";
 import { useStoreClient } from "./session-provider";
-import { linkButton } from "./styles";
+import { linkButton, secondaryLinkButton } from "./styles";
 
 /**
  * The states of an order page that are not the order itself: loading, the ONE not-found state (unknown number, a link
@@ -57,9 +62,14 @@ export function OrderStatusView({
       <div className="flex flex-col items-start gap-4">
         <h1 className={textStyles.pageTitle}>{t("order.notFound.title")}</h1>
         <p className="text-muted-foreground">{t("order.notFound.description")}</p>
-        <Link href={localizedHref(locale, "/")} className={linkButton}>
-          {t("nav.home")}
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link href={accountOrdersHref(locale)} className={linkButton}>
+            {t("account.orders.title")}
+          </Link>
+          <Link href={localizedHref(locale, "/")} className={secondaryLinkButton}>
+            {t("nav.home")}
+          </Link>
+        </div>
       </div>
     );
   }

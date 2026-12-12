@@ -476,13 +476,17 @@ describe("PhoneField real Field/Input markup", () => {
     expect(html).not.toContain('id="phone-error"');
   });
 
+  function selectTag(html: string): string {
+    return html.match(/<select[^>]*>/)?.[0] ?? "";
+  }
+
   it("shows form failure with Field error wiring and a dangerous group border", () => {
     const html = render({ value: "(5", failure: phoneFailure("phone", "too_short") });
     expect(inputTag(html)).toContain('aria-invalid="true"');
     expect(inputTag(html)).toContain('aria-describedby="phone-hint phone-error"');
     expect(html).toContain('id="phone-error"');
     expect(html).toContain("§checkout.field.phone.error.too_short");
-    expect(html).toContain("bg-muted text-muted-foreground border-danger");
+    expect(selectTag(html)).toContain("border-danger");
   });
 
   it("keeps one whole Input border/radius/ring, with logical adornment corners and no conflicting radius class", () => {
@@ -495,7 +499,9 @@ describe("PhoneField real Field/Input markup", () => {
     expect(classes).toContain("border-border-input");
     expect(classes).toContain("aria-invalid:border-danger");
     expect(classes).toContain("focus-visible:outline-ring");
-    expect(html).toContain("rounded-s-control border-2 border-e-0");
+    // The country select carries the border, so its hit box is as tall as the input; the span around it has none.
+    expect(selectTag(html)).toContain("rounded-s-control border-2 border-e-0 bg-transparent");
+    expect(html).not.toContain("bg-muted text-muted-foreground border");
     expect(html).not.toContain("!rounded");
   });
 

@@ -39,7 +39,7 @@
     "page": "legal-privacy",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "plan 2026-11-11-ui-council-decisions, decision 3: Home / page title breadcrumbs above the h1 push the whole legal page down; the page is masked"
+    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 1: the two privacy rights paragraphs take the reading width (max-w-prose) like the rest of the legal text, so they wrap into more lines and the page grows; the page is masked"
   },
   {
     "page": "legal-privacy",
@@ -1822,7 +1822,7 @@
     "page": "product",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "storefront UI audit plan A (finding 8): the phone sticky buy bar uses shadow-overlay instead of shadow-card (the token contract's role for bars over the page); the shadow falls outside the bar's box, so only a whole-page mask can declare it"
+    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 3: at 390 px the seeded product has a variant choice, so the sticky buy bar stays hidden on load until its add button has scrolled above the screen; the page is masked"
   },
   {
     "page": "register",
@@ -3669,5 +3669,29 @@
     "selector": "results.toolbar",
     "property": "outline-color",
     "reason": "Neutral template palette (owner decision 2026-12-10, plan neutral-palette): the cream and brown neutrals become cool greys in both themes (light #ffffff/#16161a/#f1f1f1/#5c5c5c/#cfcfd4, dark #141414/#f4f4f5/#262626/#b3b3b3/#404040/#8f8f8f, ink shadows #16161a/#050505); only colour properties change, brand hues stay"
+  },
+  {
+    "page": "checkout",
+    "selector": "form.select",
+    "property": "border-top-width",
+    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 7: the phone country select carries the 2px border itself (the span around it lost it), so its hit box is the full 44 px row; the drawn field looks the same"
+  },
+  {
+    "page": "checkout",
+    "selector": "form.select",
+    "property": "border-bottom-width",
+    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 7: the phone country select carries the 2px border itself (the span around it lost it), so its hit box is the full 44 px row; the drawn field looks the same"
+  },
+  {
+    "page": "checkout",
+    "selector": "form.select",
+    "property": "border-left-width",
+    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 7: the phone country select carries the 2px border itself (the span around it lost it), so its hit box is the full 44 px row; the drawn field looks the same"
+  },
+  {
+    "page": "checkout",
+    "selector": "form.select",
+    "property": "screenshot",
+    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 7: with the border on the select instead of its span, the flag and dial code move 1px to the true centre of the picker; masked in the checkout screenshots"
   }
 ]

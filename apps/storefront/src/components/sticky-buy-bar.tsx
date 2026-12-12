@@ -3,31 +3,67 @@
 import { ActionButton } from "@fluxkit/ui";
 import { useEffect, useState, type RefObject } from "react";
 
+export interface ViewState {
+  inView: boolean;
+  /** The element is out of view above the viewport's top edge (the shopper scrolled past it). */
+  above: boolean;
+}
+
 /**
- * Whether an element is in the viewport (IntersectionObserver), `null` until the first observation. `selector` finds the
- * element in the document instead of a ref (the site footer, outside the island). Without `IntersectionObserver` it stays
- * `null`, so whatever depends on it stays in its safe state (the buy bar hidden).
+ * Whether an element is in the viewport and, when it is not, whether it lies above it (IntersectionObserver), `null` until
+ * the first observation. `selector` finds the element in the document instead of a ref (the site footer, outside the
+ * island). Without `IntersectionObserver` it stays `null`, so whatever depends on it stays in its safe state (the buy bar
+ * hidden).
  */
-export function useInView(
+export function useViewState(
   target: RefObject<Element | null> | string,
   enabled = true,
-): boolean | null {
-  const [inView, setInView] = useState<boolean | null>(null);
+): ViewState | null {
+  const [state, setState] = useState<ViewState | null>(null);
   useEffect(() => {
     if (!enabled || typeof IntersectionObserver === "undefined") return;
     const element = typeof target === "string" ? document.querySelector(target) : target.current;
     if (element === null) {
-      setInView(false);
+      setState({ inView: false, above: false });
       return;
     }
-    const observer = new IntersectionObserver((entries) => {
-      const last = entries[entries.length - 1];
-      if (last !== undefined) setInView(last.isIntersecting);
+    // `above` cannot come from the first observer's rectangle: a jump from below the screen to above it (one wheel, an anchor,
+    // scroll restoration) keeps `isIntersecting` false, so that observer is silent. A second observer whose root reaches far
+    // below the screen does flip on such a jump: outside both roots means the element is above the screen.
+    let inView: boolean | null = null;
+    let belowOrIn: boolean | null = null;
+    const publish = () => {
+      if (inView === null || belowOrIn === null) return;
+      setState({ inView, above: !inView && !belowOrIn });
+    };
+    const lastEntry = (entries: IntersectionObserverEntry[]) => entries[entries.length - 1];
+    const viewObserver = new IntersectionObserver((entries) => {
+      inView = lastEntry(entries)?.isIntersecting ?? inView;
+      publish();
     });
-    observer.observe(element);
-    return () => observer.disconnect();
+    const extendedObserver = new IntersectionObserver(
+      (entries) => {
+        belowOrIn = lastEntry(entries)?.isIntersecting ?? belowOrIn;
+        publish();
+      },
+      { rootMargin: "0px 0px 1000000px 0px" },
+    );
+    viewObserver.observe(element);
+    extendedObserver.observe(element);
+    return () => {
+      viewObserver.disconnect();
+      extendedObserver.disconnect();
+    };
   }, [target, enabled]);
-  return inView;
+  return state;
+}
+
+/** Whether an element is in the viewport, `null` until the first observation (see `useViewState`). */
+export function useInView(
+  target: RefObject<Element | null> | string,
+  enabled = true,
+): boolean | null {
+  return useViewState(target, enabled)?.inView ?? null;
 }
 
 /** Whether `query` matches (`matchMedia`), `false` on the server and before the first effect (so hydration matches). */
