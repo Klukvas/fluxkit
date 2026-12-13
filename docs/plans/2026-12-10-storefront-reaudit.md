@@ -1,0 +1,91 @@
+# Storefront re-audit after the UX lanes, 2026-12-10
+
+Status: AUDIT only. Nothing here is implemented, and no product code was changed. It re-checks the three audits of 2026-12-09
+([ui-quality](2026-12-09-ui-quality-storefront.md), [improve-ui](2026-12-09-improve-ui-storefront.md),
+[colour and attention](2026-12-09-color-attention-review.md)) after their [consolidated fix plan](2026-12-09-storefront-ux-consolidated.md)
+was implemented (PRs 468 to 478, merged and deployed).
+Written against: `main` at `628e9459`. Scope: the customer storefront and the Heisenberg Ice overlay. The admin is out of scope.
+
+## How it was done
+
+- Two independent read-only auditors, each in its own worktree, database, Meilisearch prefix and ports:
+  - **ui-quality pass**: the `ui-quality` skill; checked every finding and nit of the ui-quality audit.
+  - **improve-ui and colour pass**: the `improve-ui` skill plus WCAG contrast of the rendered colours (canvas-resolved, so
+    opacity and translucent layers count); checked every finding of the improve-ui audit and of the colour review; keyboard
+    Tab walks of header, product page, cart, checkout and footer.
+- Both: coffee demo seed, the three demo shipping methods active, manual COD on the pickup point, fake shipping and payment
+  providers, search on; `next dev`; Playwright Chromium with reduced motion at 375 px (touch), 768 and 1440, light and dark,
+  `uk` and `en`. Problem carts were made by lowering a variant's order limit or stock under an existing line.
+- Flows: product page at the order limit, at the stock bound and sold out; drawer; cart and checkout with over-limit and
+  short-stock lines; blocked checkout walked to submit; guest checkout (pickup point, city and branch lookups) to the fake
+  payment hand-off; signed-in COD and fake-provider orders; registration and every account page; both order pages; Undo;
+  route error page (API stopped and restarted); 404; payment hand-off and return.
+- Heisenberg Ice: overlay applied in each worktree, the same pages captured, tree restored.
+- fluxkitcore.com: guest pages only, read-only (category, product, 404).
+- The orchestrator re-opened each new finding below at its cited line.
+
+## Result
+
+- **Original findings: none open, none regressed.**
+  - ui-quality: 20 findings, 18 closed, 2 partly; 10 nits, 9 closed, 1 partly.
+  - improve-ui and colour: 33 items, 23 closed, 3 partly, 7 deferred by the consolidated plan (OQ-a, C5 glyph, C7 "OK",
+    CQ4 to CQ7).
+- **New: 11 findings**, none blocks the purchase: 4 friction, 7 polish; 10 template, 1 overlay only.
+
+## Partly closed (what is left)
+
+| Item | Left over | Where |
+|---|---|---|
+| UQ 10 look-alike cards | Three title lines on phones still do not separate "Паперовий стаканчик одношаровий, білий" and "…, крафт" at 375 px | `cards/grid-card.tsx:107`; owner question 1 |
+| UQ 19 password managers | The reset-password page has no `username` field (it does not know the email) | `account-reset-password.tsx:84,98`; owner question 3 |
+| UQ nit, email autocapitalise | The checkout email field lacks `autoCapitalize="none"` and `spellCheck={false}` (login, register and forgot-password are fixed) | `checkout-page.tsx:414-417` |
+| OQ-c deadlines | One status remains, but two times: the order deadline and "Останнє посилання на оплату діє до …" a few minutes earlier | `payment-section.tsx:134-138`; owner question 6 |
+| OQ-e card badges | The template badge is one line at 390/414 px but still two lines at 375 (40 px); the overlay card is unchanged (R11) | `cards/grid-card.tsx:75`; owner question 8 |
+| C1 faded CTAs | The checkout submit while contact or delivery is still open is `secondary` at `aria-disabled:opacity-50`, label 3.18:1 (template light), no reason | `checkout-page.tsx:494,497`; owner question 5 |
+
+Also noticed: the old spinner branch in `guest-order-page.tsx:77-82` is unreachable since `OrderLoadingView` replaced it (dead code).
+
+## New findings
+
+Impact: **F** friction, **P** polish. Scope: **T** template, **O** Heisenberg Ice overlay only.
+
+| Id | Impact | Scope | Finding | Where | Proposed correction |
+|---|---|---|---|---|---|
+| R1 | F | T (and O) | Opening or reloading the cart with a problem line moves focus to the blocked-checkout reason and scrolls down (404 px at 375, 663 px at 768); at 1440 the first Tab skips the header and lines. `focusCheckoutReason` treats the not-yet-loaded cart (`null`) as "the link was there". Arriving from the drawer is correct. Present since PR 215; found by both auditors. | `cart-page.tsx:684-693`, `lib/cart-model.ts:219-225` | Ignore the first loaded cart: only a change after load may move focus |
+| R2 | F | T | On phones, after a price change the alert says "Перевірте позначені товари нижче", but the marked lines are inside the collapsed "Ваше замовлення" summary above the alert | `checkout-summary.tsx:182` opens only for stock refusals; copy `:222` | Also open the summary when prices or the total changed |
+| R3 | F | T | A price change also shows the red "Виправте, будь ласка, помилки" form summary with no field errors: one cause shown three times (summary, warning alert, bar), against plan A4's one alert per cause | `checkout-page.tsx:396`, `form-parts.tsx:35`, `messages/uk/errors.json:17` | Hide the form error summary for `cart_changed` while the confirm alert shows |
+| R4 | F | T | The phone sticky buy bar disables both steppers at the order limit without a reason while the quantity can still be added (`purchasable`), so its note shows the chosen option; the limit text is only in the inline form, off screen | `product-purchase.tsx:181-190` | Use the limit or stock-cap text as the bar note when a stepper bound is reached |
+| R5 | P | T | The sticky checkout and cart bars' 6 px ink shadow paints a black stripe under the bar when it rests at the end of the form (since 2026-12-04) | `checkout-page.tsx:487`, `cart-page.tsx:572`, `packages/theme` `tokens.css:97` | Keep only the top border, or add an upward shadow token |
+| R6 | P | T | The bar's add-failure note is cut after two lines ("…Перевірте з'єднання та…"), from the fix of UQ 7 | `sticky-buy-bar.tsx:101` | Allow three lines or use a short bar message |
+| R7 | P | T | Undo puts the restored line at the end of the cart instead of its old place | `lib/cart-handlers.ts:66` → `cart-store.ts:502` | Restore at the old index (owner question 4) |
+| R8 | P | T | The `uk` hand-off text says press «Сплатити», but the button is «Оплатити зараз» (`en` is right) | `messages/uk/payment.json:70` vs `:19` | Use «Оплатити зараз» |
+| R9 | P | T | The drawn checkbox shows selection with a primary fill, against lane B2's "selection is ink, action is primary": red ticks above the red "Застосувати фільтри" in the filter sheet. Selected radio option cards also use primary. | `packages/ui/src/checkbox.tsx:34,48`; option cards | `checked:border-foreground checked:bg-foreground`, tick `stroke-background` (owner question 2 covers the radio cards) |
+| R10 | P | T | After an add that uses the last room, "✓ Додано" shows in the unavailable look (dashed, muted) for 2.5 s | `product-purchase-form.tsx:171`; sticky bar `product-purchase.tsx:390` (source only) | `unavailable={!purchasable && status.state !== "added"}` |
+| R11 | P | O | Lane D's phone-card changes did not reach the Heisenberg Ice card: titles cut at 2 lines and the full-size badge wraps to 2 lines (48 px) over the photo at 375 | `clients/heisenberg-ice/files/apps/storefront/src/components/cards/fresh-grid-card.tsx:45,62` | Copy the template's `line-clamp-3 sm:line-clamp-2` and `max-sm:px-1.5 max-sm:text-xs`; needs the client's sign-off |
+
+Checked and passing on the new surfaces: the order-limit hint and "Доступно лише N шт." (contrast 6.08 to 9.44, described by
+`aria-describedby`, polite live region); the unavailable button (5.51 to 8.19) and blocking badges in oxblood (7.82 to 8.87);
+primary hover (5.57 to 10.47); drawn radios and option cards with a card focus ring; focus to the next line title after a
+removal; Tab order of header, product page, checkout and footer; no Tab stop under a sticky bar at 375; no horizontal overflow
+at 375, 768 or 1440 in either tree.
+
+## Owner questions
+
+1. **Look-alike cards (UQ 10).** Show the distinguishing option or attribute value under the card title?
+2. **Selection colour on controls (R9).** Make checked checkboxes and selected radio option cards ink, like chips, pagination and steps?
+3. **Reset-password username (UQ 19).** Add the email to the reset-token answer (an API change) or accept the gap?
+4. **Undo position (R7).** Must a restored line return to its old place?
+5. **Checkout "not yet" submit (C1 rest).** While contact or delivery is open: the unavailable look with a reason, hide it until payment, or keep it faded?
+6. **Two times on the order page (OQ-c rest).** Keep both, or show the payment-link expiry only when it is meaningfully earlier than the order deadline?
+7. **Limit said twice on the product page.** At the limit it shows "Не більше 4 шт. в одному замовленні." and the note that the cart already holds 4 (older than these PRs). Hide the first once the note shows?
+8. **Card badge at 375 (OQ-e rest, R11).** Accept two lines at 375 or force one line; and approve the overlay card change for Heisenberg Ice?
+
+## Not verified
+
+- iOS Safari, WebKit, a real on-screen keyboard, safe-area insets, screen readers, forced colours, zoom, offline behaviour.
+- A production build: everything ran under `next dev`.
+- From source only: the sticky buy bar's "added" and sold-out states, the search-pending skeleton, the gallery thumbnail ring
+  (demo products have one image), the cart price-changed state, the server's checkout refusal (the client now blocks first),
+  the order page's provider radios (one provider loaded), the "server limit wins" part of UQ 14.
+- Heisenberg Ice with its own catalog: the overlay was captured over the coffee demo data.
+- A payment hand-off with a form-post provider (the fake provider has none).
