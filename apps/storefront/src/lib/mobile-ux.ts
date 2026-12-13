@@ -8,10 +8,18 @@ import type { SearchQuery } from "./search-query";
 
 /**
  * The buy bar shows while the inline "Add to cart" button is out of view and the footer is not in view (the bar must not
- * cover it). `null`: not observed yet, so the bar stays hidden and never flashes on load.
+ * cover it). When the shopper still has a variant to choose (`needsChoice`) it waits until the button has scrolled above
+ * the viewport, so the option picker has been passed before one tap adds the default variant. `ctaInView` `null`: not
+ * observed yet, so the bar stays hidden and never flashes on load.
  */
-export function buyBarShown(view: { ctaInView: boolean | null; footerInView: boolean }): boolean {
-  return view.ctaInView === false && !view.footerInView;
+export function buyBarShown(view: {
+  ctaInView: boolean | null;
+  ctaAbove: boolean;
+  needsChoice: boolean;
+  footerInView: boolean;
+}): boolean {
+  if (view.ctaInView !== false || view.footerInView) return false;
+  return view.ctaAbove || !view.needsChoice;
 }
 
 interface SummaryProduct {

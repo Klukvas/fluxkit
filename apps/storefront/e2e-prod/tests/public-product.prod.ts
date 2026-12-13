@@ -224,7 +224,11 @@ test(
       const inline = page
         .locator("[data-product-summary]")
         .getByRole("button", { name: message("uk", "product.addToCart"), exact: true });
+      // The bar of a product with a variant choice waits until its button is above the screen.
       await page.evaluate(() => window.scrollTo(0, 0));
+      const bottom = await inline.evaluate((element) => element.getBoundingClientRect().bottom);
+      await page.mouse.wheel(0, bottom + 8);
+      await expect(inline).not.toBeInViewport();
       await expect(bar).toBeVisible();
       await expect(bar).toHaveAttribute("aria-hidden", "true");
       const add = bar.locator("button").last();

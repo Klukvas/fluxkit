@@ -49,7 +49,7 @@ import {
   SearchResultsRegion,
 } from "./search-island";
 import { SortMenu } from "./sort-menu";
-import { focusRing, linkButton } from "./styles";
+import { focusRing, linkButton, secondaryLinkButton } from "./styles";
 import { ViewToggle } from "./view-toggle";
 
 /**
@@ -131,7 +131,7 @@ export function ProblemState({
         <a href={pageHref(locale, query, basePath)} className={linkButton}>
           {t("search.unavailable.retry")}
         </a>
-        <a href={localizedHref(locale, "/catalog")} className={chipLink}>
+        <a href={localizedHref(locale, "/catalog")} className={secondaryLinkButton}>
           {t("search.unavailable.catalog")}
         </a>
       </p>

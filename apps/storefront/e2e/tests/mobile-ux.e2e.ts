@@ -60,6 +60,16 @@ async function stableBox(
   throw new Error("the element has no stable box within 5 s");
 }
 
+/** Scrolls until the inline "Add to cart" button is above the screen: where a product with a variant choice gets its buy bar. */
+async function scrollPastAddButton(page: Page): Promise<void> {
+  const inline = page.getByRole("button", { name: "Add to cart", exact: true });
+  const bottom = await inline.evaluate((element) => element.getBoundingClientRect().bottom);
+  await page.mouse.wheel(0, bottom + 8);
+  await expect(inline).not.toBeInViewport();
+  // The bar yields to the footer by design: on a tall screen the short demo pages would show it right after the button.
+  await expect(page.locator("footer")).not.toBeInViewport();
+}
+
 /**
  * Waits until the header's cart badge read the cart (the islands are hydrated). Enough for the header's search row too: since
  * ADR 0048 the search box, its row and the cart badge are in the shell with no `Suspense` boundary between them, so they
@@ -131,8 +141,11 @@ test("without a script the search icon shows the search row (:target), and the b
 });
 
 test("the cart drawer closes before the header search row is used", async ({ page }) => {
+  // A short screen: passing the add button must not bring the footer (and so hide the bar) into view.
+  await page.setViewportSize({ width: 390, height: 500 });
   await page.goto("/en/p/demo-hoodie");
   await hydrated(page);
+  await scrollPastAddButton(page);
   await page.getByTestId("buy-bar").locator("button").last().click();
   const drawer = page.getByRole("dialog", { name: /^Cart/ });
   await expect(drawer).toBeVisible();
@@ -153,6 +166,8 @@ test("the product page's buy bar shows while the add button is out of view, adds
   page,
 }) => {
   const errors = collectErrors(page);
+  // A short screen: passing the add button must not bring the footer (and so hide the bar) into view.
+  await page.setViewportSize({ width: 390, height: 500 });
   await page.goto("/en/p/demo-hoodie");
   await hydrated(page);
   const bar = page.getByTestId("buy-bar");
@@ -160,6 +175,15 @@ test("the product page's buy bar shows while the add button is out of view, adds
   // One add button for assistive technology: the bar is a pointer shortcut.
   await expect(inline).toHaveCount(1);
   await expect(bar).toHaveAttribute("aria-hidden", "true");
+  // The hoodie has a variant choice: the bar waits until the shopper has scrolled past the button, so one tap cannot add
+  // the default variant before the option picker was seen.
+  await expect(inline).not.toBeInViewport();
+  // Let the observers report once, so "hidden" is the rule's answer and not the state before the first observation.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  await expect(bar).toBeHidden();
+  await scrollPastAddButton(page);
   await expect(bar).toBeVisible();
   await expect(bar).toContainText("Black, S");
   const barAdd = bar.locator("button").last();
@@ -196,6 +220,19 @@ test("the product page's buy bar shows while the add button is out of view, adds
   await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
   await expect(bar).toBeHidden();
   expect(errors.filter((line) => HYDRATION.test(line))).toEqual([]);
+});
+
+test("a product with one variant shows the buy bar from the first screen while its button is below the fold", async ({
+  page,
+}) => {
+  // A short screen keeps the add button below the fold whatever the page's layout.
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/en/p/demo-screwdriver");
+  await hydrated(page);
+  const inline = page.getByRole("button", { name: "Add to cart", exact: true });
+  await expect(inline).not.toBeInViewport();
+  // No choice to make: the bar shows as soon as the button is out of view, without scrolling past it.
+  await expect(page.getByTestId("buy-bar")).toBeVisible();
 });
 
 test("the filters open as a sheet: focus inside, Tab kept in, Escape returns, Apply filters; full-row checkboxes (D-05, A-02)", async ({

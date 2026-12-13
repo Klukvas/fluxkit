@@ -274,7 +274,7 @@ function phonePicker(
   return (
     <span
       dir="ltr"
-      className={`absolute inset-y-0 start-0 flex w-28 items-center justify-center gap-1 rounded-s-control border-2 border-e-0 bg-muted text-muted-foreground ${error === undefined ? "border-border-input" : "border-danger"}`}
+      className={`absolute inset-y-0 start-0 flex w-28 items-center justify-center gap-1 rounded-s-control bg-muted text-muted-foreground`}
     >
       <span aria-hidden="true">{`${selected?.flag ?? ""} ${selected?.dial ?? ""}`}</span>
       <svg
@@ -292,9 +292,9 @@ function phonePicker(
         aria-invalid={error === undefined ? undefined : true}
         value={editing.country}
         onChange={editing.chooseCountry}
-        // Zero-width border in the input token: the visible border is the wrapper's, and a transparent
-        // currentColor border would read as a contrast failure to the dark-theme guard.
-        className={`absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-s-control border-0 border-border-input bg-transparent text-transparent ${focusRing}`}
+        // The select carries the border (input token, danger on error) and fills the whole wrapper, so its hit box
+        // is as tall as the input beside it instead of the inner box of a bordered span.
+        className={`absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-s-control border-2 border-e-0 bg-transparent text-transparent ${error === undefined ? "border-border-input" : "border-danger"} ${focusRing}`}
       >
         {options.map((option) => (
           // ICU names and ordering can differ. Suppression keeps the server's option text and value

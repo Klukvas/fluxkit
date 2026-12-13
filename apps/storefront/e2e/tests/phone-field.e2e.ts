@@ -180,3 +180,32 @@ test("the profile phone is checked on blur, not while typing, and saved as E.164
   await waitForHydration(page);
   await expect(page.getByLabel("Phone (optional)", { exact: true })).toHaveValue("(50) 123-45-67");
 });
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+]) {
+  test(`the phone country select fills the whole 44 px field row at ${String(viewport.width)} px`, async ({
+    page,
+    otherShopper,
+  }, testInfo) => {
+    await page.setViewportSize(viewport);
+    await openProfile(
+      page,
+      otherShopper,
+      uniqueEmail(testInfo, `phone-hit-${String(viewport.width)}`),
+    );
+    const select = page.locator("#profile-phone-country");
+    const wrapper = select.locator("..");
+    const selectBox = await select.boundingBox();
+    const wrapperBox = await wrapper.boundingBox();
+    const inputBox = await page.getByLabel("Phone (optional)", { exact: true }).boundingBox();
+    if (selectBox === null || wrapperBox === null || inputBox === null) {
+      throw new Error("the phone field is not rendered");
+    }
+    expect(selectBox.height).toBeGreaterThanOrEqual(44);
+    expect(selectBox.height).toBeCloseTo(wrapperBox.height, 0);
+    expect(selectBox.width).toBeCloseTo(wrapperBox.width, 0);
+    expect(selectBox.height).toBeCloseTo(inputBox.height, 0);
+  });
+}

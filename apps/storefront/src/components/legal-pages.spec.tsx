@@ -261,6 +261,8 @@ describe("a legal page", () => {
       html.indexOf('<section aria-labelledby="legal-identity"'),
     );
     expect(rights.match(/<p /g)?.length).toBe(5);
+    // Every rights paragraph keeps the reading width of the other legal text.
+    expect(rights.match(/<p /g)?.length).toBe(rights.match(/<p class="[^"]*max-w-prose/g)?.length);
   });
 
   it("renders the cookie table with a caption, column headers and one row per cookie", () => {
