@@ -12,13 +12,13 @@ import {
 } from "react";
 import { SEARCH_FORM_ID } from "../lib/search-ids";
 import { useDismiss } from "./header-menu";
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, SparkleIcon, TargetIcon } from "./icons";
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, ClockIcon, TargetIcon } from "./icons";
 import { focusRing } from "./styles";
 
 /** The decorative icon of each sort (owner feedback 2026-11-13, plan `docs/plans/2026-11-13-storefront-ui-round-4.md` B). */
 const SORT_ICONS: Record<SearchSort, ComponentType<SVGProps<SVGSVGElement>>> = {
   relevance: TargetIcon,
-  newest: SparkleIcon,
+  newest: ClockIcon,
   price_asc: ArrowUpIcon,
   price_desc: ArrowDownIcon,
 };

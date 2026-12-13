@@ -162,15 +162,16 @@ Automated accessibility checks (`@axe-core/playwright`, MPL-2.0, not approved ye
 ## Frozen home defaults (WS-D, 2026-11-14)
 
 `src/components/home-sections-default.spec.tsx` retains the pre-options `default.uk.txt` / `default.en.txt` byte checks, rendering
-`homeSections` with only `decoration` and `reveal` stripped. Never regenerate those files for a motion change. The opted-in default
+`homeSections` with only `decoration` and `reveal` stripped. Never regenerate those files for a motion change. The current default (hero `popIn` only)
 has separate `playful.uk.txt` / `playful.en.txt` file snapshots (static view and fully resolved streaming must agree).
 After an intentional upstream default change, update `lib/home-template-default.ts` with the config, then run
 `pnpm --filter @fluxkit/storefront exec vitest run src/components/home-sections-default.spec.tsx -u`, inspect the actual frozen diff,
 and run again without `-u`. The template-composition and text-override skip guards still apply to forks. Do not use snapshot updates
 in read-only QA. Declare intentional visual differences separately in `.visual/exceptions.json` and run the visual harness above.
 
-`tests/playful-home.e2e.ts` checks both locales at desktop and 360 px (including dark), ornaments and highlight, opaque LCP picture,
-reveal wrappers and CLS < 0.05 before/after ready with `support/layout-shift.ts`; reduced motion has no hero or reveal animations.
+`tests/playful-home.e2e.ts` checks both locales at desktop and 360 px (including dark), the opaque LCP picture, no reveal wrappers
+and CLS < 0.05 before/after ready with `support/layout-shift.ts`; reduced motion has no hero animations and no reveals. The sticker,
+blob and marker highlight are off in the default home and covered by unit specs only (`home-sections-hero.spec.tsx`).
 
 `tests/split-listing.e2e.ts` (ADR 0052 step 3) creates its own product type, split assignment and two-colour product through the
 admin API, using fixture colour/size definitions without changing fixture flags. With search on it rebuilds the suite's scoped

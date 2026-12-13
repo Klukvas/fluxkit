@@ -14,20 +14,21 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --fk-color-background: #fff3e3;
-  --fk-color-foreground: #2b1a12;
-  --fk-color-muted: #fae9d3;
-  --fk-color-muted-foreground: #75543e;
-  --fk-color-border: #d9b997;
-  --fk-color-border-input: #2b1a12;
+  --fk-color-background: #ffffff;
+  --fk-color-foreground: #16161a;
+  --fk-color-muted: #f1f1f1;
+  --fk-color-muted-foreground: #5c5c5c;
+  --fk-color-border: #cfcfd4;
+  --fk-color-border-input: #16161a;
   --fk-color-primary: #db3b18;
   --fk-color-primary-foreground: #ffffff;
   /*
    * Accent: the banner `accent` tone, otherwise reserved for client code. Ochre, the concept's butter (#ffd166) darkened until
-   * the accent pairs of contrast.spec.ts pass on cream (butter itself is 1.3:1 there); the dark theme uses butter as is.
+   * the accent pairs of contrast.spec.ts pass on the light background (butter itself is about 1.4:1 on white); the dark theme
+   * uses butter as is.
    */
   --fk-color-accent: #b17b15;
-  --fk-color-accent-foreground: #2b1a12;
+  --fk-color-accent-foreground: #16161a;
   /*
    * Oxblood, not tomato (colour review C4, owner decision 2026-12-09): an error no longer reads as the red brand action and
    * stays apart from `warning` for deuteranopes. The dark/system blocks use rose #ff8fa3 and a deeper amber warning #f5b041,
@@ -39,7 +40,7 @@
   --fk-color-warning: #925d0d;
   --fk-color-ring: #db3b18;
   /* Overlay backdrops stay dark and translucent in both themes; #rrggbbaa makes scrim the only colour token with alpha. */
-  --fk-color-scrim: #2b1a1280;
+  --fk-color-scrim: #16161a80;
   --fk-radius-sm: 0.375rem;
   --fk-radius-md: 0.75rem;
   --fk-radius-lg: 1.5rem;
@@ -92,32 +93,32 @@
   /* Spacing: the unit every padding, margin, gap and size utility multiplies (p-4 = 4 units). */
   --fk-space-unit: 0.25rem;
   /* Elevation: resting card, raised (a hovered card), overlay (menus, toasts, bars over the page). */
-  --fk-shadow-card: 3px 3px 0 0 #2b1a12;
-  --fk-shadow-raised: 5px 5px 0 0 #2b1a12;
-  --fk-shadow-overlay: 6px 6px 0 0 #2b1a12;
+  --fk-shadow-card: 3px 3px 0 0 #16161a;
+  --fk-shadow-raised: 5px 5px 0 0 #16161a;
+  --fk-shadow-overlay: 6px 6px 0 0 #16161a;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --fk-color-background: #1f130d;
-  --fk-color-foreground: #fff3e3;
-  --fk-color-muted: #352217;
-  --fk-color-muted-foreground: #d2b397;
-  --fk-color-border: #65432e;
-  --fk-color-border-input: #b58b68;
+  --fk-color-background: #141414;
+  --fk-color-foreground: #f4f4f5;
+  --fk-color-muted: #262626;
+  --fk-color-muted-foreground: #b3b3b3;
+  --fk-color-border: #404040;
+  --fk-color-border-input: #8f8f8f;
   --fk-color-primary: #ff7959;
-  --fk-color-primary-foreground: #2b1a12;
+  --fk-color-primary-foreground: #16161a;
   --fk-color-accent: #ffd166;
-  --fk-color-accent-foreground: #2b1a12;
+  --fk-color-accent-foreground: #16161a;
   --fk-color-danger: #ff8fa3;
-  --fk-color-danger-foreground: #2b1a12;
+  --fk-color-danger-foreground: #16161a;
   --fk-color-success: #9be3c0;
   --fk-color-warning: #f5b041;
   --fk-color-ring: #ff7959;
-  --fk-color-scrim: #09050380;
-  --fk-shadow-card: 3px 3px 0 0 #090503;
-  --fk-shadow-raised: 5px 5px 0 0 #090503;
-  --fk-shadow-overlay: 6px 6px 0 0 #090503;
+  --fk-color-scrim: #05050580;
+  --fk-shadow-card: 3px 3px 0 0 #050505;
+  --fk-shadow-raised: 5px 5px 0 0 #050505;
+  --fk-shadow-overlay: 6px 6px 0 0 #050505;
 }
 
 /*
@@ -127,25 +128,25 @@
 @media (prefers-color-scheme: dark) {
   [data-theme="system"] {
     color-scheme: dark;
-    --fk-color-background: #1f130d;
-    --fk-color-foreground: #fff3e3;
-    --fk-color-muted: #352217;
-    --fk-color-muted-foreground: #d2b397;
-    --fk-color-border: #65432e;
-    --fk-color-border-input: #b58b68;
+    --fk-color-background: #141414;
+    --fk-color-foreground: #f4f4f5;
+    --fk-color-muted: #262626;
+    --fk-color-muted-foreground: #b3b3b3;
+    --fk-color-border: #404040;
+    --fk-color-border-input: #8f8f8f;
     --fk-color-primary: #ff7959;
-    --fk-color-primary-foreground: #2b1a12;
+    --fk-color-primary-foreground: #16161a;
     --fk-color-accent: #ffd166;
-    --fk-color-accent-foreground: #2b1a12;
+    --fk-color-accent-foreground: #16161a;
     --fk-color-danger: #ff8fa3;
-    --fk-color-danger-foreground: #2b1a12;
+    --fk-color-danger-foreground: #16161a;
     --fk-color-success: #9be3c0;
     --fk-color-warning: #f5b041;
     --fk-color-ring: #ff7959;
-    --fk-color-scrim: #09050380;
-    --fk-shadow-card: 3px 3px 0 0 #090503;
-    --fk-shadow-raised: 5px 5px 0 0 #090503;
-    --fk-shadow-overlay: 6px 6px 0 0 #090503;
+    --fk-color-scrim: #05050580;
+    --fk-shadow-card: 3px 3px 0 0 #050505;
+    --fk-shadow-raised: 5px 5px 0 0 #050505;
+    --fk-shadow-overlay: 6px 6px 0 0 #050505;
   }
 }
 

@@ -15,9 +15,9 @@ import { SHOP_NAME } from "../support/shop-name.ts";
 const DESKTOP = { width: 1280, height: 800 };
 test.use({ viewport: DESKTOP });
 
-// `--fk-color-background` of tokens.css (playful default, plan 2026-11-14): cream `#fff3e3` and dark brown `#1f130d`.
-const LIGHT_BACKGROUND = "rgb(255, 243, 227)";
-const DARK_BACKGROUND = "rgb(31, 19, 13)";
+// `--fk-color-background` of tokens.css (neutral palette, owner decision 2026-12-10): white `#ffffff` and `#141414`.
+const LIGHT_BACKGROUND = "rgb(255, 255, 255)";
+const DARK_BACKGROUND = "rgb(20, 20, 20)";
 
 async function setThemeCookie(context: BrowserContext, value: string): Promise<void> {
   await context.addCookies([{ name: "fluxkit_theme", value, url: E2E_ORIGIN }]);

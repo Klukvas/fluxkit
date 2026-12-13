@@ -19,11 +19,11 @@ function deepFreeze<T extends object>(value: T): T {
 
 export const emailTheme = deepFreeze({
   color: {
-    background: "#fff3e3",
-    foreground: "#2b1a12",
-    muted: "#fae9d3",
-    mutedForeground: "#75543e",
-    border: "#d9b997",
+    background: "#ffffff",
+    foreground: "#16161a",
+    muted: "#f1f1f1",
+    mutedForeground: "#5c5c5c",
+    border: "#cfcfd4",
     primary: "#db3b18",
     primaryForeground: "#ffffff",
     danger: "#8d1925",
