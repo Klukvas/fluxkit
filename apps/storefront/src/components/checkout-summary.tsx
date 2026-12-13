@@ -179,7 +179,8 @@ export function CheckoutSummary(props: CheckoutSummaryProps) {
     checkout.lineErrors !== null && sameLines(checkout.lineErrors.cart, cart)
       ? checkout.lineErrors.errors
       : [];
-  const summaryShown = props.summaryOpen ?? refusals.length > 0;
+  const summaryShown =
+    props.summaryOpen ?? (refusals.length > 0 || hasPriceChange(cart) || block === "confirmTotal");
   return (
     <section
       aria-labelledby="checkout-summary-heading"

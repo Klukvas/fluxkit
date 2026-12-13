@@ -124,12 +124,17 @@ describe("checkout payment chooser", () => {
     ).toBe(true);
     (inputs[1]?.props.onChange as () => void)();
     expect(onSelect).toHaveBeenCalledExactlyOnceWith("liqpay");
-    // Each method is an outlined 44 px card, primary when chosen, like the delivery methods (UX plan 2026-12-09, lane D).
+    for (const input of inputs) {
+      expect(String(input.props.className).split(" ")).toContain("checked:border-foreground");
+    }
+    // Each method is an outlined 44 px card, with an inset ink ring when chosen, like the delivery methods (UX plan 2026-12-09, lane D).
     const labels = markup.match(/<label class="[^"]*"/g) ?? [];
     expect(labels).toHaveLength(2);
     for (const label of labels) {
       expect(label).toContain("border-2 border-foreground");
-      expect(label).toContain("has-checked:border-primary");
+      expect(label).toContain("has-checked:ring-2");
+      expect(label).toContain("has-checked:ring-inset");
+      expect(label).toContain("has-checked:ring-foreground");
       expect(label).toContain("min-h-11");
     }
   });

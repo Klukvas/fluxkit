@@ -266,6 +266,7 @@ describe("quantityStepperMax", () => {
 
 describe("focusCheckoutReason (PR 215 review m5)", () => {
   it("moves the focus to the reason only when the checkout link just turned into the blocked button and the focus was lost", () => {
+    expect(focusCheckoutReason("unread", "quantity", true)).toBe(false);
     expect(focusCheckoutReason(null, "quantity", true)).toBe(true);
     expect(focusCheckoutReason(null, "lines", true)).toBe(true);
     // The shopper is elsewhere (a stepper): leave the focus alone.

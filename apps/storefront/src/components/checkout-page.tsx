@@ -29,7 +29,8 @@ import { checkoutConfig, type CheckoutConfig } from "../config/checkout";
 import { isConfirmedSession, type AccountStore, type ConfirmedSession } from "../lib/account-store";
 import { CheckoutSteps } from "./checkout-steps";
 import { CheckoutSummary, CONFIRM_ALERT_ID, StockWarningsView } from "./checkout-summary";
-import { quantityProblemLines } from "../lib/cart-model";
+import { useConfirmAlertFocus } from "./use-confirm-alert-focus";
+import { hasPriceChange, quantityProblemLines } from "../lib/cart-model";
 import { checkoutBarReason, type CheckoutBarReason } from "../lib/checkout-bar";
 import { EXTENSION_BUSY_KEY, type CartState } from "../lib/cart-store";
 import { FeatureControls } from "../features/controls";
@@ -194,9 +195,10 @@ export interface CheckoutPageViewProps {
   pickup: ReactNode;
   savedAddressChoice?: ReactNode;
   saveAddressCheckbox?: ReactNode;
+  hideFormSummary?: boolean;
   /**
    * Below `lg` the summary sits above the form, collapsed to one line until opened (mobile batch, review D-03). Absent: the
-   * page decides (open while the server refused a line); a choice of the shopper wins, also after a refusal (review m2 of
+   * page decides (open for a refused line or a changed price or total); a choice of the shopper wins, also after a refusal (review m2 of
    * PR 216).
    */
   summaryOpen?: boolean | undefined;
@@ -394,7 +396,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
             </p>
           )}
           <FormErrorSummary
-            failure={failure}
+            failure={props.hideFormSummary ? null : failure}
             t={t}
             labels={labels}
             ids={ids}
@@ -486,7 +488,7 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
           <LegalNotice t={t} kind="checkout" links={noticeLinks(locale)} />
           {/* "Place order" with the total sticks to the bottom of a phone screen (review D-03): a direct child of the form,
               so it stays while any field is in view; the scroll padding keeps a focused field above it. */}
-          <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:-mx-4 max-lg:border-t max-lg:border-border max-lg:px-4 max-lg:pt-3 max-lg:shadow-overlay">
+          <div className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-lg:sticky max-lg:bottom-0 max-lg:z-20 max-lg:-mx-4 max-lg:border-t max-lg:border-border max-lg:px-4 max-lg:pt-3">
             <p className="flex justify-between gap-6 font-semibold text-foreground lg:hidden">
               <span>{t("cart.summary.total")}</span>
               <span className="text-end tabular-nums">{totalText}</span>
@@ -562,7 +564,7 @@ export function CheckoutPage({
   const { state: account, store: accountStore } = useAccount();
   const router = useRouter();
   const [shipping] = useState(() => createShippingStore({ client, cart: cartStore, locale }));
-  // `undefined` until the shopper toggles it: then the page decides (open for a refused line).
+  // `undefined` until the shopper toggles it: then the page decides (open for a refused line or a changed price or total).
   const [summaryOpen, setSummaryOpen] = useState<boolean | undefined>(undefined);
   const shippingState = useSyncExternalStore(
     shipping.subscribe,
@@ -600,10 +602,20 @@ export function CheckoutPage({
   const signedIn = verifiedSession?.status === "signedIn";
   const draftOwner = signedIn ? verifiedSession.customer.id : null;
   const lineErrors = checkoutState.lineErrors;
-  useEffect(() => {
-    if (lineErrors !== null) setSummaryOpen(undefined);
-  }, [lineErrors]);
   const cart = cartState.cart;
+  const priceChanged = cart !== null && hasPriceChange(cart);
+  const { needsConfirmation } = checkoutState;
+  const previousCauses = useRef({ lineErrors, priceChanged, needsConfirmation });
+  useEffect(() => {
+    const before = previousCauses.current;
+    if (
+      (lineErrors !== null && lineErrors !== before.lineErrors) ||
+      (needsConfirmation && !before.needsConfirmation) ||
+      (priceChanged && !before.priceChanged)
+    )
+      setSummaryOpen(undefined);
+    previousCauses.current = { lineErrors, priceChanged, needsConfirmation };
+  }, [lineErrors, needsConfirmation, priceChanged]);
   const requiresShipping = cart?.requiresShipping ?? true;
   const fieldIds = useMemo<Record<string, string>>(
     () => ({ ...checkoutFieldIds(checkoutConfig), paymentMethod: PAYMENT_METHOD_ERROR_ID }),
@@ -803,6 +815,12 @@ export function CheckoutPage({
           signedIn,
           config: checkoutConfig,
         });
+  const hideFormSummary = useConfirmAlertFocus(
+    form.failure,
+    needsConfirmation,
+    cart,
+    form.setFailure,
+  );
   const navigation = useCheckoutSections({
     sections,
     failure: form.failure,
@@ -831,6 +849,7 @@ export function CheckoutPage({
       onSectionInteraction={navigation.interact}
       onNavigateError={navigation.navigateError}
       onPaymentBlocked={navigation.navigateIncomplete}
+      hideFormSummary={hideFormSummary}
       summaryOpen={summaryOpen}
       onSummaryOpenChange={setSummaryOpen}
       t={t}

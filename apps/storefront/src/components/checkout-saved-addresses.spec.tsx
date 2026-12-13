@@ -38,10 +38,12 @@ const hooks = vi.hoisted(() => ({
 }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
-  function memo<T>(make: () => T, deps: readonly unknown[]): T {
+  function memo<T>(make: () => T, deps?: readonly unknown[]): T {
     const index = hooks.cursor++;
-    const prior = hooks.slots[index] as { value: T; deps: readonly unknown[] } | undefined;
-    if (prior !== undefined && deps.every((value, i) => Object.is(value, prior.deps[i])))
+    const prior = hooks.slots[index] as
+      { value: T; deps: readonly unknown[] | undefined } | undefined;
+    const previousDeps = prior?.deps;
+    if (prior && previousDeps && deps?.every((value, i) => Object.is(value, previousDeps[i])))
       return prior.value;
     const value = make();
     hooks.slots[index] = { value, deps };
@@ -63,7 +65,7 @@ vi.mock("react", async (original) => {
         }
         return () => [value, set] as const;
       }, [])(),
-    useEffect: (effect: EffectCallback, deps: readonly unknown[]) =>
+    useEffect: (effect: EffectCallback, deps?: readonly unknown[]) =>
       memo(() => {
         const index = hooks.cursor - 1;
         hooks.effects.push(() => {
@@ -256,6 +258,64 @@ function setup() {
 
   return { tab, startStores, mount, books, checkouts, pump, named, accountReads };
 }
+
+describe("checkout summary interactions", () => {
+  it("reopens a collapsed summary for a new price notice and respects the next toggle", async () => {
+    const { mount } = setup();
+    const { view } = await mount(ada);
+    view.onSummaryOpenChange?.(false);
+    expect(draw().summaryOpen).toBe(false);
+    cart.applyCart(
+      cartOf([
+        cartLine("a", {
+          notices: [{ code: "price_changed", previousAmount: { currency: "UAH", amount: 1500 } }],
+        }),
+      ]),
+    );
+    expect(draw().summaryOpen).toBeUndefined();
+    draw().onSummaryOpenChange?.(false);
+    expect(draw().summaryOpen).toBe(false);
+  });
+
+  it("reopens for a total-only change, focuses the alert once it mounts, and clears the resolved failure", async () => {
+    const { mount, pump, checkouts } = setup();
+    const { view } = await mount(ada);
+    view.onValueChange("shippingAddress.city", "Kyiv");
+    view.onValueChange(LINE1, STREET);
+    await pump();
+    view.onSummaryOpenChange?.(false);
+    const ready = await pump();
+    expect(ready.summaryOpen).toBe(false);
+    const submitted = ready.onSubmit({
+      preventDefault: vi.fn(),
+    } as unknown as FormEvent<HTMLFormElement>);
+    await vi.waitFor(() => expect(checkouts()).toHaveLength(1));
+    checkouts()[0]?.answer(
+      problem(409, "cart_changed", {
+        cart: { ...cartAnswer, total: { currency: "UAH", amount: cartAnswer.total.amount + 100 } },
+      }),
+    );
+    await submitted;
+    const pending = draw();
+    expect(pending.summaryOpen).toBeUndefined();
+    expect(pending.failure?.messageKey).toBe("errors.cart_changed");
+    expect(pending.hideFormSummary).toBe(true);
+
+    const alert = { scrollIntoView: vi.fn(), focus: vi.fn() };
+    vi.stubGlobal("document", {
+      getElementById: (id: string) => (id === "checkout-confirm-alert" ? alert : null),
+    });
+    await pump();
+    expect(alert.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "center" });
+    expect(alert.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    draw().onSummaryOpenChange?.(false);
+    const collapsed = draw();
+    expect(collapsed.summaryOpen).toBe(false);
+    expect(alert.focus).toHaveBeenCalledTimes(1);
+    collapsed.onConfirmTotal();
+    expect(draw().failure).toBeNull();
+  });
+});
 
 describe("checkout saved-address interactions", () => {
   it("does not send the shop's opt-in default while revalidating an opted-out account", async () => {

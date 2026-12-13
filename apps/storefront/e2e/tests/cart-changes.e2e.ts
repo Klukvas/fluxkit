@@ -28,6 +28,9 @@ test("a price changed by the admin between the cart and the checkout blocks the 
     "aria-expanded",
     "true",
   );
+  const formError = page.getByText("Please fix the following", { exact: true });
+  await expect(page.locator("#checkout-confirm-alert")).toBeFocused();
+  await expect(formError).toHaveCount(0);
   await expect(page.getByText("Prices have changed")).toBeVisible();
   await expect(page.getByText(`Was ${uah(oldPrice)}, now ${uah(newPrice)}`)).toBeVisible();
   await expect(
@@ -39,6 +42,7 @@ test("a price changed by the admin between the cart and the checkout blocks the 
   // summary shows it and the submit is free again (the separate "Confirm the new total" step is for changes without a price notice).
   await page.getByRole("button", { name: "OK", exact: true }).click();
   await expect(page.getByText("Prices have changed")).toHaveCount(0);
+  await expect(formError).toHaveCount(0);
   const summary = page.getByRole("region", { name: "Your order" });
   await expect(
     summary

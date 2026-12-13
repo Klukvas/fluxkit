@@ -294,7 +294,7 @@ describe("PaymentSectionView", () => {
       html(dual).match(/<label for="order-payment-provider-\w+" class="(?:(?!").)*"/g) ?? [];
     expect(labels).toHaveLength(2);
     for (const label of labels) {
-      expect(label).toContain("has-checked:border-primary");
+      expect(label).toContain("has-checked:ring-foreground");
       expect(label).toContain("min-h-11");
     }
   });

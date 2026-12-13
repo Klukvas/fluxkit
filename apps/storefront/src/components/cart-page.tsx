@@ -569,7 +569,7 @@ export function CartPageView({
                 Below lg the wrappers have no layout box, so the bar can still stick within the page container. */}
             <div
               data-cart-checkout-bar=""
-              className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3 max-md:shadow-overlay"
+              className="fk-sticky-bottom fk-bottom-bar flex flex-col gap-2 bg-background max-md:sticky max-md:bottom-0 max-md:z-20 max-md:-mx-4 max-md:border-t max-md:border-border max-md:px-4 max-md:pt-3"
             >
               <dl className="flex max-w-sm flex-col text-foreground tabular-nums max-md:max-w-none lg:max-w-none">
                 <div className="flex justify-between gap-6 font-semibold">
@@ -681,16 +681,16 @@ export function CartPage({
 
   // The checkout link turns into the blocked button when a save's answer flags a line (or empties nothing to order):
   // when that removed the focused link, the focus goes to the reason instead of the page body (review m5 of PR 215).
-  const block = state.cart === null ? null : checkoutBlock(state.cart);
-  const previousBlock = useRef(block);
+  const shownBlock = state.cart === null ? "unread" : checkoutBlock(state.cart);
+  const previousBlock = useRef<typeof shownBlock>(shownBlock);
   useEffect(() => {
     const before = previousBlock.current;
-    previousBlock.current = block;
+    previousBlock.current = shownBlock;
     const focusLost = isFocusLost(document.querySelector("[data-cart-page]"));
-    if (focusCheckoutReason(before, block, focusLost)) {
+    if (shownBlock !== "unread" && focusCheckoutReason(before, shownBlock, focusLost)) {
       document.getElementById(CHECKOUT_REASON_ID)?.focus();
     }
-  }, [block]);
+  }, [shownBlock]);
 
   // Removing the last line removes its focused button with it, and the empty state has nothing focused: the focus goes to the
   // heading instead of the page body (UX round 2, batch 3A item 5). The live region above still says "removed".

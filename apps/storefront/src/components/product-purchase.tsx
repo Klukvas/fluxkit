@@ -13,6 +13,7 @@ import {
   quantityLimitRefusal,
   quantityNote,
   stockOnlyCount,
+  type QuantityNote,
 } from "../lib/add-to-cart";
 import { cartLineFacts, type CartLineFacts } from "../lib/cart-model";
 import { availabilityDisplay, canAddToCart } from "../lib/availability";
@@ -52,6 +53,24 @@ const QUANTITY_LIMIT_KEYS: ReadonlySet<string> = new Set([
 ]);
 /** Reading time for the successful add label; unrelated to motion duration. */
 export const PRODUCT_ADDED_MS = 2500;
+
+/** The phone bar's note: at a stepper bound both buttons are off and the inline note is off screen, so the bar names the bound (R4). */
+export function purchaseBarNote(
+  t: Translator,
+  hint: QuantityNote | null,
+  atBound: boolean,
+  orderLimit: number | null,
+  chosen: string,
+): string {
+  if (hint?.kind === "stockOnly") {
+    return hint.inCart === 0
+      ? t("product.quantity.stockOnly", { count: hint.available })
+      : t("product.quantity.stockOnlyInCart", { count: hint.available, inCart: hint.inCart });
+  }
+  return atBound && orderLimit !== null
+    ? t("product.quantity.orderLimit", { count: orderLimit })
+    : chosen;
+}
 
 type PurchaseProduct = Pick<
   ProductDetail,
@@ -194,7 +213,7 @@ export function ProductPurchaseView({
             ? t("product.quantity.stockNone")
             : t("product.bar.atLimit", { count: inCart })
           : t(availability.messageKey)
-        : chosen;
+        : purchaseBarNote(t, hint, shownQuantity >= room, orderLimit, chosen);
 
   useEffect(() => {
     if (status.state !== "added") return;
@@ -397,7 +416,7 @@ export function ProductPurchaseView({
           min={MIN_LINE_QUANTITY}
           max={Math.max(MIN_LINE_QUANTITY, room)}
           canAdd={purchasable && ready && !pending}
-          unavailable={!purchasable}
+          unavailable={!purchasable && status.state !== "added"}
           noteTone={status.state === "failed" ? "danger" : "muted"}
           state={pending ? "loading" : status.state === "added" ? "done" : "idle"}
           loadingLabel={t("product.adding")}

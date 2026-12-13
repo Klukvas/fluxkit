@@ -8,7 +8,7 @@ import { messagesByLocale } from "../messages";
 import { CartDrawerView } from "./cart-drawer-view";
 import { CartLineView, CartPageView } from "./cart-page";
 import { StockWarningsView } from "./checkout-summary";
-import { ProductPurchaseView } from "./product-purchase";
+import { purchaseBarNote, ProductPurchaseView } from "./product-purchase";
 import { ORDER_LIMIT_HINT_ID } from "./product-purchase-form";
 
 /** The variant's own order limit (ADR 0072) on the product page, the cart line, the cart page, the drawer and the checkout. */
@@ -64,6 +64,24 @@ describe("product page: the variant's order limit", () => {
     expect(html).not.toContain(ORDER_LIMIT_HINT_ID);
     expect(quantityInput(html)).toContain('max="999"');
   });
+
+  it.each([
+    [null, false, 3, "Blue"],
+    [null, true, 3, "At most 3 per order."],
+    [{ kind: "stockOnly", available: 2, inCart: 0 }, true, 3, "Only 2 available."],
+    [
+      { kind: "stockOnly", available: 2, inCart: 1 },
+      true,
+      null,
+      "Only 2 available, 1 of them already in your cart.",
+    ],
+    [null, true, null, "Blue"],
+  ] as const)(
+    "shows the applicable buy-bar note for %j, bound %s, limit %s",
+    (hint, atBound, limit, expected) => {
+      expect(purchaseBarNote(en, hint, atBound, limit, "Blue")).toBe(expected);
+    },
+  );
 
   it("offers only the room left under the limit", () => {
     expect(quantityInput(view(3, 2))).toContain('max="1"');
