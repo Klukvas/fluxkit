@@ -3690,8 +3690,8 @@
   },
   {
     "page": "checkout",
-    "selector": "form.select",
+    "selector": "page.body",
     "property": "screenshot",
-    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 7: with the border on the select instead of its span, the flag and dial code move 1px to the true centre of the picker; masked in the checkout screenshots"
+    "reason": "storefront UI audit fixes (plan 2026-12-10-storefront-ui-audit-fixes), item 7: the phone country select carries its border itself, so the picker's flag and dial code move 1px to its true centre; a mask on the select cannot cover the change (the select's box grew by the 2px border), so the checkout page is masked; the computed border widths are declared and compared as usual"
   }
 ]
