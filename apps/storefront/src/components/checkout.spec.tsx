@@ -20,6 +20,7 @@ import { SessionProvider } from "./session-provider";
 import * as formModule from "./use-form";
 import * as checkoutModule from "../lib/checkout-store";
 import { phoneFailure, phonePlaceholder } from "../lib/phone";
+import { useConfirmAlertFocus } from "./use-confirm-alert-focus";
 import { CheckoutSummary } from "./checkout-summary";
 import { CheckoutSection } from "./checkout-section";
 import {
@@ -426,6 +427,11 @@ describe("checkout page: blocks and confirmations", () => {
     expect(html).toContain('id="checkout-blocked-reason"');
     expect(html).toContain("§checkout.blocked.pricesChanged");
     expect(html).toContain("§cart.notice.priceChanged.detail");
+    expect(html).toMatch(/aria-expanded="true" aria-controls="checkout-summary-details"/);
+    expect(html).toContain('id="checkout-summary-details" class="flex flex-col gap-4"');
+    expect(render({ cartState: ready(changed), summaryOpen: false })).toMatch(
+      /aria-expanded="false" aria-controls="checkout-summary-details"/,
+    );
     const [ok] = findElements(
       element,
       (node) => node.type === Button && textOf(node.props.children as never) === "§cart.banner.ok",
@@ -442,6 +448,7 @@ describe("checkout page: blocks and confirmations", () => {
     const html = renderToStaticMarkup(element);
     expect(submitButton(html)).toContain("disabled");
     expect(html).toContain("§checkout.confirm.title");
+    expect(html).toMatch(/aria-expanded="true" aria-controls="checkout-summary-details"/);
     const [confirm] = findElements(
       element,
       (node) =>
@@ -451,6 +458,41 @@ describe("checkout page: blocks and confirmations", () => {
     (confirm?.props.onClick as () => void)();
     expect(onConfirmTotal).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    { key: "errors.cart_changed", needsConfirmation: true, priceChanged: false, hidden: true },
+    { key: "errors.cart_changed", needsConfirmation: false, priceChanged: true, hidden: true },
+    { key: "errors.cart_changed", needsConfirmation: false, priceChanged: false, hidden: false },
+    { key: "errors.generic", needsConfirmation: true, priceChanged: false, hidden: false },
+  ])(
+    "renders the form summary for $key with confirmation=$needsConfirmation and price notice=$priceChanged",
+    ({ key, needsConfirmation, priceChanged, hidden }) => {
+      const failure = clientFailure(key);
+      const shown = priceChanged
+        ? cartOf([
+            cartLine("a", {
+              notices: [
+                { code: "price_changed", previousAmount: { currency: "UAH", amount: 1500 } },
+              ],
+            }),
+          ])
+        : cart;
+      function View() {
+        const hideFormSummary = useConfirmAlertFocus(failure, needsConfirmation, shown, vi.fn());
+        return (
+          <CheckoutPageView
+            {...props({
+              cartState: ready(shown),
+              failure,
+              hideFormSummary,
+              checkout: { ...initialCheckoutState, needsConfirmation },
+            })}
+          />
+        );
+      }
+      expect(renderToStaticMarkup(<View />).includes("§account.form.errorTitle")).toBe(!hidden);
+    },
+  );
 
   it("blocks a cart that is not purchasable and says why", () => {
     const html = render({ cartState: ready(cartOf([cartLine("a")], { purchasable: false })) });

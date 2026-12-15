@@ -42,7 +42,10 @@ export function FreshGridCard({ card, headingLevel: Heading, eager, locale, t }:
           {card.brand.name}
         </Link>
       )}
-      <Heading className={`${textStyles.cardTitle} line-clamp-2`} title={card.title}>
+      <Heading
+        className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+        title={card.title}
+      >
         <Link
           href={card.href}
           className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4 focus-visible:outline-none"
@@ -59,7 +62,7 @@ export function FreshGridCard({ card, headingLevel: Heading, eager, locale, t }:
         {availability === null ? null : availability.badge ? (
           <Badge
             variant={availability.variant}
-            className="pointer-events-none absolute top-5 right-5 left-5 w-fit max-w-full shadow-card"
+            className="pointer-events-none absolute top-5 right-5 left-5 w-fit max-w-full shadow-card max-sm:px-1.5 max-sm:text-xs"
           >
             {availability.text}
           </Badge>

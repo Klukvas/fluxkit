@@ -85,7 +85,7 @@ export const PHONE_QUERY = "(max-width: 47.99rem)";
 export interface StickyBuyBarProps {
   visible: boolean;
   price: string | null;
-  /** The chosen values ("Black, S"), or the reason the button is off (the line limit, out of stock). */
+  /** Chosen values, a quantity bound, an availability reason, or the latest add failure. */
   note: string;
   quantity: number;
   min: number;
@@ -134,9 +134,9 @@ export function StickyBuyBar(props: StickyBuyBarProps) {
             </span>
           )}
           {props.noteTone === "danger" ? (
-            <span className="line-clamp-2 text-sm text-danger">{props.note}</span>
+            <span className="line-clamp-3 text-sm text-danger">{props.note}</span>
           ) : (
-            <span className="truncate text-sm text-muted-foreground">{props.note}</span>
+            <span className="line-clamp-2 text-sm text-muted-foreground">{props.note}</span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1">

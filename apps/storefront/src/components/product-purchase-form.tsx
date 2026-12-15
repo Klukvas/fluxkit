@@ -168,7 +168,7 @@ export function ProductPurchaseForm({
             type="submit"
             disabled={!ready}
             // Colour review C1: sold out or nothing more fits is "unavailable" (dashed, full opacity); only busy fades.
-            unavailable={!purchasable}
+            unavailable={!purchasable && status.state !== "added"}
             aria-disabled={!purchasable || !ready || pending}
             data-ready={ready ? undefined : "false"}
             className="min-h-12 w-full aria-busy:opacity-50 aria-busy:hover:bg-primary sm:min-h-11 sm:w-auto lg:min-h-12 lg:flex-1"

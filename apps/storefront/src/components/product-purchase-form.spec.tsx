@@ -38,6 +38,7 @@ describe("exhausted product add control", () => {
     const input = props();
     const tree = ProductPurchaseForm(input);
     const [button] = findElements(tree, (element) => element.type === ActionButton);
+    expect(button?.props.unavailable).toBe(false);
     expect(button?.props.disabled).toBeFalsy();
     expect(button?.props["aria-disabled"]).toBe(true);
     const preventDefault = vi.fn();

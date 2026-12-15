@@ -94,7 +94,8 @@ describe("Checkbox", () => {
         "peer",
         "appearance-none",
         "border-border-input",
-        "checked:bg-primary",
+        "checked:bg-foreground",
+        "checked:border-foreground",
         "disabled:opacity-50",
         "forced-colors:appearance-auto",
       ]),
@@ -102,6 +103,7 @@ describe("Checkbox", () => {
     const mark = String(first(markup, "svg").attributes.class).split(" ");
     expect(mark).toEqual(
       expect.arrayContaining([
+        "stroke-background",
         "peer-checked:block",
         "peer-disabled:opacity-50",
         "forced-colors:hidden",

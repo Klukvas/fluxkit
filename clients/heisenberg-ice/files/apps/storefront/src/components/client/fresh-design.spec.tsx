@@ -162,7 +162,7 @@ describe("direction D client surfaces", () => {
         t={createTranslator(en, "en")}
       />,
     );
-    expect(html).toContain("<h3");
+    expect(html).toMatch(/<h3[^>]*line-clamp-3 sm:line-clamp-2/);
     expect(html.match(/href="\/en\/p\/ice\?opt.shape=cubes"/g)).toHaveLength(2);
     expect(html).toContain('href="/en/catalog?brand=ice-maker"');
     const brandLink = /<a\b[^>]*href="\/en\/catalog\?brand=ice-maker"[^>]*>/.exec(html)?.[0];
@@ -198,7 +198,9 @@ describe("direction D client surfaces", () => {
     );
     expect(html).toContain("<h2");
     expect(html.match(/href="\/en\/p\/ice\?opt.shape=cubes"/g)).toHaveLength(1);
-    expect(html).toMatch(/class="[^"]*absolute top-5[^"]*">Unavailable<\/span>/);
+    expect(html).toMatch(
+      /class="[^"]*absolute top-5[^"]*max-sm:px-1\.5 max-sm:text-xs[^"]*">Unavailable<\/span>/,
+    );
     expect(html).not.toContain('<span class="sr-only">Unavailable</span>');
     const actionWrapper = /<div class="([^"]*min-h-11[^"]*)">/.exec(html)?.[1];
     expect(actionWrapper).toMatch(/\bflex\b.*\bw-full\b.*\bflex-col\b/);

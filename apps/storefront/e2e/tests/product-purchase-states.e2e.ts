@@ -91,6 +91,27 @@ test("a low-stock variant's stepper stops at the orderable count and says so; al
 test.describe("on a phone", () => {
   test.use(PHONE);
 
+  test("the buy bar explains why both quantity buttons stop with one unit left under the order limit", async ({
+    page,
+    shopper,
+  }) => {
+    const { variants } = await shopper.product("demo-chisel");
+    const [variant] = variants;
+    if (!variant) throw new Error("Seed has no variant on demo-chisel");
+    await shopper.addToCart(variant.id, 2);
+    await page.goto("/en/p/demo-chisel");
+    await waitForHydration(page);
+    const inline = page.getByRole("button", { name: "Add to cart", exact: true });
+    const below = await inline.evaluate((element) => element.getBoundingClientRect().bottom);
+    await page.mouse.wheel(0, below + 8);
+    const bar = page.getByTestId("buy-bar");
+    await expect(bar.getByText("At most 3 per order.")).toBeVisible();
+    for (const name of ["Decrease quantity", "Increase quantity"]) {
+      await expect(bar.getByRole("button", { name, includeHidden: true })).toBeDisabled();
+    }
+    await expect(bar.locator("button.fk-action-button")).toBeEnabled();
+  });
+
   test("a refused add shows in the buy bar, and the server's lower limit replaces the page's (Q7, Q14)", async ({
     page,
     shopper,

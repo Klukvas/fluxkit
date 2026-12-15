@@ -308,7 +308,7 @@ The test parses `tokens.css` and the overrides files into their blocks (`package
 | `foreground` on `muted` | 4.5:1 (alert text) |
 | `background` on `foreground` | 4.5:1 (selected and current marks: the chosen option, the current page and checkout step are an ink fill; added 2026-12-09, colour review C7) |
 | `ring` on `muted` | 3:1 (focus inside an alert) |
-| `primary` on `background` and on `muted` | 3:1 (selection and current marks: the active tab, the current step, the selected delivery card and gallery thumbnail; since 2026-12-09 the `info` alert border is `foreground`, colour review C3) |
+| `primary` on `background` and on `muted` | 3:1 (selection and current marks: the active tab, the current step, the selected gallery thumbnail; since 2026-12-09 the `info` alert border is `foreground`, colour review C3) |
 | `success` on `border` | 3:1 (the free-shipping progress fill on its track, `.fk-progress`; added 2026-12-09) |
 | `primary-foreground` on the `primary-hover` mix, and the mix on `background` | 4.5:1 and 3:1 (the hover fill of a primary button or link button, computed in OKLab; added 2026-12-09) |
 | `border-input` on `background` and on `muted` | 3:1 (non-text, WCAG 1.4.11: the border that identifies a text control; `muted` is the alert surface) |
@@ -319,7 +319,7 @@ The test parses `tokens.css` and the overrides files into their blocks (`package
 the colour TOKEN `--fk-color-accent` that tone uses (`bg-accent text-accent-foreground`; before 2026-11-08 the tone used the primary
 classes, with the same pixels), and Tailwind's own `accent-*` utilities, which set the CSS `accent-color` of checkboxes and radios
 (the admin's radios use `accent-primary`; since 2026-12-09 `Checkbox` and the storefront's option radios are drawn instead, with
-`border-input`, `primary` and `primary-foreground`, as Chromium ignores a native box's border colour). A fork sets the accent pair in all three theme blocks; the pairs above must pass.
+`border-input` outlines, `foreground` selection and a `background` checkbox tick, as Chromium ignores a native box's border colour). A fork sets the accent pair in all three theme blocks; the pairs above must pass.
 
 The scrim is checked separately on the same EFFECTIVE values (including overrides) in light, dark, both system device states and the admin: composite `--fk-color-scrim` over `background` and `foreground` with browser-style sRGB alpha blending before computing luminance. Neither surface may become lighter, and the lighter surface must retain 15–35% of its original luminance. Scrim is an overlay, not a text/background contrast pair.
 

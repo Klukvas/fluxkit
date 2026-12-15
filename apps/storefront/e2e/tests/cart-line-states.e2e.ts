@@ -68,8 +68,17 @@ test("an over-limit line leads with a badge, the checkout button stays focusable
   await shopper.addToCart(variantId, FIXTURE_LIMIT);
   try {
     await admin.setMaxOrderQuantity(productId, variantId, 2);
-    await page.goto("/en/cart");
-    await waitForHydration(page);
+    for (const width of [375, 1440]) {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto("/en/cart");
+      await waitForHydration(page);
+      const reason = page.locator("#cart-checkout-reason");
+      await expect(reason).toBeVisible();
+      await expect(reason).not.toBeFocused();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+    }
     const line = page
       .getByRole("list", { name: "Items in the cart" })
       .getByRole("listitem")

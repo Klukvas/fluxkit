@@ -213,11 +213,11 @@ export function checkoutBlock(cart: Cart): "empty" | "lines" | "quantity" | null
 
 /**
  * Whether the cart page moves the focus to the reason of the blocked checkout button (review m5 of PR 215): only when the
- * link was there before (`before` null), a block with a shown reason replaced it, and the focus was lost with the link
+ * loaded cart had a link before (`before` null, never "unread"), a block with a shown reason replaced it, and the focus was lost with the link
  * (on the page body or a non-interactive ancestor). A shopper working elsewhere on the page keeps the focus.
  */
 export function focusCheckoutReason(
-  before: ReturnType<typeof checkoutBlock>,
+  before: ReturnType<typeof checkoutBlock> | "unread",
   after: ReturnType<typeof checkoutBlock>,
   focusLost: boolean,
 ): boolean {

@@ -44,6 +44,13 @@ test("on a phone the bar offers Review for changed prices, which brings the conf
   try {
     await page.goto("/en/checkout");
     await waitForHydration(page);
+    await expect(page.getByRole("button", { name: /^Your order/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(
+      page.locator("#checkout-summary-details").getByText(/^Was .+, now .+/),
+    ).toBeVisible();
     const reason = page.locator("#checkout-blocked-reason");
     await expect(reason).toContainText(
       "Prices in your cart have changed. Check them and press OK to continue.",
