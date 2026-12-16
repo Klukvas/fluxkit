@@ -375,7 +375,7 @@ describe("checkout page: blocks and confirmations", () => {
       const onSubmit = vi.fn();
       for (const openSection of ["contact", "delivery"] as const) {
         const early = render({ paymentMethods, onSubmit, openSection });
-        expect(early).toMatch(/<button type="submit"[^>]*border-dashed/);
+        expect(early).toMatch(/<button type="submit"[^>]*border-dashed[\s"]/);
         expect(submitButton(early)).toContain('aria-describedby="checkout-blocked-reason"');
         expect(submitButton(early)).toContain('aria-disabled="true"');
         expect(submitButton(early)).not.toContain(' disabled=""');
@@ -385,7 +385,7 @@ describe("checkout page: blocks and confirmations", () => {
       }
       const element = CheckoutPageView(props({ paymentMethods, onSubmit, openSection: "payment" }));
       const html = renderToStaticMarkup(element);
-      expect(html).toMatch(/<button type="submit"[^>]*border-dashed/);
+      expect(html).toMatch(/<button type="submit"[^>]*border-dashed[\s"]/);
       expect(html).toMatch(/<p[^>]*id="checkout-blocked-reason"[^>]*class="[^"]*text-foreground"/);
       const button = submitButton(html);
       expect(button).not.toMatch(/\sdisabled(?:[\s=>])/);
@@ -429,7 +429,7 @@ describe("checkout page: blocks and confirmations", () => {
         },
       });
       const button = submitButton(html);
-      expect(button).not.toMatch(/ (?:aria-)?disabled=|aria-describedby=|border-dashed/);
+      expect(button).not.toMatch(/ (?:aria-)?disabled=|aria-describedby=|border-dashed[\s"]/);
       expect(button).toContain(openSection === "payment" ? "bg-primary " : "border-foreground ");
       expect(html).not.toContain("§checkout.blocked.steps");
     },

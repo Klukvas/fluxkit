@@ -2020,7 +2020,7 @@
     "page": "checkout",
     "selector": "button.primary",
     "property": "*",
-    "reason": "Storefront re-audit Q5 (2026-12-16): while Contact or Delivery leads, the blocked submit is dashed with a steps instruction. At Payment the same dashed style accompanies the method-choice reason until a method is selected."
+    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
   },
   {
     "page": "checkout",
