@@ -1,5 +1,6 @@
 # Changelog
 
+- Admin (re-audit follow-up, 2026-12-16; UI only): the two email route radios on the integrations page use the foreground accent, the 20 px box and the focus ring of the other admin radios.
 - Storefront and admin (re-audit follow-up, plan `2026-12-16-storefront-reaudit-rest`, 2026-12-16): phone grid cards allow four title lines. Checkout explains unfinished steps beside a dashed submit button. Orders show one payment deadline and handle ended sessions according to the order page. Product pages show the cart-limit note once. Native admin radios and checkboxes use the foreground colour.
 - Heisenberg Ice (client overlay, Q1): phone grid cards allow four title lines so similar products can show their distinguishing suffix.
 

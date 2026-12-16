@@ -28,6 +28,26 @@ describe("the email route form", () => {
     expect(html).not.toMatch(/balance|quota|квот/i);
   });
 
+  it("styles both radios with the token accent, a touch-size box and a focus ring", () => {
+    const html = renderToStaticMarkup(
+      <EmailRouteForm
+        t={sentinelTranslator()}
+        mode="equal"
+        revision={1}
+        holder="markup"
+        busy={false}
+        onDone={noop}
+      />,
+    );
+    const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    expect(radios).toHaveLength(2);
+    for (const radio of radios) {
+      expect(radio).toMatch(/class="[^"]*\bsize-5\b[^"]*"/);
+      expect(radio).toMatch(/class="[^"]*\baccent-foreground\b[^"]*"/);
+      expect(radio).toMatch(/class="[^"]*\bfocus-visible:outline-ring\b[^"]*"/);
+    }
+  });
+
   it("renders the real messages of each language", async () => {
     for (const locale of locales) {
       const t = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);

@@ -7,6 +7,9 @@ import { createSingleFlight } from "../../lib/single-flight";
 import { secretProblemErrors } from "./integrations-errors";
 import { useSecretValues, type PageLifecycleTarget } from "./use-secret-values";
 
+const radioClass =
+  "size-5 accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
 const PASSWORD_ID = "email-route-password";
 const BLANK = { currentPassword: "" };
 const NO_PAGE: PageLifecycleTarget = {
@@ -114,6 +117,7 @@ export function EmailRouteForm({
             value="equal"
             checked={choice === "equal"}
             onChange={() => setChoice("equal")}
+            className={radioClass}
           />
           <span>
             <span className="font-medium">{t("intg.route.equal")}</span>
@@ -127,6 +131,7 @@ export function EmailRouteForm({
             value="resend"
             checked={choice === "resend"}
             onChange={() => setChoice("resend")}
+            className={radioClass}
           />
           <span>
             <span className="font-medium">{t("intg.route.resend")}</span>
