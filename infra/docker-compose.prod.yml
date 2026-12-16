@@ -88,7 +88,7 @@ services:
   # never publish its port or route it through the edge. Runs as the image's redis user (999) so no capability is needed.
   redis:
     <<: *hardening
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     user: "999:999"
     # Hex password (openssl rand -hex 32), so it can later stand unescaped in REDIS_URL.
     command:
