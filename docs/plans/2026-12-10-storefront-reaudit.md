@@ -34,18 +34,18 @@ Written against: `main` at `628e9459`. Scope: the customer storefront and the He
     CQ4 to CQ7).
 - **New: 11 findings**, none blocks the purchase: 4 friction, 7 polish; 10 template, 1 overlay only.
 
-## Partly closed (what is left)
+## Findings originally partly closed
 
 | Item | Left over | Where |
 |---|---|---|
-| UQ 10 look-alike cards | Three title lines on phones still do not separate "Паперовий стаканчик одношаровий, білий" and "…, крафт" at 375 px | `cards/grid-card.tsx:107`; owner question 1 |
+| UQ 10 look-alike cards | Closed. Phone grid titles allow four lines in both designs. | `cards/grid-card.tsx:107`; owner question 1 |
 | UQ 19 password managers | The reset-password page has no `username` field (it does not know the email) | `account-reset-password.tsx:84,98`; owner question 3 |
-| UQ nit, email autocapitalise | The checkout email field lacks `autoCapitalize="none"` and `spellCheck={false}` (login, register and forgot-password are fixed) | `checkout-page.tsx:414-417` |
-| OQ-c deadlines | One status remains, but two times: the order deadline and "Останнє посилання на оплату діє до …" a few minutes earlier | `payment-section.tsx:134-138`; owner question 6 |
-| OQ-e card badges | The template badge is one line at 390/414 px but still two lines at 375 (40 px); the overlay card is unchanged (R11) | `cards/grid-card.tsx:75`; owner question 8 |
-| C1 faded CTAs | The checkout submit while contact or delivery is still open is `secondary` at `aria-disabled:opacity-50`, label 3.18:1 (template light), no reason | `checkout-page.tsx:494,497`; owner question 5 |
+| UQ nit, email autocapitalise | Closed. Checkout disables auto-capitalisation and spell checking for email. | `checkout-page.tsx:414-417` |
+| OQ-c deadlines | Closed. The order deadline is the only time shown. | `payment-section.tsx:134-138`; owner question 6 |
+| OQ-e card badges | Closed. Both cards use the compact badge. Two lines at 375 px are accepted. | `cards/grid-card.tsx:75`; owner question 8 |
+| C1 faded CTAs | Closed. Focusable blocked submits are dashed and explain the next step. | `checkout-page.tsx:494,497`; owner question 5 |
 
-Also noticed: the old spinner branch in `guest-order-page.tsx:77-82` is unreachable since `OrderLoadingView` replaced it (dead code).
+The old order spinner was reachable after sign-out. Account orders now show the loading view while the account gate resolves. Guest orders show the missing-order view with exit links.
 
 ## New findings
 
@@ -73,13 +73,13 @@ at 375, 768 or 1440 in either tree.
 
 ## Owner questions
 
-1. **Look-alike cards (UQ 10).** Show the distinguishing option or attribute value under the card title?
+1. **Look-alike cards (UQ 10).** Show the distinguishing option or attribute value under the card title? **Answer:** Allow four title lines on narrow grid cards. The listing summary already includes the split value in the title.
 2. **Selection colour on controls (R9).** Make checked checkboxes and selected radio option cards ink, like chips, pagination and steps? **Answer:** Yes. Both use foreground.
 3. **Reset-password username (UQ 19).** Add the email to the reset-token answer (an API change) or accept the gap?
 4. **Undo position (R7).** Must a restored line return to its old place? **Answer:** No. The restored line may appear at the end.
-5. **Checkout "not yet" submit (C1 rest).** While contact or delivery is open: the unavailable look with a reason, hide it until payment, or keep it faded?
-6. **Two times on the order page (OQ-c rest).** Keep both, or show the payment-link expiry only when it is meaningfully earlier than the order deadline?
-7. **Limit said twice on the product page.** At the limit it shows "Не більше 4 шт. в одному замовленні." and the note that the cart already holds 4 (older than these PRs). Hide the first once the note shows?
+5. **Checkout "not yet" submit (C1 rest).** While contact or delivery is open: the unavailable look with a reason, hide it until payment, or keep it faded? **Answer:** Show the dashed unavailable button with a short instruction to complete the steps above.
+6. **Two times on the order page (OQ-c rest).** Keep both, or show the payment-link expiry only when it is meaningfully earlier than the order deadline? **Answer:** Show only the order deadline. The small gap before link expiry gives the shopper no additional action.
+7. **Limit said twice on the product page.** At the limit it shows "Не більше 4 шт. в одному замовленні." and the note that the cart already holds 4 (older than these PRs). Hide the first once the note shows? **Answer:** Yes. The cart note includes the maximum when the line reaches or exceeds it.
 8. **Card badge at 375 (OQ-e rest, R11).** Accept two lines at 375 or force one line; and approve the overlay card change for Heisenberg Ice? **Answer:** Two lines at 375 px are accepted. The owner approves the overlay change.
 
 ## Not verified
