@@ -99,6 +99,7 @@
   "checkout.blocked.shippingError": "The delivery options could not be loaded. Try again to continue.",
   "checkout.blocked.confirmShipping": "The delivery price has changed. Check it and confirm to continue.",
   "checkout.blocked.shippingMethod": "Choose an available delivery method to continue.",
+  "checkout.blocked.steps": "Complete the steps above first.",
   "checkout.blocked.quantity": "Change the items in your cart first.",
   "checkout.blocked.review": "Review",
   "checkout.shippingChanged.title": "The delivery price has changed",

@@ -11,6 +11,7 @@ import { messagesByLocale } from "../messages";
 import { AccountOrdersView } from "./account-orders";
 import {
   OrderLoadingView,
+  SignedOutOrder,
   GuestOrderPage,
   OrderStatusView,
   SaveLinkView,
@@ -401,7 +402,7 @@ describe("order page states", () => {
     ]);
   });
 
-  it("shows an error with a retry and a loading state", () => {
+  it("offers a retry after an error", () => {
     const onRetry = vi.fn();
     const element = OrderStatusView({
       state: { status: "error", failure: clientFailure("errors.network") },
@@ -412,10 +413,14 @@ describe("order page states", () => {
     const [retry] = findElements(element, (node) => node.type === Button);
     (retry?.props.onClick as () => void)();
     expect(onRetry).toHaveBeenCalledTimes(1);
-    const loading = renderToStaticMarkup(
-      <OrderStatusView state={{ status: "loading" }} t={t} locale="uk" onRetry={vi.fn()} />,
-    );
-    expect(loading).toContain('aria-busy="true"');
+  });
+
+  it("waits for the account gate after sign-out and gives guest visitors a way home", () => {
+    const account = renderToStaticMarkup(<SignedOutOrder audience="account" t={t} locale="uk" />);
+    expect(account).toContain('aria-busy="true"');
+    const guest = renderToStaticMarkup(<SignedOutOrder audience="guest" t={t} locale="uk" />);
+    expect(guest).toContain("§order.notFound.title");
+    expect(guest).toContain('href="/uk"');
   });
 
   it("loads the guest order in the shape of the page, hidden until the reveal delay", () => {

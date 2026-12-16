@@ -7,6 +7,7 @@ import type {
 import { Button, createTranslator, locales } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { formatDateTime } from "../lib/date";
 import type { PaymentWatchState } from "../lib/payment-poll";
 import type { PaymentSectionModel } from "../lib/payment-model";
 import type { PaymentReturn } from "../lib/payment-return";
@@ -110,35 +111,41 @@ describe("PaymentSectionView", () => {
     expect(html(view)).toContain("§payment.continue");
   });
 
-  it("shows one status and one deadline for a waiting attempt: the link expiry belongs to the Continue button", () => {
-    const view = section({
-      model: model({
-        action: "continue",
-        status: "waiting",
-        continueUrl: PAGE,
-        paymentId: ID,
-        expiresAt: "2026-10-29T11:57:00.000Z",
-      }),
-    });
-    const markup = html(view);
-    expect(markup).not.toContain("§payment.status.label");
-    expect(markup).toContain("§payment.awaiting");
-    expect(markup.indexOf("§payment.continue")).toBeLessThan(
-      markup.indexOf("§payment.lastAttempt"),
-    );
-    expect(buttons(view)[0]?.props["aria-describedby"]).toBe("order-payment-link-expiry");
-    expect(markup).toMatch(/id="order-payment-link-expiry"[^>]*>§payment\.lastAttempt/);
-  });
+  it.each(["2026-10-29T12:00:00.000Z", "2026-10-29T12:10:00.000Z"])(
+    "shows only the order deadline %s for a waiting attempt",
+    (orderDeadline) => {
+      const linkExpiry = "2026-10-29T11:57:00.000Z";
+      const en = createTranslator(messagesByLocale.en, "en");
+      const view = section({
+        t: en,
+        locale: "en",
+        orderExpiresAt: orderDeadline,
+        model: model({
+          action: "continue",
+          status: "waiting",
+          continueUrl: PAGE,
+          paymentId: ID,
+          expiresAt: linkExpiry,
+        }),
+      });
+      const markup = html(view);
+      expect(markup).not.toContain(en("payment.status.label"));
+      expect(markup).toContain(
+        en("payment.awaiting", { time: formatDateTime(orderDeadline, "en") }),
+      );
+      expect(markup).not.toContain(formatDateTime(linkExpiry, "en"));
+      expect(buttons(view)[0]?.props["aria-describedby"]).toBeUndefined();
+    },
+  );
 
-  it("shows no link expiry without a link to continue", () => {
+  it("shows no link expiry for a failed attempt", () => {
+    const linkExpiry = "2026-10-29T11:57:00.000Z";
     const view = section({
-      model: model({
-        status: "failed",
-        failureCategory: "declined",
-        expiresAt: "2026-10-29T11:57:00.000Z",
-      }),
+      t: createTranslator(messagesByLocale.en, "en"),
+      locale: "en",
+      model: model({ status: "failed", failureCategory: "declined", expiresAt: linkExpiry }),
     });
-    expect(html(view)).not.toContain("§payment.lastAttempt");
+    expect(html(view)).not.toContain(formatDateTime(linkExpiry, "en"));
     expect(buttons(view)[0]?.props["aria-describedby"]).toBeUndefined();
   });
 

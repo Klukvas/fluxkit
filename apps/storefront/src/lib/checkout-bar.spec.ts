@@ -17,7 +17,7 @@ describe("checkoutBarReason (UX plan 2026-12-09, lane A4)", () => {
   });
 
   it("hides 'choose a payment method' while another section leads (review finding 2)", () => {
-    expect(checkoutBarReason("paymentMethod", false, true)).toBeNull();
+    expect(checkoutBarReason("paymentMethod", false, true)).toEqual({ kind: "steps" });
     expect(checkoutBarReason("paymentMethod", false, false)).toEqual({
       kind: "block",
       block: "paymentMethod",

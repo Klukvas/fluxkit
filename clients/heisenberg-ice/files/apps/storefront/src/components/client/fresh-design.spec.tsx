@@ -162,7 +162,7 @@ describe("direction D client surfaces", () => {
         t={createTranslator(en, "en")}
       />,
     );
-    expect(html).toMatch(/<h3[^>]*line-clamp-3 sm:line-clamp-2/);
+    expect(html).toMatch(/<h3[^>]*line-clamp-4 sm:line-clamp-2/);
     expect(html.match(/href="\/en\/p\/ice\?opt.shape=cubes"/g)).toHaveLength(2);
     expect(html).toContain('href="/en/catalog?brand=ice-maker"');
     const brandLink = /<a\b[^>]*href="\/en\/catalog\?brand=ice-maker"[^>]*>/.exec(html)?.[0];

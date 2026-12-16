@@ -4,7 +4,7 @@ import { waitForHydration } from "../support/flows.ts";
 /**
  * The variant's own order limit (ADR 0072) in the storefront. Test fixture (`seeds/src/test-fixture/products.ts`): the
  * chisel's one variant has a limit of 3 and 50 in stock, so the stock never decides here. `cart-line-states.e2e.ts` uses the chisel too (one worker; each puts the limit back).
- * The second test lowers the limit through the admin API and puts it back in a `finally`.
+ * The lowered-limit test changes the limit through the admin API and puts it back in a `finally`.
  */
 const SLUG = "demo-chisel";
 const FIXTURE_LIMIT = 3;
@@ -22,6 +22,18 @@ test("the product page says the limit under the stepper, which stops at it", asy
   await increase.click();
   await expect(quantity).toHaveValue("3");
   await expect(increase).toBeDisabled();
+});
+
+test("a full cart line explains its limit once on the product page", async ({ page, shopper }) => {
+  const product = await shopper.product(SLUG);
+  const [variant] = product.variants;
+  if (variant === undefined) throw new Error(`Seed has no variant on ${SLUG}`);
+  await shopper.addToCart(variant.id, FIXTURE_LIMIT);
+  await page.goto(`/en/p/${SLUG}`);
+  await expect(
+    page.getByText("You already have 3 of this item in your cart, the most one item allows (3)."),
+  ).toBeVisible();
+  await expect(page.getByText("At most 3 per order.", { exact: true })).toHaveCount(0);
 });
 
 test("a cart line above a lowered limit says so, blocks the checkout, and lowering it to the limit unblocks it", async ({

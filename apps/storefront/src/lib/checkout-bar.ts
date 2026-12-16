@@ -12,6 +12,7 @@ const LATER_BLOCKS: ReadonlySet<CheckoutBlock> = new Set(["paymentMethod", "ship
 const DANGER_BLOCKS: ReadonlySet<CheckoutBlock> = new Set(["notPurchasable", "shippingError"]);
 
 export type CheckoutBarReason =
+  | { kind: "steps" }
   | { kind: "quantity" }
   | {
       kind: "block";
@@ -25,8 +26,7 @@ export type CheckoutBarReason =
  * The reason line under the checkout's submit (UX plan 2026-12-09, lane A4), `null` for none.
  * - A cart line over its limit or above the stock (`quantityBlocked`) goes before the later steps (payment, shipping
  *   method): no later step can fix it (improve-ui plan 1, owner's Q2).
- * - "Choose a payment method" is not shown while another section leads with its own continue button (`sectionLeads`): the
- *   shopper cannot act on it yet (review finding 2).
+ * - When an earlier section leads, direct the shopper to its steps until they can choose a payment method.
  * Earlier blocks (loading, updating, confirmations, a cart that cannot be bought) keep their own words.
  */
 export function checkoutBarReason(
@@ -37,7 +37,7 @@ export function checkoutBarReason(
   if (block === "empty") return null;
   if (quantityBlocked && (block === null || LATER_BLOCKS.has(block))) return { kind: "quantity" };
   if (block === null) return null;
-  if (block === "paymentMethod" && sectionLeads) return null;
+  if (block === "paymentMethod" && sectionLeads) return { kind: "steps" };
   return {
     kind: "block",
     block,

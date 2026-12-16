@@ -351,7 +351,9 @@ describe("editor summary, lifecycle and publish problems", () => {
     const writer = render(true);
     expect(writer).toContain('id="product-categories"');
     expect(writer).toContain('role="radiogroup"');
-    expect(writer.match(/type="radio"/g)).toHaveLength(2);
+    expect(
+      writer.match(/<input[^>]*type="radio"[^>]*class="[^"]*\baccent-foreground\b[^"]*"/g),
+    ).toHaveLength(2);
     expect(writer).toContain("First cat");
     expect(writer).toContain("99999999");
     expect(writer).toContain("§products.categories.remove");

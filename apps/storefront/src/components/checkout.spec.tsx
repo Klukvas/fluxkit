@@ -7,7 +7,7 @@ import { messagesByLocale } from "../messages";
 import { pickClientMessages } from "../lib/client-messages";
 import { checkoutPaymentContext } from "../lib/checkout-payment";
 import { initialPaymentMethodsState, type PaymentMethodsState } from "../lib/payment-methods-store";
-import { initialCartState, type CartState } from "../lib/cart-store";
+import { EXTENSION_BUSY_KEY, initialCartState, type CartState } from "../lib/cart-store";
 import { initialShippingState, type ShippingState } from "../lib/shipping-model";
 import { initialCheckoutValues } from "../lib/checkout-form";
 import { initialCheckoutState, type CheckoutState } from "../lib/checkout-store";
@@ -145,11 +145,16 @@ function tagOf(html: string, id: string): string {
 }
 
 function submitButton(html: string): string {
-  // Only the attribute counts (`disabled:opacity-50` is a class).
-  return (html.match(/<button[^>]*type="submit"[^>]*>/) as RegExpMatchArray)[0].replace(
-    /class="[^"]*"/,
-    "",
-  );
+  const button = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
+  expect(button).toBeDefined();
+  return button ?? "";
+}
+
+function expectFadedSubmit(html: string) {
+  const button = submitButton(html);
+  expect(button).toContain(' disabled=""');
+  expect(button).toContain("disabled:opacity-50");
+  expect(button).not.toContain("border-dashed");
 }
 
 describe("checkout page: states of the cart", () => {
@@ -292,7 +297,7 @@ describe("checkout page: the form", () => {
 
   it("disables the submit with an accessible busy state while the order is sent", () => {
     const html = render({ pending: true });
-    expect(submitButton(html)).toContain("disabled");
+    expectFadedSubmit(html);
     expect(submitButton(html)).toContain('aria-busy="true"');
     expect(html).toContain("§checkout.submitting");
   });
@@ -368,16 +373,19 @@ describe("checkout page: blocks and confirmations", () => {
     "keeps submit in the Tab order when payment methods are %s, but guards activation",
     (_name, paymentMethods) => {
       const onSubmit = vi.fn();
-      // Review finding 2 (UX plan 2026-12-09, A4): while an earlier section leads, the bar does not ask for a payment
-      // method the shopper cannot choose yet, and the submit steps back to secondary (one primary per view).
-      const early = renderToStaticMarkup(CheckoutPageView(props({ paymentMethods, onSubmit })));
-      expect(early).not.toContain('id="checkout-blocked-reason"');
-      expect(early).toMatch(
-        /<button type="submit"[^>]*border-2 border-foreground bg-background[ "]/,
-      );
+      for (const openSection of ["contact", "delivery"] as const) {
+        const early = render({ paymentMethods, onSubmit, openSection });
+        expect(early).toMatch(/<button type="submit"[^>]*border-dashed[\s"]/);
+        expect(submitButton(early)).toContain('aria-describedby="checkout-blocked-reason"');
+        expect(submitButton(early)).toContain('aria-disabled="true"');
+        expect(submitButton(early)).not.toContain(' disabled=""');
+        expect(early).toMatch(
+          /id="checkout-blocked-reason"[^>]*role="status"[^>]*><span>§checkout\.blocked\.steps</,
+        );
+      }
       const element = CheckoutPageView(props({ paymentMethods, onSubmit, openSection: "payment" }));
       const html = renderToStaticMarkup(element);
-      expect(html).toMatch(/<button type="submit"[^>]*bg-primary[ "]/);
+      expect(html).toMatch(/<button type="submit"[^>]*border-dashed[\s"]/);
       expect(html).toMatch(/<p[^>]*id="checkout-blocked-reason"[^>]*class="[^"]*text-foreground"/);
       const button = submitButton(html);
       expect(button).not.toMatch(/\sdisabled(?:[\s=>])/);
@@ -385,7 +393,8 @@ describe("checkout page: blocks and confirmations", () => {
       expect(button).toContain('aria-disabled="true"');
       expect(button).toContain('aria-describedby="checkout-blocked-reason"');
       expect(html).toMatch(/<p[^>]*id="checkout-blocked-reason"[^>]*role="status"/);
-      expect(html).toContain("§payment.method.required");
+      expect(html).toMatch(/id="checkout-blocked-reason"[^>]*><span>§payment\.method\.required</);
+      expect(html).not.toContain("§checkout.blocked.steps");
       const preventDefault = vi.fn();
       const event = {
         preventDefault,
@@ -404,9 +413,43 @@ describe("checkout page: blocks and confirmations", () => {
     },
   );
 
+  it.each(["contact", "delivery", "payment"] as const)(
+    "keeps submit available with a selected payment method while %s is open",
+    (openSection) => {
+      const html = render({
+        openSection,
+        paymentMethods: {
+          ...initialPaymentMethodsState,
+          selected: "fake",
+          answer: {
+            methods: [{ code: "fake", kind: "online", labelKey: "payment.method.fake" }],
+            manualFallback: false,
+            reasons: [],
+          },
+        },
+      });
+      const button = submitButton(html);
+      expect(button).not.toMatch(/ (?:aria-)?disabled=|aria-describedby=|border-dashed[\s"]/);
+      expect(button).toContain(openSection === "payment" ? "bg-primary " : "border-foreground ");
+      expect(html).not.toContain("§checkout.blocked.steps");
+    },
+  );
+
+  it("natively disables submit and explains an ongoing cart update", () => {
+    const html = render({ cartState: { ...ready(), busy: [EXTENSION_BUSY_KEY] } });
+    expectFadedSubmit(html);
+    expect(html).toMatch(
+      /id="checkout-blocked-reason"[^>]*><span>§checkout\.blocked\.cartUpdating</,
+    );
+  });
+
   it("still natively disables submission while sending, even when payment discovery also blocks", () => {
-    const html = render({ pending: true, paymentMethods: initialPaymentMethodsState });
-    expect(submitButton(html)).toMatch(/\sdisabled(?:[\s=>])/);
+    const html = render({
+      pending: true,
+      cartState: ready(stockCart),
+      paymentMethods: initialPaymentMethodsState,
+    });
+    expectFadedSubmit(html);
     expect(submitButton(html)).toContain('aria-busy="true"');
   });
 
@@ -422,7 +465,7 @@ describe("checkout page: blocks and confirmations", () => {
     const onAcknowledge = vi.fn();
     const element = CheckoutPageView(props({ cartState: ready(changed), onAcknowledge }));
     const html = renderToStaticMarkup(element);
-    expect(submitButton(html)).toContain("disabled");
+    expectFadedSubmit(html);
     expect(submitButton(html)).toContain('aria-describedby="checkout-blocked-reason"');
     expect(html).toContain('id="checkout-blocked-reason"');
     expect(html).toContain("§checkout.blocked.pricesChanged");
@@ -446,7 +489,7 @@ describe("checkout page: blocks and confirmations", () => {
     const checkout: CheckoutState = { ...initialCheckoutState, needsConfirmation: true };
     const element = CheckoutPageView(props({ checkout, onConfirmTotal }));
     const html = renderToStaticMarkup(element);
-    expect(submitButton(html)).toContain("disabled");
+    expectFadedSubmit(html);
     expect(html).toContain("§checkout.confirm.title");
     expect(html).toMatch(/aria-expanded="true" aria-controls="checkout-summary-details"/);
     const [confirm] = findElements(
@@ -496,17 +539,17 @@ describe("checkout page: blocks and confirmations", () => {
 
   it("blocks a cart that is not purchasable and says why", () => {
     const html = render({ cartState: ready(cartOf([cartLine("a")], { purchasable: false })) });
-    expect(submitButton(html)).toContain("disabled");
+    expectFadedSubmit(html);
     expect(html).toContain("§checkout.blocked.notPurchasable");
   });
 
   it("refuses to submit without a secure context and warns when the attempt cannot be kept", () => {
     const insecure = render({ checkout: { ...initialCheckoutState, insecure: true } });
-    expect(submitButton(insecure)).toContain("disabled");
+    expectFadedSubmit(insecure);
     expect(insecure).toContain("§checkout.error.insecureContext");
     const volatile = render({ checkout: { ...initialCheckoutState, attemptPersistent: false } });
     expect(volatile).toContain("§checkout.warning.storage");
-    expect(submitButton(volatile)).not.toContain("disabled");
+    expect(submitButton(volatile)).not.toMatch(/ (?:aria-)?disabled=/);
   });
 
   // Review SQ-02 (2026-11-02), plan 2026-11-03: the stock refusal came only after the whole form was filled in; the cart's

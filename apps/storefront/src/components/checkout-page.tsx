@@ -320,6 +320,10 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
     checkout.lineErrors !== null &&
     sameLines(checkout.lineErrors.cart, cart);
   const submitDisabled = props.pending || block !== null || checkout.insecure || quantityBlocked;
+  const submitHardDisabled =
+    props.pending || checkout.insecure || (block !== null && block !== "paymentMethod");
+  const unavailable =
+    !props.pending && (quantityBlocked || (submitDisabled && !submitHardDisabled));
   const totalText = !deliveryActive
     ? money(cart.total)
     : shown === null
@@ -496,13 +500,9 @@ export function CheckoutPageView(props: CheckoutPageViewProps) {
             <Button
               type="submit"
               variant={sectionLeads ? "secondary" : "primary"}
-              unavailable={quantityBlocked && !props.pending}
-              // Busy and "not yet" fade; "unavailable" is its own dashed look at full opacity (colour review C1).
-              className={`self-start max-lg:min-h-12 max-lg:self-stretch ${quantityBlocked && !props.pending ? "" : "aria-disabled:opacity-50"}`}
-              // Payment discovery can still be loading when Tab reaches submit. Keep it reachable; the form guards it.
-              disabled={
-                props.pending || checkout.insecure || (block !== null && block !== "paymentMethod")
-              }
+              unavailable={unavailable}
+              className="self-start max-lg:min-h-12 max-lg:self-stretch"
+              disabled={submitHardDisabled}
               aria-disabled={submitDisabled || undefined}
               aria-busy={props.pending}
               {...(barReason === null ? {} : { "aria-describedby": BLOCKED_REASON_ID })}
@@ -1013,7 +1013,8 @@ function BarReason({
   t: Translator;
   locale: Locale;
 }) {
-  const danger = reason.kind === "quantity" || reason.tone === "danger";
+  const danger =
+    reason.kind === "quantity" || (reason.kind === "block" && reason.tone === "danger");
   return (
     <p
       id={BLOCKED_REASON_ID}
@@ -1022,7 +1023,11 @@ function BarReason({
       className={`flex flex-wrap items-center gap-x-2 rounded-control text-sm outline-offset-2 focus:outline-2 focus:outline-ring ${danger ? "text-danger" : "text-foreground"}`}
     >
       <span>
-        {reason.kind === "quantity" ? t("checkout.blocked.quantity") : t(BLOCK_KEYS[reason.block])}
+        {reason.kind === "quantity"
+          ? t("checkout.blocked.quantity")
+          : reason.kind === "steps"
+            ? t("checkout.blocked.steps")
+            : t(BLOCK_KEYS[reason.block])}
       </span>
       {/* A space for the accessible name and description; flex layout ignores it. */}{" "}
       {reason.kind === "quantity" ? (
@@ -1032,7 +1037,7 @@ function BarReason({
         >
           {t("checkout.goToCart")}
         </Link>
-      ) : reason.review ? (
+      ) : reason.kind === "block" && reason.review ? (
         // The confirm button is in the summary at the top of the page, out of sight from the bar (review finding 3).
         <button
           type="button"

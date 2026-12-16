@@ -7,7 +7,6 @@ import {
   Container,
   Input,
   Skeleton,
-  Spinner,
   textStyles,
   VisuallyHidden,
   type Locale,
@@ -30,6 +29,7 @@ import {
   createOrderStore,
   guestOrderSource,
   initialOrderState,
+  type OrderLoad,
   type OrderState,
   type OrderStore,
 } from "../lib/order-store";
@@ -42,9 +42,9 @@ import { useStoreClient } from "./session-provider";
 import { linkButton, secondaryLinkButton } from "./styles";
 
 /**
- * The states of an order page that are not the order itself: loading, the ONE not-found state (unknown number, a link
- * without a token or with a wrong or expired one, someone else's order: nothing tells them apart), and a retryable error.
- * Every state has one `h1`, also in the server HTML.
+ * Missing orders share ONE view with exit links (unknown number, a link without a token or with a wrong or expired one,
+ * someone else's order: nothing tells them apart). A failed request offers a retry. Each view has one `h1`, also in the
+ * server HTML.
  */
 export function OrderStatusView({
   state,
@@ -52,7 +52,7 @@ export function OrderStatusView({
   locale,
   onRetry,
 }: {
-  state: Exclude<OrderState["load"], { status: "ready" }>;
+  state: Extract<OrderLoad, { status: "error" | "notFound" }>;
   t: Translator;
   locale: Locale;
   onRetry: () => void;
@@ -73,23 +73,31 @@ export function OrderStatusView({
       </div>
     );
   }
-  if (state.status === "error") {
-    return (
-      <div className="flex flex-col items-start gap-4">
-        <h1 className={textStyles.pageTitle}>{t("order.title")}</h1>
-        <Alert variant="danger" title={t("order.error.title")}>
-          <p>{failureText(t, state.failure)}</p>
-        </Alert>
-        <Button onClick={onRetry}>{t("order.retry")}</Button>
-      </div>
-    );
-  }
   return (
-    <div className="flex flex-col gap-4" aria-busy="true">
+    <div className="flex flex-col items-start gap-4">
       <h1 className={textStyles.pageTitle}>{t("order.title")}</h1>
-      <Spinner label={t("order.loading")} />
-      <Skeleton className="h-32 w-full" />
+      <Alert variant="danger" title={t("order.error.title")}>
+        <p>{failureText(t, state.failure)}</p>
+      </Alert>
+      <Button onClick={onRetry}>{t("order.retry")}</Button>
     </div>
+  );
+}
+
+/** An account gate handles an ended session. Guest links have no gate and always offer an exit. */
+export function SignedOutOrder({
+  audience,
+  t,
+  locale,
+}: {
+  audience: "guest" | "account";
+  t: Translator;
+  locale: Locale;
+}) {
+  return audience === "account" ? (
+    <OrderLoading t={t} hasSaveLink={false} />
+  ) : (
+    <OrderStatusView state={{ status: "notFound" }} t={t} locale={locale} onRetry={() => {}} />
   );
 }
 
@@ -277,6 +285,13 @@ export function GuestOrderPage({
     return (
       <Page>
         <OrderLoading t={t} hasSaveLink />
+      </Page>
+    );
+  }
+  if (state.load.status === "signedOut") {
+    return (
+      <Page>
+        <SignedOutOrder audience="guest" t={t} locale={locale} />
       </Page>
     );
   }

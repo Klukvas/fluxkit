@@ -401,6 +401,9 @@ describe("user detail screen", () => {
   it("offers the owner role change, deactivate and the reset; the manager and the viewer nothing", () => {
     const html = detail(sentinel, user(), owner);
     expect(html).toContain("§user.role.submit");
+    const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    expect(radios.length).toBeGreaterThan(0);
+    for (const radio of radios) expect(radio).toContain(" accent-foreground ");
     expect(html).toContain("§user.action.deactivate");
     expect(html).not.toContain("§user.action.activate<");
     expect(html).toContain("reset-slot");
@@ -486,6 +489,7 @@ describe("the confirmations", () => {
     const checkboxes = [...html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)];
     expect(checkboxes).toHaveLength(2);
     for (const box of checkboxes) {
+      expect(box[0]).toContain(" accent-foreground ");
       const id = /\sid="([^"]+)"/.exec(box[0])?.[1] ?? "missing";
       expect(html).toContain(`for="${id}"`);
     }

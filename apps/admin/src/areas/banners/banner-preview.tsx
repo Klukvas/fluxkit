@@ -55,7 +55,7 @@ function Choice<Value extends string>({
                 value={option.value}
                 checked={value === option.value}
                 onChange={() => onChange(option.value)}
-                className={`size-5 accent-primary ${focusClass}`}
+                className={`size-5 accent-foreground ${focusClass}`}
               />
               <span>{option.label}</span>
             </label>

@@ -331,7 +331,7 @@ export function AdjustmentFormView({
                   value={mode}
                   checked={values.mode === mode}
                   disabled={busy}
-                  className={`size-5 accent-primary ${focusClass}`}
+                  className={`size-5 accent-foreground ${focusClass}`}
                   onChange={() => onChange({ ...values, mode })}
                 />
                 {t(`products.stock.modeLabel.${mode}`)}

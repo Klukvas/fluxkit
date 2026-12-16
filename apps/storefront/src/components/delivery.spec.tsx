@@ -458,10 +458,14 @@ const withMethod = (code: string) => ({
   values: { ...initialCheckoutValues(checkoutConfig), "shipping.methodCode": code },
 });
 const submit = (html: string) =>
-  (html.match(/<button[^>]*type="submit"[^>]*>/) as RegExpMatchArray)[0].replace(
-    /class="[^"]*"/,
-    "",
-  );
+  (html.match(/<button[^>]*type="submit"[^>]*>/) as RegExpMatchArray)[0];
+
+function expectFadedSubmit(html: string) {
+  const button = submit(html);
+  expect(button).toContain(' disabled=""');
+  expect(button).toContain("disabled:opacity-50");
+  expect(button).not.toContain("border-dashed");
+}
 
 describe("checkout page with shipping methods", () => {
   it("puts the delivery section before the address and shows the address fields only for a method that delivers to an address", () => {
@@ -502,7 +506,7 @@ describe("checkout page with shipping methods", () => {
     const none = renderPage(withMethod(""));
     expect(none).toContain("§checkout.summary.shipping.notChosen");
     expect(none).toContain("§checkout.summary.total.pending");
-    expect(submit(none)).toContain("disabled");
+    expectFadedSubmit(none);
     expect(none).toContain("§checkout.blocked.shippingMethod");
   });
 
@@ -515,7 +519,7 @@ describe("checkout page with shipping methods", () => {
         })}
       />,
     );
-    expect(submit(html)).toContain("disabled");
+    expectFadedSubmit(html);
     expect(html).toContain(uk["checkout.blocked.shippingLoading"]);
     expect(html).toContain(formatMoney(UAH(7001), 2, "uk"));
   });
@@ -525,7 +529,7 @@ describe("checkout page with shipping methods", () => {
     expect(html).toContain("§checkout.shipping.loading");
     expect(html).not.toContain('name="shippingAddress.city"');
     expect(html).not.toContain("§checkout.address.title");
-    expect(submit(html)).toContain("disabled");
+    expectFadedSubmit(html);
   });
 
   it("shows the error of the first read with a retry instead of guessing", () => {
@@ -537,7 +541,7 @@ describe("checkout page with shipping methods", () => {
       },
     });
     expect(html).toContain("§checkout.shipping.error.title");
-    expect(submit(html)).toContain("disabled");
+    expectFadedSubmit(html);
     expect(html).toContain("§checkout.blocked.shippingError");
   });
 
@@ -556,7 +560,7 @@ describe("checkout page with shipping methods", () => {
     const html = renderToStaticMarkup(element);
     expect(html).toContain("§checkout.shippingChanged.title");
     expect(html).toContain("§checkout.shippingChanged.body");
-    expect(submit(html)).toContain("disabled");
+    expectFadedSubmit(html);
     const [agree] = findElements(
       element,
       (node) =>
@@ -598,7 +602,7 @@ describe("checkout page with shipping methods", () => {
     });
     expect(html).toContain("§checkout.shippingChanged.unavailable");
     expect(html).not.toContain("§checkout.shippingChanged.button");
-    expect(submit(html)).toContain("disabled");
+    expectFadedSubmit(html);
   });
 
   it("keeps an address-only Delivery panel and the cart total when the shop has no method", () => {
@@ -618,7 +622,7 @@ describe("checkout page with shipping methods", () => {
     );
     expect(html).toContain('name="shippingAddress.city"');
     expect(html).toContain(formatMoney(UAH(1999), 2, "uk"));
-    expect(submit(html)).not.toContain("disabled");
+    expect(submit(html)).not.toMatch(/ (?:aria-)?disabled=/);
   });
 
   it("keeps the delivery out of the way of a cart that ships nothing", () => {
@@ -626,7 +630,7 @@ describe("checkout page with shipping methods", () => {
     const html = renderPage({ cartState: ready(digital), shipping: initialShippingState });
     expect(html).not.toContain("§checkout.shipping.title");
     expect(html).toContain("§checkout.address.none");
-    expect(submit(html)).not.toContain("disabled");
+    expect(submit(html)).not.toMatch(/ (?:aria-)?disabled=/);
   });
 
   it("lists the countries the methods serve, not the config's", () => {
