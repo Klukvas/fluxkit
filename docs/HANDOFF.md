@@ -194,7 +194,7 @@ Deferred by the owner (2026-11-14), not started:
 - Rate limits for the blog routes and page-view limits at the edge (found by the launch-blockers work).
 - Object storage for media (needed before running the API on several hosts; multi-instance plan, section 7).
 - Contract changes waiting for a decision: writable `variant.title` (6a); admin page size and admin `?categoryId` with descendants (6f, 6g; ADR 0053 records today's behaviour).
-- Nest 12.5.0 (the grouped update stays on 12.4.2 for now).
+- Nest 12.6.3 and `@nestjs/swagger` 12.1.3 (grouped update, #464); the exact pins are asserted by `packages/api-kit/src/dependencies.spec.ts` and `packages/providers/wayforpay/src/managed.spec.ts`.
 
 ## 3. Owner-only actions
 

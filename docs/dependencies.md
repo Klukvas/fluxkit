@@ -7,10 +7,10 @@ Checked on 2026-10-14. npm package data comes from `npm view` (registry metadata
 
 | Package | Latest seen | License | Verdict |
 |---|---|---|---|
-| @nestjs/core, @nestjs/common | 12.1.3 | MIT | OK |
-| @nestjs/swagger | 12.0.2 | MIT | OK (runtime; pulls swagger-ui-dist -> @scarf/scarf, see below) |
-| @nestjs/platform-express | 12.1.3 | MIT | OK |
-| @nestjs/testing | 12.1.3 | MIT | OK (dev) |
+| @nestjs/core, @nestjs/common | 12.6.3 | MIT | OK |
+| @nestjs/swagger | 12.1.3 | MIT | OK (runtime; pulls swagger-ui-dist -> @scarf/scarf, see below) |
+| @nestjs/platform-express | 12.6.3 | MIT | OK |
+| @nestjs/testing | 12.6.3 | MIT | OK (dev) |
 | reflect-metadata | 0.2.2 | Apache-2.0 | OK |
 | rxjs | 7.8.2 | Apache-2.0 | OK |
 | @types/node | 26.6.5 | MIT | OK (dev) |
