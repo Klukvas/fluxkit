@@ -35,8 +35,6 @@ export const PAYMENT_FOCUS_IDS = {
   action: "order-payment-action",
 } as const;
 
-const PAYMENT_LINK_EXPIRY_ID = "order-payment-link-expiry";
-
 const STATUS_BADGE: Record<string, BadgeVariant> = {
   waiting: "warning",
   processing: "warning",
@@ -132,11 +130,6 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
   const offersPayment = action === "pay" || action === "continue";
   const canContinue =
     action === "continue" && model.continueUrl !== null && model.paymentId !== null;
-  // The order's deadline is the one deadline in the text; the open link's own expiry belongs to the button that opens it.
-  const linkExpiry =
-    canContinue && model.expiresAt !== null && model.status === "waiting"
-      ? t("payment.lastAttempt", { time: formatDateTime(model.expiresAt, locale) })
-      : null;
   const payLabel =
     model.status === "failed" || model.status === "expired" || outcome !== null
       ? t("payment.payAgain")
@@ -265,7 +258,6 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
             id={PAYMENT_FOCUS_IDS.action}
             onClick={() => props.onContinue(model.continueUrl as string, model.paymentId as string)}
             disabled={busy}
-            {...(linkExpiry === null ? {} : { "aria-describedby": PAYMENT_LINK_EXPIRY_ID })}
           >
             {t("payment.continue")}
           </Button>
@@ -282,11 +274,6 @@ export function PaymentSectionView(props: PaymentSectionViewProps) {
           </Button>
         ) : null}
       </div>
-      {linkExpiry === null ? null : (
-        <p id={PAYMENT_LINK_EXPIRY_ID} className="text-sm text-muted-foreground">
-          {linkExpiry}
-        </p>
-      )}
     </section>
   );
 }

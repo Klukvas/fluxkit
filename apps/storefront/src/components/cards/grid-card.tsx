@@ -101,10 +101,10 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
         </Link>
       )}
       {/* The full title as a tooltip where the clamp cuts it (review m5 of PR 217); on the heading, not the link, so the
-          link's name is not repeated as its description. Three lines on a phone, where similar products differ only at the
+          link's name is not repeated as its description. Four lines on a phone, where similar products differ only at the
           end of the title (UX plan 2026-12-09, lane D, Q10). */}
       <Heading
-        className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+        className={`${textStyles.cardTitle} line-clamp-4 sm:line-clamp-2`}
         title={card.title}
       >
         <Link

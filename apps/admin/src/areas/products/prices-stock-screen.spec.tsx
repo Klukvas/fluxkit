@@ -400,7 +400,9 @@ describe("Stock views", () => {
     expect(html).not.toContain('value="sale"');
     expect(html).not.toContain('type="radio"');
     const correction = form({ kind: "adjustment" });
-    expect(correction.match(/type="radio"/g)).toHaveLength(2);
+    expect(
+      correction.match(/<input[^>]*type="radio"[^>]*class="[^"]*\baccent-foreground\b[^"]*"/g),
+    ).toHaveLength(2);
     expect(correction).toMatch(/<form\b[^>]*method="post"/);
     expect(correction).not.toMatch(/<form\b[^>]*action=/);
     expect(correction).toContain("§products.stock.currentLevel");

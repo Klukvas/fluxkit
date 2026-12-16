@@ -115,7 +115,7 @@ export function CategoryAssignmentsView({
                       value={id}
                       checked={primary}
                       onChange={() => onPrimary(id)}
-                      className="size-5 accent-primary"
+                      className="size-5 accent-foreground"
                     />
                     <span>{name}</span>
                   </label>

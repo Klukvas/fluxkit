@@ -9,7 +9,7 @@ import { CartDrawerView } from "./cart-drawer-view";
 import { CartLineView, CartPageView } from "./cart-page";
 import { StockWarningsView } from "./checkout-summary";
 import { purchaseBarNote, ProductPurchaseView } from "./product-purchase";
-import { ORDER_LIMIT_HINT_ID } from "./product-purchase-form";
+import { LIMIT_NOTE_ID, ORDER_LIMIT_HINT_ID } from "./product-purchase-form";
 
 /** The variant's own order limit (ADR 0072) on the product page, the cart line, the cart page, the drawer and the checkout. */
 
@@ -27,7 +27,7 @@ describe("product page: the variant's order limit", () => {
     product({ variants: [variant("v1", {}, { maxOrderQuantity })] });
   const view = (
     maxOrderQuantity: number | null,
-    inCart?: number,
+    inCart?: number | "empty",
     t = en,
     locale: "en" | "uk" = "en",
   ) =>
@@ -43,7 +43,9 @@ describe("product page: the variant's order limit", () => {
         cartLines={
           inCart === undefined
             ? null
-            : new Map([["v1", { quantity: inCart, insufficientStock: false, maxQuantity: null }]])
+            : inCart === "empty"
+              ? new Map()
+              : new Map([["v1", { quantity: inCart, insufficientStock: false, maxQuantity: null }]])
         }
       />,
     );
@@ -83,12 +85,25 @@ describe("product page: the variant's order limit", () => {
     },
   );
 
-  it("offers only the room left under the limit", () => {
-    expect(quantityInput(view(3, 2))).toContain('max="1"');
-  });
+  it.each([
+    ["empty", 3],
+    [2, 1],
+  ] as const)(
+    "keeps the general hint and remaining room for cart quantity %s",
+    (quantity, room) => {
+      const html = view(3, quantity);
+      expect(html).toContain("At most 3 per order.");
+      expect(quantityInput(html)).toContain(`aria-describedby="${ORDER_LIMIT_HINT_ID}"`);
+      expect(quantityInput(html)).toContain(`max="${room}"`);
+    },
+  );
 
   it("names the limit as the maximum when the cart's line has reached it", () => {
     const html = view(3, 3);
+    const ukrainian = view(3, 3, uk, "uk");
+    expect(ukrainian).not.toContain(ORDER_LIMIT_HINT_ID);
+    expect(ukrainian).toContain("це найбільша кількість одного товару (3 шт.)");
+    expect(html).not.toContain(ORDER_LIMIT_HINT_ID);
     expect(html).toContain(
       "You already have 3 of this item in your cart, the most one item allows (3).",
     );
@@ -97,9 +112,14 @@ describe("product page: the variant's order limit", () => {
 
   it("asks to lower the cart's line, with a link to the cart, when it holds more than a lowered limit", () => {
     const html = view(2, 3);
+    const ukrainian = view(2, 3, uk, "uk");
+    expect(ukrainian).not.toContain(ORDER_LIMIT_HINT_ID);
+    expect(ukrainian).toContain("Зменште кількість до 2.");
+    expect(html).not.toContain(ORDER_LIMIT_HINT_ID);
     expect(html).toContain("At most 2 per order. Lower the quantity to 2.");
     expect(html).toContain('href="/en/cart"');
     expect(html).not.toContain("the most one item allows");
+    expect(html).toMatch(new RegExp(`<input[^>]*aria-describedby="${LIMIT_NOTE_ID}"`));
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*aria-disabled="true"/);
   });
 });

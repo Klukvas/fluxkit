@@ -128,7 +128,7 @@ function RadioGroup<Value extends string>({
                 checked={value === option.value}
                 disabled={readOnly}
                 onChange={() => onChange(option.value)}
-                className={`size-5 accent-primary ${focusClass}`}
+                className={`size-5 accent-foreground ${focusClass}`}
               />
               <span className="font-medium">{option.label}</span>
             </label>

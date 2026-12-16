@@ -485,6 +485,15 @@ function preview(values: BannerFormValues, options: Partial<PreviewOptions> = {}
 }
 
 describe("the live preview", () => {
+  it.each([
+    ["form", form(card)],
+    ["preview", preview(card)],
+  ])("uses the foreground accent on every %s radio", (_name, markup) => {
+    const radios = markup.match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    expect(radios.length).toBeGreaterThan(0);
+    for (const radio of radios) expect(radio).toContain(" accent-foreground ");
+  });
+
   it("draws the shared BannerCard, labelled approximate, never as a link", () => {
     const html = preview({ ...card, text: { uk: "Знижки", en: "" } });
     expect(html).toContain("§banners.preview.approximate");

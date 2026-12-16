@@ -2020,13 +2020,13 @@
     "page": "checkout",
     "selector": "button.primary",
     "property": "*",
-    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+    "reason": "Storefront re-audit Q5 (2026-12-16): while Contact or Delivery leads, the blocked submit is dashed with a steps instruction. At Payment the same dashed style accompanies the method-choice reason until a method is selected."
   },
   {
     "page": "checkout",
     "selector": "button.primary",
     "property": "screenshot",
-    "reason": "UX plan 2026-12-09 lane A4, review finding 2: while the contact section is open its Continue is the one primary button, so the checkout's submit (the first submit of the main content) is the secondary variant (ink border, page background) until the payment step"
+    "reason": "Storefront re-audit Q5 (2026-12-16): while Contact or Delivery leads, the blocked submit is dashed with a steps instruction. At Payment the same dashed style accompanies the method-choice reason until a method is selected."
   },
   {
     "page": "checkout",
@@ -3692,6 +3692,6 @@
     "page": "checkout",
     "selector": "page.body",
     "property": "screenshot",
-    "reason": "storefront re-audit R1–R11 (plan 2026-12-13-storefront-reaudit-r1-r11), R5: the phone sticky checkout bar drops its downward shadow-overlay, which painted a stripe outside the bar's box below it, so the whole page is masked at 390; its computed styles are recorded as usual and show no difference"
+    "reason": "storefront re-audit R5 (plan 2026-12-13-storefront-reaudit-r1-r11): the phone sticky checkout bar drops its downward shadow-overlay, which painted a stripe outside the bar's box below it, so the whole page is masked at 390; and re-audit Q5 (plan 2026-12-16-storefront-reaudit-rest): the blocked submit is dashed with a steps instruction while Contact or Delivery leads, and dashed with the method-choice reason at Payment, which changes the bar's height"
   }
 ]

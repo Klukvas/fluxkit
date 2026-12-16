@@ -118,7 +118,7 @@ function LegacyProductCard({
         </Link>
       )}
       <Heading
-        className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+        className={`${textStyles.cardTitle} line-clamp-4 sm:line-clamp-2`}
         title={product.title}
       >
         <Link
@@ -406,6 +406,7 @@ describe("the list card", () => {
     const html = render("list", entry);
     expect(html.match(/<article[ >]/g)).toHaveLength(1);
     expect(html.match(/<h2[ >]/g)).toHaveLength(1);
+    expect(html).toMatch(/<h2[^>]*class="[^"]* line-clamp-3 sm:line-clamp-2"/);
     expect(html).toContain('href="/uk/p/a"');
     expect(html).toContain('href="/uk/catalog?brand=demo-brand"');
     expect(html).toContain("§product.price.label");

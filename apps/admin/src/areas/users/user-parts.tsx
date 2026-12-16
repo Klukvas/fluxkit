@@ -130,7 +130,7 @@ export function RoleChoices({
                 checked={value === role}
                 disabled={disabled}
                 onChange={() => onChange(role)}
-                className={`size-5 accent-primary ${focusClass}`}
+                className={`size-5 accent-foreground ${focusClass}`}
               />
               <span className="font-medium">{t(roleLabelKey(role))}</span>
             </label>
@@ -372,7 +372,7 @@ export function UserConfirmDialog({
               checked={selfTicked}
               disabled={busy}
               onChange={(event) => onSelfTick(event.target.checked)}
-              className={`size-5 accent-primary ${focusClass}`}
+              className={`size-5 accent-foreground ${focusClass}`}
             />
             <span>{selfCheckLabel}</span>
           </label>

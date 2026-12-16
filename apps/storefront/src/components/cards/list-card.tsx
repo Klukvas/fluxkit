@@ -62,7 +62,7 @@ export function ListCard({ card, headingLevel: Heading, eager, locale, t }: Card
             {brand}
           </>
         )}
-        {/* Three lines on a phone, where similar products differ only at the end of the title (UX plan 2026-12-09, lane D). */}
+        {/* List cards fill one phone column, so their wider titles fit in three lines. */}
         <Heading
           className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
           title={card.title}

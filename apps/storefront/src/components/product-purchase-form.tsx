@@ -87,6 +87,8 @@ export function ProductPurchaseForm({
   onSelection,
   onQuantity,
 }: Props) {
+  const showOrderLimit =
+    orderLimit !== null && hint?.kind !== "atLimit" && hint?.kind !== "overLimit";
   return (
     <form
       ref={formRef}
@@ -155,7 +157,7 @@ export function ProductPurchaseForm({
             value={shownQuantity}
             onChange={onQuantity}
             disabled={pending || atLimit || soldOut}
-            describedBy={describedBy(orderLimit, hint)}
+            describedBy={describedBy(showOrderLimit, hint)}
           />
           {/* Full width and 48 px on phones (review N8). While adding it stays enabled for the focus (`aria-disabled`,
                     review A1): a disabled button drops the keyboard focus to the page body; `submit` ignores a repeat. */}
@@ -177,11 +179,11 @@ export function ProductPurchaseForm({
             }
           />
         </div>
-        {orderLimit === null ? null : (
+        {showOrderLimit ? (
           <p id={ORDER_LIMIT_HINT_ID} className="text-sm text-muted-foreground">
             {t("product.quantity.orderLimit", { count: orderLimit })}
           </p>
-        )}
+        ) : null}
         <noscript>
           <p className="text-sm text-muted-foreground">{t("productReady.noScript")}</p>
         </noscript>
@@ -208,10 +210,12 @@ export function ProductPurchaseForm({
   );
 }
 
-function describedBy(orderLimit: number | null, note: QuantityNote | null): string | undefined {
+function describedBy(showOrderLimit: boolean, note: QuantityNote | null): string | undefined {
   const ids = [
-    orderLimit === null ? null : ORDER_LIMIT_HINT_ID,
+    showOrderLimit ? ORDER_LIMIT_HINT_ID : null,
     note?.kind === "stockOnly" ? STOCK_HINT_ID : null,
+    // The over-limit note replaces the hint and names the limit; the field is still enabled there, so it points to it.
+    note?.kind === "overLimit" ? LIMIT_NOTE_ID : null,
   ].filter((id) => id !== null);
   return ids.length === 0 ? undefined : ids.join(" ");
 }

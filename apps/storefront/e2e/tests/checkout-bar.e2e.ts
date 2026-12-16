@@ -1,5 +1,5 @@
 import { expect, test, uniqueEmail } from "../support/fixtures.ts";
-import { fillCheckoutForm, waitForHydration } from "../support/flows.ts";
+import { fillCheckoutForm, openCheckoutSection, waitForHydration } from "../support/flows.ts";
 
 /**
  * The checkout's bottom bar (UX plan 2026-12-09, lane A4; review findings 2 and 3). The quantity block (owner's Q2) is in
@@ -14,20 +14,41 @@ test("an open section's Continue is the one primary action; the submit leads onl
 }, testInfo) => {
   const shirt = await shopper.variantBySku(SHIRT, SHIRT_SKU);
   await shopper.addToCart(shirt.id, 1);
+  // Two methods require an explicit choice even once delivery is complete.
+  await page.route("**/store/checkout/payment-methods", (route) =>
+    route.fulfill({
+      json: {
+        methods: [
+          { code: "fake", kind: "online", labelKey: "payment.method.fake" },
+          { code: "monobank", kind: "online", labelKey: "payment.method.monobank" },
+        ],
+        manualFallback: false,
+        reasons: [],
+      },
+    }),
+  );
   await page.goto("/en/checkout");
   await waitForHydration(page);
   const place = page.getByRole("button", { name: "Place the order" });
   const reason = page.locator("#checkout-blocked-reason");
   await expect(place).not.toHaveClass(/(^|\s)bg-primary(\s|$)/);
-  await expect(place).toHaveClass(/(^|\s)border-foreground(\s|$)/);
+  await expect(place).toHaveClass(/(^|\s)border-dashed(\s|$)/);
   await expect(
     page.getByRole("button", { name: /^Continue to / }).filter({ visible: true }),
   ).toHaveClass(/(^|\s)bg-primary(\s|$)/);
-  // Nothing to choose yet: the bar does not ask for a payment method.
+  await expect(place).toHaveAccessibleDescription("Complete the steps above first.");
   await expect(reason.filter({ hasText: "Choose a payment method" })).toHaveCount(0);
 
   await fillCheckoutForm(page, { email: uniqueEmail(testInfo, "bar") });
+  await expect(place).toHaveClass(/(^|\s)border-dashed(\s|$)/);
+  await expect(place).toHaveAccessibleDescription("Choose a payment method");
+  await page.getByText("Test payment provider (test only)", { exact: true }).click();
+  await expect(place).toBeEnabled();
   await expect(place).toHaveClass(/(^|\s)bg-primary(\s|$)/);
+  await openCheckoutSection(page, "Contact details");
+  await expect(place).toBeEnabled();
+  await expect(place).toHaveAccessibleDescription("");
+  await expect(place).toHaveClass(/(^|\s)border-foreground(\s|$)/);
 });
 
 test("on a phone the bar offers Review for changed prices, which brings the confirmation into view and focuses it", async ({
