@@ -19,6 +19,8 @@ Posts are public shop content: never put personal data in them (no personal auth
 
 ## Extension points used (ADR 0049, `docs/contracts/README.md`, "Feature extension points")
 
+- `@FeatureRateLimit` from `@fluxkit/api-kit` (ADR 0073) puts the store list and detail in `contentRead` (120/min)
+  and the sitemap in `sitemapRead` (10/min). Both count per client address independently of catalog reads. Admin routes have no window.
 - `@fluxkit/api-kit`: `ProblemException` (every error), `AdminController` and `RequirePermission` (the admin routes; the API's global
   guard enforces them, default deny), `FEATURE_DATABASE` (the API's Drizzle instance), `MEDIA_PORT` (the cover: attached in the save's
   transaction before the row is written, described for the answers), `LOCALE_CONFIG` (the content locales).

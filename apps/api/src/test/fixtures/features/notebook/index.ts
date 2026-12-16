@@ -13,6 +13,7 @@ import {
 import {
   AdminController,
   FEATURE_DATABASE,
+  FeatureRateLimit,
   LOCALE_CONFIG,
   MEDIA_PORT,
   ProblemException,
@@ -173,8 +174,34 @@ class UndeclaredAdminController {
   }
 }
 
+@Controller("store/notebook")
+class StoreNotebookController {
+  @Get()
+  @FeatureRateLimit("contentRead")
+  list(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get("sitemap")
+  @FeatureRateLimit("sitemapRead")
+  sitemap(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get("free")
+  free(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get(":id")
+  @FeatureRateLimit("contentRead")
+  get(@Param("id", new ParseUUIDPipe()) id: string): { id: string } {
+    return { id };
+  }
+}
+
 @Module({
-  controllers: [NotesAdminController, UndeclaredAdminController],
+  controllers: [StoreNotebookController, NotesAdminController, UndeclaredAdminController],
   providers: [NotesService],
 })
 class NotebookFeatureModule {}
