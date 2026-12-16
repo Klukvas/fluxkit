@@ -1,4 +1,6 @@
 import { Global, Module, type DynamicModule } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { FeatureRateLimitGuard } from "./feature-rate-limit.guard.js";
 import { RedisClient } from "../common/redis/redis-client.js";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import {
@@ -73,6 +75,7 @@ export class RateLimitModule {
         { provide: RATE_LIMIT_OVERRIDES, useValue: overrides },
         RateLimiter,
         RateLimitGuard,
+        { provide: APP_GUARD, useClass: FeatureRateLimitGuard },
       ],
       exports: [RateLimiter, RateLimitGuard, WINDOW_STORE, STRICT_WINDOWS],
     };

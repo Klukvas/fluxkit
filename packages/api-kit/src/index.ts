@@ -1,6 +1,6 @@
 /*
  * The public entry of the API kit (ADR 0049, contract: `docs/contracts/README.md`, "Feature extension points"): the minimum a feature package needs
- * to raise the API's problems, declare admin permissions, reach the API's database, media and locales, and take part in
+ * to raise the API's problems, declare rate limits and admin permissions, reach the API's database, media and locales, and take part in
  * pricing (price adjusters, the transaction read port, the discount usage reader, the discount admin write scope, the
  * discount targets port, the discount history reader, the cart extension port). Nothing else
  * is exported here on purpose; the API's own internals use `@fluxkit/api-kit/internal`, which features must not import.
@@ -13,6 +13,11 @@ export {
   type ProblemInit,
 } from "./problem.js";
 export { RequirePermission, type DefaultPermissions } from "./route-access.js";
+export {
+  FEATURE_RATE_LIMIT_NAMES,
+  FeatureRateLimit,
+  type FeatureRateLimitName,
+} from "./rate-limit.js";
 export { AdminController } from "./admin-controller.js";
 export { FEATURE_DATABASE, LOCALE_CONFIG, MEDIA_PORT, type LocaleConfig } from "./tokens.js";
 export {

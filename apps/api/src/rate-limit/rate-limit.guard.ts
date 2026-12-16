@@ -24,7 +24,7 @@ function bypassedTrustedProxies(request: Request): boolean {
  * The key a request is counted under for the named limit (see `RATE_LIMIT_SUBJECTS`), or `undefined` when this request is
  * not counted (a `proxiedClientAddress` limit and a request from inside the deployment).
  */
-function clientKeyOf(name: RateLimitName, request: Request): string | undefined {
+export function clientKeyOf(name: RateLimitName, request: Request): string | undefined {
   const subject = RATE_LIMIT_SUBJECTS[name];
   if (subject === "account") {
     // A programming error: such a limit is counted by its service with a key from the body or the principal.

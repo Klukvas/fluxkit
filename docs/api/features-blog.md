@@ -6,9 +6,9 @@ of `docs/api/openapi.json`, which lists core routes only. Errors are `applicatio
 
 | Endpoint | Auth | Purpose | Request | Response | Errors | Flag |
 |---|---|---|---|---|---|---|
-| `GET /store/blog/posts` | public | Public posts written in the locale, newest first (`publishedAt`, then id) | query `locale` (a configured locale; missing = `DEFAULT_LOCALE`), `page` (>= 1, default 1), `limit` (1 to 50, default 12); `(page - 1) * limit` at most 10 000; unknown parameters are `400` | `200 {items: [store post summary], total, page, limit}` | 400 (`invalid_value` at `locale`, `too_big` at `page`) | `blog` |
-| `GET /store/blog/posts/{slug}` | public | One public post, its body parsed again on this read | query `locale` | `200` store post | 400 (`locale`); 404 `not_found`, one body for an unknown slug, a draft, a scheduled post, a post not written in the locale and a body that no longer parses | `blog` |
-| `GET /store/blog/sitemap` | public | The public posts for the storefront sitemap, newest first, at most 5 000 | none | `200 {items: [{slug, updatedAt, locales}], truncated}` | 400 (unknown parameter) | `blog` |
+| `GET /store/blog/posts` | public | Public posts written in the locale, newest first (`publishedAt`, then id) | query `locale` (a configured locale; missing = `DEFAULT_LOCALE`), `page` (>= 1, default 1), `limit` (1 to 50, default 12); `(page - 1) * limit` at most 10 000; unknown parameters are `400` | `200 {items: [store post summary], total, page, limit}` | 400 (`invalid_value` at `locale`, `too_big` at `page`), 429 (`contentRead`) | `blog` |
+| `GET /store/blog/posts/{slug}` | public | One public post, its body parsed again on this read | query `locale` | `200` store post | 400 (`locale`); 404 `not_found`, one body for an unknown slug, a draft, a scheduled post, a post not written in the locale and a body that no longer parses, 429 (`contentRead`) | `blog` |
+| `GET /store/blog/sitemap` | public | The public posts for the storefront sitemap, newest first, at most 5 000 | none | `200 {items: [{slug, updatedAt, locales}], truncated}` | 400 (unknown parameter), 429 (`sitemapRead`) | `blog` |
 | `GET /admin/blog/posts` | admin `catalog.read` | Every post with its state, the most recently updated first | query `status` (`draft`, `scheduled`, `published`), `page` (>= 1), `limit` (1 to 100, default 50) | `200 {items: [admin post summary], total, page, limit}` | 400 | `blog` |
 | `GET /admin/blog/posts/{id}` | admin `catalog.read` | One post: every locale, the Markdown sources, the cover | path `id` | `200` admin post | 400 (`id`), 404 | `blog` |
 | `POST /admin/blog/posts` | admin `catalog.write` | Create a draft | body below (`title` required) | `201` admin post, `Location: /admin/blog/posts/{id}` | 400 (below), 409 `conflict` at `slug` | `blog` |
@@ -67,5 +67,8 @@ writes, `Cache-Control: no-store`. Store routes set no cookie and no `Cache-Cont
 - Request size: `/admin/blog/posts` takes JSON bodies up to the API's admin content limit (content locales x 40 000 UTF-16 units x
   6 bytes + 256 KiB, about 0.7 MB with two locales; `docs/contracts/api.md`, "Default deny for `/admin`"), so one save carries a
   full-length body in every locale in any script. Larger answers `413`.
-- Rate limits: none on the store blog routes yet (a feature package cannot use the API's `catalogRead` window today; follow-up in `docs/plans/2026-11-14-catalog-rate-limits.md`);
-  `GET /store/blog/sitemap` is the heaviest (up to 5 001 rows and a locale check per row, no body parse).
+- Post lists and individual posts share `contentRead` (120 requests per minute per address). The sitemap can inspect up to
+  5,001 rows and has its own `sitemapRead` window (10 per minute). Neither uses the catalog allowance. Admin routes have no rate limit.
+- Requests count before validation. Over the limit the API returns `429 too_many_requests` with `Retry-After` in seconds.
+  With `TRUST_PROXY=0` the socket address counts. With trusted proxies the API counts forwarded client addresses and exempts
+  requests without a forwarded hop, including direct storefront server reads. See [proxy setup](../deployment.md#proxy-hops).

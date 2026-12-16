@@ -15,6 +15,7 @@
   - `src/problems.ts` - the problems the blog raises (`ProblemException` of the kit), zod issues to field errors, the unique-violation check.
   - `src/blog.repository.ts` - queries on `blog_post` only (uploads go through `MEDIA_PORT`).
   - `src/admin-blog.service.ts`, `src/admin-blog.controller.ts` - `/admin/blog/posts`: drafts, edits, publish, unpublish, delete.
+  - `src/rate-limits.spec.ts` - probes the kit decorator to check the store windows and absence of admin limits.
   - `src/store-blog.service.ts`, `src/store-blog.controller.ts` - `/store/blog`: public posts and fields only, the body parsed again on
     every read.
   - `src/responses.ts` - response shapes and the "own locale text" rule. `src/inventory.ts` - `personalDataInventory` (every column `none`).
@@ -69,15 +70,16 @@
 points"). Depends on `@nestjs/common` (with its peers `reflect-metadata` and `rxjs`, at the API's versions) and `@fluxkit/core` only. No I/O.
 
 - `src/index.ts` - public entry, the minimum set: `ProblemException` (+ `ProblemCode`, `ProblemInit`, `FieldError`, `ProblemExtensions`),
-  `RequirePermission`, `AdminController` (+ `DefaultPermissions`), `FEATURE_DATABASE`, `MEDIA_PORT`, `LOCALE_CONFIG` (+ `LocaleConfig`),
+  `FeatureRateLimit`, `FeatureRateLimitName`, `FEATURE_RATE_LIMIT_NAMES`, `RequirePermission`, `AdminController` (+ `DefaultPermissions`), `FEATURE_DATABASE`, `MEDIA_PORT`, `LOCALE_CONFIG` (+ `LocaleConfig`),
   `PriceAdjuster`, `DISCOUNT_USAGE`, `DISCOUNT_ADMIN_WRITES`, `DISCOUNT_TARGETS`, `DISCOUNT_HISTORY` (with their limit constants) and `CART_EXTENSION_PORT` with
   their types (`docs/contracts/README.md`, "Pricing extension points").
   Must not export anything else (`route-access.spec.ts` pins the list).
-- `src/internal.ts` - `@fluxkit/api-kit/internal`, for `apps/api` only: the problem tables, the four metadata keys, `PublicAdminRoute`,
+- `src/internal.ts` - `@fluxkit/api-kit/internal`, for `apps/api` only: the problem tables, the four admin metadata keys, `FEATURE_RATE_LIMIT_KEY`, `PublicAdminRoute`,
   `AuthenticatedAdminRoute`, `UseDefaultPermissionByMethod`, `CATALOG_DEFAULT_PERMISSIONS`, `PRICE_ADJUSTER_METADATA`, `PRICE_ADJUSTER_STEPS`,
   `priceAdjusterMetadata`. Not a contract; features must not import it.
 - `src/problem.ts` - problem codes, status and title tables, `FieldError`, `ProblemInit`, `ProblemException` (moved unchanged from
   `apps/api/src/common/problem.ts`). Must not shape a response body (the API's problem filter does).
+- `src/rate-limit.ts` - address window names and the metadata-only decorator. `src/rate-limit.spec.ts` pins the key and names. The API enforces limits.
 - `src/route-access.ts` - the admin route metadata keys (never change) and the decorators writing them, the default permission pair. Must not
   resolve or check access (`apps/api/src/auth/route-access.ts` and the guard do).
 - `src/admin-controller.ts` - `AdminController(resource, defaults?)`: prefix and default-permission metadata. Must not add guards or Swagger

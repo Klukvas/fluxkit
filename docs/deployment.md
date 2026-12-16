@@ -111,6 +111,9 @@ After a deployment, from two different networks (for example a computer on the h
    `for i in $(seq 1 65); do curl -s -o /dev/null "https://<domain>/uk/search?q=test$i"; done; curl -s -o /dev/null -w '%{http_code}\n' 'https://<domain>/store/search?q=x'`
    prints `429`: the pages used up A's own window. B searches on the site at once and gets results. If A prints `200` and B sees the search error instead, the pages counted the Next server's one address: the setting is off or the edge does not set the header on page requests (every shopper then sees that error for up to a minute, so run this step on a quiet shop).
 4. The catalog reads (`catalogRead`, 300 a minute, `docs/api/catalog.md`): the same as step 2 with `/store/config` and 305 requests.
+5. With the blog enabled, repeat step 2 for `/store/blog/posts` (125 requests, `contentRead` defaults to 120 a minute)
+   and `/store/blog/sitemap` (15 requests, `sitemapRead` defaults to 10 a minute). Start with fresh windows.
+   After both reach 429, `/store/config` should still return 200.
 
 ## Build and first start
 
@@ -598,7 +601,7 @@ The test server's scripts and timers for these points are described in `docs/pla
 - [ ] Search: `infra/meilisearch.env` written (master key generated), the scoped key made, `SEARCH_ENABLED=true`, `GET /store/config` says `search: true`, a product found after the index is built; the engine's port is not published.
 - [ ] `FEATURES_ENABLED` decided; for each enabled feature the `migrate` log shows its migrations, `GET /store/config` lists it in `features` and its pages answer (section "Optional features").
 - [ ] Swagger UI stays unrouted: `/docs` and `/docs-json` answer 404 through the edge (owner's decision 2026-11-14).
-- [ ] Launch blockers in `docs/HANDOFF.md` reviewed (privacy plan before the EU launch). The catalog reads of `/store/*` are limited per address (`catalogRead`) only when `TRUST_PROXY` is right (above), the API is reachable only through the edge, and the storefront's `API_INTERNAL_URL` points at the API itself (the Compose value), not at the public edge.
+- [ ] Launch blockers in `docs/HANDOFF.md` reviewed (privacy plan before the EU launch). Catalog and blog reads are limited per address (`catalogRead`, `contentRead`, `sitemapRead`) only when `TRUST_PROXY` is right (above), the API is reachable only through the edge, and the storefront's `API_INTERNAL_URL` points at the API itself (the Compose value), not at the public edge.
 - [ ] The Docker images' own licences reviewed before images are handed to a client (below).
 
 ## Smoke test

@@ -1,3 +1,4 @@
+import { FEATURE_RATE_LIMIT_NAMES } from "@fluxkit/api-kit";
 import { describe, expect, it } from "vitest";
 import { FakeClock } from "../test/fake-clock.js";
 import { RATE_LIMITS, RATE_LIMIT_NAMES, RATE_LIMIT_SUBJECTS, RateLimiter } from "./rate-limiter.js";
@@ -5,6 +6,13 @@ import { RATE_LIMITS, RATE_LIMIT_NAMES, RATE_LIMIT_SUBJECTS, RateLimiter } from 
 const START = "2030-05-01T10:00:00.000Z";
 
 describe("RATE_LIMITS (internal defaults of ADR 0016 and the cart plan)", () => {
+  it("gives every kit name an address window", () => {
+    for (const name of FEATURE_RATE_LIMIT_NAMES) {
+      expect(RATE_LIMITS).toHaveProperty(name);
+      expect(["clientAddress", "proxiedClientAddress"]).toContain(RATE_LIMIT_SUBJECTS[name]);
+    }
+  });
+
   it("has exactly the limits of the plan", () => {
     expect(RATE_LIMITS).toEqual({
       login: { maxAttempts: 20, windowMinutes: 10 },
@@ -36,6 +44,8 @@ describe("RATE_LIMITS (internal defaults of ADR 0016 and the cart plan)", () => 
       search: { maxAttempts: 60, windowMinutes: 1 },
       searchSuggest: { maxAttempts: 120, windowMinutes: 1 },
       catalogRead: { maxAttempts: 300, windowMinutes: 1 },
+      contentRead: { maxAttempts: 120, windowMinutes: 1 },
+      sitemapRead: { maxAttempts: 10, windowMinutes: 1 },
       couponApply: { maxAttempts: 20, windowMinutes: 10 },
       couponApplyCart: { maxAttempts: 10, windowMinutes: 10 },
       couponRemove: { maxAttempts: 20, windowMinutes: 10 },
@@ -44,7 +54,7 @@ describe("RATE_LIMITS (internal defaults of ADR 0016 and the cart plan)", () => 
     expect([...RATE_LIMIT_NAMES].sort()).toEqual(Object.keys(RATE_LIMITS).sort());
   });
 
-  it("counts every limit per client address, except mediaUpload, shippingCheck, emailTest, emailResend, paymentRefund and paymentResync (per admin user, ADR 0028, ADR 0029, ADR 0031, ADR 0032) and the per-email and per-customer limits of ADR 0031 (counted by their service); catalogRead counts only requests that came through the trusted proxies", () => {
+  it("counts every limit per client address, except mediaUpload, shippingCheck, emailTest, emailResend, paymentRefund and paymentResync (per admin user, ADR 0028, ADR 0029, ADR 0031, ADR 0032) and the per-email and per-customer limits of ADR 0031 (counted by their service); catalogRead, contentRead and sitemapRead count only requests that came through the trusted proxies", () => {
     expect(RATE_LIMIT_SUBJECTS).toEqual({
       login: "clientAddress",
       registration: "clientAddress",
@@ -75,6 +85,8 @@ describe("RATE_LIMITS (internal defaults of ADR 0016 and the cart plan)", () => 
       search: "clientAddress",
       searchSuggest: "clientAddress",
       catalogRead: "proxiedClientAddress",
+      contentRead: "proxiedClientAddress",
+      sitemapRead: "proxiedClientAddress",
       // Discounts plan 10: counted inside the cart extension port (per address and per cart credential).
       couponApply: "account",
       couponApplyCart: "account",

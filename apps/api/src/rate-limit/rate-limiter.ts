@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
+import type { FeatureRateLimitName } from "@fluxkit/api-kit";
 import { CLOCK, type Clock } from "../auth/clock.js";
 import { IpWindowLimiter, type ThrottleDecision, type WindowLimit } from "./ip-window-limiter.js";
 import { WINDOW_STORE, MemoryWindowStore, type WindowStore } from "./window-store.js";
@@ -61,6 +62,8 @@ export const RATE_LIMITS = Object.freeze({
   // banners) share one window per address. A shopper's browser never calls them (pages are rendered by the Next server),
   // so the window is for scripts that read `/store/*` through the edge; 5 a second leaves room for an honest integration.
   catalogRead: { maxAttempts: 300, windowMinutes: 1 },
+  contentRead: { maxAttempts: 120, windowMinutes: 1 },
+  sitemapRead: { maxAttempts: 10, windowMinutes: 1 },
   // Discounts plan 10: applying and removing a discount code through the cart extension port, counted by
   // `CartExtensionService` before the shopper is resolved, successes and refusals alike: per client address, and per cart
   // credential when the request carries one. Removal has its own budgets, so a shopper can drop a code after apply ran out.
@@ -120,11 +123,14 @@ export const RATE_LIMIT_SUBJECTS: Readonly<Record<RateLimitName, RateLimitSubjec
     search: "clientAddress",
     searchSuggest: "clientAddress",
     catalogRead: "proxiedClientAddress",
+    contentRead: "proxiedClientAddress",
+    sitemapRead: "proxiedClientAddress",
     couponApply: "account",
     couponApplyCart: "account",
     couponRemove: "account",
     couponRemoveCart: "account",
-  },
+  } satisfies Record<RateLimitName, RateLimitSubject> &
+    Record<FeatureRateLimitName, "clientAddress" | "proxiedClientAddress">,
 );
 
 export const RATE_LIMIT_NAMES = Object.freeze(Object.keys(RATE_LIMITS) as RateLimitName[]);
