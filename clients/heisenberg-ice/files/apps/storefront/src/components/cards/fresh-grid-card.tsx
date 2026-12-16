@@ -43,7 +43,7 @@ export function FreshGridCard({ card, headingLevel: Heading, eager, locale, t }:
         </Link>
       )}
       <Heading
-        className={`${textStyles.cardTitle} line-clamp-3 sm:line-clamp-2`}
+        className={`${textStyles.cardTitle} line-clamp-4 sm:line-clamp-2`}
         title={card.title}
       >
         <Link
