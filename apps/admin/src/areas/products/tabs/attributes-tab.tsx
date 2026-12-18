@@ -1,3 +1,4 @@
+import type { AdminProduct, UpdateAdminProductBody } from "@fluxkit/api-client";
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useI18n } from "../../../i18n/i18n-context";
@@ -6,7 +7,7 @@ import { PATHS, buildPath } from "../../../router/paths";
 import { useUnsavedChangesGuard } from "../../../router/unsaved-changes";
 import { UnsavedChangesDialog } from "../../../router/unsaved-changes-dialog";
 import { hasIssues } from "../../catalog-dictionaries/form-rules";
-import { useFormSubmit } from "../../catalog-dictionaries/use-form-submit";
+import { useFormSubmit, type FormSubmit } from "../../catalog-dictionaries/use-form-submit";
 import { AttributeFieldsView } from "../attribute-fields-view";
 import {
   attributeErrorsFromProblem,
@@ -23,6 +24,22 @@ import { useReportDirty, type ProductTabProps } from "../tab-props";
 import { useCan } from "../use-can";
 import { standaloneLinkClass } from "../../../views/links";
 
+export async function saveProductAttributes(
+  submit: FormSubmit["submit"],
+  product: AdminProduct,
+  body: Pick<UpdateAdminProductBody, "attributes">,
+  accept: (saved: AdminProduct) => void,
+  onChanged: ProductTabProps["onChanged"],
+) {
+  const outcome = await submit(() =>
+    adminClient.updateProduct(product.id, { ...body, expectedUpdatedAt: product.updatedAt }),
+  );
+  if (outcome.kind === "ok") {
+    accept(outcome.data);
+    onChanged("saved");
+  } else if (outcome.kind === "unknown") onChanged("unknown");
+}
+
 /**
  * Attributes: the form generated from the product type's product-level attributes (`attribute-values-form.ts`). Saves
  * the whole `attributes` map with a PATCH (the API has no partial update; untouched values are sent as stored). An active
@@ -34,11 +51,13 @@ export function AttributesTab({
   content,
   problems,
   onChanged,
+  onReload,
   onDirtyChange,
 }: ProductTabProps) {
   const { t, locale } = useI18n();
   const canWrite = useCan("updateProduct");
   const specs = useMemo(() => attributeFieldSpecs(productType), [productType]);
+  const [stored, setStored] = useState(product);
   const [initial, setInitial] = useState(() =>
     attributeFormFrom(specs, product.attributes, content.locales),
   );
@@ -61,16 +80,21 @@ export function AttributesTab({
       form.showIssues(local);
       return;
     }
-    const body = attributesPatchBody(specs, initial, values, product.attributes, content.locales);
+    const body = attributesPatchBody(specs, initial, values, stored.attributes, content.locales);
     if (body.attributes === undefined) {
       onChanged("noChanges");
       return;
     }
-    const outcome = await form.submit(() => adminClient.updateProduct(product.id, body));
-    if (outcome.kind === "ok") {
-      setInitial(values);
-      onChanged("saved");
-    } else if (outcome.kind === "unknown") onChanged("unknown");
+    await saveProductAttributes(
+      form.submit,
+      stored,
+      body,
+      (saved) => {
+        setStored(saved);
+        setInitial(values);
+      },
+      onChanged,
+    );
   }
 
   if (specs.length === 0) {
@@ -101,6 +125,7 @@ export function AttributesTab({
         issues={issues}
         summary={form.state.summary}
         summaryRef={form.summaryRef}
+        onReload={onReload}
         busy={form.state.busy}
         canWrite={canWrite}
         mode={mode}

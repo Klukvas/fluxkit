@@ -6,7 +6,13 @@ import type {
   AttributeInputType,
 } from "@fluxkit/api-client";
 import { createTranslator, type Translator } from "@fluxkit/ui";
-import { describe, expect, it } from "vitest";
+import { isValidElement } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { createFormWriter } from "../catalog-dictionaries/use-form-submit";
+import { IDLE_SUBMIT, type SubmitState } from "../catalog-dictionaries/submit-errors";
+import { saveProductAttributes } from "./tabs/attributes-tab";
+import { saveVariantEdit, VariantEditorView } from "./tabs/variants-tab";
+import { variantErrorsFromProblem, variantFormFrom } from "./variant-form";
 import {
   pageHeaderMarkup,
   primaryHeaderControls,
@@ -15,8 +21,12 @@ import {
   renderInRouter,
   sentinelTranslator,
 } from "../../test-helpers";
-import { AttributeFieldsView } from "./attribute-fields-view";
-import { attributeFieldSpecs, attributeFormFrom } from "./attribute-values-form";
+import { AttributeFieldsView, StaleReload } from "./attribute-fields-view";
+import {
+  attributeErrorsFromProblem,
+  attributeFieldSpecs,
+  attributeFormFrom,
+} from "./attribute-values-form";
 import { EDITOR_NOTICE_KINDS, EditorNoticeBar } from "./editor-notice";
 import {
   LifecycleActionsView,
@@ -158,6 +168,7 @@ function attributesForm(
 ) {
   return renderInRouter(
     <AttributeFieldsView
+      onReload={noop}
       t={t}
       uiLocale="en"
       content={content}
@@ -474,4 +485,148 @@ describe("product header action hierarchy", () => {
       }
     }
   }
+});
+
+describe("concurrent catalog edits", () => {
+  it.each(["product", "variant"] as const)(
+    "%s uses the last saved timestamp and leaves a stale edit open until Reload",
+    async (kind) => {
+      const item = product();
+      const variant = item.variants[0];
+      if (!variant) throw new Error("Expected a default variant");
+      const stored = kind === "product" ? item : variant;
+      const updatedAt = "2026-10-21T10:00:00.000Z";
+      const rule = `${kind}_stale`;
+      const fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(Response.json({ ...stored, updatedAt }))
+        .mockResolvedValueOnce(
+          Response.json(
+            {
+              type: "about:blank",
+              title: "Conflict",
+              status: 409,
+              code: "rule_violation",
+              rule,
+              detail: "Server detail",
+            },
+            { status: 409, headers: { "Content-Type": "application/problem+json" } },
+          ),
+        );
+      try {
+        let state: SubmitState = IDLE_SUBMIT;
+        const { submit } = createFormWriter({
+          setState: (next) => {
+            state = next;
+          },
+          crash: (error) => {
+            throw error;
+          },
+          focusSummary: noop,
+          fields: () => [],
+          mapProblem: () =>
+            kind === "product"
+              ? (problem) => attributeErrorsFromProblem(problem, specs, content.locales)
+              : variantErrorsFromProblem,
+        });
+        const onChanged = vi.fn();
+        const onReload = vi.fn();
+        const accepted = vi.fn();
+        let currentProduct = item;
+        let currentVariant = variant;
+        const save = (value: string) =>
+          kind === "product"
+            ? saveProductAttributes(
+                submit,
+                currentProduct,
+                { attributes: { a_text: value } },
+                (saved) => {
+                  currentProduct = saved;
+                  accepted();
+                },
+                onChanged,
+              )
+            : saveVariantEdit(
+                submit,
+                item.id,
+                currentVariant,
+                { barcode: value },
+                (saved) => {
+                  currentVariant = saved;
+                  accepted();
+                },
+                onChanged,
+              );
+        await save("first");
+        expect(onChanged).toHaveBeenCalledTimes(1);
+        onChanged.mockClear();
+        accepted.mockClear();
+        await save("unsaved");
+        const requests = fetch.mock.calls.map(
+          ([, init]) => JSON.parse(String(init?.body)) as unknown,
+        );
+        expect(requests).toEqual([
+          {
+            expectedUpdatedAt: stored.updatedAt,
+            ...(kind === "product" ? { attributes: { a_text: "first" } } : { barcode: "first" }),
+          },
+          {
+            expectedUpdatedAt: updatedAt,
+            ...(kind === "product"
+              ? { attributes: { a_text: "unsaved" } }
+              : { barcode: "unsaved" }),
+          },
+        ]);
+        expect(onChanged).not.toHaveBeenCalled();
+        expect(accepted).not.toHaveBeenCalled();
+        expect(state.summary).toEqual([{ key: `errors.reason.${rule}` }]);
+        for (const locale of ["en", "uk"] as const) {
+          const translate = createTranslator(await messagesForArea(locale, MESSAGE_FILES), locale);
+          const common = {
+            t: translate,
+            uiLocale: locale,
+            content,
+            summary: state.summary,
+            issues: {},
+            busy: false,
+            onChange: noop,
+            onReload,
+            onSubmit: noop,
+            mode: "draft" as const,
+          };
+          const html = renderInRouter(
+            kind === "product" ? (
+              <AttributeFieldsView
+                {...common}
+                specs={specs}
+                canWrite
+                values={attributeFormFrom(specs, { a_text: "unsaved" }, content.locales)}
+              />
+            ) : (
+              <VariantEditorView
+                {...common}
+                variant={variant}
+                values={{ ...variantFormFrom(variant), barcode: "unsaved" }}
+                specs={[]}
+                attributes={{}}
+                onAttributesChange={noop}
+                onCancel={noop}
+              />
+            ),
+          );
+          expect(html).toContain('value="unsaved"');
+          expect(html).toContain(translate(`errors.reason.${rule}`));
+          expect(html).toContain(translate("products.form.reload"));
+        }
+        expect(onReload).not.toHaveBeenCalled();
+        const button = StaleReload({ t, summary: state.summary, onReload });
+        if (!isValidElement<{ onClick: () => void }>(button)) throw new Error("Missing Reload");
+        button.props.onClick();
+        expect(onReload).toHaveBeenCalledTimes(1);
+        expect(StaleReload({ t, summary: [{ key: "errors.code.conflict" }], onReload })).toBeNull();
+      } finally {
+        fetch.mockRestore();
+      }
+    },
+  );
 });

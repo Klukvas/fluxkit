@@ -93,6 +93,8 @@ export const KNOWN_REASON_CODES = [
   "too_many_options",
   "duplicate_value",
   "product_type_in_use",
+  "product_stale",
+  "variant_stale",
   "product_type_immutable",
   "product_not_draft",
   "product_was_published",

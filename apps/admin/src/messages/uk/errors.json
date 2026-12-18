@@ -75,6 +75,8 @@
   "errors.reason.too_many_options": "Товар може мати щонайбільше 3 опції.",
   "errors.reason.duplicate_value": "Це значення вказано двічі.",
   "errors.reason.product_type_in_use": "Товари ще використовують цей тип товару.",
+  "errors.reason.product_stale": "Хтось змінив цей товар після того, як ви його відкрили. Зміни не збережено.",
+  "errors.reason.variant_stale": "Хтось змінив цей варіант після того, як ви його відкрили. Зміни не збережено.",
   "errors.reason.product_type_immutable": "Тип товару в товара змінити не можна.",
   "errors.reason.product_not_draft": "Це можливо лише для чернетки товару.",
   "errors.reason.product_was_published": "Товар, який уже публікувався, видалити не можна. Заархівуйте його.",

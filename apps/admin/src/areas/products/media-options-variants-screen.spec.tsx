@@ -554,6 +554,7 @@ describe("Variants tab", () => {
     const stored = product().variants[0] as AdminVariant;
     const html = renderInRouter(
       <VariantEditorView
+        onReload={noop}
         t={t}
         uiLocale="en"
         content={content}

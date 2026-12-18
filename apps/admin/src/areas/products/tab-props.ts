@@ -22,6 +22,8 @@ export interface ProductTabProps {
    * status line's message; `variantId` says that one variant was saved (only its publish problems are cleared).
    */
   onChanged: (kind: EditorNoticeKind, detail?: ChangeDetail) => void;
+  /** Discard a stale edit by fetching the current product without announcing a save. */
+  onReload: () => void;
   /** Whether the tab has unsaved input (the editor locks the lifecycle actions meanwhile). */
   onDirtyChange: (dirty: boolean) => void;
 }

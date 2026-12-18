@@ -234,6 +234,12 @@ export class VariantsService {
       return await withTransaction(this.database, async (tx) => {
         const product = await this.lockProduct(tx, productId);
         const current = await this.requireVariant(tx, productId, variantId);
+        if (
+          body.expectedUpdatedAt !== undefined &&
+          Date.parse(body.expectedUpdatedAt) !== current.updatedAt.getTime()
+        ) {
+          throw ruleViolation("The variant has changed since it was read.", "variant_stale");
+        }
         const all = await this.products.listVariants(tx, productId);
 
         if (body.attributes !== undefined) {

@@ -75,6 +75,8 @@
   "errors.reason.too_many_options": "A product can have at most 3 options.",
   "errors.reason.duplicate_value": "This value is listed twice.",
   "errors.reason.product_type_in_use": "Products still use this product type.",
+  "errors.reason.product_stale": "Someone changed this product after you opened it. Nothing was saved.",
+  "errors.reason.variant_stale": "Someone changed this variant after you opened it. Nothing was saved.",
   "errors.reason.product_type_immutable": "The product type of a product cannot be changed.",
   "errors.reason.product_not_draft": "This is possible only for a draft product.",
   "errors.reason.product_was_published": "A product that was published cannot be deleted. Archive it instead.",

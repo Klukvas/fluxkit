@@ -149,6 +149,8 @@ export class ProductOptionsService {
     if (row === undefined) {
       throw notFound("Product");
     }
+    // removeOption holds the type FOR UPDATE while checking product usage. Read allowed ids only after it commits.
+    await this.products.lockProductType(tx, row.productTypeId);
     return row;
   }
 

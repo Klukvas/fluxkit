@@ -39,8 +39,8 @@ import {
 } from "../../catalog-dictionaries/form-parts";
 import { hasIssues, type FormIssues } from "../../catalog-dictionaries/form-rules";
 import { resolveLocalized } from "../../catalog-dictionaries/locale-text";
-import { useFormSubmit } from "../../catalog-dictionaries/use-form-submit";
-import { AttributeFieldList } from "../attribute-fields-view";
+import { useFormSubmit, type FormSubmit } from "../../catalog-dictionaries/use-form-submit";
+import { AttributeFieldList, StaleReload } from "../attribute-fields-view";
 import {
   attributeDisplay,
   attributeFieldNames,
@@ -392,6 +392,7 @@ export interface VariantEditorViewProps {
   issues: FormIssues;
   summary: readonly MessageDescriptor[];
   summaryRef?: Ref<HTMLDivElement>;
+  onReload: () => void;
   busy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
@@ -416,6 +417,7 @@ export function VariantEditorView({
   issues,
   summary,
   summaryRef,
+  onReload,
   busy,
   onSubmit,
   onCancel,
@@ -428,6 +430,7 @@ export function VariantEditorView({
       </h2>
       <form method="post" onSubmit={onSubmit} className="flex max-w-2xl flex-col gap-4">
         <FormErrorSummary t={t} summary={summary} summaryRef={summaryRef} />
+        <StaleReload t={t} summary={summary} onReload={onReload} />
         <TextField
           t={t}
           id="variant-sku"
@@ -687,14 +690,35 @@ export function VariantCreateView({
   );
 }
 
+export async function saveVariantEdit(
+  submit: FormSubmit["submit"],
+  productId: string,
+  variant: AdminVariant,
+  body: UpdateAdminVariantBody,
+  accept: (saved: AdminVariant) => void,
+  onChanged: ProductTabProps["onChanged"],
+) {
+  const outcome = await submit(() =>
+    adminClient.updateVariant(productId, variant.id, {
+      ...body,
+      expectedUpdatedAt: variant.updatedAt,
+    }),
+  );
+  if (outcome.kind === "ok") {
+    accept(outcome.data);
+    onChanged("saved", { variantId: variant.id });
+  } else if (outcome.kind === "unknown") onChanged("unknown");
+}
+
 /** The edit form of one variant, with its own unsaved-changes guard and dirty report. */
 function VariantEditor({
-  variant,
+  variant: loadedVariant,
   product,
   specs,
   content,
   problems,
   onChanged,
+  onReload,
   onDirtyChange,
   onCancel,
 }: {
@@ -704,10 +728,12 @@ function VariantEditor({
   content: ContentLocales;
   problems: readonly PublishProblem[];
   onChanged: ProductTabProps["onChanged"];
+  onReload: ProductTabProps["onReload"];
   onDirtyChange: (dirty: boolean) => void;
   onCancel: () => void;
 }) {
   const { t, locale } = useI18n();
+  const [variant, setVariant] = useState(loadedVariant);
   const [initial, setInitial] = useState(() => variantFormFrom(variant));
   const [values, setValues] = useState<VariantFormValues>(initial);
   const [initialAttributes, setInitialAttributes] = useState(() =>
@@ -766,14 +792,18 @@ function VariantEditor({
       onChanged("noChanges");
       return;
     }
-    const outcome = await form.submit(() =>
-      adminClient.updateVariant(product.id, variant.id, body),
+    await saveVariantEdit(
+      form.submit,
+      product.id,
+      variant,
+      body,
+      (saved) => {
+        setVariant(saved);
+        setInitial(values);
+        setInitialAttributes(attributes);
+      },
+      onChanged,
     );
-    if (outcome.kind === "ok") {
-      setInitial(values);
-      setInitialAttributes(attributes);
-      onChanged("saved", { variantId: variant.id });
-    } else if (outcome.kind === "unknown") onChanged("unknown");
   }
 
   return (
@@ -792,6 +822,7 @@ function VariantEditor({
         issues={issues}
         summary={form.state.summary}
         summaryRef={form.summaryRef}
+        onReload={onReload}
         busy={form.state.busy}
         onSubmit={(event) => void submit(event)}
         onCancel={() => {
@@ -887,6 +918,7 @@ export function VariantsTab({
   content,
   problems,
   onChanged,
+  onReload,
   onDirtyChange,
 }: ProductTabProps) {
   const { t, locale } = useI18n();
@@ -1074,6 +1106,7 @@ export function VariantsTab({
           content={content}
           problems={problems}
           onChanged={onChanged}
+          onReload={onReload}
           onDirtyChange={onDirtyChange}
           onCancel={() => setEditing(null)}
         />

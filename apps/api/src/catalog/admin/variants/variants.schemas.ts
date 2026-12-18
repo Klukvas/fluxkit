@@ -1,7 +1,10 @@
 import { CATALOG_LIMITS, MAX_LINE_QUANTITY, TEXT_LIMITS } from "@fluxkit/core";
 import { z } from "zod";
 import { paginationQuerySchema } from "../../../common/pagination.js";
-import { productVariantResponseSchema } from "../products/products.schemas.js";
+import {
+  expectedUpdatedAtSchema,
+  productVariantResponseSchema,
+} from "../products/products.schemas.js";
 import { isDatabaseSafeText, UNSAFE_TEXT_MESSAGE } from "../../shared/text.js";
 
 // Schemas check structure and static limits. The SKU format, attribute values and option coverage are checked in
@@ -64,6 +67,7 @@ export const createVariantSchema = z.strictObject({
  * same transaction; the default cannot be unset directly.
  */
 export const updateVariantSchema = z.strictObject({
+  expectedUpdatedAt: expectedUpdatedAtSchema.optional(),
   sku: skuSchema.optional(),
   barcode: barcodeSchema.nullable().optional(),
   attributes: attributeValuesSchema.optional(),

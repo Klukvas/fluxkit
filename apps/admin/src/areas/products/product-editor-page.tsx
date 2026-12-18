@@ -132,6 +132,14 @@ function ProductEditor({ id }: { id: string }) {
     [reload, selected, focusAfterCommit],
   );
 
+  // The tab remounts when the reloaded product arrives, which would drop the focus on the body. The status line is
+  // outside the tab and stays, so the focus moves there and the live region says what happened.
+  const reloadDiscardingInput = useCallback(() => {
+    setNotice((current) => ({ kind: "reloaded", n: (current?.n ?? 0) + 1 }));
+    reload();
+    focusAfterCommit(noticeRef);
+  }, [reload, focusAfterCommit]);
+
   const reportDirty = useCallback(
     (value: boolean) => {
       if (selected !== null) setDirty((current) => withDirty(current, selected, value));
@@ -313,6 +321,7 @@ function ProductEditor({ id }: { id: string }) {
                 content={content}
                 problems={problems}
                 onChanged={changed}
+                onReload={reloadDiscardingInput}
                 onDirtyChange={reportDirty}
               />
             </Tabs>

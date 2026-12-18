@@ -16,6 +16,7 @@ export const EDITOR_NOTICE_KINDS = [
   "deleted",
   "valueAdded",
   "priceRemoved",
+  "reloaded",
 ] as const;
 export type EditorNoticeKind = (typeof EDITOR_NOTICE_KINDS)[number];
 
