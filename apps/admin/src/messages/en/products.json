@@ -51,6 +51,8 @@
   "products.form.create": "Create the product",
   "products.form.creating": "Creating…",
   "products.form.reload": "Reload",
+  "errors.reason.product_stale": "Someone changed this product after you opened it. Nothing was saved.",
+  "errors.reason.variant_stale": "Someone changed this variant after you opened it. Nothing was saved.",
   "products.form.save": "Save",
   "products.form.saving": "Saving…",
   "products.tabsLabel": "Sections of the product {title}",

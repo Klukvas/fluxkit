@@ -362,6 +362,22 @@ describe("message keys used in the source", () => {
     expect(calls).toBeGreaterThanOrEqual(2);
   });
 
+  // Likewise the stale-write reasons (`PRODUCT_AREA_REASON_CODES`) live in the lazy `products` file only.
+  it("calls the product and variant updates only from areas that load the products file", () => {
+    const call = /\.(updateProduct|updateVariant)\(/g;
+    let calls = 0;
+    for (const file of sourceFiles(sourceRoot)) {
+      for (const match of readFileSync(file, "utf8").matchAll(call)) {
+        calls += 1;
+        const area = areaOf(file);
+        const where = `${relative(sourceRoot, file)} calls ${match[1]}`;
+        expect(area, where).not.toBeNull();
+        expect(AREA_FOLDERS[area as string], where).toContain("products");
+      }
+    }
+    expect(calls).toBeGreaterThanOrEqual(2);
+  });
+
   it("an area that imports another area's code loads that area's files too", () => {
     for (const file of sourceFiles(sourceRoot)) {
       const area = areaOf(file);
