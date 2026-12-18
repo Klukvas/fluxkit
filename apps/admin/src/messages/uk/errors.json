@@ -127,7 +127,6 @@
   "errors.reason.already_committed": "Резерв уже використано.",
   "errors.reason.level_inconsistent": "Залишок неузгоджений. Перезавантажте сторінку та перевірте журнал залишків.",
   "errors.reason.would_shorten": "Резерв не можна скоротити.",
-  "errors.reason.invalid_transition": "Зміна статусу неможлива з поточного статусу.",
   "errors.reason.awaiting_stock": "Деяких одиниць ще немає на складі. Спершу оприбуткуйте товар, потім позначте замовлення виконаним.",
   "errors.reason.amount_mismatch": "Сума має дорівнювати сумі замовлення.",
   "errors.reason.order_not_found": "Замовлення не існує.",

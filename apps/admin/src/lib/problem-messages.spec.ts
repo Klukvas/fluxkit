@@ -7,6 +7,7 @@ import {
   describeOrderAreaFieldError,
   describeOrderAreaProblem,
 } from "../areas/orders/order-reasons";
+import { PRODUCT_AREA_REASON_CODES } from "../areas/products/product-reasons";
 import { SHIPPING_AREA_REASON_CODES } from "../areas/shipping/shipping-reasons";
 import { LAZY_FILE_LOADERS, eagerMessages } from "../messages";
 import {
@@ -161,10 +162,10 @@ describe("problem code map", () => {
   });
 
   it("has an eager message in every locale for every code, reason and transport error not of the orders area", () => {
-    const shippingArea = new Set<string>(SHIPPING_AREA_REASON_CODES);
+    const lazyArea = new Set<string>([...SHIPPING_AREA_REASON_CODES, ...PRODUCT_AREA_REASON_CODES]);
     const keys = [
       ...KNOWN_PROBLEM_CODES.map((code) => describeProblem(400, { code }).key),
-      ...KNOWN_REASON_CODES.filter((code) => !shippingArea.has(code)).map(
+      ...KNOWN_REASON_CODES.filter((code) => !lazyArea.has(code)).map(
         (code) => describeFieldError(code).key,
       ),
       ...allKeys([
@@ -221,11 +222,27 @@ describe("shipping-area reasons", () => {
   });
 });
 
+describe("product-area reasons", () => {
+  it("has the message of every product-area reason in the lazy products file of every locale, and not in the eager files", async () => {
+    expect(PRODUCT_AREA_REASON_CODES.every((code) => KNOWN_REASON_CODES.includes(code))).toBe(true);
+    for (const locale of locales) {
+      const products = await LAZY_FILE_LOADERS.products[locale]();
+      for (const code of PRODUCT_AREA_REASON_CODES) {
+        const key = describeFieldError(code).key;
+        expect(describeProblem(409, { code: "rule_violation", rule: code })).toEqual({ key });
+        expect(products[key], `${locale} ${key}`).toBeTruthy();
+        expect(eagerMessages[locale][key], `${locale} ${key} is eager`).toBeUndefined();
+      }
+    }
+  });
+});
+
 describe("describeProblem", () => {
-  it("uses existing friendly eager messages for checkout payment reasons", () => {
+  it("reuses existing eager messages for reasons that read the same as a code or another reason", () => {
     for (const [rule, key] of [
       ["payment_method_required", "errors.reason.required"],
       ["payment_method_unavailable", "errors.code.payment_provider_unavailable"],
+      ["invalid_transition", "errors.code.invalid_transition"],
     ] as const) {
       expect(describeProblem(409, { code: "rule_violation", rule })).toEqual({ key });
       expect(describeFieldError(rule)).toEqual({ key });

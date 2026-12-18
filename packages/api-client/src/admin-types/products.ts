@@ -96,6 +96,7 @@ export interface CreateAdminProductBody {
 }
 
 export interface UpdateAdminProductBody {
+  expectedUpdatedAt?: string;
   productTypeId?: string;
   title?: LocalizedText;
   description?: LocalizedText | null;
@@ -142,6 +143,7 @@ export interface CreateAdminVariantBody {
 }
 
 export interface UpdateAdminVariantBody {
+  expectedUpdatedAt?: string;
   sku?: string;
   barcode?: string | null;
   attributes?: JsonObject;

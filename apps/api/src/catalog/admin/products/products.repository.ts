@@ -230,8 +230,31 @@ export class ProductsRepository {
     return row.requiresShipping;
   }
 
+  /** Protect the assignment set until commit, including when a product chooses its options. */
+  async lockProductType(db: DbExecutor, id: string): Promise<void> {
+    await db
+      .select({ id: productType.id })
+      .from(productType)
+      .where(eq(productType.id, id))
+      .for("share");
+  }
+
   /** The product type with the attribute definitions (and select options) and option codes core needs. */
   async findProductTypeRows(db: DbExecutor, id: string): Promise<ProductTypeRows | undefined> {
+    // Lock in order before reading facts. At READ COMMITTED only the next statement sees
+    // assignment or option changes committed by an editor we had to wait for.
+    await this.lockProductType(db, id);
+    const assigned = db
+      .select({ id: productTypeAttribute.attributeId })
+      .from(productTypeAttribute)
+      .where(eq(productTypeAttribute.productTypeId, id));
+    await db
+      .select({ id: attribute.id })
+      .from(attribute)
+      .where(inArray(attribute.id, assigned))
+      .orderBy(asc(attribute.id))
+      .for("share");
+
     const [type] = await db.select().from(productType).where(eq(productType.id, id));
     if (type === undefined) {
       return undefined;

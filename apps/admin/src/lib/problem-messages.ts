@@ -93,6 +93,8 @@ export const KNOWN_REASON_CODES = [
   "too_many_options",
   "duplicate_value",
   "product_type_in_use",
+  "product_stale", // message in the lazy `products` file (`areas/products/product-reasons.ts`)
+  "variant_stale",
   "product_type_immutable",
   "product_not_draft",
   "product_was_published",
@@ -196,8 +198,9 @@ function includes(list: readonly string[], value: string): boolean {
   return list.includes(value);
 }
 
-/** Checkout-only reasons reuse eager generic copy; order-specific method labels stay in the lazy area. */
+/** Reasons that read like an eager message reuse it, not a copy; order-specific method labels stay in the lazy area. */
 function reasonKey(code: string): string {
+  if (code === "invalid_transition") return "errors.code.invalid_transition";
   if (code === "payment_method_required") return "errors.reason.required";
   if (code === "payment_method_unavailable") return "errors.code.payment_provider_unavailable";
   return `errors.reason.${code}`;

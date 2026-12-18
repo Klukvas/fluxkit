@@ -362,6 +362,7 @@ export const body = {
   } satisfies Shape<Admin.CreateAdminProductBody>,
   updateProduct: {
     object: {
+      expectedUpdatedAt: { optional: "string" },
       productTypeId: { optional: uuid },
       title: { optional: localized },
       description: { optional: { nullable: localized } },
@@ -411,6 +412,7 @@ export const body = {
   } satisfies Shape<Admin.CreateAdminVariantBody>,
   updateVariant: {
     object: {
+      expectedUpdatedAt: { optional: "string" },
       sku: { optional: "string" },
       barcode: { optional: { nullable: "string" } },
       attributes: { optional: json },

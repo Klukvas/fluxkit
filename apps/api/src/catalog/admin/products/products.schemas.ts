@@ -57,12 +57,18 @@ export const createProductSchema = z.strictObject({
   attributes: attributeValuesSchema.optional(),
 });
 
+// timestampSchema supplies the OpenAPI format. Request tokens also need runtime ISO validation.
+export const expectedUpdatedAtSchema = timestampSchema.pipe(z.iso.datetime()).meta({
+  description: "The updatedAt from the last read of this resource. A stale timestamp returns 409.",
+});
+
 /**
  * `PATCH /admin/products/:id`. A text map or `attributes` replaces the whole value; `null` clears an optional
  * field. `status` is not accepted (use the lifecycle routes). `productTypeId` is accepted only to answer 409
  * `product_type_immutable` when it differs from the stored value.
  */
 export const updateProductSchema = z.strictObject({
+  expectedUpdatedAt: expectedUpdatedAtSchema.optional(),
   productTypeId: idSchema.optional(),
   title: i18nTextSchema.optional(),
   description: i18nTextSchema.nullable().optional(),

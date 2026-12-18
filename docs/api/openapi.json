@@ -60810,6 +60810,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "expectedUpdatedAt": {
+                    "description": "The updatedAt from the last read of this resource. A stale timestamp returns 409.",
+                    "type": "string",
+                    "format": "date-time"
+                  },
                   "productTypeId": {
                     "type": "string",
                     "format": "uuid",
@@ -65719,6 +65724,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "expectedUpdatedAt": {
+                    "description": "The updatedAt from the last read of this resource. A stale timestamp returns 409.",
+                    "type": "string",
+                    "format": "date-time"
+                  },
                   "sku": {
                     "type": "string",
                     "maxLength": 256,

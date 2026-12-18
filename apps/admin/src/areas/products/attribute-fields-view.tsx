@@ -32,6 +32,7 @@ export interface AttributeFieldsViewProps {
   issues: FormIssues;
   summary: readonly MessageDescriptor[];
   summaryRef?: Ref<HTMLDivElement>;
+  onReload: () => void;
   busy: boolean;
   canWrite: boolean;
   /** `publish` for an active product: required attributes are required on every save. */
@@ -44,7 +45,7 @@ export interface AttributeFieldsViewProps {
 /** The generated fields alone, for a form that has more fields (a variant's). */
 export type AttributeFieldListProps = Omit<
   AttributeFieldsViewProps,
-  "summary" | "summaryRef" | "busy" | "onSubmit"
+  "summary" | "summaryRef" | "onReload" | "busy" | "onSubmit"
 >;
 
 const requiredMark = "dict.form.requiredMark";
@@ -333,6 +334,26 @@ function AttributeField({
   );
 }
 
+/** Both editors keep the submitted values until the admin chooses to discard them. */
+export function StaleReload({
+  t,
+  summary,
+  onReload,
+}: Pick<AttributeFieldsViewProps, "t" | "summary" | "onReload">) {
+  if (
+    !summary.some(
+      ({ key }) => key === "errors.reason.product_stale" || key === "errors.reason.variant_stale",
+    )
+  ) {
+    return null;
+  }
+  return (
+    <Button type="button" variant="secondary" onClick={onReload}>
+      {t("products.form.reload")}
+    </Button>
+  );
+}
+
 /**
  * The product's attribute values, one generated field per product-level attribute of its type (text, localized text,
  * number with its unit, yes/no, one choice, several choices, date). Internal attributes carry an "internal" badge (admin
@@ -343,6 +364,7 @@ export function AttributeFieldsView(props: AttributeFieldsViewProps) {
   return (
     <form method="post" onSubmit={onSubmit} className="flex max-w-2xl flex-col gap-6">
       <FormErrorSummary t={t} summary={summary} summaryRef={summaryRef} />
+      <StaleReload t={t} summary={summary} onReload={props.onReload} />
       <AttributeFieldList {...props} />
       {canWrite ? (
         <FormActions

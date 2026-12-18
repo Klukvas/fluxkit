@@ -743,6 +743,34 @@ describe("admin products API (real app, real Postgres)", () => {
   });
 
   describe("PATCH /admin/products/:id", () => {
+    it("checks expectedUpdatedAt before other rules, including on an otherwise empty PATCH", async () => {
+      const product = await createProduct();
+      const path = `/admin/products/${product.id}`;
+      const attributes = { [codes.material]: "cotton" };
+      const saved = await call<ProductDetailResponse>("PATCH", path, {
+        expectedUpdatedAt: product.updatedAt,
+        attributes,
+      });
+      expect(saved.status).toBe(200);
+      expect(saved.body.attributes).toEqual(attributes);
+      const checked = await call("PATCH", path, { expectedUpdatedAt: saved.body.updatedAt });
+      expect(checked.status).toBe(200);
+      expect(checked.body).toEqual(saved.body);
+
+      const stale = new Date(Date.parse(saved.body.updatedAt) - 1).toISOString();
+      for (const changes of [{ attributes: {} }, {}, { productTypeId: MISSING_ID }]) {
+        const refused = await call("PATCH", path, { ...changes, expectedUpdatedAt: stale });
+        expect(refused.status).toBe(409);
+        expect(refused.headers.get("content-type")).toContain("application/problem+json");
+        expect(refused.body).toMatchObject({ code: "rule_violation", rule: "product_stale" });
+      }
+      expect((await call("GET", path)).body).toEqual(saved.body);
+      expect((await call("PATCH", path, { expectedUpdatedAt: "invalid" })).status).toBe(400);
+      const unguarded = await call<ProductDetailResponse>("PATCH", path, { attributes: {} });
+      expect(unguarded.status).toBe(200);
+      expect(unguarded.body.attributes).toEqual({});
+    });
+
     it("changes only the listed fields", async () => {
       const product = await createProduct({ description: { uk: "Опис" } });
       const title = { uk: `Нова назва ${runId}`, en: "New title" };

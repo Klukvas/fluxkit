@@ -127,7 +127,6 @@
   "errors.reason.already_committed": "The reservation was already used.",
   "errors.reason.level_inconsistent": "The stock level is inconsistent. Reload and check the stock journal.",
   "errors.reason.would_shorten": "The reservation cannot be shortened.",
-  "errors.reason.invalid_transition": "This status change is not possible from the current status.",
   "errors.reason.awaiting_stock": "Some units are not in stock yet. Receive the stock first, then mark the order fulfilled.",
   "errors.reason.amount_mismatch": "The amount must equal the order total.",
   "errors.reason.order_not_found": "The order does not exist.",

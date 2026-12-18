@@ -1,6 +1,6 @@
 # Catalog independent review: findings (plan step 8)
 
-Status: review done 2026-10-16 on `main` at 4c99c67 / 56e5d20. Fixed in PRs #27 (store: S3a, S4, C3), #28 (S1, S2, S3b, S8) and #29 (C1, C2, C4, S5, S6, S7) on 2026-10-16. Still open: C5 (concurrency windows around attribute facts), the information items, and the surviving mutations listed below. ADR 0007 and ADR 0008 record the two rule decisions. 2026-11-14: the docs drift (6b to 6d) is fixed and ADR 0053 records the three ADR 0006 differences; what is left is tracked in `docs/plans/2026-11-14-review-followups.md`.
+Status: review done 2026-10-16 on `main` at 4c99c67 / 56e5d20. Fixed in PRs #27 (store: S3a, S4, C3), #28 (S1, S2, S3b, S8) and #29 (C1, C2, C4, S5, S6, S7) on 2026-10-16. C5 implemented 2026-12-18 (`docs/plans/2026-12-18-catalog-attribute-writes.md`). Still open: the information items and the surviving mutations listed below. ADR 0007 and ADR 0008 record the two rule decisions. 2026-11-14: the docs drift (6b to 6d) is fixed and ADR 0053 records the three ADR 0006 differences; what is left is tracked in `docs/plans/2026-11-14-review-followups.md`.
 Reviewers: Opus (security and data exposure), Fable (correctness, schema, tests). Authors were Sonnet and Haiku agents; the reviewers did not see the orchestrator's conclusions.
 "Confirmed" = the orchestrator reproduced it or re-derived it from the code. "Reported" = reproduced by the reviewer only.
 
@@ -21,7 +21,7 @@ Reviewers: Opus (security and data exposure), Fable (correctness, schema, tests)
 - S8: seed production guard is exact-match and case-sensitive on `NODE_ENV`, and the API never reads `NODE_ENV`; seeding then publishes demo products using generic attribute codes.
 - C3: list index `(status, published_at DESC NULLS LAST, id DESC NULLS LAST)` does not match the store `ORDER BY` (`DESC` = NULLS FIRST), so the planner sorts (verified with EXPLAIN). Performance only.
 - C4: retry loops treat every unique violation on a generated slug/SKU as a race and repeat identical work; surviving mutations show it is untested.
-- C5 (reasoned only): attribute unit/level/option-code changes read "values exist" under a lock on the attribute or type row, but product/variant attribute writes do not take that lock, so a stale fact is possible.
+- C5 (implemented 2026-12-18): product and variant writes lock the type and assigned attributes before reading the level, unit and option codes.
 
 ## Information
 

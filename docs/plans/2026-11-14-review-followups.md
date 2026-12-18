@@ -1,6 +1,6 @@
 # Review follow-ups (catalog and pricing reviews of 2026-10-16)
 
-- Status: APPROVED by the owner on 2026-11-14: PRs A, B, C and E below; D deferred. Not started.
+- Status: APPROVED by the owner on 2026-11-14: PRs A, B, C and E below; D approved and implemented 2026-12-18 (`docs/plans/2026-12-18-catalog-attribute-writes.md`).
 - Source: `docs/HANDOFF.md` section 2 item 8; `docs/plans/2026-10-16-catalog-review-findings.md`, `docs/plans/2026-10-16-pricing-review-findings.md`.
 - Checked against `main` at 779328fe (2026-11-14). Item numbers are those of the catalog findings file ("6x" = docs drift, "7x" = surviving mutations).
 
@@ -8,7 +8,7 @@
 
 | Item | State | Evidence |
 |---|---|---|
-| C5 attribute-fact lock | open | attribute and product-type changes lock their own rows; product/variant attribute writes lock only the product row |
+| C5 attribute-fact lock | implemented 2026-12-18 | Product and variant writes take shared locks on the type and assigned attributes before reading their definitions. |
 | X-Powered-By | partly | the edge proxies strip it (`edge-proxy-config.spec.ts`); the API never disables it |
 | `requiredText` returns `""` | partly | `apps/api/src/catalog/store/store.serializer.ts`: falls back across locales, then `""` with a warning |
 | 6b admin variant order | partly | `docs/api/catalog.md` admin row says "position"; code orders by position, sku, id |
@@ -31,7 +31,7 @@
 | B `test/catalog-surviving-mutations` | tests for 7a (manual variant create and generation with long slugs), 7d, 7e; each shown to fail with the mutation | no |
 | C `fix/store-required-text` | owner decision: a product (or category, brand) without a usable required text is left out of the storefront answer and an error is logged with its id only (no `""`, no `500`); plus `app.disable("x-powered-by")` in the API | no (store behaviour; documented in `docs/api/catalog.md`) |
 | E `feature/reserved-upper-bound` | migration `0015`: `inventory_level_reserved_check` becomes `reserved >= 0 AND reserved <= 1000000000`, with `.down.sql` (restores `reserved >= 0`, deletes its journal row); refuses with a clear error if a row already exceeds the bound; test up, down, up, down on a `_test` database; CHANGELOG | yes, approved |
-| D C5 lock | deferred by the owner | - |
+| D C5 lock | Implemented 2026-12-18, including allowed options and stale admin edits | Additive `expectedUpdatedAt` approved |
 
 C and the X-Powered-By change could be split; they are kept in one PR only if the reviewer agrees they are one concern ("store answers never carry masked data or framework banners"); otherwise two PRs.
 

@@ -139,10 +139,16 @@ export class ProductsService {
   }
 
   async update(id: string, body: UpdateProductBody): Promise<ProductDetailResponse> {
-    this.assertValidTexts(body);
     try {
       return await withTransaction(this.database, async (tx) => {
         const row = await this.lockProduct(tx, id);
+        if (
+          body.expectedUpdatedAt !== undefined &&
+          Date.parse(body.expectedUpdatedAt) !== row.updatedAt.getTime()
+        ) {
+          throw ruleViolation("The product has changed since it was read.", "product_stale");
+        }
+        this.assertValidTexts(body);
         if (body.productTypeId !== undefined) {
           assertAllowed(
             decideChangeProductType({ currentId: row.productTypeId, nextId: body.productTypeId }),
