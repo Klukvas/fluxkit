@@ -1,13 +1,16 @@
 import { Container, textStyles } from "@fluxkit/ui";
 import Link from "next/link";
-import { freshHeroLinks } from "../../config/home";
+import { freshHeroImage, freshHeroLinks } from "../../config/home";
 import type { CustomSectionProps } from "../../lib/custom-sections";
 import { localizedHref } from "../../lib/locale-path";
+import { LocalPicture } from "../local-picture";
 import { linkButton, secondaryLinkButton } from "../styles";
 
 /**
- * Direction D's pine opening band, scoped to dark tokens even on light pages. The decorative ice is a placeholder for the
- * client's photograph; currentColor keeps it on the same palette without a separate image colour scheme.
+ * Direction E's opening block: a pine card inside the page width, scoped to the dark tokens even on light pages (so its
+ * primary link is the mint one), with the catalog as the first action and ice as the second. The picture is a demo
+ * placeholder for the client's photograph and shows from `lg` only: lazy, so a phone never downloads the hidden file, and
+ * positioned over its grid cell, so the text column alone sets the block's height (nothing moves when it loads).
  */
 export function FreshHero({ id, headingId, locale, t }: CustomSectionProps) {
   return (
@@ -15,16 +18,20 @@ export function FreshHero({ id, headingId, locale, t }: CustomSectionProps) {
       data-hero=""
       data-home-section="custom"
       data-home-section-id={id}
-      data-theme="dark"
       aria-labelledby={headingId}
-      className="bg-muted py-12 text-foreground sm:py-16"
+      className="pt-4 sm:pt-6"
     >
       <Container>
-        <div className="grid items-center gap-10 lg:grid-cols-2">
-          <div className="flex flex-col items-start gap-5">
-            {/* Ink, not green: green means "act" in this shop and text needs a 4.5:1 pair; the contrast guard reads text classes
-                against the page background, which it cannot see is dark here (colour review C11). */}
-            <p className="text-sm font-bold text-foreground">{t("custom.freshHero.eyebrow")}</p>
+        <div
+          data-theme="dark"
+          className="grid overflow-hidden rounded-card bg-muted text-foreground lg:grid-cols-5"
+        >
+          <div className="flex flex-col items-start justify-center gap-5 px-6 py-10 sm:px-10 sm:py-14 lg:col-span-3 lg:px-16 lg:py-20">
+            {/* Muted ink, not mint: text needs a listed 4.5:1 pair, and the contrast guard reads text classes against the
+                page background, which it cannot see is dark here (colour review C11). */}
+            <p className="text-sm font-medium tracking-widest text-muted-foreground uppercase">
+              {t("custom.freshHero.eyebrow")}
+            </p>
             <h2 id={headingId} className={`${textStyles.displayTitle} text-balance sm:text-4xl`}>
               {t("custom.freshHero.title")}
             </h2>
@@ -33,26 +40,24 @@ export function FreshHero({ id, headingId, locale, t }: CustomSectionProps) {
             </p>
             <div className="flex flex-wrap gap-3">
               <Link href={localizedHref(locale, freshHeroLinks.primary)} className={linkButton}>
-                {t("custom.freshHero.cta")}
+                {t("custom.freshHero.catalog")}
               </Link>
               <Link
                 href={localizedHref(locale, freshHeroLinks.secondary)}
                 className={secondaryLinkButton}
               >
-                {t("custom.freshHero.catalog")}
+                {t("custom.freshHero.ice")}
               </Link>
             </div>
           </div>
-          <div
-            aria-hidden="true"
-            className="hidden overflow-hidden rounded-media bg-background p-6 text-foreground lg:block"
-          >
-            <svg viewBox="0 0 400 300" fill="currentColor" focusable="false" className="w-full">
-              <rect x="44" y="104" width="130" height="130" rx="24" opacity="0.9" />
-              <rect x="196" y="40" width="116" height="116" rx="22" opacity="0.85" />
-              <rect x="232" y="178" width="92" height="92" rx="18" opacity="0.8" />
-              <path d="M130 78c0-28 22-48 52-48-5 30-22 48-52 48Z" className="fill-primary" />
-            </svg>
+          <div className="relative hidden bg-background lg:col-span-2 lg:block">
+            <LocalPicture
+              image={freshHeroImage}
+              t={t}
+              eager={false}
+              sizes="(min-width: 1024px) 40vw, 100vw"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
           </div>
         </div>
       </Container>

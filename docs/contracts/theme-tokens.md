@@ -11,8 +11,9 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 |---|---|---|
 | `--fk-color-background` / `-foreground` | `bg-background` / `text-foreground` | page background and text |
 | `--fk-color-muted` / `-muted-foreground` | `bg-muted` / `text-muted-foreground` | secondary surfaces and text |
-| `--fk-color-border` | `border-border` | hairline dividers, inline panels, menus, dialogs, toasts, tables, tabs and side navigation; cards and outlined controls use `border-2 border-foreground` (ink in light, off-white in dark), neutral badges too; status and accent borders keep their colours |
-| `--fk-color-border-input` | `border-border-input` | the identifying border of inputs, textareas, selects, search and lookup fields, and quantity number fields: `border-2 border-border-input`; native checkboxes keep their existing width (WCAG 1.4.11, at least 3:1). Light ink `#16161a`, dark/system `#8f8f8f` |
+| `--fk-color-border` | `border-border` | hairline dividers, inline panels, menus, dialogs, toasts, tables, tabs and side navigation; cards use the card frame colour below; outlined controls use `border-frame border-foreground` (ink in light, off-white in dark; the width is `--fk-border-width-frame`), neutral badges too; status and accent borders keep their colours |
+| `--fk-color-border-card` | `border-border-card` | the outline colour of framed surfaces with the card radius, written `rounded-card border-frame border-border-card`: product, order and blog cards, category tiles, the `surface` banner card and picture banners, `Card`. Template value `var(--fk-color-foreground)` in all three rules: these frames follow the text colour (ink in light, off-white in dark), also inside a dark scope and in a fork that only changed `--fk-color-foreground`. A calm design sets a quiet hex in all three rules of the overrides file (for example its `border` greys). No contrast minimum: the line is decorative, a surface is identified by its content. Not this colour: outlined controls (secondary buttons, chips, steppers, option and payment cards, pagination) and the drawer keep `border-foreground`, fields `border-input`, the `accent` banner its accent. Added 2026-12-20 |
+| `--fk-color-border-input` | `border-border-input` | the identifying border of inputs, textareas, selects, search and lookup fields, and quantity number fields: `border-frame border-border-input`; native checkboxes keep their own 2px width (WCAG 1.4.11, at least 3:1). Light ink `#16161a`, dark/system `#8f8f8f` |
 | `--fk-color-primary` / `-primary-foreground` | `bg-primary` / `text-primary-foreground` | primary actions |
 | `--fk-color-accent` / `-accent-foreground` | `bg-accent`, `border-accent` / `text-accent-foreground` | a second brand colour: the `accent` tone of a home banner card (`BannerCard`), otherwise **reserved for client code**. Light: ochre `#b17b15` (the concept's butter darkened for contrast), dark: butter `#ffd166`, both with ink text ("Playful defaults" below). Added 2026-11-08 |
 | `--fk-color-danger` | `text-danger`, `bg-danger`, `border-danger` | destructive and error states |
@@ -27,8 +28,10 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 | `--fk-radius-panel` | `rounded-panel` | inline panels inside a page: notices, empty-result boxes, `Alert`, the `TrustBar` list container (the `<ul>` frame, not its items), the `DataTable` scroll hint, admin sections, fieldsets, list rows and the mail preview frame. Default `1rem`. Added 2026-11-09 (owner decision on the review of PR 246) |
 | `--fk-radius-overlay` | `rounded-overlay` | free-floating surfaces over the page: `Dialog`, the add-to-cart toast. Default `1.5rem`. Added 2026-11-09 |
 | `--fk-radius-media` | `rounded-media` | product and banner pictures, gallery thumbnails, `ProductImage`, `StoreImage`, `Skeleton` (it stands in for loading content). Default `1rem`. Added 2026-11-09 |
+| `--fk-border-width-frame` | `border-frame` | the outline width of framed surfaces and controls: product, banner, order and blog cards, category tiles, `Card`, the drawer, outlined and disabled buttons, fields, selects, quantity controls, option and payment cards, chips, pagination, badges and gallery thumbnails. Default `2px`; a calm design sets `1px` (the light rule of the overrides file; `0`, px or rem). The style follows `border-dashed` next to it. Not covered: dividers and panels (`border`, 1px), and the small marks (checkbox, radio, spinner), which keep a literal 2px so they stay legible at 20px; `design-guard.spec.ts` refuses `border-2` anywhere else. Added 2026-12-20 |
 | `--fk-font-sans` / `-mono` | `font-sans` / `font-mono` | font stacks |
 | `--fk-font-display` | `font-display` | the heading face of the `displayTitle`, `pageTitle` and `sectionTitle` roles and the text logo (`.fk-logo`); default = the `--fk-font-sans` stack (a test asserts the equality). May be `var(--font-...)` from `apps/storefront/src/config/fonts.ts` (section "Fonts"). Added 2026-11-08 |
+| `--fk-font-weight-display` / `-title` / `-heading` | `weight-display` / `weight-title` / `weight-heading` (written only in the text roles of `packages/ui/src/styles.ts`) | the heading weights: `display` for the hero heading (`displayTitle`), `title` for page titles (`pageTitle`, `pageTitleCompact`), `heading` for `sectionTitle`, `subsectionTitle`, `itemTitle`, `dialogTitle` and `navGroupTitle`. Defaults `900` / `700` / `600`; a number from 100 to 999 in the light rule of the overrides file. The face must cover the weight (a variable font's range, section "Fonts"), or the browser synthesises it. The card title keeps `font-medium`; weights outside headings (prices, badges, buttons) are not tokens. A weight class next to a role in a heading is refused by `design-guard.spec.ts`. Added 2026-12-20 |
 | `--fk-shadow-card` | `shadow-card` | card elevation (resting) |
 | `--fk-shadow-raised` | `shadow-raised` | a raised surface: the hovered product card (added 2026-11-03, design batch A) |
 | `--fk-shadow-overlay` | `shadow-overlay` | surfaces over the page: menus, toasts, suggestion and lookup lists, bottom bars (added 2026-11-03) |
@@ -44,6 +47,7 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 | background / foreground | `#ffffff` / `#16161a` | `#141414` / `#f4f4f5` |
 | muted / muted-foreground | `#f1f1f1` / `#5c5c5c` | `#262626` / `#b3b3b3` |
 | border / border-input | `#cfcfd4` / `#16161a` | `#404040` / `#8f8f8f` |
+| border-card | the foreground (`#16161a`) | the foreground (`#f4f4f5`) |
 | primary / primary-foreground | `#db3b18` / `#ffffff` | `#ff7959` / `#16161a` |
 | accent / accent-foreground | `#b17b15` / `#16161a` | `#ffd166` / `#16161a` |
 | danger / danger-foreground | `#8d1925` / `#ffffff` | `#ff8fa3` / `#16161a` |
@@ -96,15 +100,15 @@ so a dark theme only sets values. Controls have no colour transition: it would a
 
 | Role | Classes today | Used for |
 |---|---|---|
-| `displayTitle` | `font-display text-3xl font-black tracking-tight text-foreground` | the hero banner heading at either level; h1 adds `md:text-4xl`, line height comes from the scale tokens (no leading class) |
-| `pageTitle` | `font-display text-3xl font-bold text-foreground` | a page's `h1` |
-| `pageTitleCompact` | `text-2xl font-bold text-foreground` | the `h1` of the error and not-found views; the order page adds `sm:text-3xl` |
-| `sectionTitle` | `font-display text-xl font-semibold text-foreground` | a section `h2`, a form section's `legend`, the `Disclosure` heading |
-| `subsectionTitle` | `text-lg font-semibold text-foreground` | smaller `h2`/`h3`, the `EmptyState` heading, the result count, the filter sheet title |
-| `itemTitle` | `font-semibold text-foreground` | body-size headings: a line item, a short list, a field group's `legend` |
+| `displayTitle` | `font-display text-3xl weight-display tracking-tight text-foreground` | the hero banner heading at either level; h1 adds `md:text-4xl`, line height comes from the scale tokens (no leading class) |
+| `pageTitle` | `font-display text-3xl weight-title text-foreground` | a page's `h1` |
+| `pageTitleCompact` | `text-2xl weight-title text-foreground` | the `h1` of the error and not-found views; the order page adds `sm:text-3xl` |
+| `sectionTitle` | `font-display text-xl weight-heading text-foreground` | a section `h2`, a form section's `legend`, the `Disclosure` heading |
+| `subsectionTitle` | `text-lg weight-heading text-foreground` | smaller `h2`/`h3`, the `EmptyState` heading, the result count, the filter sheet title |
+| `itemTitle` | `weight-heading text-foreground` | body-size headings: a line item, a short list, a field group's `legend` |
 | `cardTitle` | `font-medium text-foreground` | the product card's name (grid cards add `line-clamp-4 sm:line-clamp-2`, list cards add `line-clamp-3 sm:line-clamp-2`), the `OptionPicker` legend |
-| `dialogTitle` | `text-lg font-semibold` | a `Dialog` title and the `BannerCard` title: no colour, the surface (a toned banner) sets it |
-| `navGroupTitle` | `text-sm font-semibold text-muted-foreground` | the heading over a `SideNav` link group (added after review m1 of PR 242) |
+| `dialogTitle` | `text-lg weight-heading` | a `Dialog` title and the `BannerCard` title: no colour, the surface (a toned banner) sets it |
+| `navGroupTitle` | `text-sm weight-heading text-muted-foreground` | the heading over a `SideNav` link group (added after review m1 of PR 242) |
 | `meta` | `text-sm text-muted-foreground` | hints and meta lines |
 
 - `font-display` is on `displayTitle`, `pageTitle` and `sectionTitle` only: a decorative face in small titles hurts legibility. A fork that wants it on more
@@ -275,6 +279,15 @@ there (see "Admin").
   (ADR 0045, ADR 0071: `light` or `dark` only; the toggle never stores `system`, a stored `system` reads as nothing stored); the server
   renders `data-theme`, so the first paint is right without a script.
 
+**Dark scope inside a page (contract since 2026-12-20):** `data-theme="dark"` on an element other than `<html>` gives that element and
+its subtree the dark rule's colours, shadows and `color-scheme` whatever the page's theme (the dark rule's selector is the attribute, and
+custom properties cascade), for example a dark band or card on a light page. The storefront's inverse footer (`tone: "inverse"` in
+`config/footer.ts`, `docs/contracts/header-footer.md`) uses it, and a fork's own components may. Rules: the element sets its own surface
+(a token class such as `bg-muted` or `bg-background`); every text and surface pair inside must be a listed pair of the contrast table in
+dark; do not put the theme toggle or the light/dark logo pair inside (their CSS shows the variant of the nearest `data-theme`, so they
+would show the dark variant on a light page). `data-theme="light"` on an inner element is not supported (the light rule also names
+`:root`, and a fork's light-only tokens live there).
+
 **How a fork rebrands both themes:** in `packages/theme/src/brand-overrides.css` (see "Storefront overrides"), set the light values in the
 `:root, [data-theme="light"]` rule (fonts, radii and sizes only there) and the dark colours and shadows in the `[data-theme="dark"]` rule (the
 same names; the contrast pairs below must pass in every mode), then copy the dark rule into the `system` rule: `pnpm --filter
@@ -357,7 +370,7 @@ Mail clients do not support CSS variables, so mail templates (`EmailTemplate`, `
 | `lineHeight` | mail only | `1.5` |
 | `contentWidth` | mail only (pixels, the content table's `width`) | `600` |
 
-Not used in mail: `--fk-color-scrim` (no overlay backdrops), `--fk-motion-*` (mail has no transitions or animations), `--fk-color-border-input` (no form controls), `--fk-color-danger-foreground` (no text on a danger fill), `--fk-color-accent` and `-accent-foreground` (no banner or other accent surface in mail; 2026-11-08), `--fk-font-display` (mail headings use `font.sans`; a fork's display face is a web font mail cannot load; 2026-11-08), `--fk-color-ring` (no keyboard focus), `--fk-shadow-card`, `--fk-shadow-raised`, `--fk-shadow-overlay` (box-shadow is poorly supported), `--fk-font-size-*`, `--fk-line-height-*` and `--fk-space-unit` (mail keeps its own px groups `fontSize`, `lineHeight`, `space`). Dark mode is not attempted in mail.
+Not used in mail: `--fk-color-scrim` (no overlay backdrops), `--fk-motion-*` (mail has no transitions or animations), `--fk-color-border-input` (no form controls), `--fk-border-width-frame` and `--fk-color-border-card` (mail draws its own 1px lines in the border colour; 2026-12-20), `--fk-color-danger-foreground` (no text on a danger fill), `--fk-color-accent` and `-accent-foreground` (no banner or other accent surface in mail; 2026-11-08), `--fk-font-weight-*` (mail headings keep their own inline weights; 2026-12-20), `--fk-font-display` (mail headings use `font.sans`; a fork's display face is a web font mail cannot load; 2026-11-08), `--fk-color-ring` (no keyboard focus), `--fk-shadow-card`, `--fk-shadow-raised`, `--fk-shadow-overlay` (box-shadow is poorly supported), `--fk-font-size-*`, `--fk-line-height-*` and `--fk-space-unit` (mail keeps its own px groups `fontSize`, `lineHeight`, `space`). Dark mode is not attempted in mail.
 `packages/theme/src/email-theme.spec.ts` fails when a color, font or radius differs from its light token (fonts retain internal `var()` fallbacks and drop bare `var(--font-*)` entries, since mail cannot load a web font) or when a light token is neither in `emailTheme` nor in that list. Rebranding mail = changing `tokens.css` and the matching `emailTheme` values (the guard names each one), never a template.
 
 ## Motion (2026-11-14)

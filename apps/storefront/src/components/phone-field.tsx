@@ -294,7 +294,7 @@ function phonePicker(
         onChange={editing.chooseCountry}
         // The select carries the border (input token, danger on error) and fills the whole wrapper, so its hit box
         // is as tall as the input beside it instead of the inner box of a bordered span.
-        className={`absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-s-control border-2 border-e-0 bg-transparent text-transparent ${error === undefined ? "border-border-input" : "border-danger"} ${focusRing}`}
+        className={`absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-s-control border-frame border-e-0 bg-transparent text-transparent ${error === undefined ? "border-border-input" : "border-danger"} ${focusRing}`}
       >
         {options.map((option) => (
           // ICU names and ordering can differ. Suppression keeps the server's option text and value

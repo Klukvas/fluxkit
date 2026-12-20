@@ -5,7 +5,7 @@ import { render } from "./test-helpers";
 describe("EmptyState", () => {
   it("keeps the original markup without an illustration", () => {
     expect(render(<EmptyState title="Empty" />)).toBe(
-      '<div class="flex flex-col items-center gap-2 p-8 text-center"><h2 class="text-lg font-semibold text-foreground">Empty</h2></div>',
+      '<div class="flex flex-col items-center gap-2 p-8 text-center"><h2 class="text-lg weight-heading text-foreground">Empty</h2></div>',
     );
     expect(
       render(
@@ -18,7 +18,7 @@ describe("EmptyState", () => {
         />,
       ),
     ).toBe(
-      '<div class="flex flex-col items-center gap-2 p-8 text-center mt-4"><h3 class="text-lg font-semibold text-foreground">Empty</h3><p class="text-muted-foreground">Description</p><div class="mt-2"><a href="/catalog">Browse</a></div></div>',
+      '<div class="flex flex-col items-center gap-2 p-8 text-center mt-4"><h3 class="text-lg weight-heading text-foreground">Empty</h3><p class="text-muted-foreground">Description</p><div class="mt-2"><a href="/catalog">Browse</a></div></div>',
     );
   });
   it("renders the optional illustration directly before the heading", () => {

@@ -48,7 +48,7 @@ for (const width of [1280, 1024]) {
   });
 }
 
-test("a card keeps its border-token outline and card shadow, rises on hover and shows a stock badge only for exceptions", async ({
+test("a card is flat (no frame, shadow or padding of its own), underlines its title on hover and shows a stock badge only for exceptions", async ({
   page,
 }) => {
   await page.goto("/en/catalog");
@@ -57,33 +57,25 @@ test("a card keeps its border-token outline and card shadow, rises on hover and 
   const style = () =>
     card.evaluate((element) => {
       const computed = getComputedStyle(element);
+      const title = element.querySelector("h2 a, h3 a");
       return {
         shadow: computed.boxShadow,
-        border: computed.borderTopColor,
         borderWidth: computed.borderTopWidth,
+        padding: computed.paddingTop,
+        underline: title === null ? null : getComputedStyle(title).textDecorationLine,
       };
     });
   await page.mouse.move(0, 0);
+  // Direction E: the picture and the texts stand on the page itself.
   const resting = await style();
-  const tokenShadow = async (token: string) =>
-    page.evaluate((name) => {
-      const probe = document.createElement("span");
-      // Use the same Tailwind shadow stack, including its transparent ring layers.
-      probe.className = "shadow-card";
-      probe.style.setProperty("--tw-shadow", `var(${name})`);
-      document.body.append(probe);
-      const shadow = getComputedStyle(probe).boxShadow;
-      probe.remove();
-      return shadow;
-    }, token);
-  expect(resting.shadow).toBe(await tokenShadow("--fk-shadow-card"));
-  expect(resting.borderWidth).toBe("1px");
-  expect(resting.border).toBe(await resolvedColor(page, "--fk-color-border"));
+  expect(resting.borderWidth).toBe("0px");
+  expect(resting.padding).toBe("0px");
+  expect(resting.shadow).toBe("none");
+  expect(resting.underline).toBe("none");
   await card.hover();
-  const raised = await tokenShadow("--fk-shadow-raised");
-  expect(raised).not.toBe(resting.shadow);
-  await expect.poll(async () => (await style()).shadow).toBe(raised);
-  expect((await style()).border).toBe(resting.border);
+  // Hover feedback is the title's underline (the whole card is its link), not a raised shadow.
+  await expect.poll(async () => (await style()).underline).toBe("underline");
+  expect((await style()).shadow).toBe("none");
 
   // Every card says its availability; only the exceptions are drawn. Earlier scenarios change stock in the shared database,
   // so each card is judged by what it says, not by its seed stock.

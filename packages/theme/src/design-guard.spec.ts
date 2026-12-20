@@ -70,7 +70,7 @@ const colorUtility = new RegExp(
 );
 // Same prefixes, but the value is a size, alignment, width or keyword, not a color.
 const notAColor =
-  /^([trblxyse]|xs|sm|base|lg|xl|[2-9]xl|left|center|right|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip|none|inherit|current|transparent|solid|dashed|dotted|inset|card|raised|overlay|\d+|\d+\/\d+|offset-\d+|linecap|linejoin|miterlimit|dasharray|dashoffset)$/;
+  /^([trblxyse]|xs|sm|base|lg|xl|[2-9]xl|left|center|right|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip|none|inherit|current|transparent|solid|dashed|dotted|inset|card|raised|overlay|frame|\d+|\d+\/\d+|offset-\d+|linecap|linejoin|miterlimit|dasharray|dashoffset)$/;
 
 function nonTokenColorClasses(source: string): string[] {
   return [...source.matchAll(colorUtility)]
@@ -87,7 +87,7 @@ describe("design guard, token-only color classes", () => {
   });
 
   it("accepts token colors, sizes and state variants", () => {
-    const source = `"bg-primary text-sm text-primary-foreground/80 border-t-border ring-2 ring-ring hover:bg-muted shadow-card bg-scrim backdrop:bg-scrim"`;
+    const source = `"bg-primary text-sm text-primary-foreground/80 border-t-border border-frame ring-2 ring-ring hover:bg-muted shadow-card bg-scrim backdrop:bg-scrim"`;
     expect(nonTokenColorClasses(source)).toEqual([]);
   });
 
@@ -524,7 +524,7 @@ function roleProblem({ className }: TagClass): string | null {
 // Extras next to a role may add layout, focus and visibility, and responsive or state-prefixed sizes (`md:text-4xl` on the hero,
 // `sm:text-3xl` on the order page). An unprefixed size, weight, family, colour or line height would override the role.
 const unprefixedTypography =
-  /^(?:text-(?:xs|sm|base|lg|\d?xl|foreground|muted-foreground|primary(?:-foreground)?|accent(?:-foreground)?|danger(?:-foreground)?|success|warning)|font-(?:sans|mono|display|thin|light|normal|medium|semibold|bold|extrabold|black)|leading-\S+|tracking-\S+)$/;
+  /^(?:text-(?:xs|sm|base|lg|\d?xl|foreground|muted-foreground|primary(?:-foreground)?|accent(?:-foreground)?|danger(?:-foreground)?|success|warning)|font-(?:sans|mono|display|thin|light|normal|medium|semibold|bold|extrabold|black)|weight-\S+|leading-\S+|tracking-\S+)$/;
 
 /** The class names written in string and template literals of a className expression (interpolations and roles left out). */
 function extraClasses(expression: string): string[] {
@@ -592,6 +592,9 @@ describe("design guard, heading roles", () => {
     expect(check("{`${textStyles.itemTitle} text-foreground leading-tight`}")).toMatch(
       /typography text-foreground, leading-tight/,
     );
+    expect(check('{cn(textStyles.sectionTitle, "weight-display")}')).toMatch(
+      /typography weight-display next to a role/,
+    );
     expect(check("{textStyles.bannerTitle}")).toMatch(/unknown textStyles role bannerTitle/);
   });
 
@@ -645,5 +648,131 @@ describe("design guard, token motion classes", () => {
         ),
       );
     expect(offenders).toEqual([]);
+  });
+});
+
+/** Whole-box `border-2` classes of a source (class lists and `@apply`), without variants. */
+function literalFrameWidths(source: string): string[] {
+  return [...quotedClasses(source), ...appliedClasses(source)].filter((name) =>
+    /^!?border-2!?$/.test(name),
+  );
+}
+
+/**
+ * Frames (cards, tiles, outlined buttons, fields, chips, the drawer) take their width from `--fk-border-width-frame` through
+ * `border-frame`, so a fork thins them in one place. The 2px literal stays only on small marks, which must stay legible at 20px.
+ */
+const literalFrameWidthExceptions: Readonly<Record<string, number>> = {
+  // The spinner's ring.
+  "packages/ui/src/spinner.tsx": 1,
+  "apps/storefront/src/components/payment-return-page.tsx": 1,
+  // The checkbox and the radio mark.
+  "packages/ui/src/checkbox.tsx": 1,
+  "apps/storefront/src/components/styles.ts": 1,
+};
+
+describe("design guard, frame width", () => {
+  it("maps border-frame to the frame width token, which the light block defines once", () => {
+    expect(tailwindCss).toContain(
+      "@utility border-frame {\n  border-style: var(--tw-border-style, solid);\n  border-width: var(--fk-border-width-frame);\n}",
+    );
+    const tokensCss = readFileSync(join(repoRoot, "packages/theme/src/tokens.css"), "utf8");
+    expect(tokensCss.match(/--fk-border-width-frame:/g)).toHaveLength(1);
+  });
+  it("finds the literal width, with variants and in @apply, and leaves side widths and the token class alone", () => {
+    expect(literalFrameWidths('"rounded-card border-2 md:border-2 border-2!"')).toHaveLength(3);
+    expect(literalFrameWidths(".x { @apply border-2 border-foreground; }")).toEqual(["border-2"]);
+    expect(literalFrameWidths('"border-frame border-b-2 border-e-0 border border-6"')).toEqual([]);
+  });
+  it("finds the literal 2px frame only on the listed small marks", () => {
+    const found: Record<string, number> = {};
+    for (const file of sources.filter((path) => !/\.spec\.tsx?$/.test(path))) {
+      const count = literalFrameWidths(readFileSync(file, "utf8")).length;
+      if (count > 0) found[file.replace(repoRoot, "")] = count;
+    }
+    expect(found).toEqual(literalFrameWidthExceptions);
+  });
+});
+
+/**
+ * A framed surface with the card radius takes its outline colour from `--fk-color-border-card` (`border-border-card`), so a
+ * fork quiets every card, tile and banner in one place. Outlined controls keep the ink: their line helps to find them.
+ */
+function inkCardFrames(source: string): string[] {
+  return [...source.matchAll(/["'`]([^"'`]*)["'`]/g)]
+    .map((match) => match[1] as string)
+    .filter((classes) => /(?<![\w:-])rounded-card(?![\w-])/.test(classes))
+    .filter((classes) => /(?<![\w:-])border-foreground(?![\w-])/.test(classes));
+}
+
+describe("design guard, card frame colour", () => {
+  const tokensCss = readFileSync(join(repoRoot, "packages/theme/src/tokens.css"), "utf8");
+  it("defines the card frame colour as the text colour in each of the three theme rules and maps it to a utility colour", () => {
+    expect(tokensCss.match(/--fk-color-border-card: var\(--fk-color-foreground\);/g)).toHaveLength(
+      3,
+    );
+    expect(tailwindCss).toContain("--color-border-card: var(--fk-color-border-card);");
+  });
+  it("finds an ink border in a class list with the card radius, and leaves controls and chosen states alone", () => {
+    expect(inkCardFrames('"rounded-card border-frame border-foreground p-3"')).toHaveLength(1);
+    expect(inkCardFrames("`group rounded-card bg-background border-foreground`")).toHaveLength(1);
+    expect(inkCardFrames('"rounded-card border-frame border-border-card"')).toEqual([]);
+    expect(inkCardFrames('"rounded-control border-frame border-foreground"')).toEqual([]);
+    expect(inkCardFrames('"rounded-card border-frame has-checked:border-foreground"')).toEqual([]);
+  });
+  it("draws no card-radius surface with an ink border", () => {
+    const found: Record<string, string[]> = {};
+    for (const file of sources.filter((path) => !/\.spec\.tsx?$/.test(path))) {
+      const lists = inkCardFrames(readFileSync(file, "utf8"));
+      if (lists.length > 0) found[file.replace(repoRoot, "")] = lists;
+    }
+    expect(found).toEqual({});
+  });
+  it("gives the surface banner tone the card frame colour (its frame class is apart from its radius)", () => {
+    const bannerCard = readFileSync(join(repoRoot, "packages/ui/src/banner-card.tsx"), "utf8");
+    expect(bannerCard).toContain('card: "border-border-card bg-background text-foreground",');
+  });
+});
+
+describe("design guard, heading weights", () => {
+  const tokensCss = readFileSync(join(repoRoot, "packages/theme/src/tokens.css"), "utf8");
+  const weights = { display: "900", title: "700", heading: "600" } as const;
+  it("defines the three heading weight tokens once and maps each to its utility", () => {
+    for (const [role, value] of Object.entries(weights)) {
+      expect(tokensCss.match(new RegExp(`--fk-font-weight-${role}: ${value};`, "g"))).toHaveLength(
+        1,
+      );
+      expect(tailwindCss).toContain(
+        `@utility weight-${role} {\n  --tw-font-weight: var(--fk-font-weight-${role});\n  font-weight: var(--fk-font-weight-${role});\n}`,
+      );
+    }
+  });
+  it("gives every heading role a weight token and no literal weight (the card title keeps font-medium)", () => {
+    const roles =
+      /export const textStyles = \{([\s\S]*?)\} as const;/.exec(stylesSource)?.[1] ?? "";
+    const classLists = [...roles.matchAll(/^\s+([a-zA-Z]+): "([^"]*)",$/gm)].map(
+      (match) => [match[1] as string, (match[2] as string).split(" ")] as const,
+    );
+    expect(classLists.length).toBeGreaterThanOrEqual(10);
+    const literalWeight = /^font-(?:thin|light|normal|medium|semibold|bold|extrabold|black)$/;
+    const withLiteral = classLists
+      .filter(([, classes]) => classes.some((name) => literalWeight.test(name)))
+      .map(([role]) => role);
+    expect(withLiteral).toEqual(["cardTitle"]);
+    const withToken = classLists
+      .filter(([, classes]) =>
+        classes.some((name) => /^weight-(?:display|title|heading)$/.test(name)),
+      )
+      .map(([role]) => role);
+    expect(withToken).toEqual([
+      "displayTitle",
+      "pageTitle",
+      "pageTitleCompact",
+      "sectionTitle",
+      "subsectionTitle",
+      "itemTitle",
+      "dialogTitle",
+      "navGroupTitle",
+    ]);
   });
 });

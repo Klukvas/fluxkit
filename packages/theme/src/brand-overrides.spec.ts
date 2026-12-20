@@ -109,6 +109,8 @@ const fontFamily =
 export function valueProblems(name: string, value: string): string[] {
   if (value.trim() === "") return [`${name} has no value`];
   if (/!\s*important/i.test(value)) return [`${name} uses !important`];
+  // The card frame colour follows the text colour upstream; a fork restates that or sets its own hex.
+  if (name === "--fk-color-border-card" && value === "var(--fk-color-foreground)") return [];
   if (name.startsWith("--fk-color-")) {
     const scrim = name === "--fk-color-scrim";
     const format = scrim ? /^#[0-9a-f]{8}$/i : /^#[0-9a-f]{6}$/i;
@@ -120,6 +122,12 @@ export function valueProblems(name: string, value: string): string[] {
   }
   if (/^--fk-(radius|font-size|line-height|space)-/.test(name) && !length.test(value)) {
     return [`${name}: "${value}" is not a length (0, rem, px or em)`];
+  }
+  if (name.startsWith("--fk-font-weight-") && !/^[1-9][0-9]{2}$/.test(value)) {
+    return [`${name}: "${value}" is not a font weight (a number from 100 to 999)`];
+  }
+  if (name.startsWith("--fk-border-width-") && !/^(0|[0-9]*\.?[0-9]+(rem|px))$/.test(value)) {
+    return [`${name}: "${value}" is not a non-negative width (0, px or rem)`];
   }
   if (name.startsWith("--fk-shadow-") && value !== "none") {
     if (!topLevelParts(value).every((part) => shadowPart.test(part))) {
@@ -388,9 +396,23 @@ describe("the overrides rules (the checker itself)", () => {
       /--fk-color-border: "red" is not a 6-digit hex/,
     );
     expect(problems("--fk-color-border: #fff;")).toMatch(/is not a 6-digit hex/);
+    expect(problems("--fk-color-border-card: var(--fk-color-border);")).toMatch(
+      /--fk-color-border-card: "var\(--fk-color-border\)" is not a 6-digit hex/,
+    );
+    expect(problems("--fk-color-border: var(--fk-color-foreground);")).toMatch(
+      /is not a 6-digit hex/,
+    );
     expect(problems("--fk-shadow-card: banana;")).toMatch(
       /--fk-shadow-card: "banana" is not a box shadow/,
     );
+    expect(problems("--fk-font-weight-display: bold;")).toMatch(
+      /--fk-font-weight-display: "bold" is not a font weight/,
+    );
+    expect(problems("--fk-font-weight-title: 50;")).toMatch(/is not a font weight/);
+    expect(problems("--fk-border-width-frame: thin;")).toMatch(
+      /--fk-border-width-frame: "thin" is not a non-negative width/,
+    );
+    expect(problems("--fk-border-width-frame: -1px;")).toMatch(/is not a non-negative width/);
     expect(problems("--fk-font-sans: 12px;")).toMatch(
       /--fk-font-sans: "12px" is not a list of font families/,
     );
@@ -398,6 +420,9 @@ describe("the overrides rules (the checker itself)", () => {
       "--fk-radius-card: 0;",
       "--fk-radius-card: 9999px;",
       "--fk-shadow-card: none;",
+      "--fk-border-width-frame: 1px;",
+      "--fk-font-weight-display: 500;",
+      "--fk-border-width-frame: 0;",
       "--fk-shadow-card: 0 1px 2px 0 rgb(23 36 30 / 0.06), inset 0 0 0 1px rgba(0, 0, 0, 0.1);",
       '--fk-font-display: var(--font-display-face), "Times New Roman", ui-serif, serif;',
     ]) {

@@ -18,22 +18,22 @@ const baselines: [ButtonVariant, ButtonSize, string][] = [
   [
     "secondary",
     "md",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-foreground bg-background text-foreground enabled:hover:bg-muted",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-frame border-foreground bg-background text-foreground enabled:hover:bg-muted",
   ],
   [
     "secondary",
     "lg",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-12 px-6 py-2 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-foreground bg-background text-foreground enabled:hover:bg-muted",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-12 px-6 py-2 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-frame border-foreground bg-background text-foreground enabled:hover:bg-muted",
   ],
   [
     "danger",
     "md",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-danger bg-background text-danger enabled:hover:bg-muted",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-frame border-danger bg-background text-danger enabled:hover:bg-muted",
   ],
   [
     "danger",
     "lg",
-    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-12 px-6 py-2 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-2 border-danger bg-background text-danger enabled:hover:bg-muted",
+    "inline-flex items-center justify-center rounded-control font-medium disabled:opacity-50 min-h-12 px-6 py-2 text-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring border-frame border-danger bg-background text-danger enabled:hover:bg-muted",
   ],
 ];
 describe("Button compatibility", () => {
@@ -104,7 +104,7 @@ describe("Button additive presentation", () => {
 
 describe("Button unavailable look (colour review C1)", () => {
   const unavailableClasses =
-    "inline-flex items-center justify-center rounded-control font-medium min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-not-allowed border-2 border-dashed border-muted-foreground bg-muted text-muted-foreground";
+    "inline-flex items-center justify-center rounded-control font-medium min-h-11 px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-not-allowed border-frame border-dashed border-muted-foreground bg-muted text-muted-foreground";
 
   it("replaces every variant with the quiet dashed look at full opacity and stays focusable", () => {
     for (const variant of ["primary", "secondary", "danger", "ghost"] as const) {

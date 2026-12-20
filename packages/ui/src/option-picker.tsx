@@ -56,7 +56,7 @@ export function OptionPicker({
                 />
                 <span
                   className={cn(
-                    "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border-2 border-foreground bg-background px-3 text-foreground",
+                    "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-control border-frame border-foreground bg-background px-3 text-foreground",
                     // Selected is an ink fill, not the brand: primary means "act" (colour review C7, 2026-12-09).
                     "peer-checked:border-foreground peer-checked:bg-foreground peer-checked:text-background",
                     "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring",

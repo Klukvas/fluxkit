@@ -2,6 +2,8 @@
  * Maps design tokens (tokens.css) to Tailwind semantic utilities: bg-background, text-foreground, bg-primary, bg-scrim, text-success, text-warning,
  * ring-ring, outline-ring, rounded-control, rounded-card, shadow-raised, ... The type scale (text-xs to text-4xl) and the spacing unit (p-4, gap-2, ...) also
  * come from tokens, so the stock utilities follow a rebrand; steps outside the scale are refused by design-guard.spec.ts.
+ * `weight-display`, `weight-title` and `weight-heading` are the heading weight tokens (`--fk-font-weight-*`) of the text roles.
+ * `border-frame` is the frame width token (`--fk-border-width-frame`): components write it instead of `border-2`.
  */
 @theme inline {
   --color-background: var(--fk-color-background);
@@ -10,6 +12,7 @@
   --color-muted-foreground: var(--fk-color-muted-foreground);
   --color-border: var(--fk-color-border);
   --color-border-input: var(--fk-color-border-input);
+  --color-border-card: var(--fk-color-border-card);
   --color-primary: var(--fk-color-primary);
   --color-primary-foreground: var(--fk-color-primary-foreground);
   /* Derived, not a token: the hover fill of a primary action, mixed toward the ink so its label keeps AA in both themes
@@ -78,4 +81,25 @@
 @utility duration-slow {
   --tw-duration: var(--fk-motion-duration-slow);
   transition-duration: var(--fk-motion-duration-slow);
+}
+
+/* The style follows `border-solid` / `border-dashed` next to it, as the stock width utilities do. */
+@utility border-frame {
+  border-style: var(--tw-border-style, solid);
+  border-width: var(--fk-border-width-frame);
+}
+
+@utility weight-display {
+  --tw-font-weight: var(--fk-font-weight-display);
+  font-weight: var(--fk-font-weight-display);
+}
+
+@utility weight-title {
+  --tw-font-weight: var(--fk-font-weight-title);
+  font-weight: var(--fk-font-weight-title);
+}
+
+@utility weight-heading {
+  --tw-font-weight: var(--fk-font-weight-heading);
+  font-weight: var(--fk-font-weight-heading);
 }

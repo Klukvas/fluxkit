@@ -19,7 +19,7 @@ import { FreshGridCard } from "./fresh-grid-card";
 export const customCards: CardRegistry = {
   grid: {
     Card: FreshGridCard,
-    listClassName: "grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4",
+    listClassName: "grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-6",
     maxEagerImages: 4,
   },
 };

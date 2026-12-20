@@ -168,6 +168,13 @@ const decorative: [string, string, string][] = [
     "outline of cards, badges, buttons and dividers: the content is identified by its text, not by the line",
   ],
   ["border", "muted", "outline of cards and alerts"],
+  // The card frame colour (`--fk-color-border-card`) is the text colour upstream; a fork may quiet it down to the `border` grey.
+  [
+    "border-card",
+    "background",
+    "outline of product, order and blog cards, category tiles and banner cards: a surface is identified by its content, not by the line",
+  ],
+  ["border-card", "muted", "outline of the `Card` surface"],
 ];
 
 describe("contrast helper", () => {

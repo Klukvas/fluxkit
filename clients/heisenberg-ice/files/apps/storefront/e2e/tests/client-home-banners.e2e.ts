@@ -57,11 +57,11 @@ test("the seeded banners follow the product row: two cards and one picture banne
   expect(order).toEqual([
     "home-hero",
     "home-delivery",
-    "home-categories",
     "home-new-products",
     "home-banners",
-    "home-trust",
+    "home-categories",
     "home-about",
+    "home-trust",
   ]);
 
   await expect(section.getByRole("link")).toHaveCount(3);

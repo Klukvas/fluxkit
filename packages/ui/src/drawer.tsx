@@ -63,7 +63,7 @@ export function Drawer({
         className="fk-drawer-backdrop absolute inset-0 bg-scrim"
         onClick={onClose}
       />
-      <section className="fk-drawer-panel relative ms-auto flex h-full w-full max-w-md flex-col overflow-hidden rounded-overlay border-2 border-foreground bg-background shadow-overlay">
+      <section className="fk-drawer-panel relative ms-auto flex h-full w-full max-w-md flex-col overflow-hidden rounded-overlay border-frame border-foreground bg-background shadow-overlay">
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border p-4">
           <h2 id={titleId} className={textStyles.dialogTitle}>
             {title}

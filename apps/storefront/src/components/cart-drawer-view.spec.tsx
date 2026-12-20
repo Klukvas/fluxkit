@@ -175,7 +175,7 @@ describe("CartDrawerView", () => {
     const secondaryClasses = String(viewCart[0]?.props.className).split(" ");
     expect(secondaryClasses).toEqual(
       expect.arrayContaining([
-        "border-2",
+        "border-frame",
         "border-foreground",
         "bg-background",
         "text-foreground",

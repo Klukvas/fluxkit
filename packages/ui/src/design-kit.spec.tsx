@@ -199,12 +199,12 @@ describe("textStyles", () => {
     for (const role of headingRoles.filter((name) => name !== "displayTitle")) {
       const classes = classesOf(role);
       expect(
-        classes.some((name) => /^font-(medium|semibold|bold)$/.test(name)),
+        classes.some((name) => /^(font-medium|weight-(title|heading))$/.test(name)),
         role,
       ).toBe(true);
       for (const name of classes) {
         expect(name, role).toMatch(
-          /^(font-(display|medium|semibold|bold)|text-(xs|sm|base|lg|xl|[234]xl)|text-(foreground|muted-foreground))$/,
+          /^(font-(display|medium)|weight-(title|heading)|text-(xs|sm|base|lg|xl|[234]xl)|text-(foreground|muted-foreground))$/,
         );
       }
     }
@@ -212,9 +212,9 @@ describe("textStyles", () => {
     expect(classesOf("sectionTitle")).toContain("text-xl");
   });
 
-  it("gives the hero its heavy display role with scale line height", () => {
+  it("gives the hero its display role (weight from the display token) with scale line height", () => {
     expect(textStyles.displayTitle).toBe(
-      "font-display text-3xl font-black tracking-tight text-foreground",
+      "font-display text-3xl weight-display tracking-tight text-foreground",
     );
   });
 
@@ -291,7 +291,7 @@ describe("Hero (design batch B)", () => {
 
   it("renders string titles with the display role and wrapping layout", () => {
     expect(render(<Hero headingId="h" headingLevel="h1" title="Welcome" />)).toBe(
-      '<section aria-labelledby="h" data-hero="" class="grid items-center gap-6 rounded-card bg-muted p-6 md:p-10"><div class="flex min-w-0 flex-col items-start gap-3"><h1 id="h" class="font-display text-3xl font-black tracking-tight text-foreground w-full break-words md:text-4xl">Welcome</h1></div></section>',
+      '<section aria-labelledby="h" data-hero="" class="grid items-center gap-6 rounded-card bg-muted p-6 md:p-10"><div class="flex min-w-0 flex-col items-start gap-3"><h1 id="h" class="font-display text-3xl weight-display tracking-tight text-foreground w-full break-words md:text-4xl">Welcome</h1></div></section>',
     );
   });
 

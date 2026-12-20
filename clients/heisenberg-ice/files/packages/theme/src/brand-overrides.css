@@ -43,82 +43,97 @@
  */
 
 /*
- * Heisenberg Ice, direction D "Fresh every morning": pine ink, fresh green actions, mint accents on a cool mint-white page.
- * Shapes: pill controls, 1rem cards, soft green-tinted shadows (no sticker offsets). Fonts: Montserrat headings and Golos Text
- * body, self-hosted under SIL OFL 1.1 (owner approval for this fork, 2026-12-01).
+ * Heisenberg Ice, direction E "Pine": the same pine ink and the same faces as before, made calm. A warm off-white page, pine
+ * text, one deep pine action colour (kept apart from the ink: a chosen option is an ink fill, an action is `primary`, colour
+ * review C7; `primary-hover` also needs a colour to move toward), hairline-coloured borders, no fresh-green fills. Mint shows
+ * only on dark: it is the dark theme's action colour, so the pine hero band (scoped `data-theme="dark"`) gets a mint button.
+ * The light `accent` pair is pine with off-white text: the banner `accent` tone becomes a dark pine card.
+ * Shapes: 4 px on every radius role and on the size steps (mail buttons follow `--fk-radius-md`), no resting card shadow,
+ * soft neutral shadows only for raised and floating surfaces. Fonts: Montserrat headings and Golos Text body, self-hosted
+ * under SIL OFL 1.1 (owner approval for this fork, 2026-12-01); their weight range is capped in `config/fonts.ts`.
  */
 :root,
 [data-theme="light"] {
-  --fk-color-background: #f4f8f5;
-  --fk-color-foreground: #0f2a1f;
-  --fk-color-muted: #e3efe7;
-  --fk-color-muted-foreground: #4b6357;
-  --fk-color-border: #c5d9cc;
-  --fk-color-border-input: #5f7a6c;
-  --fk-color-primary: #1f7a4d;
+  --fk-color-background: #f5f5f1;
+  --fk-color-foreground: #10231b;
+  --fk-color-muted: #e6ebe4;
+  --fk-color-muted-foreground: #55625b;
+  --fk-color-border: #d4d8d0;
+  --fk-color-border-input: #6f7b74;
+  --fk-color-border-card: #d4d8d0;
+  --fk-color-primary: #1c4b38;
   --fk-color-primary-foreground: #ffffff;
-  --fk-color-accent: #227266;
-  --fk-color-accent-foreground: #ffffff;
+  --fk-color-accent: #10231b;
+  --fk-color-accent-foreground: #f5f5f1;
   --fk-color-danger: #8a1619;
   --fk-color-danger-foreground: #ffffff;
   --fk-color-success: #1b7047;
   --fk-color-warning: #8a5a00;
-  --fk-color-ring: #1f7a4d;
-  --fk-color-scrim: #0f2a1f80;
+  --fk-color-ring: #1c4b38;
+  --fk-color-scrim: #10231b80;
   --fk-font-display: var(--font-heading-face), ui-sans-serif, system-ui, sans-serif;
   --fk-font-sans: var(--font-body-face), ui-sans-serif, system-ui, sans-serif;
-  --fk-radius-control: 1.5rem;
-  --fk-radius-card: 1rem;
-  --fk-radius-panel: 0.75rem;
-  --fk-radius-overlay: 1rem;
-  --fk-radius-media: 0.75rem;
-  --fk-shadow-card: 0 2px 6px 0 rgb(15 42 31 / 0.08);
-  --fk-shadow-raised: 0 8px 20px -4px rgb(15 42 31 / 0.16);
-  --fk-shadow-overlay: 0 12px 32px -8px rgb(15 42 31 / 0.24);
+  --fk-radius-sm: 0.25rem;
+  --fk-radius-md: 0.25rem;
+  --fk-radius-lg: 0.5rem;
+  --fk-radius-control: 0.25rem;
+  --fk-radius-card: 0.25rem;
+  --fk-radius-panel: 0.25rem;
+  --fk-radius-overlay: 0.25rem;
+  --fk-radius-media: 0.25rem;
+  --fk-border-width-frame: 1px;
+  --fk-font-weight-display: 500;
+  --fk-font-weight-title: 500;
+  --fk-font-weight-heading: 600;
+  --fk-shadow-card: none;
+  --fk-shadow-raised: 0 6px 16px -6px rgb(16 35 27 / 0.16);
+  --fk-shadow-overlay: 0 12px 32px -8px rgb(16 35 27 / 0.22);
 }
 
 [data-theme="dark"] {
-  --fk-color-background: #0b1a14;
-  --fk-color-foreground: #e6f2ea;
-  --fk-color-muted: #13281f;
-  --fk-color-muted-foreground: #a9c2b4;
-  --fk-color-border: #24443a;
-  --fk-color-border-input: #6f8f80;
-  --fk-color-primary: #5fd49a;
-  --fk-color-primary-foreground: #0b1a14;
-  --fk-color-accent: #a7e3c4;
-  --fk-color-accent-foreground: #0b1a14;
+  --fk-color-background: #0b1711;
+  --fk-color-foreground: #eef2ee;
+  --fk-color-muted: #10231b;
+  --fk-color-muted-foreground: #b3c0b8;
+  --fk-color-border: #263a30;
+  --fk-color-border-input: #7c9186;
+  --fk-color-border-card: #263a30;
+  --fk-color-primary: #9fe0be;
+  --fk-color-primary-foreground: #10231b;
+  --fk-color-accent: #9fe0be;
+  --fk-color-accent-foreground: #10231b;
   --fk-color-danger: #ff8a7a;
-  --fk-color-danger-foreground: #0b1a14;
+  --fk-color-danger-foreground: #0b1711;
   --fk-color-success: #8fe0b5;
   --fk-color-warning: #f2c66d;
-  --fk-color-ring: #5fd49a;
+  --fk-color-ring: #9fe0be;
   --fk-color-scrim: #02060480;
-  --fk-shadow-card: 0 2px 6px 0 rgb(0 0 0 / 0.4);
-  --fk-shadow-raised: 0 8px 20px -4px rgb(0 0 0 / 0.5);
+  --fk-shadow-card: none;
+  --fk-shadow-raised: 0 6px 16px -6px rgb(0 0 0 / 0.5);
   --fk-shadow-overlay: 0 12px 32px -8px rgb(0 0 0 / 0.6);
 }
 
 @media (prefers-color-scheme: dark) {
   [data-theme="system"] {
-    --fk-color-background: #0b1a14;
-    --fk-color-foreground: #e6f2ea;
-    --fk-color-muted: #13281f;
-    --fk-color-muted-foreground: #a9c2b4;
-    --fk-color-border: #24443a;
-    --fk-color-border-input: #6f8f80;
-    --fk-color-primary: #5fd49a;
-    --fk-color-primary-foreground: #0b1a14;
-    --fk-color-accent: #a7e3c4;
-    --fk-color-accent-foreground: #0b1a14;
+    --fk-color-background: #0b1711;
+    --fk-color-foreground: #eef2ee;
+    --fk-color-muted: #10231b;
+    --fk-color-muted-foreground: #b3c0b8;
+    --fk-color-border: #263a30;
+    --fk-color-border-input: #7c9186;
+    --fk-color-border-card: #263a30;
+    --fk-color-primary: #9fe0be;
+    --fk-color-primary-foreground: #10231b;
+    --fk-color-accent: #9fe0be;
+    --fk-color-accent-foreground: #10231b;
     --fk-color-danger: #ff8a7a;
-    --fk-color-danger-foreground: #0b1a14;
+    --fk-color-danger-foreground: #0b1711;
     --fk-color-success: #8fe0b5;
     --fk-color-warning: #f2c66d;
-    --fk-color-ring: #5fd49a;
+    --fk-color-ring: #9fe0be;
     --fk-color-scrim: #02060480;
-    --fk-shadow-card: 0 2px 6px 0 rgb(0 0 0 / 0.4);
-    --fk-shadow-raised: 0 8px 20px -4px rgb(0 0 0 / 0.5);
+    --fk-shadow-card: none;
+    --fk-shadow-raised: 0 6px 16px -6px rgb(0 0 0 / 0.5);
     --fk-shadow-overlay: 0 12px 32px -8px rgb(0 0 0 / 0.6);
   }
 }

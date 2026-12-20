@@ -93,6 +93,17 @@ function block(view: FooterBlockView, locale: Locale, t: Translator, year: numbe
   }
 }
 
+/**
+ * The `<footer>` element's attributes by `tone` of `config/footer.ts`. `page` (the default) adds nothing, so the markup stays
+ * as before the tone existed. `inverse` scopes the dark theme's tokens to the footer (`data-theme="dark"`, the selector of
+ * the tokens' dark rule) and draws the band (`.fk-site-footer-inverse`, app/globals.css).
+ */
+function footerSurface(config: FooterConfig): { className: string; "data-theme"?: "dark" } {
+  return config.tone === "inverse"
+    ? { className: "fk-site-footer fk-site-footer-inverse", "data-theme": "dark" }
+    : { className: "fk-site-footer" };
+}
+
 function hasFooterContacts(contacts: ContactsView): boolean {
   return contacts.phones.length > 0 || contacts.email !== null;
 }
@@ -141,11 +152,13 @@ function footerColumns(
 function ColumnsFooter({
   blocks,
   slotGrid,
+  surface,
   locale,
   t,
   year,
 }: {
   blocks: readonly FooterBlockView[];
+  surface: ReturnType<typeof footerSurface>;
   slotGrid: readonly ReactNode[];
   locale: Locale;
   t: Translator;
@@ -154,7 +167,7 @@ function ColumnsFooter({
   const columns = footerColumns(blocks, t, locale);
   const bottom = blocks.filter((view) => view.kind !== "navigation" && view.kind !== "contacts");
   return (
-    <footer className="fk-site-footer">
+    <footer {...surface}>
       <Container className="fk-footer-columns">
         {[
           ...slotGrid,
@@ -245,11 +258,18 @@ export function SiteFooter({
         ];
   if (config.layout === "columns") {
     return (
-      <ColumnsFooter blocks={blocks} slotGrid={columnGrid} locale={locale} t={t} year={year} />
+      <ColumnsFooter
+        blocks={blocks}
+        slotGrid={columnGrid}
+        surface={footerSurface(config)}
+        locale={locale}
+        t={t}
+        year={year}
+      />
     );
   }
   return (
-    <footer className="fk-site-footer">
+    <footer {...footerSurface(config)}>
       <Container className="flex flex-col gap-2">
         {/* No class on the lists, links and contacts (`.fk-site-footer ul`, `nav`, `address` in app/globals.css) and a compact
             switch: the footer is in every page's first HTML. Since ADR 0048 its size no longer hides a page (only a loose cap in

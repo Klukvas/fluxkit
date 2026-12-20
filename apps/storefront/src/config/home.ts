@@ -86,6 +86,12 @@ export interface CategoriesSection extends HomeSectionBase {
   limit: number;
   /** Optional picture per category slug; without one the tile shows the name on a token surface. */
   images?: Readonly<Record<string, LocalImage>>;
+  /**
+   * `picture` (also when left out): each tile has a 16:9 picture area (the category's picture from `images`, or an icon)
+   * above its name. `compact`: no picture area, the name and the subcategory count with an arrow at the end; `images` is
+   * not used.
+   */
+  tiles?: "picture" | "compact";
 }
 
 export interface ProductRowSection extends HomeSectionBase {

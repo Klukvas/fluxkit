@@ -20,6 +20,14 @@
   --fk-color-muted-foreground: #5c5c5c;
   --fk-color-border: #cfcfd4;
   --fk-color-border-input: #16161a;
+  /*
+   * Card frame colour (`border-border-card`): the outline of surfaces with the card radius (product, order and blog cards,
+   * category tiles, banner cards, `Card`), drawn at `--fk-border-width-frame`. It follows the text colour (the playful ink
+   * outline) and is repeated in the dark and system rules so a dark scope inside a light page resolves it again. A calm
+   * design sets a quiet hex in all three rules of its overrides file. Outlined controls (buttons, chips, steppers, option
+   * cards) keep the text colour and fields keep `border-input`: their line helps to find the control.
+   */
+  --fk-color-border-card: var(--fk-color-foreground);
   --fk-color-primary: #db3b18;
   --fk-color-primary-foreground: #ffffff;
   /*
@@ -57,6 +65,12 @@
   --fk-radius-panel: 1rem;
   --fk-radius-overlay: 1.5rem;
   --fk-radius-media: 1rem;
+  /*
+   * Frame width (`border-frame`): the outline of cards, tiles, banner cards, outlined buttons, fields, chips, pagination and
+   * the drawer. The playful default is a bold 2px line; a calm design sets 1px. Small marks (checkbox, radio, spinner) keep
+   * their own 2px so they stay legible at 20px.
+   */
+  --fk-border-width-frame: 2px;
   --fk-font-sans: var(--font-template-sans, ui-sans-serif), system-ui, sans-serif;
   --fk-font-mono: ui-monospace, monospace;
   /*
@@ -65,6 +79,14 @@
    * from `config/fonts.ts`, named in its overrides file: `var(--font-...)`.
    */
   --fk-font-display: var(--font-template-sans, ui-sans-serif), system-ui, sans-serif;
+  /*
+   * Heading weights of the text roles (`textStyles` of @fluxkit/ui): `display` for the hero heading (`weight-display`),
+   * `title` for page titles (`weight-title`), `heading` for section, subsection, item, dialog and navigation group headings
+   * (`weight-heading`). A fork's face must cover the weights it sets, or the browser synthesises them.
+   */
+  --fk-font-weight-display: 900;
+  --fk-font-weight-title: 700;
+  --fk-font-weight-heading: 600;
   /* Type scale (font size and line height per step). Values equal Tailwind's defaults except 4xl, the display step of the Hero h1 (home hero and category banner). */
   --fk-font-size-xs: 0.75rem;
   --fk-line-height-xs: 1rem;
@@ -106,6 +128,7 @@
   --fk-color-muted-foreground: #b3b3b3;
   --fk-color-border: #404040;
   --fk-color-border-input: #8f8f8f;
+  --fk-color-border-card: var(--fk-color-foreground);
   --fk-color-primary: #ff7959;
   --fk-color-primary-foreground: #16161a;
   --fk-color-accent: #ffd166;
@@ -134,6 +157,7 @@
     --fk-color-muted-foreground: #b3b3b3;
     --fk-color-border: #404040;
     --fk-color-border-input: #8f8f8f;
+    --fk-color-border-card: var(--fk-color-foreground);
     --fk-color-primary: #ff7959;
     --fk-color-primary-foreground: #16161a;
     --fk-color-accent: #ffd166;

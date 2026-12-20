@@ -79,7 +79,7 @@ export interface SearchResultsViewProps {
   categories?: readonly NavigationCategory[] | null;
 }
 
-const chipLink = `inline-flex min-h-11 items-center gap-1 rounded-control border-2 border-foreground px-3 text-foreground ${focusRing}`;
+const chipLink = `inline-flex min-h-11 items-center gap-1 rounded-control border-frame border-foreground px-3 text-foreground ${focusRing}`;
 
 const SEARCH_BASE_PATH = "/search";
 

@@ -78,6 +78,12 @@ export interface CategoriesSection extends HomeSectionBase {
   limit: number;
   /** Optional picture per category slug; without one the tile shows the name on a token surface. */
   images?: Readonly<Record<string, LocalImage>>;
+  /**
+   * `picture` (also when left out): each tile has a 16:9 picture area (the category's picture from `images`, or an icon)
+   * above its name. `compact`: no picture area, the name and the subcategory count with an arrow at the end; `images` is
+   * not used.
+   */
+  tiles?: "picture" | "compact";
 }
 
 export interface ProductRowSection extends HomeSectionBase {
@@ -289,29 +295,34 @@ export const demoConfigBanners: BannerList = [
   },
 ];
 
-export const freshHeroLinks = { primary: "/c/ice", secondary: "/catalog" } as const;
+/** The hero's two actions: the whole catalog first, the ice category second (direction E: ice is one section of six). */
+export const freshHeroLinks = { primary: "/catalog", secondary: "/c/ice" } as const;
 
 /**
- * Heisenberg Ice, direction D: a full-width pine opening band (`freshHero`), the slim delivery strip (`deliverySteps`),
- * catalog tiles, the newest products, the banners of the admin, the trust bar and the about text. The custom sections live in
+ * TODO(fluxkit): a demo placeholder for the client's hero photograph (`public/client/hero-drinks.webp`, a copy of the
+ * template's demo picture `seeds/assets/coffee/pet-cold-cup-clear.webp`). Replace the file, keep or update the size.
+ */
+export const freshHeroImage: LocalImage = {
+  src: "/client/hero-drinks.webp",
+  width: 1200,
+  height: 1200,
+  altKey: "custom.freshHero.imageAlt",
+};
+
+/**
+ * Heisenberg Ice, direction E: the pine opening block (`freshHero`), the delivery line (`deliverySteps`), four newest
+ * products, the banners of the admin, the compact catalog tiles (no pictures), the about text and the trust bar. The custom sections live in
  * `components/client/` and are registered in `config/custom-sections.ts`; their texts are `custom.*` keys in `messages-extra`.
  */
 export const homeSections: readonly HomeSection[] = [
   { kind: "custom", id: "home-hero", name: "freshHero", width: "full" },
   { kind: "custom", id: "home-delivery", name: "deliverySteps", width: "full" },
   {
-    kind: "categories",
-    id: "home-categories",
-    reveal: "fade-up",
-    titleKey: "home.categoryTiles.title",
-    limit: 6,
-  },
-  {
     kind: "productRow",
     id: "home-new-products",
     reveal: "fade-up",
     titleKey: "home.newProducts.title",
-    limit: 8,
+    limit: 4,
     source: { sort: "newest" },
     viewAll: { labelKey: "home.newProducts.all" },
   },
@@ -322,7 +333,14 @@ export const homeSections: readonly HomeSection[] = [
     titleKey: "home.banners.title",
     reveal: "fade-up",
   },
-  { kind: "trust", id: "home-trust", titleKey: "home.trust.title", reveal: "fade-up" },
+  {
+    kind: "categories",
+    id: "home-categories",
+    reveal: "fade-up",
+    titleKey: "home.categoryTiles.title",
+    limit: 6,
+    tiles: "compact",
+  },
   {
     kind: "richText",
     id: "home-about",
@@ -330,4 +348,5 @@ export const homeSections: readonly HomeSection[] = [
     bodyKey: "home.about.body",
     reveal: "fade-up",
   },
+  { kind: "trust", id: "home-trust", titleKey: "home.trust.title", reveal: "fade-up" },
 ];

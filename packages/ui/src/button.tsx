@@ -26,14 +26,14 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
 export const buttonVariantClasses: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground enabled:hover:bg-primary-hover",
   ghost: "bg-background text-foreground enabled:hover:bg-muted",
-  secondary: "border-2 border-foreground bg-background text-foreground enabled:hover:bg-muted",
+  secondary: "border-frame border-foreground bg-background text-foreground enabled:hover:bg-muted",
   /** Outlined, not filled: the label says what it does; `danger` text on `muted` is a tested pair. */
-  danger: "border-2 border-danger bg-background text-danger enabled:hover:bg-muted",
+  danger: "border-frame border-danger bg-background text-danger enabled:hover:bg-muted",
 };
 
 /** Colour review C1: `muted-foreground` on `muted` and as an edge on the page are guarded pairs in all palettes. */
 export const unavailableButtonClasses =
-  "cursor-not-allowed border-2 border-dashed border-muted-foreground bg-muted text-muted-foreground";
+  "cursor-not-allowed border-frame border-dashed border-muted-foreground bg-muted text-muted-foreground";
 
 const sizeClasses: Record<ButtonSize, string> = {
   md: "min-h-11 px-4 py-2",

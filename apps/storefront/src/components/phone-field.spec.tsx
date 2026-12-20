@@ -500,7 +500,7 @@ describe("PhoneField real Field/Input markup", () => {
     expect(classes).toContain("aria-invalid:border-danger");
     expect(classes).toContain("focus-visible:outline-ring");
     // The country select carries the border, so its hit box is as tall as the input; the span around it has none.
-    expect(selectTag(html)).toContain("rounded-s-control border-2 border-e-0 bg-transparent");
+    expect(selectTag(html)).toContain("rounded-s-control border-frame border-e-0 bg-transparent");
     expect(html).not.toContain("bg-muted text-muted-foreground border");
     expect(html).not.toContain("!rounded");
   });

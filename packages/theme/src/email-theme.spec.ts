@@ -38,7 +38,15 @@ const notInMail: Record<string, string> = {
       ...["standard", "emphasized", "spring"].map((step) => `--fk-motion-ease-${step}`),
     ].map((name) => [name, "mail has no transitions or animations"]),
   ),
+  ...Object.fromEntries(
+    ["display", "title", "heading"].map((role) => [
+      `--fk-font-weight-${role}`,
+      "mail headings keep their own inline weights (mail has no text roles)",
+    ]),
+  ),
   "--fk-color-border-input": "mail has no form controls",
+  "--fk-color-border-card": "mail draws its own lines in the border colour; it has no framed cards",
+  "--fk-border-width-frame": "mail draws its own 1px lines; it has no framed cards or controls",
   "--fk-color-scrim": "mail has no overlay backdrops",
   "--fk-color-ring": "mail has no keyboard focus to show",
   "--fk-color-danger-foreground": "mail has no count badge or other text on a danger fill",

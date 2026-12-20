@@ -13,7 +13,7 @@ export const focusRing =
  * card without the pointer, for a card whose label is only a part of it (a payment method with its note).
  */
 export const optionCardFrame =
-  "flex gap-3 rounded-control border-2 border-foreground p-3 has-checked:ring-2 has-checked:ring-inset has-checked:ring-foreground has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring";
+  "flex gap-3 rounded-control border-frame border-foreground p-3 has-checked:ring-2 has-checked:ring-inset has-checked:ring-foreground has-disabled:cursor-not-allowed has-disabled:opacity-60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring";
 
 export const optionCard = `${optionCardFrame} cursor-pointer`;
 
@@ -26,10 +26,10 @@ export const optionRadio =
 
 export const linkButton = `inline-flex min-h-11 items-center justify-center rounded-control bg-primary px-4 py-2 font-medium text-primary-foreground hover:bg-primary-hover ${focusRing}`;
 
-export const secondaryLinkButton = `inline-flex min-h-11 items-center justify-center rounded-control border-2 border-foreground bg-background px-4 py-2 font-medium text-foreground hover:bg-muted ${focusRing}`;
+export const secondaryLinkButton = `inline-flex min-h-11 items-center justify-center rounded-control border-frame border-foreground bg-background px-4 py-2 font-medium text-foreground hover:bg-muted ${focusRing}`;
 
 /**
  * A product card's purchase link (the "choose options" link, the add button's link before hydration): the twin of the
  * card's secondary button, the same size and look, so every card's action lines up in a grid. 44 px high everywhere.
  */
-export const cardActionLink = `inline-flex min-h-11 w-full items-center justify-center rounded-control border-2 border-foreground bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted ${focusRing}`;
+export const cardActionLink = `inline-flex min-h-11 w-full items-center justify-center rounded-control border-frame border-foreground bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted ${focusRing}`;
