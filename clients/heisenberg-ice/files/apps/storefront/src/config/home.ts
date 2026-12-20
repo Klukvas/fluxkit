@@ -78,6 +78,12 @@ export interface CategoriesSection extends HomeSectionBase {
   limit: number;
   /** Optional picture per category slug; without one the tile shows the name on a token surface. */
   images?: Readonly<Record<string, LocalImage>>;
+  /**
+   * `picture` (also when left out): each tile has a 16:9 picture area (the category's picture from `images`, or an icon)
+   * above its name. `compact`: no picture area, the name and the subcategory count with an arrow at the end; `images` is
+   * not used.
+   */
+  tiles?: "picture" | "compact";
 }
 
 export interface ProductRowSection extends HomeSectionBase {
@@ -303,27 +309,9 @@ export const freshHeroImage: LocalImage = {
   altKey: "custom.freshHero.imageAlt",
 };
 
-function categoryPicture(slug: string): LocalImage {
-  return { src: `/client/categories/${slug}.webp`, width: 1200, height: 675, altKey: null };
-}
-
-/**
- * TODO(fluxkit): demo placeholders, one picture per top-level category of the `heisenberg` demo catalog (copies of the demo
- * product pictures under `seeds/assets/`), keyed by category slug. A category without an entry keeps the icon tile, so the
- * client's real catalog needs its own pictures here (or none).
- */
-export const categoryTileImages: Readonly<Record<string, LocalImage>> = {
-  "cups-and-lids": categoryPicture("cups-and-lids"),
-  "straws-and-stirrers": categoryPicture("straws-and-stirrers"),
-  "milk-and-cream": categoryPicture("milk-and-cream"),
-  ice: categoryPicture("ice"),
-  coffee: categoryPicture("coffee"),
-  "tea-and-cocoa": categoryPicture("tea-and-cocoa"),
-};
-
 /**
  * Heisenberg Ice, direction E: the pine opening block (`freshHero`), the delivery line (`deliverySteps`), four newest
- * products, the banners of the admin, the catalog tiles, the about text and the trust bar. The custom sections live in
+ * products, the banners of the admin, the compact catalog tiles (no pictures), the about text and the trust bar. The custom sections live in
  * `components/client/` and are registered in `config/custom-sections.ts`; their texts are `custom.*` keys in `messages-extra`.
  */
 export const homeSections: readonly HomeSection[] = [
@@ -351,7 +339,7 @@ export const homeSections: readonly HomeSection[] = [
     reveal: "fade-up",
     titleKey: "home.categoryTiles.title",
     limit: 6,
-    images: categoryTileImages,
+    tiles: "compact",
   },
   {
     kind: "richText",

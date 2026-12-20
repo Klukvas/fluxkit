@@ -18,8 +18,8 @@
       "blob": "875fe711fd9275d6f2bdf958295060a55c9c0857"
     },
     "apps/storefront/src/config/home.ts": {
-      "sha256": "9cefb4aaff6070ae6a45b6df7449c023a2d65b786ca6cb8868a4e9e0ffd6f16b",
-      "blob": "7a420d2bd7abba04f76f1d321df27ee0ea3ce0bc"
+      "sha256": "59922cf6a0405294b4c51eb4558b3004fea711fe88e0c6ccbfe1aaa1b647bfc6",
+      "blob": "81e7f13ed1cb987dfa21c915e4b9a42af1c62247"
     },
     "apps/storefront/src/config/checkout-preferences.ts": {
       "sha256": "ff64a76ccf460732ccda4d81457e811b275c83ac7642e7cde8506677820178e1",
@@ -76,6 +76,10 @@
     "scripts/third-party-notices.mjs": {
       "sha256": "19c3232d8b562a7e0a3ae39da8c5f7c898cd4a59364efd247c558ffad1ffe756",
       "blob": "4e585459fe87ea82ef0b71dc9a9aace539f158d5"
+    },
+    "apps/storefront/src/config/footer.ts": {
+      "sha256": "54ef519192b14873e1bd2b0632ed0ddad8d10f1ff0cee3dc600fdf465f2e0af4",
+      "blob": "877aff0503d3c4a1201078c81f809f0a1b8ba6c6"
     }
   },
   "removes": {
@@ -118,6 +122,26 @@
     "apps/storefront/e2e/tests/shop-pages-demo-copy.e2e.ts": {
       "sha256": "5c7bd7db89960298d413a272c9d592643766f221cc1759d1b6943e6dbef205eb",
       "blob": "313a5a82571e6991854140e00dd8ef3fa681f061"
+    },
+    "apps/storefront/src/components/header-footer-defaults.upstream.spec.tsx": {
+      "sha256": "cc27eb06bd44f15f4bc8e22ba31c021393230dcab447f940b922712857d6533f",
+      "blob": "bca8d89e881046b0714c8f35108b32e12778492d"
+    },
+    "apps/storefront/src/components/header-footer-defaults/header.uk.txt": {
+      "sha256": "5934630b35e25cd99acf21ab732d6f088cd3c464ca1ee1c806ffe3c8d7296bac",
+      "blob": "414da66cec429f29e20898fc6d101b8762570c1e"
+    },
+    "apps/storefront/src/components/header-footer-defaults/header.en.txt": {
+      "sha256": "4ad6fe13ff013d471666c0bd1ea06719760a378f752ca82b0fdda8da2262cb34",
+      "blob": "b54d28ed7652533ffa8b2da28469f6308612db48"
+    },
+    "apps/storefront/src/components/header-footer-defaults/footer.uk.txt": {
+      "sha256": "a64464cb26ccd2af9b347b3f30c650bd601e43cd56df7547e250127b0acc4629",
+      "blob": "0a4b7c47d206e33e4c4dd5d1d88c653f8c75f192"
+    },
+    "apps/storefront/src/components/header-footer-defaults/footer.en.txt": {
+      "sha256": "b1d5e80ff7c58fc6a575f4533e4988fa14bf7f45d07f8dfc05dfa47471c60e27",
+      "blob": "8750a03dac34b74256fafa0a02710d5d85308925"
     }
   }
 }

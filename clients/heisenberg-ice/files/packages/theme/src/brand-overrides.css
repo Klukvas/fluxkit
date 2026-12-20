@@ -80,6 +80,10 @@
   --fk-radius-panel: 0.25rem;
   --fk-radius-overlay: 0.25rem;
   --fk-radius-media: 0.25rem;
+  --fk-border-width-frame: 1px;
+  --fk-font-weight-display: 500;
+  --fk-font-weight-title: 500;
+  --fk-font-weight-heading: 600;
   --fk-shadow-card: none;
   --fk-shadow-raised: 0 6px 16px -6px rgb(16 35 27 / 0.16);
   --fk-shadow-overlay: 0 12px 32px -8px rgb(16 35 27 / 0.22);
