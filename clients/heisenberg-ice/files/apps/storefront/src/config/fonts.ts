@@ -12,9 +12,12 @@ export interface ShopFont {
   readonly variable: string;
 }
 
+// Direction E uses medium weights only. Both files are variable (Montserrat 100 to 900, Golos Text 400 to 900), but each
+// face is declared up to 600: a heavier request (the template's `font-black` hero title, `font-bold` page titles and prices)
+// then resolves to semibold, on every page, without a weight token and without synthetic bold (600 is already a bold face).
 // Like Rubik: `swap` without preload failed the e2e `first-html` layout-shift check; `optional` keeps the first-paint fallback.
 const montserrat = localFont({
-  src: [{ path: "./fonts/montserrat/montserrat-wght.woff2", weight: "100 900", style: "normal" }],
+  src: [{ path: "./fonts/montserrat/montserrat-wght.woff2", weight: "100 600", style: "normal" }],
   variable: "--font-heading-face",
   display: "optional",
   preload: false,
@@ -22,7 +25,7 @@ const montserrat = localFont({
 });
 
 const golosText = localFont({
-  src: [{ path: "./fonts/golos-text/golos-text-wght.woff2", weight: "400 900", style: "normal" }],
+  src: [{ path: "./fonts/golos-text/golos-text-wght.woff2", weight: "400 600", style: "normal" }],
   variable: "--font-body-face",
   display: "optional",
   preload: false,

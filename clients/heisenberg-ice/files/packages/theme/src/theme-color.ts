@@ -5,4 +5,4 @@
  * `email-theme.ts`: `theme-color.spec.ts` keeps both equal to the EFFECTIVE background (`tokens.css` plus the fork-owned
  * storefront overrides file), so a fork that changes a background changes it here too; the failure names the literals to write.
  */
-export const themeColors = { light: "#f4f8f5", dark: "#0b1a14" } as const;
+export const themeColors = { light: "#f5f5f1", dark: "#0b1711" } as const;

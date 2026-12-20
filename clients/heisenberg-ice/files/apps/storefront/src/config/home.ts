@@ -289,29 +289,52 @@ export const demoConfigBanners: BannerList = [
   },
 ];
 
-export const freshHeroLinks = { primary: "/c/ice", secondary: "/catalog" } as const;
+/** The hero's two actions: the whole catalog first, the ice category second (direction E: ice is one section of six). */
+export const freshHeroLinks = { primary: "/catalog", secondary: "/c/ice" } as const;
 
 /**
- * Heisenberg Ice, direction D: a full-width pine opening band (`freshHero`), the slim delivery strip (`deliverySteps`),
- * catalog tiles, the newest products, the banners of the admin, the trust bar and the about text. The custom sections live in
+ * TODO(fluxkit): a demo placeholder for the client's hero photograph (`public/client/hero-drinks.webp`, a copy of the
+ * template's demo picture `seeds/assets/coffee/pet-cold-cup-clear.webp`). Replace the file, keep or update the size.
+ */
+export const freshHeroImage: LocalImage = {
+  src: "/client/hero-drinks.webp",
+  width: 1200,
+  height: 1200,
+  altKey: "custom.freshHero.imageAlt",
+};
+
+function categoryPicture(slug: string): LocalImage {
+  return { src: `/client/categories/${slug}.webp`, width: 1200, height: 675, altKey: null };
+}
+
+/**
+ * TODO(fluxkit): demo placeholders, one picture per top-level category of the `heisenberg` demo catalog (copies of the demo
+ * product pictures under `seeds/assets/`), keyed by category slug. A category without an entry keeps the icon tile, so the
+ * client's real catalog needs its own pictures here (or none).
+ */
+export const categoryTileImages: Readonly<Record<string, LocalImage>> = {
+  "cups-and-lids": categoryPicture("cups-and-lids"),
+  "straws-and-stirrers": categoryPicture("straws-and-stirrers"),
+  "milk-and-cream": categoryPicture("milk-and-cream"),
+  ice: categoryPicture("ice"),
+  coffee: categoryPicture("coffee"),
+  "tea-and-cocoa": categoryPicture("tea-and-cocoa"),
+};
+
+/**
+ * Heisenberg Ice, direction E: the pine opening block (`freshHero`), the delivery line (`deliverySteps`), four newest
+ * products, the banners of the admin, the catalog tiles, the about text and the trust bar. The custom sections live in
  * `components/client/` and are registered in `config/custom-sections.ts`; their texts are `custom.*` keys in `messages-extra`.
  */
 export const homeSections: readonly HomeSection[] = [
   { kind: "custom", id: "home-hero", name: "freshHero", width: "full" },
   { kind: "custom", id: "home-delivery", name: "deliverySteps", width: "full" },
   {
-    kind: "categories",
-    id: "home-categories",
-    reveal: "fade-up",
-    titleKey: "home.categoryTiles.title",
-    limit: 6,
-  },
-  {
     kind: "productRow",
     id: "home-new-products",
     reveal: "fade-up",
     titleKey: "home.newProducts.title",
-    limit: 8,
+    limit: 4,
     source: { sort: "newest" },
     viewAll: { labelKey: "home.newProducts.all" },
   },
@@ -322,7 +345,14 @@ export const homeSections: readonly HomeSection[] = [
     titleKey: "home.banners.title",
     reveal: "fade-up",
   },
-  { kind: "trust", id: "home-trust", titleKey: "home.trust.title", reveal: "fade-up" },
+  {
+    kind: "categories",
+    id: "home-categories",
+    reveal: "fade-up",
+    titleKey: "home.categoryTiles.title",
+    limit: 6,
+    images: categoryTileImages,
+  },
   {
     kind: "richText",
     id: "home-about",
@@ -330,4 +360,5 @@ export const homeSections: readonly HomeSection[] = [
     bodyKey: "home.about.body",
     reveal: "fade-up",
   },
+  { kind: "trust", id: "home-trust", titleKey: "home.trust.title", reveal: "fade-up" },
 ];

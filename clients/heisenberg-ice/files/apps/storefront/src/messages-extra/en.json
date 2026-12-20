@@ -1,9 +1,10 @@
 {
   "custom.freshHero.eyebrow": "For cafés and HoReCa",
-  "custom.freshHero.title": "Fresh ice. And everything for the bar.",
+  "custom.freshHero.title": "Everything for the bar and café.",
   "custom.freshHero.text": "Food ice, barista milk, cups and lids. Find ice and everyday supplies for your venue in one catalog.",
-  "custom.freshHero.cta": "Order ice",
-  "custom.freshHero.catalog": "Bar supplies catalog",
+  "custom.freshHero.catalog": "Browse the catalog",
+  "custom.freshHero.ice": "Order ice",
+  "custom.freshHero.imageAlt": "Cold drinks in clear cups with straws",
   "custom.deliverySteps.title": "How we deliver",
   "custom.deliverySteps.order.title": "Order online",
   "custom.deliverySteps.order.text": "Ice and supplies in one cart.",

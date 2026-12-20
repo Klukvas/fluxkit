@@ -1,7 +1,7 @@
 import { createTranslator } from "@fluxkit/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { freshHeroLinks } from "../../config/home";
+import { freshHeroImage, freshHeroLinks } from "../../config/home";
 import type { CustomSectionProps } from "../../lib/custom-sections";
 import type { ProductCardModel } from "../../lib/product-card-model";
 import type { ProductCardSlotProps } from "../../lib/slots";
@@ -39,7 +39,7 @@ const card: ProductCardModel = {
   purchase: { kind: "choose", label: "Choose options", shortLabel: "Options" },
 };
 
-describe("direction D client surfaces", () => {
+describe("direction E client surfaces", () => {
   for (const [locale, messages] of [
     ["uk", uk],
     ["en", en],
@@ -100,7 +100,7 @@ describe("direction D client surfaces", () => {
       }
     });
 
-    it(`${locale}: labels the dark hero with an h2 and decorative art without text`, () => {
+    it(`${locale}: labels the pine hero with an h2, the catalog first, and a lazy placeholder picture`, () => {
       const html = renderToStaticMarkup(<FreshHero {...props} />);
       expect(html).toContain('data-theme="dark"');
       expect(html).toContain('data-hero=""');
@@ -108,20 +108,31 @@ describe("direction D client surfaces", () => {
       expect(html).toMatch(/<h2 id="hero-title"/);
       expect(html).not.toContain("<h1");
       const links = [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)];
+      // Direction E: the whole catalog is the primary action, ice the secondary one.
+      expect(links.map((link) => link[2])).toEqual([
+        messages["custom.freshHero.catalog"],
+        messages["custom.freshHero.ice"],
+      ]);
+      expect(freshHeroLinks).toEqual({ primary: "/catalog", secondary: "/c/ice" });
       for (const [label, href, className] of [
-        [messages["custom.freshHero.cta"], freshHeroLinks.primary, linkButton],
-        [messages["custom.freshHero.catalog"], freshHeroLinks.secondary, secondaryLinkButton],
+        [messages["custom.freshHero.catalog"], freshHeroLinks.primary, linkButton],
+        [messages["custom.freshHero.ice"], freshHeroLinks.secondary, secondaryLinkButton],
       ]) {
         const attributes = links.find((link) => link[2] === label)?.[1];
         expect(attributes?.match(/(?:^|\s)href="([^"]*)"/)?.[1], label).toBe(`/${locale}${href}`);
         expect(attributes?.match(/(?:^|\s)class="([^"]*)"/)?.[1], label).toBe(className);
       }
-      expect(html).toContain('aria-hidden="true"');
-      expect(html).toContain('focusable="false"');
-      expect(html).not.toMatch(/<text\b|<figcaption\b/);
+      // One picture, described, lazy (hidden below lg, so a phone never downloads it), after the text in the document.
+      const pictures = [...html.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]);
+      expect(pictures).toHaveLength(1);
+      expect(pictures[0]).toContain(`alt="${messages["custom.freshHero.imageAlt"]}"`);
+      expect(pictures[0]).toContain('loading="lazy"');
+      expect(pictures[0]).toContain(encodeURIComponent(freshHeroImage.src));
+      expect(html).toMatch(/<div class="relative hidden [^"]*lg:block"><img/);
+      expect(html.indexOf("<h2")).toBeLessThan(html.indexOf("<img"));
+      expect(html).not.toMatch(/<svg\b|<figcaption\b/);
       expect(html).toContain(messages["custom.freshHero.eyebrow"]);
     });
-
     it(`${locale}: renders three delivery facts and a desktop-only announcement`, () => {
       const html = renderToStaticMarkup(<DeliverySteps {...props} />);
       expect(html).toContain('data-home-section-id="hero"');
@@ -148,7 +159,8 @@ describe("direction D client surfaces", () => {
       expect(html).not.toContain("<ol");
       const announcement = renderToStaticMarkup(<AnnouncementBar locale={locale} t={props.t} />);
       expect(announcement).toContain('data-theme="dark"');
-      expect(announcement).toContain("bg-accent text-accent-foreground max-lg:hidden");
+      // Direction E: a pine bar (the muted surface of the dark tokens), no mint fill.
+      expect(announcement).toContain("bg-muted text-foreground max-lg:hidden");
     });
   }
 
@@ -199,7 +211,7 @@ describe("direction D client surfaces", () => {
     expect(html).toContain("<h2");
     expect(html.match(/href="\/en\/p\/ice\?opt.shape=cubes"/g)).toHaveLength(1);
     expect(html).toMatch(
-      /class="[^"]*absolute top-5[^"]*max-sm:px-1\.5 max-sm:text-xs[^"]*">Unavailable<\/span>/,
+      /class="[^"]*absolute top-2[^"]*max-sm:px-1\.5 max-sm:text-xs[^"]*">Unavailable<\/span>/,
     );
     expect(html).not.toContain('<span class="sr-only">Unavailable</span>');
     const actionWrapper = /<div class="([^"]*min-h-11[^"]*)">/.exec(html)?.[1];

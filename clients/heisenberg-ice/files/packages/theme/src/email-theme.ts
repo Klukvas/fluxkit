@@ -19,12 +19,12 @@ function deepFreeze<T extends object>(value: T): T {
 
 export const emailTheme = deepFreeze({
   color: {
-    background: "#f4f8f5",
-    foreground: "#0f2a1f",
-    muted: "#e3efe7",
-    mutedForeground: "#4b6357",
-    border: "#c5d9cc",
-    primary: "#1f7a4d",
+    background: "#f5f5f1",
+    foreground: "#10231b",
+    muted: "#e6ebe4",
+    mutedForeground: "#55625b",
+    border: "#d4d8d0",
+    primary: "#1c4b38",
     primaryForeground: "#ffffff",
     danger: "#8a1619",
     success: "#1b7047",
@@ -34,7 +34,7 @@ export const emailTheme = deepFreeze({
     sans: "ui-sans-serif, system-ui, sans-serif",
     mono: "ui-monospace, monospace",
   },
-  radius: { sm: "6px", md: "12px", lg: "24px" },
+  radius: { sm: "4px", md: "4px", lg: "8px" },
   space: { xs: "4px", sm: "8px", md: "16px", lg: "24px", xl: "32px" },
   fontSize: { small: "13px", body: "15px", heading: "20px" },
   lineHeight: "1.5",

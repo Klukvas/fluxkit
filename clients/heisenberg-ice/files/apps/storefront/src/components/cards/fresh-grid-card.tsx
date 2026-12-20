@@ -7,7 +7,10 @@ import { focusRing } from "../styles";
 import { CardPurchaseAction } from "./card-purchase";
 import type { CardProps } from "./types";
 
-/** Direction D's soft grid card; all product, availability and purchase decisions come from the shared view model. */
+/**
+ * Direction E's flat grid card: the picture, then the texts on the page itself (no frame, no shadow, no inner padding).
+ * All product, availability and purchase decisions come from the shared view model.
+ */
 export function FreshGridCard({ card, headingLevel: Heading, eager, locale, t }: CardProps) {
   const { availability } = card;
   const slotProps = { card, kind: "grid", locale, t };
@@ -15,7 +18,7 @@ export function FreshGridCard({ card, headingLevel: Heading, eager, locale, t }:
   const actions = renderSlot("product-card.actions", slotProps, slots);
 
   return (
-    <article className="group relative flex h-full min-w-0 flex-col gap-2 rounded-card border border-border bg-background p-3 shadow-card transition-shadow hover:shadow-raised focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring motion-reduce:transition-none">
+    <article className="group relative flex h-full min-w-0 flex-col gap-2 rounded-card bg-background focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-ring">
       <div className="relative">
         <div className="overflow-hidden rounded-media bg-muted">
           <StoreImage
@@ -55,14 +58,14 @@ export function FreshGridCard({ card, headingLevel: Heading, eager, locale, t }:
       </Heading>
       <div className="mt-auto flex flex-col gap-2 pt-2">
         {card.note === null ? null : <p className="text-sm text-muted-foreground">{card.note}</p>}
-        <span className="min-w-0 font-display font-bold text-foreground tabular-nums">
+        <span className="min-w-0 font-display text-lg font-semibold text-foreground tabular-nums">
           <VisuallyHidden>{card.priceLabel}</VisuallyHidden>
           <span>{card.price}</span>
         </span>
         {availability === null ? null : availability.badge ? (
           <Badge
             variant={availability.variant}
-            className="pointer-events-none absolute top-5 right-5 left-5 w-fit max-w-full shadow-card max-sm:px-1.5 max-sm:text-xs"
+            className="pointer-events-none absolute top-2 right-2 left-2 w-fit max-w-full max-sm:px-1.5 max-sm:text-xs"
           >
             {availability.text}
           </Badge>

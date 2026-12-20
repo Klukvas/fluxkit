@@ -15,9 +15,9 @@ import { SHOP_NAME } from "../support/shop-name.ts";
 const DESKTOP = { width: 1280, height: 800 };
 test.use({ viewport: DESKTOP });
 
-// Effective `--fk-color-background` in brand-overrides.css: mint-white #f4f8f5 and pine #0b1a14.
-const LIGHT_BACKGROUND = "rgb(244, 248, 245)";
-const DARK_BACKGROUND = "rgb(11, 26, 20)";
+// Effective `--fk-color-background` in brand-overrides.css: warm off-white #f5f5f1 and deep pine #0b1711.
+const LIGHT_BACKGROUND = "rgb(245, 245, 241)";
+const DARK_BACKGROUND = "rgb(11, 23, 17)";
 
 async function setThemeCookie(context: BrowserContext, value: string): Promise<void> {
   await context.addCookies([{ name: "fluxkit_theme", value, url: E2E_ORIGIN }]);
@@ -48,35 +48,35 @@ test("the home page shows the configured sections in order, one h1, the hero pic
   await expect(main.locator("[data-hero]").first()).toBeVisible();
   const hero = main.locator("[data-hero]");
   await expect(hero.getByRole("heading", { level: 2 })).toHaveText(
-    "Fresh ice. And everything for the bar.",
+    "Everything for the bar and café.",
   );
-  // The fork reserves its decorative art with an inline SVG, without a network image to prioritize.
-  await expect(hero.locator("svg")).toBeVisible();
-  await expect(hero.locator("svg")).toHaveAttribute("viewBox", "0 0 400 300");
-  await expect(hero.locator("svg")).toHaveAttribute("focusable", "false");
-  await expect(hero.locator("svg").locator("..")).toHaveAttribute("aria-hidden", "true");
+  // The fork's placeholder picture sits over its grid cell: the text column sets the hero's height, so loading it moves nothing.
+  const picture = hero.getByRole("img", { name: "Cold drinks in clear cups with straws" });
+  await expect(picture).toBeVisible();
+  await expect(picture).toHaveCSS("position", "absolute");
+  await expect(picture).toHaveAttribute("loading", "lazy");
   await expect(main.getByRole("link", { name: /^Clothing/ })).toHaveAttribute(
     "href",
     "/en/c/demo-clothing",
   );
   await expect(main.getByRole("link", { name: /^Clothing/ })).toContainText("2 subcategories");
   const products = main.getByRole("list", { name: "New in the catalog" });
-  await expect(products.getByRole("listitem")).toHaveCount(8);
+  await expect(products.getByRole("listitem")).toHaveCount(4);
   // Read once the streamed sections are in (a skeleton has the section's h2 but no product h3 yet).
   expect(await sectionIds(page)).toEqual([
     "home-hero",
     "home-delivery",
-    "home-categories",
     "home-new-products",
     "home-banners",
-    "home-trust",
+    "home-categories",
     "home-about",
+    "home-trust",
   ]);
   const headings = await main
     .locator("h1, h2, h3")
     .evaluateAll((elements) => elements.map((element) => element.tagName));
-  // Hidden page h1, hero h2, delivery h2, categories h2, product row h2 and its product h3s.
-  expect(headings.slice(0, 7)).toEqual(["H1", "H2", "H2", "H2", "H2", "H3", "H3"]);
+  // Hidden page h1, hero h2, delivery h2, product row h2 and its four product h3s.
+  expect(headings.slice(0, 8)).toEqual(["H1", "H2", "H2", "H2", "H3", "H3", "H3", "H3"]);
   // Below the hero: no product image of the home row is fetched eagerly.
   expect(
     await products
@@ -115,12 +115,12 @@ for (const width of [1280, 1024, 768, 390]) {
     await expect(page.getByRole("main").locator("h1")).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(SHOP_NAME.uk);
     const hero = page.locator("main [data-hero]");
-    const title = hero.getByRole("heading", { level: 2, name: "Свіжий лід. І все для бару." });
+    const title = hero.getByRole("heading", { level: 2, name: "Усе для бару й кав’ярні." });
     await expect(title).toBeVisible();
-    const art = hero.locator("svg");
+    const art = hero.locator("img");
     expect(
       await title.evaluate((element) => {
-        const picture = element.closest("[data-hero]")?.querySelector("svg");
+        const picture = element.closest("[data-hero]")?.querySelector("img");
         return (
           picture !== null &&
           picture !== undefined &&
@@ -141,7 +141,7 @@ for (const width of [1280, 1024, 768, 390]) {
       // Side by side: the picture is to the right of the text.
       expect((picture?.x ?? 0) >= (heading?.x ?? 0) + (heading?.width ?? 0) - 1).toBe(true);
     } else {
-      // Direction D hides the decorative art below lg; the text and links stay in the document first.
+      // Direction E hides the picture below lg; the text and links stay in the document first.
       await expect(art).toBeHidden();
       await expect(hero.getByRole("link")).toHaveCount(2);
     }
@@ -381,8 +381,8 @@ test("in dark, the text of the home, product, cart, checkout and shop pages keep
   const link = page.getByRole("link", { name: SHOP_NAME.en });
   await link.focus();
   const ring = await link.evaluate((element) => getComputedStyle(element).outlineColor);
-  // `--fk-color-ring` of the fork's dark theme, #5fd49a.
-  expect(ring).toBe("rgb(95, 212, 154)");
+  // `--fk-color-ring` of the fork's dark theme, #9fe0be.
+  expect(ring).toBe("rgb(159, 224, 190)");
 });
 
 test("in light, the same pages keep their contrast too (the check itself finds a real failure)", async ({

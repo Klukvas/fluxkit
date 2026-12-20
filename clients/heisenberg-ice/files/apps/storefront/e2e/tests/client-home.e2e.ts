@@ -4,23 +4,23 @@ import { expect, test } from "../support/fixtures.ts";
 import { readLayoutShifts, watchLayoutShifts } from "../support/layout-shift.ts";
 import { SHOP_NAME } from "../support/shop-name.ts";
 
-// Direction D's custom hero and delivery strip replace the template's playful ornaments.
+// Direction E's pine hero card and delivery line replace the template's playful ornaments.
 
 const SECTION_IDS = [
   "home-hero",
   "home-delivery",
-  "home-categories",
   "home-new-products",
   "home-banners",
-  "home-trust",
+  "home-categories",
   "home-about",
+  "home-trust",
 ];
 
 const COPY = {
   en: {
-    heading: "Fresh ice. And everything for the bar.",
+    heading: "Everything for the bar and café.",
     ice: "Order ice",
-    catalog: "Bar supplies catalog",
+    catalog: "Browse the catalog",
     delivery: "How we deliver",
     facts: ["Order online", "Delivery", "For venues"],
     details: [
@@ -30,9 +30,9 @@ const COPY = {
     ],
   },
   uk: {
-    heading: "Свіжий лід. І все для бару.",
+    heading: "Усе для бару й кав’ярні.",
     ice: "Замовити лід",
-    catalog: "Каталог для бару",
+    catalog: "До каталогу",
     delivery: "Як ми возимо",
     facts: ["Замовлення на сайті", "Доставка", "Для закладів"],
     details: [
@@ -69,6 +69,8 @@ async function expectForkHome(page: Page, locale: keyof typeof COPY): Promise<vo
   const hero = main.locator("[data-hero]");
   await expect(hero.getByRole("heading", { level: 2 })).toHaveText(copy.heading);
   await expect(hero.getByRole("link")).toHaveCount(2);
+  // Direction E: the catalog is the first (primary) action, ice the second.
+  await expect(hero.getByRole("link")).toHaveText([copy.catalog, copy.ice]);
   await expect(hero.getByRole("link", { name: copy.ice, exact: true })).toHaveAttribute(
     "href",
     `/${locale}/c/ice`,
@@ -84,7 +86,7 @@ async function expectForkHome(page: Page, locale: keyof typeof COPY): Promise<vo
   await expect(delivery.locator("strong")).toHaveText([...copy.facts]);
   await expect(delivery.locator("p")).toHaveText([...copy.details]);
   // Wait for the streamed data, not just its heading-bearing skeleton.
-  await expect(main.locator('[data-home-section="productRow"] article')).toHaveCount(8);
+  await expect(main.locator('[data-home-section="productRow"] article')).toHaveCount(4);
   await expect(main.locator('[data-home-section="banners"] li')).toHaveCount(3);
   expect(
     await main
@@ -150,11 +152,25 @@ for (const locale of ["en", "uk"] as const) {
       await page.goto(`/${locale}`);
       await expectForkHome(page, locale);
       const hero = page.locator("main [data-hero]");
-      const art = hero.locator("svg");
-      await expect(art).toHaveAttribute("viewBox", "0 0 400 300");
-      await expect(art.locator("..")).toHaveAttribute("aria-hidden", "true");
-      if (width === 1280) await expect(art).toBeVisible();
-      else await expect(art).toBeHidden();
+      // One described placeholder picture, lazy: shown from lg, never downloaded by a phone (it is display: none there).
+      const art = hero.locator("img");
+      await expect(art).toHaveCount(1);
+      await expect(art).toHaveAttribute("loading", "lazy");
+      await expect(art).toHaveAttribute(
+        "alt",
+        locale === "uk"
+          ? "Холодні напої у прозорих стаканчиках із трубочками"
+          : "Cold drinks in clear cups with straws",
+      );
+      if (width === 1280) {
+        await expect(art).toBeVisible();
+        expect(await art.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(
+          0,
+        );
+      } else {
+        await expect(art).toBeHidden();
+        expect(await art.evaluate((image: HTMLImageElement) => image.currentSrc)).toBe("");
+      }
       // The opening content stays opaque; it is never gated on an animation or image request.
       expect(
         await hero.locator("h2").evaluate((heading) => {
