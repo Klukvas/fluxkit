@@ -30,6 +30,7 @@ Source of truth: `packages/theme/src/tokens.css` (the template's values). A clie
 | `--fk-border-width-frame` | `border-frame` | the outline width of framed surfaces and controls: product, banner, order and blog cards, category tiles, `Card`, the drawer, outlined and disabled buttons, fields, selects, quantity controls, option and payment cards, chips, pagination, badges and gallery thumbnails. Default `2px`; a calm design sets `1px` (the light rule of the overrides file; `0`, px or rem). The style follows `border-dashed` next to it. Not covered: dividers and panels (`border`, 1px), and the small marks (checkbox, radio, spinner), which keep a literal 2px so they stay legible at 20px; `design-guard.spec.ts` refuses `border-2` anywhere else. Added 2026-12-20 |
 | `--fk-font-sans` / `-mono` | `font-sans` / `font-mono` | font stacks |
 | `--fk-font-display` | `font-display` | the heading face of the `displayTitle`, `pageTitle` and `sectionTitle` roles and the text logo (`.fk-logo`); default = the `--fk-font-sans` stack (a test asserts the equality). May be `var(--font-...)` from `apps/storefront/src/config/fonts.ts` (section "Fonts"). Added 2026-11-08 |
+| `--fk-font-weight-display` / `-title` / `-heading` | `weight-display` / `weight-title` / `weight-heading` (written only in the text roles of `packages/ui/src/styles.ts`) | the heading weights: `display` for the hero heading (`displayTitle`), `title` for page titles (`pageTitle`, `pageTitleCompact`), `heading` for `sectionTitle`, `subsectionTitle`, `itemTitle`, `dialogTitle` and `navGroupTitle`. Defaults `900` / `700` / `600`; a number from 100 to 999 in the light rule of the overrides file. The face must cover the weight (a variable font's range, section "Fonts"), or the browser synthesises it. The card title keeps `font-medium`; weights outside headings (prices, badges, buttons) are not tokens. A weight class next to a role in a heading is refused by `design-guard.spec.ts`. Added 2026-12-20 |
 | `--fk-shadow-card` | `shadow-card` | card elevation (resting) |
 | `--fk-shadow-raised` | `shadow-raised` | a raised surface: the hovered product card (added 2026-11-03, design batch A) |
 | `--fk-shadow-overlay` | `shadow-overlay` | surfaces over the page: menus, toasts, suggestion and lookup lists, bottom bars (added 2026-11-03) |
@@ -97,15 +98,15 @@ so a dark theme only sets values. Controls have no colour transition: it would a
 
 | Role | Classes today | Used for |
 |---|---|---|
-| `displayTitle` | `font-display text-3xl font-black tracking-tight text-foreground` | the hero banner heading at either level; h1 adds `md:text-4xl`, line height comes from the scale tokens (no leading class) |
-| `pageTitle` | `font-display text-3xl font-bold text-foreground` | a page's `h1` |
-| `pageTitleCompact` | `text-2xl font-bold text-foreground` | the `h1` of the error and not-found views; the order page adds `sm:text-3xl` |
-| `sectionTitle` | `font-display text-xl font-semibold text-foreground` | a section `h2`, a form section's `legend`, the `Disclosure` heading |
-| `subsectionTitle` | `text-lg font-semibold text-foreground` | smaller `h2`/`h3`, the `EmptyState` heading, the result count, the filter sheet title |
-| `itemTitle` | `font-semibold text-foreground` | body-size headings: a line item, a short list, a field group's `legend` |
+| `displayTitle` | `font-display text-3xl weight-display tracking-tight text-foreground` | the hero banner heading at either level; h1 adds `md:text-4xl`, line height comes from the scale tokens (no leading class) |
+| `pageTitle` | `font-display text-3xl weight-title text-foreground` | a page's `h1` |
+| `pageTitleCompact` | `text-2xl weight-title text-foreground` | the `h1` of the error and not-found views; the order page adds `sm:text-3xl` |
+| `sectionTitle` | `font-display text-xl weight-heading text-foreground` | a section `h2`, a form section's `legend`, the `Disclosure` heading |
+| `subsectionTitle` | `text-lg weight-heading text-foreground` | smaller `h2`/`h3`, the `EmptyState` heading, the result count, the filter sheet title |
+| `itemTitle` | `weight-heading text-foreground` | body-size headings: a line item, a short list, a field group's `legend` |
 | `cardTitle` | `font-medium text-foreground` | the product card's name (grid cards add `line-clamp-4 sm:line-clamp-2`, list cards add `line-clamp-3 sm:line-clamp-2`), the `OptionPicker` legend |
-| `dialogTitle` | `text-lg font-semibold` | a `Dialog` title and the `BannerCard` title: no colour, the surface (a toned banner) sets it |
-| `navGroupTitle` | `text-sm font-semibold text-muted-foreground` | the heading over a `SideNav` link group (added after review m1 of PR 242) |
+| `dialogTitle` | `text-lg weight-heading` | a `Dialog` title and the `BannerCard` title: no colour, the surface (a toned banner) sets it |
+| `navGroupTitle` | `text-sm weight-heading text-muted-foreground` | the heading over a `SideNav` link group (added after review m1 of PR 242) |
 | `meta` | `text-sm text-muted-foreground` | hints and meta lines |
 
 - `font-display` is on `displayTitle`, `pageTitle` and `sectionTitle` only: a decorative face in small titles hurts legibility. A fork that wants it on more
@@ -358,7 +359,7 @@ Mail clients do not support CSS variables, so mail templates (`EmailTemplate`, `
 | `lineHeight` | mail only | `1.5` |
 | `contentWidth` | mail only (pixels, the content table's `width`) | `600` |
 
-Not used in mail: `--fk-color-scrim` (no overlay backdrops), `--fk-motion-*` (mail has no transitions or animations), `--fk-color-border-input` (no form controls), `--fk-border-width-frame` (mail draws its own 1px lines; 2026-12-20), `--fk-color-danger-foreground` (no text on a danger fill), `--fk-color-accent` and `-accent-foreground` (no banner or other accent surface in mail; 2026-11-08), `--fk-font-display` (mail headings use `font.sans`; a fork's display face is a web font mail cannot load; 2026-11-08), `--fk-color-ring` (no keyboard focus), `--fk-shadow-card`, `--fk-shadow-raised`, `--fk-shadow-overlay` (box-shadow is poorly supported), `--fk-font-size-*`, `--fk-line-height-*` and `--fk-space-unit` (mail keeps its own px groups `fontSize`, `lineHeight`, `space`). Dark mode is not attempted in mail.
+Not used in mail: `--fk-color-scrim` (no overlay backdrops), `--fk-motion-*` (mail has no transitions or animations), `--fk-color-border-input` (no form controls), `--fk-border-width-frame` (mail draws its own 1px lines; 2026-12-20), `--fk-color-danger-foreground` (no text on a danger fill), `--fk-color-accent` and `-accent-foreground` (no banner or other accent surface in mail; 2026-11-08), `--fk-font-weight-*` (mail headings keep their own inline weights; 2026-12-20), `--fk-font-display` (mail headings use `font.sans`; a fork's display face is a web font mail cannot load; 2026-11-08), `--fk-color-ring` (no keyboard focus), `--fk-shadow-card`, `--fk-shadow-raised`, `--fk-shadow-overlay` (box-shadow is poorly supported), `--fk-font-size-*`, `--fk-line-height-*` and `--fk-space-unit` (mail keeps its own px groups `fontSize`, `lineHeight`, `space`). Dark mode is not attempted in mail.
 `packages/theme/src/email-theme.spec.ts` fails when a color, font or radius differs from its light token (fonts retain internal `var()` fallbacks and drop bare `var(--font-*)` entries, since mail cannot load a web font) or when a light token is neither in `emailTheme` nor in that list. Rebranding mail = changing `tokens.css` and the matching `emailTheme` values (the guard names each one), never a template.
 
 ## Motion (2026-11-14)

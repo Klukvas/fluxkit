@@ -23,7 +23,9 @@ function list(result: Parameters<typeof BlogListView>[0]["result"], page = 1, t 
 describe("BlogListView", () => {
   it("lists the posts as cards: a heading link, the date, the excerpt and the cover in its frame", () => {
     const html = list({ kind: "ok", list: postList([postSummary, second]), pageCount: 1 });
-    expect(html).toContain('<h1 class="font-display text-3xl font-bold text-foreground">Blog</h1>');
+    expect(html).toContain(
+      '<h1 class="font-display text-3xl weight-title text-foreground">Blog</h1>',
+    );
     expect(html).toContain('<ul aria-label="Posts"');
     expect(html.match(/<article/g)).toHaveLength(2);
     expect(html).toMatch(

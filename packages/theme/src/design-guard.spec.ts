@@ -524,7 +524,7 @@ function roleProblem({ className }: TagClass): string | null {
 // Extras next to a role may add layout, focus and visibility, and responsive or state-prefixed sizes (`md:text-4xl` on the hero,
 // `sm:text-3xl` on the order page). An unprefixed size, weight, family, colour or line height would override the role.
 const unprefixedTypography =
-  /^(?:text-(?:xs|sm|base|lg|\d?xl|foreground|muted-foreground|primary(?:-foreground)?|accent(?:-foreground)?|danger(?:-foreground)?|success|warning)|font-(?:sans|mono|display|thin|light|normal|medium|semibold|bold|extrabold|black)|leading-\S+|tracking-\S+)$/;
+  /^(?:text-(?:xs|sm|base|lg|\d?xl|foreground|muted-foreground|primary(?:-foreground)?|accent(?:-foreground)?|danger(?:-foreground)?|success|warning)|font-(?:sans|mono|display|thin|light|normal|medium|semibold|bold|extrabold|black)|weight-\S+|leading-\S+|tracking-\S+)$/;
 
 /** The class names written in string and template literals of a className expression (interpolations and roles left out). */
 function extraClasses(expression: string): string[] {
@@ -591,6 +591,9 @@ describe("design guard, heading roles", () => {
     );
     expect(check("{`${textStyles.itemTitle} text-foreground leading-tight`}")).toMatch(
       /typography text-foreground, leading-tight/,
+    );
+    expect(check('{cn(textStyles.sectionTitle, "weight-display")}')).toMatch(
+      /typography weight-display next to a role/,
     );
     expect(check("{textStyles.bannerTitle}")).toMatch(/unknown textStyles role bannerTitle/);
   });
@@ -688,5 +691,48 @@ describe("design guard, frame width", () => {
       if (count > 0) found[file.replace(repoRoot, "")] = count;
     }
     expect(found).toEqual(literalFrameWidthExceptions);
+  });
+});
+
+describe("design guard, heading weights", () => {
+  const tokensCss = readFileSync(join(repoRoot, "packages/theme/src/tokens.css"), "utf8");
+  const weights = { display: "900", title: "700", heading: "600" } as const;
+  it("defines the three heading weight tokens once and maps each to its utility", () => {
+    for (const [role, value] of Object.entries(weights)) {
+      expect(tokensCss.match(new RegExp(`--fk-font-weight-${role}: ${value};`, "g"))).toHaveLength(
+        1,
+      );
+      expect(tailwindCss).toContain(
+        `@utility weight-${role} {\n  --tw-font-weight: var(--fk-font-weight-${role});\n  font-weight: var(--fk-font-weight-${role});\n}`,
+      );
+    }
+  });
+  it("gives every heading role a weight token and no literal weight (the card title keeps font-medium)", () => {
+    const roles =
+      /export const textStyles = \{([\s\S]*?)\} as const;/.exec(stylesSource)?.[1] ?? "";
+    const classLists = [...roles.matchAll(/^\s+([a-zA-Z]+): "([^"]*)",$/gm)].map(
+      (match) => [match[1] as string, (match[2] as string).split(" ")] as const,
+    );
+    expect(classLists.length).toBeGreaterThanOrEqual(10);
+    const literalWeight = /^font-(?:thin|light|normal|medium|semibold|bold|extrabold|black)$/;
+    const withLiteral = classLists
+      .filter(([, classes]) => classes.some((name) => literalWeight.test(name)))
+      .map(([role]) => role);
+    expect(withLiteral).toEqual(["cardTitle"]);
+    const withToken = classLists
+      .filter(([, classes]) =>
+        classes.some((name) => /^weight-(?:display|title|heading)$/.test(name)),
+      )
+      .map(([role]) => role);
+    expect(withToken).toEqual([
+      "displayTitle",
+      "pageTitle",
+      "pageTitleCompact",
+      "sectionTitle",
+      "subsectionTitle",
+      "itemTitle",
+      "dialogTitle",
+      "navGroupTitle",
+    ]);
   });
 });

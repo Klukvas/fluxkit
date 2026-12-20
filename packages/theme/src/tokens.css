@@ -71,6 +71,14 @@
    * from `config/fonts.ts`, named in its overrides file: `var(--font-...)`.
    */
   --fk-font-display: var(--font-template-sans, ui-sans-serif), system-ui, sans-serif;
+  /*
+   * Heading weights of the text roles (`textStyles` of @fluxkit/ui): `display` for the hero heading (`weight-display`),
+   * `title` for page titles (`weight-title`), `heading` for section, subsection, item, dialog and navigation group headings
+   * (`weight-heading`). A fork's face must cover the weights it sets, or the browser synthesises them.
+   */
+  --fk-font-weight-display: 900;
+  --fk-font-weight-title: 700;
+  --fk-font-weight-heading: 600;
   /* Type scale (font size and line height per step). Values equal Tailwind's defaults except 4xl, the display step of the Hero h1 (home hero and category banner). */
   --fk-font-size-xs: 0.75rem;
   --fk-line-height-xs: 1rem;
