@@ -3,8 +3,9 @@ import { E2E_ORIGIN } from "../support/env.ts";
 import { expect, test } from "../support/fixtures.ts";
 
 /**
- * Direction E through the template's extension points (added 2026-12-20): the frame width and heading weight tokens of
- * `brand-overrides.css`, `tone: "inverse"` of `config/footer.ts` and `tiles: "compact"` of the home categories section.
+ * Direction E through the template's extension points (added 2026-12-20): the frame width, card frame colour and heading
+ * weight tokens of `brand-overrides.css`, `tone: "inverse"` of `config/footer.ts` and `tiles: "compact"` of the home
+ * categories section.
  */
 
 const DESKTOP = { width: 1280, height: 800 };
@@ -15,6 +16,10 @@ const LIGHT_BACKGROUND = "rgb(245, 245, 241)";
 const DARK_BACKGROUND = "rgb(11, 23, 17)";
 const PINE_SURFACE = "rgb(16, 35, 27)";
 const TEXT_ON_PINE = "rgb(238, 242, 238)";
+// `--fk-color-border-card` (the hairline of surfaces) and the ink that outlined controls keep.
+const LIGHT_HAIRLINE = "rgb(212, 216, 208)";
+const DARK_HAIRLINE = "rgb(38, 58, 48)";
+const LIGHT_INK = "rgb(16, 35, 27)";
 
 async function setThemeCookie(context: BrowserContext, value: string): Promise<void> {
   await context.addCookies([{ name: "fluxkit_theme", value, url: E2E_ORIGIN }]);
@@ -45,6 +50,7 @@ test("the home catalog tiles are compact: a framed name with an arrow, no pictur
   await expect(section.locator("img")).toHaveCount(0);
   const first = tiles.first().getByRole("link");
   await expect(first).toHaveCSS("border-top-width", "1px");
+  await expect(first).toHaveCSS("border-top-color", LIGHT_HAIRLINE);
   await expect(first.locator("svg")).toHaveCount(1);
   expect(await first.getAttribute("href")).toMatch(/^\/en\/c\//);
   expect((await first.boundingBox())?.height ?? 0).toBeLessThan(120);
@@ -75,3 +81,26 @@ for (const [theme, pageBackground] of [
     await expect(footer.getByRole("button")).toHaveCount(0);
   });
 }
+
+test("surfaces take the hairline colour in both themes while an outlined control keeps the ink", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/en");
+  const main = page.getByRole("main");
+  const tile = main.locator('[data-home-section-id="home-categories"]').getByRole("link").first();
+  await tile.scrollIntoViewIfNeeded();
+  await expect(tile).toHaveCSS("border-top-color", LIGHT_HAIRLINE);
+  // The card's add-to-cart control is the template's outlined button: the line that finds it stays the ink.
+  const action = main
+    .locator('[data-home-section="productRow"] article')
+    .first()
+    .locator(":is(a, button)[class*='border-frame']")
+    .first();
+  await expect(action).toHaveCSS("border-top-width", "1px");
+  await expect(action).toHaveCSS("border-top-color", LIGHT_INK);
+  await setThemeCookie(context, "dark");
+  await page.goto("/en");
+  await tile.scrollIntoViewIfNeeded();
+  await expect(tile).toHaveCSS("border-top-color", DARK_HAIRLINE);
+});

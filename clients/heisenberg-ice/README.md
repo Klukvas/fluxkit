@@ -20,7 +20,7 @@ Publishing this design requires the client's consent. Client folders contain des
 | Area | What is done | Where |
 |---|---|---|
 | Brand name | "Heisenberg Ice" (owner, 2026-12-01) | `messages-overrides/`, seeds |
-| Palette and shapes | light: warm off-white page `#f5f5f1`, pine ink `#10231b`, tint `#e6ebe4`, hairline `#d4d8d0`, one deep pine action colour `#1c4b38` (kept apart from the ink: a chosen option is an ink fill, an action is `primary`, colour review C7, and `primary-hover` needs a colour to move toward); the light `accent` pair is pine with off-white text, so the banner `accent` tone is a dark pine card. Dark: deep pine page `#0b1711`, pine surface `#10231b`, mint `#9fe0be` as the action and accent colour. Light `danger` stays oxblood `#8a1619` (colour review C5). 4 px on every radius role and size step, 1 px frames (`--fk-border-width-frame`: cards, tiles, banner cards, outlined buttons, fields, chips; still in the ink or the field colour), no resting card shadow, soft neutral shadows for raised and floating surfaces; mail colours, mail radii and theme-color follow | `packages/theme/src/brand-overrides.css`, `email-theme.ts`, `theme-color.ts` |
+| Palette and shapes | light: warm off-white page `#f5f5f1`, pine ink `#10231b`, tint `#e6ebe4`, hairline `#d4d8d0`, one deep pine action colour `#1c4b38` (kept apart from the ink: a chosen option is an ink fill, an action is `primary`, colour review C7, and `primary-hover` needs a colour to move toward); the light `accent` pair is pine with off-white text, so the banner `accent` tone is a dark pine card. Dark: deep pine page `#0b1711`, pine surface `#10231b`, mint `#9fe0be` as the action and accent colour. Light `danger` stays oxblood `#8a1619` (colour review C5). 4 px on every radius role and size step, 1 px frames (`--fk-border-width-frame`: cards, tiles, banner cards, outlined buttons, fields, chips); surfaces with the card radius (tiles, banner cards, order and blog cards) take the hairline colour through `--fk-color-border-card` (`#d4d8d0` light, `#263a30` dark), outlined buttons and chips keep the ink and fields the field colour, as in the mockup, no resting card shadow, soft neutral shadows for raised and floating surfaces; mail colours, mail radii and theme-color follow | `packages/theme/src/brand-overrides.css`, `email-theme.ts`, `theme-color.ts` |
 | Fonts | Montserrat headings, Golos Text body, self-hosted variable WOFF2 with Cyrillic; SIL OFL 1.1, owner-approved 2026-12-01; client-folder use approved 2026-12-02. Heading weights are theme tokens: hero and page titles 500 (`--fk-font-weight-display`, `--fk-font-weight-title`), section and item headings 600 (`--fk-font-weight-heading`). Both faces are also declared up to weight 600 (the files still hold 100–900 and 400–900), so a bold class that is not a text role, such as a price, resolves to semibold (in Chromium 600 and 900 render pixel-identical, no synthetic bold) | `apps/storefront/src/config/fonts.ts`, `config/fonts/` (provenance README, OFL texts), `brand-overrides.css` |
 | Footer | the template's columns and blocks on a pine band in both themes (`tone: "inverse"`: the dark theme's colours whatever the page's theme); the theme control stays in the header | `config/footer.ts` |
 | Header | pine announcement bar in `header.top` (from `lg`); below `sm` the language list sits in the menu's panel (like the theme switch) and the text logo wraps to two lines, so "Heisenberg Ice" shows whole at 320, 375 and 414 px | `config/slots.tsx`, `components/client/announcement-bar.tsx`; phone wrapping and menu language controls are supplied by the template |
@@ -40,12 +40,12 @@ scopes the dark tokens to that element (CSS variables cascade): their surface is
 
 The mockup is a drawing of the home page; the overlay changes tokens, fork-owned configuration and the client's own components only. What the
 template does not expose stays the template's and is listed under "Candidate core improvements". Four differences of the first version were closed
-on 2026-12-20 by new template extension points (owner's request): frame width and heading weight tokens, the inverse footer tone and compact
-category tiles.
+on 2026-12-20 by new template extension points (owner's request): frame width, card frame colour and heading weight tokens, the inverse footer
+tone and compact category tiles.
 
 | Mockup | Applied design | Why |
 |---|---|---|
-| Light grey 1 px hairlines on fields, outline buttons, banner cards and catalog tiles | 1 px frames in the ink (cards, tiles, outlined buttons) or the field colour (fields) | the width is a token now; the frame colour is still the component's (`border-foreground`), there is no token for it |
+| White catalog tiles and a white search field on the off-white page | tiles and fields on the page colour, told apart by their hairline | no colour for a raised surface (see the surface token below) |
 | Header with "Каталог", "Новинки", "Доставка" links and a wide search field | the template's header: "Категорії" picker, search field (when search is on), language, theme, cart, account | kept as is: the picker lists every category, and there is no "new arrivals" page to link |
 | Large section headings (about 40 px) | the template's `sectionTitle` step | heading sizes are text roles shared by every page |
 | Card: price and a small "До кошика" button in one row | price above a full-width action | the shared purchase control is full width, and two columns on a phone leave no room for a row |
@@ -102,9 +102,6 @@ including its estimates and tracking wording, for the city courier, pickup and N
 
 - "Eco" badge (D's cards): the card model (`ProductCardModel`) carries no product attributes, so a card cannot show a badge from an attribute
   (for example `is_eco`, with a flag such as `is_badge`). Core would need attribute-driven card badges. Left out here.
-- Frame colour token: the frame width is a token since 2026-12-20, but frames keep the component's colour (`border-foreground` on category tiles,
-  banner cards, the cart line, option chips and secondary buttons). E draws them in the light grey `border` colour; a token for the frame colour
-  would let a fork soften them. The largest remaining difference from the mockup.
 - Surface token: there is no colour for a raised surface (E: white tiles and a white search field on an off-white page); cards use `background`.
 - Heading scale per role: the home section headings share `sectionTitle` with every page (E: larger on the home page).
 - Split listing order: the cards of one product follow the opaque `listingKey`, not the option value's position, so crushed ice shows 20 kg before 5 kg in

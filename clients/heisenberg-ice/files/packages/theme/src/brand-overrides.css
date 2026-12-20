@@ -60,6 +60,7 @@
   --fk-color-muted-foreground: #55625b;
   --fk-color-border: #d4d8d0;
   --fk-color-border-input: #6f7b74;
+  --fk-color-border-card: #d4d8d0;
   --fk-color-primary: #1c4b38;
   --fk-color-primary-foreground: #ffffff;
   --fk-color-accent: #10231b;
@@ -96,6 +97,7 @@
   --fk-color-muted-foreground: #b3c0b8;
   --fk-color-border: #263a30;
   --fk-color-border-input: #7c9186;
+  --fk-color-border-card: #263a30;
   --fk-color-primary: #9fe0be;
   --fk-color-primary-foreground: #10231b;
   --fk-color-accent: #9fe0be;
@@ -119,6 +121,7 @@
     --fk-color-muted-foreground: #b3c0b8;
     --fk-color-border: #263a30;
     --fk-color-border-input: #7c9186;
+    --fk-color-border-card: #263a30;
     --fk-color-primary: #9fe0be;
     --fk-color-primary-foreground: #10231b;
     --fk-color-accent: #9fe0be;
