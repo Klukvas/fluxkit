@@ -10,7 +10,7 @@ import type { CardProps } from "./types";
 /** Skeleton geometry is independent of loaded cards: custom cards can use different frames and slots. */
 export function GridCardSkeleton() {
   return (
-    <div className="flex h-full flex-col gap-2 rounded-card border-frame border-foreground bg-background p-3">
+    <div className="flex h-full flex-col gap-2 rounded-card border-frame border-border-card bg-background p-3">
       <Skeleton className="aspect-square w-full" />
       <Skeleton className="h-lh min-h-6 w-1/3 text-sm" />
       <div className={textStyles.cardTitle}>
@@ -78,7 +78,7 @@ export function GridCard({ card, headingLevel: Heading, eager, locale, t }: Card
       </Badge>
     ) : null;
   return (
-    <article className="group relative flex h-full flex-col gap-2 rounded-card border-frame border-foreground bg-background p-3 fk-card-tilt hover:shadow-raised focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring motion-reduce:transition-none">
+    <article className="group relative flex h-full flex-col gap-2 rounded-card border-frame border-border-card bg-background p-3 fk-card-tilt hover:shadow-raised focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring motion-reduce:transition-none">
       {badges === null ? (
         imageBlock
       ) : (

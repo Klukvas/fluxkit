@@ -152,7 +152,7 @@ describe("home sections from config", () => {
     const compact = render([{ ...tiles, tiles: "compact", images: { clothing: picture } }]);
     const tile = /<li><a[^>]*href="\/uk\/c\/clothing"[\s\S]*?<\/a><\/li>/.exec(compact)?.[0] ?? "";
     expect(tile).toContain(
-      'class="group flex h-full items-center justify-between gap-3 rounded-card border-frame border-foreground bg-background p-4 ',
+      'class="group flex h-full items-center justify-between gap-3 rounded-card border-frame border-border-card bg-background p-4 ',
     );
     expect(tile).toContain("§clothing");
     expect(tile).toContain("§home.categoryTiles.subcategories:2");

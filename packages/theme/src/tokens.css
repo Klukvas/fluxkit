@@ -20,6 +20,14 @@
   --fk-color-muted-foreground: #5c5c5c;
   --fk-color-border: #cfcfd4;
   --fk-color-border-input: #16161a;
+  /*
+   * Card frame colour (`border-border-card`): the outline of surfaces with the card radius (product, order and blog cards,
+   * category tiles, banner cards, `Card`), drawn at `--fk-border-width-frame`. It follows the text colour (the playful ink
+   * outline) and is repeated in the dark and system rules so a dark scope inside a light page resolves it again. A calm
+   * design sets a quiet hex in all three rules of its overrides file. Outlined controls (buttons, chips, steppers, option
+   * cards) keep the text colour and fields keep `border-input`: their line helps to find the control.
+   */
+  --fk-color-border-card: var(--fk-color-foreground);
   --fk-color-primary: #db3b18;
   --fk-color-primary-foreground: #ffffff;
   /*
@@ -120,6 +128,7 @@
   --fk-color-muted-foreground: #b3b3b3;
   --fk-color-border: #404040;
   --fk-color-border-input: #8f8f8f;
+  --fk-color-border-card: var(--fk-color-foreground);
   --fk-color-primary: #ff7959;
   --fk-color-primary-foreground: #16161a;
   --fk-color-accent: #ffd166;
@@ -148,6 +157,7 @@
     --fk-color-muted-foreground: #b3b3b3;
     --fk-color-border: #404040;
     --fk-color-border-input: #8f8f8f;
+    --fk-color-border-card: var(--fk-color-foreground);
     --fk-color-primary: #ff7959;
     --fk-color-primary-foreground: #16161a;
     --fk-color-accent: #ffd166;

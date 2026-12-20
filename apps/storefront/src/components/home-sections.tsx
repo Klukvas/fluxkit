@@ -289,7 +289,7 @@ function CategoryTiles({
               <li key={category.id}>
                 <Link
                   href={href}
-                  className={`group flex h-full items-center justify-between gap-3 rounded-card border-frame border-foreground bg-background p-4 transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
+                  className={`group flex h-full items-center justify-between gap-3 rounded-card border-frame border-border-card bg-background p-4 transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
                 >
                   <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">{label}</span>
                   <ArrowRightIcon className="shrink-0 text-foreground" />
@@ -302,7 +302,7 @@ function CategoryTiles({
             <li key={category.id}>
               <Link
                 href={href}
-                className={`group flex h-full flex-col overflow-hidden rounded-card border-frame border-foreground bg-background transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
+                className={`group flex h-full flex-col overflow-hidden rounded-card border-frame border-border-card bg-background transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
               >
                 <span className="flex aspect-video items-center justify-center bg-muted text-muted-foreground">
                   {image === undefined ? (

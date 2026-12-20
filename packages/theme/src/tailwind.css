@@ -12,6 +12,7 @@
   --color-muted-foreground: var(--fk-color-muted-foreground);
   --color-border: var(--fk-color-border);
   --color-border-input: var(--fk-color-border-input);
+  --color-border-card: var(--fk-color-border-card);
   --color-primary: var(--fk-color-primary);
   --color-primary-foreground: var(--fk-color-primary-foreground);
   /* Derived, not a token: the hover fill of a primary action, mixed toward the ink so its label keeps AA in both themes

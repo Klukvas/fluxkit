@@ -43,7 +43,7 @@ export interface BannerCardProps {
 
 const TONES: Record<BannerCardTone, { card: string; text: string | null }> = {
   surface: {
-    card: "border-foreground bg-background text-foreground",
+    card: "border-border-card bg-background text-foreground",
     text: "text-muted-foreground",
   },
   // The tone NAME is stored by the API (`banner.tone`); its colour is the accent token pair, which equals primary by default.
@@ -75,7 +75,7 @@ export function BannerCard({
   if (layout === "image") {
     return renderLink({
       className: cn(
-        "group block overflow-hidden rounded-card border-frame border-foreground transition-shadow hover:shadow-raised motion-reduce:transition-none",
+        "group block overflow-hidden rounded-card border-frame border-border-card transition-shadow hover:shadow-raised motion-reduce:transition-none",
         focusRing,
       ),
       children: <span className={FRAME}>{picture}</span>,

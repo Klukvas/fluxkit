@@ -45,6 +45,7 @@ const notInMail: Record<string, string> = {
     ]),
   ),
   "--fk-color-border-input": "mail has no form controls",
+  "--fk-color-border-card": "mail draws its own lines in the border colour; it has no framed cards",
   "--fk-border-width-frame": "mail draws its own 1px lines; it has no framed cards or controls",
   "--fk-color-scrim": "mail has no overlay backdrops",
   "--fk-color-ring": "mail has no keyboard focus to show",

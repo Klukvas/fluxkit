@@ -109,6 +109,8 @@ const fontFamily =
 export function valueProblems(name: string, value: string): string[] {
   if (value.trim() === "") return [`${name} has no value`];
   if (/!\s*important/i.test(value)) return [`${name} uses !important`];
+  // The card frame colour follows the text colour upstream; a fork restates that or sets its own hex.
+  if (name === "--fk-color-border-card" && value === "var(--fk-color-foreground)") return [];
   if (name.startsWith("--fk-color-")) {
     const scrim = name === "--fk-color-scrim";
     const format = scrim ? /^#[0-9a-f]{8}$/i : /^#[0-9a-f]{6}$/i;
@@ -394,6 +396,12 @@ describe("the overrides rules (the checker itself)", () => {
       /--fk-color-border: "red" is not a 6-digit hex/,
     );
     expect(problems("--fk-color-border: #fff;")).toMatch(/is not a 6-digit hex/);
+    expect(problems("--fk-color-border-card: var(--fk-color-border);")).toMatch(
+      /--fk-color-border-card: "var\(--fk-color-border\)" is not a 6-digit hex/,
+    );
+    expect(problems("--fk-color-border: var(--fk-color-foreground);")).toMatch(
+      /is not a 6-digit hex/,
+    );
     expect(problems("--fk-shadow-card: banana;")).toMatch(
       /--fk-shadow-card: "banana" is not a box shadow/,
     );

@@ -694,6 +694,46 @@ describe("design guard, frame width", () => {
   });
 });
 
+/**
+ * A framed surface with the card radius takes its outline colour from `--fk-color-border-card` (`border-border-card`), so a
+ * fork quiets every card, tile and banner in one place. Outlined controls keep the ink: their line helps to find them.
+ */
+function inkCardFrames(source: string): string[] {
+  return [...source.matchAll(/["'`]([^"'`]*)["'`]/g)]
+    .map((match) => match[1] as string)
+    .filter((classes) => /(?<![\w:-])rounded-card(?![\w-])/.test(classes))
+    .filter((classes) => /(?<![\w:-])border-foreground(?![\w-])/.test(classes));
+}
+
+describe("design guard, card frame colour", () => {
+  const tokensCss = readFileSync(join(repoRoot, "packages/theme/src/tokens.css"), "utf8");
+  it("defines the card frame colour as the text colour in each of the three theme rules and maps it to a utility colour", () => {
+    expect(tokensCss.match(/--fk-color-border-card: var\(--fk-color-foreground\);/g)).toHaveLength(
+      3,
+    );
+    expect(tailwindCss).toContain("--color-border-card: var(--fk-color-border-card);");
+  });
+  it("finds an ink border in a class list with the card radius, and leaves controls and chosen states alone", () => {
+    expect(inkCardFrames('"rounded-card border-frame border-foreground p-3"')).toHaveLength(1);
+    expect(inkCardFrames("`group rounded-card bg-background border-foreground`")).toHaveLength(1);
+    expect(inkCardFrames('"rounded-card border-frame border-border-card"')).toEqual([]);
+    expect(inkCardFrames('"rounded-control border-frame border-foreground"')).toEqual([]);
+    expect(inkCardFrames('"rounded-card border-frame has-checked:border-foreground"')).toEqual([]);
+  });
+  it("draws no card-radius surface with an ink border", () => {
+    const found: Record<string, string[]> = {};
+    for (const file of sources.filter((path) => !/\.spec\.tsx?$/.test(path))) {
+      const lists = inkCardFrames(readFileSync(file, "utf8"));
+      if (lists.length > 0) found[file.replace(repoRoot, "")] = lists;
+    }
+    expect(found).toEqual({});
+  });
+  it("gives the surface banner tone the card frame colour (its frame class is apart from its radius)", () => {
+    const bannerCard = readFileSync(join(repoRoot, "packages/ui/src/banner-card.tsx"), "utf8");
+    expect(bannerCard).toContain('card: "border-border-card bg-background text-foreground",');
+  });
+});
+
 describe("design guard, heading weights", () => {
   const tokensCss = readFileSync(join(repoRoot, "packages/theme/src/tokens.css"), "utf8");
   const weights = { display: "900", title: "700", heading: "600" } as const;
