@@ -277,6 +277,15 @@ there (see "Admin").
   (ADR 0045, ADR 0071: `light` or `dark` only; the toggle never stores `system`, a stored `system` reads as nothing stored); the server
   renders `data-theme`, so the first paint is right without a script.
 
+**Dark scope inside a page (contract since 2026-12-20):** `data-theme="dark"` on an element other than `<html>` gives that element and
+its subtree the dark rule's colours, shadows and `color-scheme` whatever the page's theme (the dark rule's selector is the attribute, and
+custom properties cascade), for example a dark band or card on a light page. The storefront's inverse footer (`tone: "inverse"` in
+`config/footer.ts`, `docs/contracts/header-footer.md`) uses it, and a fork's own components may. Rules: the element sets its own surface
+(a token class such as `bg-muted` or `bg-background`); every text and surface pair inside must be a listed pair of the contrast table in
+dark; do not put the theme toggle or the light/dark logo pair inside (their CSS shows the variant of the nearest `data-theme`, so they
+would show the dark variant on a light page). `data-theme="light"` on an inner element is not supported (the light rule also names
+`:root`, and a fork's light-only tokens live there).
+
 **How a fork rebrands both themes:** in `packages/theme/src/brand-overrides.css` (see "Storefront overrides"), set the light values in the
 `:root, [data-theme="light"]` rule (fonts, radii and sizes only there) and the dark colours and shadows in the `[data-theme="dark"]` rule (the
 same names; the contrast pairs below must pass in every mode), then copy the dark rule into the `system` rule: `pnpm --filter

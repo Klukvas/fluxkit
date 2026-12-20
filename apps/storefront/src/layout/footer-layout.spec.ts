@@ -120,6 +120,19 @@ describe("footerConfigProblems", () => {
     expect(problems({ ...base, blocks }, { showToggle: false, inHeader: false })).toEqual([]);
   });
 
+  it("accepts the inverse tone without the theme switch and refuses it with the switch (its buttons would follow the band's dark scope)", () => {
+    const blocks = base.blocks.filter((block) => block !== "themeSwitch");
+    const inHeader = { showToggle: true, inHeader: true };
+    expect(problems({ ...base, blocks, tone: "inverse" }, inHeader)).toEqual([]);
+    expect(problems({ ...base, blocks, tone: "page" }, inHeader)).toEqual([]);
+    expect(problems({ ...base, tone: "inverse" }, inHeader)).toEqual([
+      'footer tone "inverse" cannot hold the "themeSwitch" block (its buttons follow the band\'s dark scope, not the page\'s theme): list the "theme" control in config/header.ts instead',
+    ]);
+    expect(() =>
+      footerView({ ...base, tone: "inverse" }, { ...input, themeInHeader: true }),
+    ).toThrow(/footer tone "inverse" cannot hold the "themeSwitch" block/);
+  });
+
   it("accepts a footer without the switch when the header lists the theme control, and both places at once", () => {
     const blocks = base.blocks.filter((block) => block !== "themeSwitch");
     const inHeader = { showToggle: true, inHeader: true };

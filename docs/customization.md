@@ -150,7 +150,8 @@ file, or ask upstream for an extension point (`AGENTS.md` section 17).
   the navigation (shop pages, legal pages, the fork's own lists of internal paths), each with an optional small heading, and pick the
   `layout`: `columns` (the template's default since round 4: each link group a column named by its heading, "Customer service" / "Legal" for
   the built-in groups when none is set, an own group needs a `headingKey`; the contacts a column; two columns on a phone, four from `lg`;
-  the other blocks and the "powered by" line in a bottom row) or `stack` (also when left out: one column, one navigation). Which shop pages are
+  the other blocks and the "powered by" line in a bottom row) or `stack` (also when left out: one column, one navigation), and the `tone`:
+  `inverse` makes the footer a dark band from edge to edge whatever the page's theme (not together with the `themeSwitch` block). Which shop pages are
   linked stays `inFooter` in `apps/storefront/src/config/shop-pages.ts`; the contacts are `apps/storefront/src/config/contacts.ts`; whether
   the theme switch exists is `showToggle` in `apps/storefront/src/config/theme.ts` (while it is true, the footer lists `themeSwitch` or
   the header lists the `theme` control; the template does the latter).

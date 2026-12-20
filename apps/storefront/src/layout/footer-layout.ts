@@ -1,7 +1,8 @@
 /**
  * The footer as data (plan 2026-11-08-design-changeability.md, L3; contract `docs/contracts/header-footer.md`): the types of
  * the fork-owned `config/footer.ts`, the pure view `components/site-footer.tsx` renders, and the checks its spec runs. Which
- * blocks, their order, text lines from messages, the link groups (with optional headings) and the layout are configurable:
+ * blocks, their order, text lines from messages, the link groups (with optional headings), the layout and the tone (the page's
+ * surface or an inverse, always dark band) are configurable:
  * `stack` (one column of blocks, the one labelled navigation) or `columns` (since round 4: each link group its own navigation
  * named by its visible heading, the contacts a column, the other blocks in a bottom row). Social links (external) and payment
  * icons are the `footer.columns` slot (`config/slots.tsx`, `docs/contracts/slots.md`) or a code edit.
@@ -73,9 +74,20 @@ export interface ThemeSwitchPlace {
   inHeader: boolean;
 }
 
+/**
+ * The footer's surface. `page` (also when omitted): the footer stands on the page background under a hairline, in the page's
+ * theme. `inverse`: a band from edge to edge in the DARK theme's colours whatever the page's theme (`data-theme="dark"` on
+ * the footer scopes the dark rule of the tokens to it, `docs/contracts/theme-tokens.md`), on the dark `muted` surface. It
+ * cannot hold the `themeSwitch` block: the switch's buttons follow the nearest `data-theme`, so inside the band they would
+ * show the wrong one; use the header's `theme` control.
+ */
+export type FooterTone = "page" | "inverse";
+
 export interface FooterConfig {
   /** `stack` (also when omitted) or `columns`, see `FooterLayout`. */
   layout?: FooterLayout;
+  /** `page` (also when omitted) or `inverse`, see `FooterTone`. */
+  tone?: FooterTone;
   /** The blocks, top to bottom; a block that is not listed is not rendered. */
   blocks: readonly FooterBlock[];
   navigation: {
@@ -242,6 +254,11 @@ export function footerConfigProblems(
       problems.push(`footer link "${href}" is listed more than once in group ${String(index + 1)}`);
     }
   });
+  if (config.tone === "inverse" && config.blocks.includes("themeSwitch")) {
+    problems.push(
+      'footer tone "inverse" cannot hold the "themeSwitch" block (its buttons follow the band\'s dark scope, not the page\'s theme): list the "theme" control in config/header.ts instead',
+    );
+  }
   if (theme.showToggle && !theme.inHeader && !config.blocks.includes("themeSwitch")) {
     problems.push(
       'footer block "themeSwitch" is missing while `showToggle` in config/theme.ts is true and config/header.ts lists no "theme" control: list one of them, or set `showToggle: false` to hide the switch',

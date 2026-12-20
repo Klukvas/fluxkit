@@ -167,6 +167,11 @@
   .fk-site-footer {
     @apply mt-12 border-t border-border py-6 text-muted-foreground;
   }
+  /* `tone: "inverse"` of config/footer.ts: the footer also carries `data-theme="dark"`, so every token below is the dark
+     theme's whatever the page's theme; the band is the dark `muted` surface and needs no hairline above it. */
+  .fk-site-footer-inverse {
+    @apply border-t-0 bg-muted;
+  }
   /* The footer's link lists (the shop pages, then the legal pages) and its contacts (`components/site-footer.tsx`) carry NO
      class: the footer is in every page's first HTML (a loose size cap in shell.spec.tsx since ADR 0048), and a class on
      each of a dozen links is about 250 bytes. Scoped to the footer by these selectors; the

@@ -548,6 +548,31 @@ describe("SiteFooter: the columns layout (round 4)", () => {
     expect(html).toContain('<div class="fk-footer-bottom"><p>§footer.copyright</p>');
   });
 
+  it("draws the inverse tone as a dark-scoped band in both layouts, and adds nothing for the page tone", () => {
+    const inverse = footer({ ...columns, tone: "inverse" }, undefined, true, true);
+    expect(inverse).toContain(
+      '<footer class="fk-site-footer fk-site-footer-inverse" data-theme="dark"><div class="mx-auto w-full max-w-6xl px-4 fk-footer-columns">',
+    );
+    const stacked = footer(
+      { ...columns, layout: "stack", tone: "inverse", navigation: { groups: [{ kind: "legal" }] } },
+      undefined,
+      true,
+      true,
+    );
+    expect(stacked).toContain(
+      '<footer class="fk-site-footer fk-site-footer-inverse" data-theme="dark">',
+    );
+    for (const config of [columns, { ...columns, tone: "page" as const }]) {
+      const html = footer(config, undefined, true, true);
+      expect(html).toContain('<footer class="fk-site-footer">');
+      expect(html).not.toContain("data-theme");
+    }
+    // Only the element's attributes differ: the content is the same in both tones.
+    expect(inverse.replace(' fk-site-footer-inverse" data-theme="dark"', '"')).toBe(
+      footer(columns, undefined, true, true),
+    );
+  });
+
   it("keeps a theme switch a fork still lists, in the bottom row", () => {
     const html = footer({ ...columns, blocks: [...columns.blocks, "themeSwitch"] });
     expect(html.indexOf("fk-footer-bottom")).toBeLessThan(html.indexOf('class="fk-theme-form"'));
