@@ -38,7 +38,7 @@ import {
 } from "../lib/home-banners";
 import type { HomeSectionResult } from "../lib/home-data";
 import { localizedHref } from "../lib/locale-path";
-import { CategoryIcon } from "./icons";
+import { ArrowRightIcon, CategoryIcon } from "./icons";
 import { GridCardSkeleton } from "./cards/grid-card";
 import { builtInCards, resolveCard } from "./cards/registry";
 import { LocalPicture } from "./local-picture";
@@ -271,11 +271,37 @@ function CategoryTiles({
     <SectionShell section={section} title={t(section.titleKey)}>
       <ul className={tileGrid}>
         {categories.map((category) => {
+          const href = localizedHref(locale, `/c/${encodeURIComponent(category.slug)}`);
+          const label = (
+            <>
+              <span className="font-medium text-foreground group-hover:underline group-hover:underline-offset-4">
+                {category.name}
+              </span>
+              {category.children.length === 0 ? null : (
+                <span className="text-sm text-muted-foreground">
+                  {t.plural("home.categoryTiles.subcategories", category.children.length)}
+                </span>
+              )}
+            </>
+          );
+          if (section.tiles === "compact") {
+            return (
+              <li key={category.id}>
+                <Link
+                  href={href}
+                  className={`group flex h-full items-center justify-between gap-3 rounded-card border-frame border-foreground bg-background p-4 transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
+                >
+                  <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">{label}</span>
+                  <ArrowRightIcon className="shrink-0 text-foreground" />
+                </Link>
+              </li>
+            );
+          }
           const image = section.images?.[category.slug];
           return (
             <li key={category.id}>
               <Link
-                href={localizedHref(locale, `/c/${encodeURIComponent(category.slug)}`)}
+                href={href}
                 className={`group flex h-full flex-col overflow-hidden rounded-card border-frame border-foreground bg-background transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
               >
                 <span className="flex aspect-video items-center justify-center bg-muted text-muted-foreground">
@@ -291,16 +317,7 @@ function CategoryTiles({
                     />
                   )}
                 </span>
-                <span className="flex flex-col gap-1 p-3">
-                  <span className="font-medium text-foreground group-hover:underline group-hover:underline-offset-4">
-                    {category.name}
-                  </span>
-                  {category.children.length === 0 ? null : (
-                    <span className="text-sm text-muted-foreground">
-                      {t.plural("home.categoryTiles.subcategories", category.children.length)}
-                    </span>
-                  )}
-                </span>
+                <span className="flex flex-col gap-1 p-3">{label}</span>
               </Link>
             </li>
           );

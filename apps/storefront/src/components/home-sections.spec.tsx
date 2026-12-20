@@ -147,6 +147,27 @@ describe("home sections from config", () => {
     expect(html.match(/home\.categoryTiles\.subcategories/g)).toHaveLength(1);
   });
 
+  it("draws compact tiles without a picture area: the same link, name and count, an arrow at the end, and no picture even when one is configured", () => {
+    const picture = { src: "/home/hero.svg", width: 640, height: 480, altKey: null } as const;
+    const compact = render([{ ...tiles, tiles: "compact", images: { clothing: picture } }]);
+    const tile = /<li><a[^>]*href="\/uk\/c\/clothing"[\s\S]*?<\/a><\/li>/.exec(compact)?.[0] ?? "";
+    expect(tile).toContain(
+      'class="group flex h-full items-center justify-between gap-3 rounded-card border-frame border-foreground bg-background p-4 ',
+    );
+    expect(tile).toContain("§clothing");
+    expect(tile).toContain("§home.categoryTiles.subcategories:2");
+    expect(tile).toMatch(
+      /<svg[^>]*aria-hidden="true"[^>]*class="fk-icon shrink-0 text-foreground"/,
+    );
+    expect(compact).not.toContain("aspect-video");
+    expect(compact).not.toContain("<img");
+    expect(compact.match(/<svg/g)).toHaveLength(2);
+    // The default and an explicit `picture` are the tile from before the option, byte for byte.
+    const pictured = render([{ ...tiles, tiles: "picture" }]);
+    expect(pictured).toBe(render([tiles]));
+    expect(pictured).toContain("aspect-video");
+  });
+
   it("loads no product image of the home rows eagerly (they sit below the hero)", () => {
     const rowHtml = html.slice(html.indexOf('data-home-section-id="row"'));
     expect(rowHtml).not.toContain('loading="eager"');

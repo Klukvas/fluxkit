@@ -26,6 +26,12 @@ hero text overlay, no other widths; a full-bleed hero today is a custom section 
 card). Such a hero's heading is an `h2` (`headingId`), and the page then gets a visually hidden `h1` with the shop name, as for any
 page whose first section is not the built-in hero.
 
+## Category tiles
+
+| Name | Shape | Notes |
+|---|---|---|
+| `tiles` on `categories` (`CategoriesSection`, `config/home.ts`) | `"picture" \| "compact"`, optional (2026-12-20) | Default `picture`: each tile has a 16:9 picture area (the category's picture from `images`, or an icon) above the name and the subcategory count; the markup from before the option, byte for byte. `compact`: no picture area; the name and the count at the start, a decorative arrow at the end, on the same framed tile (`rounded-card`, `border-frame`); `images` is not used. Same grid (two columns, three from `md`), link target and focus ring in both. |
+
 ## Custom sections
 
 | Name | Shape | Notes |
