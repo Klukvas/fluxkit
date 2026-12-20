@@ -360,7 +360,7 @@
   }
   /* The sort's summary (`sort-menu.tsx`): looks like the field it replaced (44 px, the input border), no native marker. */
   .fk-sort-summary {
-    @apply flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border-2 border-foreground bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
+    @apply flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border-frame border-foreground bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring;
   }
   .fk-sort-summary::-webkit-details-marker {
     display: none;

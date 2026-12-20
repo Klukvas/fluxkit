@@ -53,7 +53,7 @@ describe("Drawer", () => {
         "max-w-md",
         "overflow-hidden",
         "rounded-overlay",
-        "border-2",
+        "border-frame",
         "border-foreground",
         "shadow-overlay",
       ]),
@@ -66,7 +66,7 @@ describe("Drawer", () => {
     }
     const close = String(tags(html, "button")[1]?.attributes.class).split(" ");
     expect(close).toEqual(expect.arrayContaining(["size-11", "focus-visible:outline-ring"]));
-    expect(close).not.toContain("border-2");
+    expect(close).not.toContain("border-frame");
     expect(html).toContain('class="min-h-0 flex-1 overflow-y-auto p-4"');
   });
   it("cancels Escape's native mutation and requests the controlled close", () => {

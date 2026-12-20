@@ -57,6 +57,12 @@
   --fk-radius-panel: 1rem;
   --fk-radius-overlay: 1.5rem;
   --fk-radius-media: 1rem;
+  /*
+   * Frame width (`border-frame`): the outline of cards, tiles, banner cards, outlined buttons, fields, chips, pagination and
+   * the drawer. The playful default is a bold 2px line; a calm design sets 1px. Small marks (checkbox, radio, spinner) keep
+   * their own 2px so they stay legible at 20px.
+   */
+  --fk-border-width-frame: 2px;
   --fk-font-sans: var(--font-template-sans, ui-sans-serif), system-ui, sans-serif;
   --fk-font-mono: ui-monospace, monospace;
   /*

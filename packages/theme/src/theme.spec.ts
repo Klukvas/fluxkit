@@ -34,6 +34,7 @@ const nonColourPrefixes = [
   "--fk-space-",
   "--fk-line-height-",
   "--fk-motion-",
+  "--fk-border-width-",
 ];
 
 describe("design tokens", () => {

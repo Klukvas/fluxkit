@@ -131,7 +131,7 @@ describe("checkout payment chooser", () => {
     const labels = markup.match(/<label class="[^"]*"/g) ?? [];
     expect(labels).toHaveLength(2);
     for (const label of labels) {
-      expect(label).toContain("border-2 border-foreground");
+      expect(label).toContain("border-frame border-foreground");
       expect(label).toContain("has-checked:ring-2");
       expect(label).toContain("has-checked:ring-inset");
       expect(label).toContain("has-checked:ring-foreground");

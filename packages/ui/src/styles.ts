@@ -7,7 +7,7 @@ export const focusRing =
  * are `muted-foreground` (a guarded AA pair): the browser default, the text colour at 50 %, fell below 4.5:1 (colour review C8).
  */
 export const controlBase =
-  "min-h-11 w-full rounded-control border-2 border-border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-danger";
+  "min-h-11 w-full rounded-control border-frame border-border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-danger";
 
 /**
  * Text roles of the design kit (review D-19): one class string per role, so a redesign changes a heading style in one place.

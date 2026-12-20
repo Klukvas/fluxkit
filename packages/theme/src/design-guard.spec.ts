@@ -70,7 +70,7 @@ const colorUtility = new RegExp(
 );
 // Same prefixes, but the value is a size, alignment, width or keyword, not a color.
 const notAColor =
-  /^([trblxyse]|xs|sm|base|lg|xl|[2-9]xl|left|center|right|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip|none|inherit|current|transparent|solid|dashed|dotted|inset|card|raised|overlay|\d+|\d+\/\d+|offset-\d+|linecap|linejoin|miterlimit|dasharray|dashoffset)$/;
+  /^([trblxyse]|xs|sm|base|lg|xl|[2-9]xl|left|center|right|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip|none|inherit|current|transparent|solid|dashed|dotted|inset|card|raised|overlay|frame|\d+|\d+\/\d+|offset-\d+|linecap|linejoin|miterlimit|dasharray|dashoffset)$/;
 
 function nonTokenColorClasses(source: string): string[] {
   return [...source.matchAll(colorUtility)]
@@ -87,7 +87,7 @@ describe("design guard, token-only color classes", () => {
   });
 
   it("accepts token colors, sizes and state variants", () => {
-    const source = `"bg-primary text-sm text-primary-foreground/80 border-t-border ring-2 ring-ring hover:bg-muted shadow-card bg-scrim backdrop:bg-scrim"`;
+    const source = `"bg-primary text-sm text-primary-foreground/80 border-t-border border-frame ring-2 ring-ring hover:bg-muted shadow-card bg-scrim backdrop:bg-scrim"`;
     expect(nonTokenColorClasses(source)).toEqual([]);
   });
 
@@ -645,5 +645,48 @@ describe("design guard, token motion classes", () => {
         ),
       );
     expect(offenders).toEqual([]);
+  });
+});
+
+/** Whole-box `border-2` classes of a source (class lists and `@apply`), without variants. */
+function literalFrameWidths(source: string): string[] {
+  return [...quotedClasses(source), ...appliedClasses(source)].filter((name) =>
+    /^!?border-2!?$/.test(name),
+  );
+}
+
+/**
+ * Frames (cards, tiles, outlined buttons, fields, chips, the drawer) take their width from `--fk-border-width-frame` through
+ * `border-frame`, so a fork thins them in one place. The 2px literal stays only on small marks, which must stay legible at 20px.
+ */
+const literalFrameWidthExceptions: Readonly<Record<string, number>> = {
+  // The spinner's ring.
+  "packages/ui/src/spinner.tsx": 1,
+  "apps/storefront/src/components/payment-return-page.tsx": 1,
+  // The checkbox and the radio mark.
+  "packages/ui/src/checkbox.tsx": 1,
+  "apps/storefront/src/components/styles.ts": 1,
+};
+
+describe("design guard, frame width", () => {
+  it("maps border-frame to the frame width token, which the light block defines once", () => {
+    expect(tailwindCss).toContain(
+      "@utility border-frame {\n  border-style: var(--tw-border-style, solid);\n  border-width: var(--fk-border-width-frame);\n}",
+    );
+    const tokensCss = readFileSync(join(repoRoot, "packages/theme/src/tokens.css"), "utf8");
+    expect(tokensCss.match(/--fk-border-width-frame:/g)).toHaveLength(1);
+  });
+  it("finds the literal width, with variants and in @apply, and leaves side widths and the token class alone", () => {
+    expect(literalFrameWidths('"rounded-card border-2 md:border-2 border-2!"')).toHaveLength(3);
+    expect(literalFrameWidths(".x { @apply border-2 border-foreground; }")).toEqual(["border-2"]);
+    expect(literalFrameWidths('"border-frame border-b-2 border-e-0 border border-6"')).toEqual([]);
+  });
+  it("finds the literal 2px frame only on the listed small marks", () => {
+    const found: Record<string, number> = {};
+    for (const file of sources.filter((path) => !/\.spec\.tsx?$/.test(path))) {
+      const count = literalFrameWidths(readFileSync(file, "utf8")).length;
+      if (count > 0) found[file.replace(repoRoot, "")] = count;
+    }
+    expect(found).toEqual(literalFrameWidthExceptions);
   });
 });

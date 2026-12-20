@@ -121,6 +121,9 @@ export function valueProblems(name: string, value: string): string[] {
   if (/^--fk-(radius|font-size|line-height|space)-/.test(name) && !length.test(value)) {
     return [`${name}: "${value}" is not a length (0, rem, px or em)`];
   }
+  if (name.startsWith("--fk-border-width-") && !/^(0|[0-9]*\.?[0-9]+(rem|px))$/.test(value)) {
+    return [`${name}: "${value}" is not a non-negative width (0, px or rem)`];
+  }
   if (name.startsWith("--fk-shadow-") && value !== "none") {
     if (!topLevelParts(value).every((part) => shadowPart.test(part))) {
       return [
@@ -391,6 +394,10 @@ describe("the overrides rules (the checker itself)", () => {
     expect(problems("--fk-shadow-card: banana;")).toMatch(
       /--fk-shadow-card: "banana" is not a box shadow/,
     );
+    expect(problems("--fk-border-width-frame: thin;")).toMatch(
+      /--fk-border-width-frame: "thin" is not a non-negative width/,
+    );
+    expect(problems("--fk-border-width-frame: -1px;")).toMatch(/is not a non-negative width/);
     expect(problems("--fk-font-sans: 12px;")).toMatch(
       /--fk-font-sans: "12px" is not a list of font families/,
     );
@@ -398,6 +405,8 @@ describe("the overrides rules (the checker itself)", () => {
       "--fk-radius-card: 0;",
       "--fk-radius-card: 9999px;",
       "--fk-shadow-card: none;",
+      "--fk-border-width-frame: 1px;",
+      "--fk-border-width-frame: 0;",
       "--fk-shadow-card: 0 1px 2px 0 rgb(23 36 30 / 0.06), inset 0 0 0 1px rgba(0, 0, 0, 0.1);",
       '--fk-font-display: var(--font-display-face), "Times New Roman", ui-serif, serif;',
     ]) {

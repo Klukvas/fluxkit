@@ -276,7 +276,7 @@ function CategoryTiles({
             <li key={category.id}>
               <Link
                 href={localizedHref(locale, `/c/${encodeURIComponent(category.slug)}`)}
-                className={`group flex h-full flex-col overflow-hidden rounded-card border-2 border-foreground bg-background transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
+                className={`group flex h-full flex-col overflow-hidden rounded-card border-frame border-foreground bg-background transition-shadow hover:shadow-raised motion-reduce:transition-none ${focusRing}`}
               >
                 <span className="flex aspect-video items-center justify-center bg-muted text-muted-foreground">
                   {image === undefined ? (

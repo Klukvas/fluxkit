@@ -66,13 +66,13 @@ export function settleQuantityDraft(
 // One height for the three parts (44 px, the touch target), so the number sits on the buttons' centre line. A bound is
 // `aria-disabled`, not `disabled` (review Q8a): a press that reaches it must not drop the keyboard focus to the page body.
 const buttonClasses = cn(
-  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control border-2 border-foreground bg-background text-lg leading-none text-foreground aria-disabled:opacity-50",
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-control border-frame border-foreground bg-background text-lg leading-none text-foreground aria-disabled:opacity-50",
   focusRing,
 );
 
 // The number is centred in its box: no native spin buttons (they take room on one side), tabular digits, no padding.
 const inputClasses =
-  "h-11 w-16 rounded-control border-2 border-border-input bg-background p-0 text-center leading-none tabular-nums text-foreground [appearance:textfield] disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
+  "h-11 w-16 rounded-control border-frame border-border-input bg-background p-0 text-center leading-none tabular-nums text-foreground [appearance:textfield] disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
 export interface QuantityInputViewProps extends QuantityInputProps {
   /** The field's text while the shopper types something that is not (yet) a quantity, else `null`. */
