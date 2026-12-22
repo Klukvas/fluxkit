@@ -236,6 +236,45 @@ export const SALES_ARTICLES: readonly HelpArticle[] = [
     ],
   },
   {
+    id: "reports",
+    topic: "sales",
+    title: { uk: "Звіти про продажі", en: "Sales reports" },
+    summary: {
+      uk: "Як вибрати період, перевірити суми оплат і знайти найпопулярніші артикули.",
+      en: "Choose a period, check paid totals and find the best-selling SKUs.",
+    },
+    keywords: {
+      uk: ["звіти", "продажі", "середній чек", "артикули"],
+      en: ["reports", "sales", "average order value", "SKU"],
+    },
+    blocks: [
+      { kind: "screen", route: "reports" },
+      { kind: "heading", id: "period", text: { uk: "Період і валюта", en: "Period and currency" } },
+      {
+        kind: "paragraph",
+        text: {
+          uk: "Виберіть період до 366 днів включно й одну валюту. Обидві дати входять у звіт. Посилання зберігає дати й часовий пояс браузера. Суми в різних валютах не додаються.",
+          en: "Choose up to 366 days and one currency. Both dates count. The link keeps the dates and browser time zone. Each currency has its own totals.",
+        },
+      },
+      { kind: "heading", id: "totals", text: { uk: "Як читати звіт", en: "Reading the totals" } },
+      {
+        kind: "paragraph",
+        text: {
+          uk: "Замовлення враховується за датою оформлення. Якщо вчорашнє замовлення оплатили сьогодні, зміниться вчорашній звіт. Для післяплати потрібне підтвердження виплати. Середній чек дорівнює сумі оплачених замовлень, поділеній на їх кількість.",
+          en: "Orders count on the day they were placed. A payment today for an order placed yesterday updates yesterday’s report. Cash on delivery counts as paid once settled. The average divides the paid total by the number of paid orders.",
+        },
+      },
+      {
+        kind: "note",
+        text: {
+          uk: "Сума враховує знижки, доставку й податки до вирахування повернень. Замовлення, скасовані після оплати, входять у суму й рейтинг десяти артикулів за кількістю оплачених одиниць.",
+          en: "Totals include discounts, shipping and tax before refunds. Orders cancelled after payment still count toward paid totals and the top ten SKUs by paid units.",
+        },
+      },
+    ],
+  },
+  {
     id: "payments",
     topic: "sales",
     title: { uk: "Онлайн-оплата і повернення коштів", en: "Online payments and refunds" },

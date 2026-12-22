@@ -180,6 +180,9 @@ export const ADMIN_OPERATIONS = {
     { query: ["status", "limit", "offset"] },
   ),
   listLocations: operation("GET", "/admin/locations", [200], "catalog.read"),
+  getSalesReport: operation("GET", "/admin/reports/sales", [200], "orders.read", {
+    query: ["from", "to", "interval", "currency", "timeZone"],
+  }),
   listOrders: operation("GET", "/admin/orders", [200], "orders.read", {
     query: ["customerId", "q", "placedTo", "placedFrom", "status", "offset", "limit"],
   }),

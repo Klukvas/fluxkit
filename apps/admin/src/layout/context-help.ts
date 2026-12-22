@@ -59,6 +59,7 @@ export const CONTEXT_HELP: Readonly<Partial<Record<RouteId, ContextHelpTarget>>>
   orderDetail: { article: "orders", section: "customer-says-paid" },
   customers: { article: "customers" },
   customerDetail: { article: "customers", section: "actions" },
+  reports: { article: "reports" },
   payments: { article: "payments", section: "attention" },
   shipping: SHIPPING_METHODS,
   shippingMethodNew: SHIPPING_METHODS,

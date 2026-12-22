@@ -32,6 +32,7 @@ describe("navigation configuration", () => {
       "orders",
       "products",
       "customers",
+      "reports",
       "payments",
       "categories",
       "brands",
@@ -125,12 +126,23 @@ describe("navigation configuration", () => {
     ]);
   });
 
+  it("shows Reports before Payments only to readers of orders", () => {
+    for (const role of ["owner", "manager"] as const) {
+      const sales = visibleNavigation([...ROLE_PERMISSIONS[role]]).find(
+        (group) => group.id === "sales",
+      );
+      expect(sales?.items.slice(-2).map((item) => item.routeId)).toEqual(["reports", "payments"]);
+    }
+    expect(ids([...ROLE_PERMISSIONS.viewer])).not.toContain("reports");
+    expect(ids(["orders.write", "payments.refund"])).not.toContain("reports");
+  });
+
   it("shows the payment attention list to a session that reads orders: owner and manager, never the viewer, never through the refund permission alone", () => {
     expect(ids([...ROLE_PERMISSIONS.owner])).toContain("payments");
     expect(ids([...ROLE_PERMISSIONS.manager])).toContain("payments");
     expect(ids([...ROLE_PERMISSIONS.viewer])).not.toContain("payments");
     expect(ids(["payments.refund", "shipping.manage", "email.manage"])).not.toContain("payments");
-    expect(ids(["orders.read"])).toEqual(["home", "orders", "payments", "help"]);
+    expect(ids(["orders.read"])).toEqual(["home", "orders", "reports", "payments", "help"]);
     expect(visibleNavigation(["orders.read"]).map((group) => group.id)).toEqual(["sales", "help"]);
   });
 
@@ -248,6 +260,7 @@ describe("feature slice entries (ADR 0049, E8)", () => {
       "orders",
       "products",
       "customers",
+      "reports",
       "payments",
       "feature.notes.list",
     ]);

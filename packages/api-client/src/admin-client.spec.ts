@@ -905,3 +905,23 @@ describe("integrations (ADR 0058)", () => {
     expect(stub.calls).toHaveLength(2);
   });
 });
+
+it("encodes the sales period and zone and forwards cancellation", async () => {
+  const { calls, fetch } = fakeFetch(() => problemResponse(400, { code: "validation_failed" }));
+  const signal = new AbortController().signal;
+  const result = await createAdminClient({ baseUrl: BASE, fetch }).getSalesReport({
+    from: "2024-01-01",
+    to: "2024-01-02",
+    interval: "month",
+    timeZone: "Europe/Kiev",
+    currency: "UAH",
+    signal,
+  });
+  expectTypeOf(result).toEqualTypeOf<AdminResult<import("./admin-types.js").AdminSalesReport>>();
+  expect(calls[0]?.url).toBe(
+    BASE +
+      "/admin/reports/sales?from=2024-01-01&to=2024-01-02&interval=month&currency=UAH&timeZone=Europe%2FKiev",
+  );
+  expect(calls[0]?.init.signal).toBe(signal);
+  expect(result).toMatchObject({ ok: false, status: 400, problem: { code: "validation_failed" } });
+});

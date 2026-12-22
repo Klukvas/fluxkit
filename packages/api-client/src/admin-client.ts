@@ -88,6 +88,8 @@ import type {
   AdminOptionValue,
   AdminOptionWithValues,
   AdminOrder,
+  AdminSalesInterval,
+  AdminSalesReport,
   AdminOrderList,
   AdminPrice,
   AdminPriceList,
@@ -178,6 +180,16 @@ export interface AdminListSynonymGroupsOptions extends AdminPageOptions {
 export interface AdminListCustomersOptions extends AdminPageOptions {
   /** The start of the email (case and surrounding spaces do not matter); `%` and `_` are literal. */
   q?: string;
+}
+
+export interface AdminSalesReportOptions extends CallOptions {
+  /** Inclusive local calendar date. */
+  from: string;
+  /** Exclusive local calendar date. */
+  to: string;
+  interval?: AdminSalesInterval;
+  currency: string;
+  timeZone: string;
 }
 
 export interface AdminListOrdersOptions extends AdminPageOptions {
@@ -330,6 +342,7 @@ export interface AdminClient {
   listLocations(options?: CallOptions): Result<AdminLocationList>;
 
   // orders
+  getSalesReport(options: AdminSalesReportOptions): Result<AdminSalesReport>;
   listOrders(options?: AdminListOrdersOptions): Result<AdminOrderList>;
   getOrder(id: string, options?: CallOptions): Result<AdminOrder>;
   cancelOrder(id: string, body: CancelAdminOrderBody, options?: CallOptions): Result<AdminOrder>;
@@ -841,6 +854,7 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
       call("listReservations", { pathParams: { id, variantId }, options: opts }),
     listLocations: (opts) => call("listLocations", { options: opts }),
 
+    getSalesReport: (opts) => call("getSalesReport", { options: opts }),
     listOrders: (opts) => call("listOrders", { options: opts }),
     getOrder: (id, opts) => call("getOrder", { pathParams: { id }, options: opts }),
     cancelOrder: (id, body, opts) =>

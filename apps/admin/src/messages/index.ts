@@ -64,6 +64,7 @@ export const LAZY_FILES = [
   "shipping",
   "email",
   "integrations",
+  "reports",
   "payments",
   "privacy",
   "audit",
@@ -121,6 +122,10 @@ export const LAZY_FILE_LOADERS: Record<CoreLazyFile, Record<Locale, FileLoader>>
   integrations: {
     uk: () => import("./uk/integrations.json").then((module) => module.default),
     en: () => import("./en/integrations.json").then((module) => module.default),
+  },
+  reports: {
+    uk: () => import("./uk/reports.json").then((module) => module.default),
+    en: () => import("./en/reports.json").then((module) => module.default),
   },
   payments: {
     uk: () => import("./uk/payments.json").then((module) => module.default),

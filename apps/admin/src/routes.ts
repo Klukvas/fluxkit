@@ -64,6 +64,9 @@ function areaPage<Module extends AreaModule>(
   };
 }
 
+// Share the preload list across all fifteen routes to keep the initial bundle within budget.
+const loadCatalogDictionaries = () => import("./areas/catalog-dictionaries");
+
 export const ROUTES: readonly AppRoute[] = [
   route("login", "login", "page.login.title", { kind: "eager", Component: LoginPage }),
   route("home", "getMe", "page.home.title", { kind: "eager", Component: HomePage }),
@@ -107,136 +110,91 @@ export const ROUTES: readonly AppRoute[] = [
     "attributes",
     "listAttributes",
     "page.attributes.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.AttributesPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.AttributesPage),
   ),
   route(
     "attributeNew",
     "createAttribute",
     "page.attributeNew.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.AttributeNewPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.AttributeNewPage),
   ),
   route(
     "attributeDetail",
     "getAttribute",
     "page.attributeDetail.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.AttributeDetailPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.AttributeDetailPage),
   ),
   route(
     "options",
     "listOptions",
     "page.options.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.OptionsPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.OptionsPage),
   ),
   route(
     "optionNew",
     "createOption",
     "page.optionNew.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.OptionNewPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.OptionNewPage),
   ),
   route(
     "optionDetail",
     "getOption",
     "page.optionDetail.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.OptionDetailPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.OptionDetailPage),
   ),
   route(
     "productTypes",
     "listProductTypes",
     "page.productTypes.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.ProductTypesPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.ProductTypesPage),
   ),
   route(
     "productTypeNew",
     "createProductType",
     "page.productTypeNew.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.ProductTypeNewPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.ProductTypeNewPage),
   ),
   route(
     "productTypeDetail",
     "getProductType",
     "page.productTypeDetail.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.ProductTypeDetailPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.ProductTypeDetailPage),
   ),
   route(
     "brands",
     "listBrands",
     "page.brands.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.BrandsPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.BrandsPage),
   ),
   route(
     "brandNew",
     "createBrand",
     "page.brandNew.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.BrandNewPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.BrandNewPage),
   ),
   route(
     "brandDetail",
     "getBrand",
     "page.brandDetail.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.BrandDetailPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.BrandDetailPage),
   ),
   route(
     "categories",
     "listCategories",
     "page.categories.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.CategoriesPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.CategoriesPage),
   ),
   route(
     "categoryNew",
     "createCategory",
     "page.categoryNew.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.CategoryNewPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.CategoryNewPage),
   ),
   route(
     "categoryDetail",
     "getCategory",
     "page.categoryDetail.title",
-    areaPage(
-      () => import("./areas/catalog-dictionaries"),
-      (module) => module.CategoryDetailPage,
-    ),
+    areaPage(loadCatalogDictionaries, (module) => module.CategoryDetailPage),
   ),
   route(
     "search",
@@ -317,6 +275,15 @@ export const ROUTES: readonly AppRoute[] = [
     areaPage(
       () => import("./areas/customers"),
       (module) => module.CustomerDetailPage,
+    ),
+  ),
+  route(
+    "reports",
+    "getSalesReport",
+    "page.reports.title",
+    areaPage(
+      () => import("./areas/reports"),
+      (module) => module.ReportsPage,
     ),
   ),
   route(

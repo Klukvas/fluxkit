@@ -182,6 +182,8 @@ Plan step 4 (ADR 0015, `docs/api/cart.md`). Core, no feature flag. `cart.module.
 
 ## Orders (`src/orders/`)
 
+- `src/orders/admin/reports/` — sales report controller, strict query and response schemas, read-only snapshot reader and calendar, PostgreSQL and HTTP specs. Reads order and line snapshots without consulting live prices or payment attempts.
+
 Plan step 5b (ADR 0015, 0017, 0018, 0020, `docs/api/orders.md`). Core, no feature flag. `orders.module.ts` is global (`OrdersModule.register({config})`; exports `OrdersService`, `OrdersRepository`, `GuestOrderAttach`, `OrderViewService`, `AdminOrderViewService` and the `ORDER_PAYMENTS_PORT` and `ORDER_READ_PORT` tokens) and sets `Cache-Control: no-store` on `/store/checkout` and `/store/orders/*`.
 
 - `orders-config.ts` - `OrdersConfig` (`paymentTtlMinutes`, `guestAccessDays`, optional `maxOpenOrders`, `tokenSecret` from `ORDER_PAYMENT_TTL_MINUTES`, `ORDER_GUEST_ACCESS_DAYS`, `MAX_OPEN_ORDERS`, `ORDER_TOKEN_SECRET`) and its default (no secret: it must never have one).

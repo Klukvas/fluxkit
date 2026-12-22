@@ -104,8 +104,8 @@ export const START_ARTICLES: readonly HelpArticle[] = [
       {
         kind: "paragraph",
         text: {
-          uk: "Зараз немає: оформлення повернень товару, знижок і купонів, двофакторного входу, редагування текстів листів в адмінці, імпорту товарів із файлу, редагування замовлення після оформлення, звітів і графіків. Якщо щось із цього потрібно, це окрема доробка.",
-          en: "Not available today: a returns process, discounts and coupons, two-factor sign-in, editing mail texts in the admin, importing products from a file, editing an order after it was placed, reports and charts. If you need one of these, it is a separate piece of work.",
+          uk: "Зараз немає: оформлення повернень товару, знижок і купонів, двофакторного входу, редагування текстів листів в адмінці, імпорту товарів із файлу, редагування замовлення після оформлення, графіків. Якщо щось із цього потрібно, це окрема доробка.",
+          en: "Not available today: a returns process, discounts and coupons, two-factor sign-in, editing mail texts in the admin, importing products from a file, editing an order after it was placed, and charts. If you need one of these, it is a separate piece of work.",
         },
       },
     ],

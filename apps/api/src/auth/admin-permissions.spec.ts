@@ -80,6 +80,7 @@ const CUSTOMERS_ROUTES = [
 
 /** Order management: declared once on the controller with its own default pair (`orders.read`, `orders.write`). */
 const ORDERS_ROUTES = [
+  "GET /admin/reports/sales",
   "GET /admin/orders",
   "GET /admin/orders/:id",
   "POST /admin/orders/:id/cancel",
@@ -316,7 +317,9 @@ describe("admin route permissions", () => {
     it("gives the orders routes the order pair by the controller default: read for GET, write for the rest", () => {
       const orders = declaredAdminRoutes(manager.app).filter(
         ({ method, pattern }) =>
-          (pattern.startsWith("/admin/orders") || pattern.startsWith("/admin/cod-attention")) &&
+          (pattern.startsWith("/admin/reports") ||
+            pattern.startsWith("/admin/orders") ||
+            pattern.startsWith("/admin/cod-attention")) &&
           !PAYMENTS_ROUTES.includes(`${method} ${pattern}`),
       );
       expect(orders.map(({ method, pattern }) => `${method} ${pattern}`).sort()).toEqual(

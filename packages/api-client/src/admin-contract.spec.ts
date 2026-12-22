@@ -29,6 +29,7 @@ import {
   stockMovementList,
   variantInventory,
 } from "./testing/admin-shapes/inventory.js";
+import { salesReport } from "./testing/admin-shapes/reports.js";
 import { codAttentionList, order, orderList } from "./testing/admin-shapes/orders.js";
 import { shipment, shipmentCreateResult, shipmentList } from "./testing/admin-shapes/shipments.js";
 import {
@@ -187,6 +188,7 @@ const RESPONSE_SHAPES: { [N in AdminOperationName]: ResponseShapeOf<N> } = {
   listStockMovements: stockMovementList,
   listReservations: reservationList,
   listLocations: locationList,
+  getSalesReport: salesReport,
   listOrders: orderList,
   getOrder: order,
   cancelOrder: order,
@@ -352,6 +354,7 @@ const REQUEST_SHAPES: { [N in AdminOperationName]: RequestShapeOf<N> } = {
   listStockMovements: null,
   listReservations: null,
   listLocations: null,
+  getSalesReport: null,
   listOrders: null,
   getOrder: null,
   cancelOrder: body.cancelOrder,
@@ -774,5 +777,19 @@ describe("the comparison fails when an admin type drifts from the contract", () 
     expect(compareShape(product as ShapeNode, schema, document).join("\n")).toContain(
       "openapi constrains the value",
     );
+  });
+});
+
+it("requires both sales dates, currency and time zone and defaults to daily", () => {
+  const parameters = operationFor("getSalesReport").parameters ?? [];
+  expect(
+    parameters
+      .filter((p) => p.required)
+      .map((p) => p.name)
+      .sort(),
+  ).toEqual(["currency", "from", "timeZone", "to"]);
+  expect(parameters.find((p) => p.name === "interval")).toMatchObject({
+    required: false,
+    schema: { enum: ["day", "month"], default: "day" },
   });
 });
