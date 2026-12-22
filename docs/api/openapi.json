@@ -27770,6 +27770,253 @@
         "x-fluxkit-permission": "orders.write"
       }
     },
+    "/admin/reports/sales": {
+      "get": {
+        "description": "Current payment state of orders placed in the local period, including paid cancellations. Counts and minor units are decimal strings. Gross is before refunds. Buckets are clipped and zero-filled. Top ten historical SKUs by paid units, ties by SKU, with the latest snapshot titles.",
+        "operationId": "SalesReportController_sales",
+        "parameters": [
+          {
+            "name": "timeZone",
+            "required": true,
+            "in": "query",
+            "description": "UTC or a case-sensitive IANA name containing '/' supported by both Node and PostgreSQL.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "currency",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["UAH", "USD", "EUR", "PLN", "GBP", "CZK", "CHF", "CAD", "JPY", "KWD"]
+            }
+          },
+          {
+            "name": "interval",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["day", "month"],
+              "default": "day"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "Exclusive local date through 2200-01-01, 1 to 366 calendar days after from.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "Inclusive local date from 2000-01-01.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Aggregate sales at one snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asOf": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "ISO 8601, UTC."
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "interval": {
+                      "type": "string",
+                      "enum": ["day", "month"]
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "placedOrders": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        },
+                        "paidOrders": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        },
+                        "grossPaidAmount": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$",
+                          "description": "Stored paid order totals in minor units before refunds, including paid cancellations."
+                        },
+                        "averageOrderAmount": {
+                          "nullable": true,
+                          "description": "Overall gross divided by paid orders, rounded half away from zero. Null without paid orders.",
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        },
+                        "cancelledAfterPayment": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        },
+                        "cancelledAfterPaymentAmount": {
+                          "type": "string",
+                          "pattern": "^[0-9]+$"
+                        }
+                      },
+                      "required": [
+                        "placedOrders",
+                        "paidOrders",
+                        "grossPaidAmount",
+                        "averageOrderAmount",
+                        "cancelledAfterPayment",
+                        "cancelledAfterPaymentAmount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "buckets": {
+                      "maxItems": 366,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "from": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "to": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "placedOrders": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "paidOrders": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          },
+                          "grossPaidAmount": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$",
+                            "description": "Stored paid order totals in minor units before refunds, including paid cancellations."
+                          }
+                        },
+                        "required": ["from", "to", "placedOrders", "paidOrders", "grossPaidAmount"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "topVariants": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sku": {
+                            "type": "string"
+                          },
+                          "productTitle": {
+                            "type": "string"
+                          },
+                          "variantTitle": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "units": {
+                            "type": "string",
+                            "pattern": "^[0-9]+$"
+                          }
+                        },
+                        "required": ["sku", "productTitle", "variantTitle", "units"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "asOf",
+                    "from",
+                    "to",
+                    "interval",
+                    "timeZone",
+                    "currency",
+                    "totals",
+                    "buckets",
+                    "topVariants"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed: malformed request or invalid fields (see errors).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: the role lacks the route's permission, or the X-Fluxkit-CSRF header or JSON content type is missing on a state-changing request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error. Details are only in the server log.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDoc"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Report sales by order placement date",
+        "tags": ["admin-reports"],
+        "x-fluxkit-permission": "orders.read"
+      }
+    },
     "/admin/orders/{id}/cod-settlement": {
       "post": {
         "description": "`fulfilled_unpaid -> fulfilled` (ADR 0063 §4): writes the payout line (carrier and waybill of the order's dispatch shipment), sets `paidAt` and `paymentReference` (the canonical payout reference); `fulfilledAt` and the stock stay as they are. The same request again answers 200 with the order unchanged; a different one is `cod_payout_conflict`. A gross below the total is `amount_mismatch` and is recorded as the attention item `partial_payout`; a payout for a closed order is `cod_order_closed` and is recorded as `payout_after_closure`.",

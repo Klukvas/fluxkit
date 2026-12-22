@@ -1,4 +1,5 @@
 import type { AdminOperationPermission } from "@fluxkit/api-client";
+import { ReportIcon } from "../areas/reports/report-icon";
 import type { FeatureRouteId, NavigationGroupId } from "../features/manifest";
 import { ADMIN_FEATURES } from "../features/registry";
 import { canAccess } from "../permissions";
@@ -49,6 +50,7 @@ export const NAVIGATION: readonly NavigationGroupConfig[] = [
       { routeId: "orders", icon: OrdersIcon },
       { routeId: "products", icon: ProductsIcon },
       { routeId: "customers", icon: CustomersIcon },
+      { routeId: "reports", icon: ReportIcon },
       { routeId: "payments", icon: PaymentsIcon },
     ],
   },

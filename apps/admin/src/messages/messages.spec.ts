@@ -15,6 +15,7 @@ import * as orders from "../areas/orders";
 import * as payments from "../areas/payments";
 import * as privacy from "../areas/privacy";
 import * as products from "../areas/products";
+import * as reports from "../areas/reports";
 import * as search from "../areas/search";
 import * as shipping from "../areas/shipping";
 import * as users from "../areas/users";
@@ -187,6 +188,7 @@ describe("the lazy file loader", () => {
       shipping: { uk: unused, en: unused },
       email: { uk: unused, en: unused },
       integrations: { uk: unused, en: unused },
+      reports: { uk: unused, en: unused },
       payments: { uk: unused, en: unused },
       privacy: { uk: unused, en: unused },
       audit: { uk: unused, en: unused },
@@ -236,6 +238,7 @@ const AREA_FOLDERS: Record<string, readonly LazyFile[]> = {
   home: home.MESSAGE_FILES,
   integrations: integrations.MESSAGE_FILES,
   orders: orders.MESSAGE_FILES,
+  reports: reports.MESSAGE_FILES,
   payments: payments.MESSAGE_FILES,
   privacy: privacy.MESSAGE_FILES,
   products: products.MESSAGE_FILES,

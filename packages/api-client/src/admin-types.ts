@@ -14,6 +14,7 @@ export type * from "./admin-types/auth.js";
 export type * from "./admin-types/config.js";
 export type * from "./admin-types/customers.js";
 export type * from "./admin-types/inventory.js";
+export type * from "./admin-types/reports.js";
 export type * from "./admin-types/orders.js";
 export type * from "./admin-types/payments.js";
 export type * from "./admin-types/shipments.js";

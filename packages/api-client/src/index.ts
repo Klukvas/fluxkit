@@ -21,6 +21,7 @@ export {
   type AdminListPrivacyRequestsOptions,
   type AdminListCustomersOptions,
   type AdminListEmailMessagesOptions,
+  type AdminSalesReportOptions,
   type AdminListOrdersOptions,
   type AdminListPaymentsOptions,
   type AdminListProductsOptions,

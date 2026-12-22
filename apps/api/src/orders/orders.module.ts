@@ -21,6 +21,8 @@ import {
 import { AdminCodService } from "./admin/admin-cod.service.js";
 import { AdminOrderViewService, PluginOrderReadPort } from "./admin/admin-order-view.js";
 import { AdminOrdersController } from "./admin/admin-orders.controller.js";
+import { SalesReportController } from "./admin/reports/sales-report.controller.js";
+import { SalesReportReader } from "./admin/reports/sales-report.reader.js";
 import { AdminOrdersService } from "./admin/admin-orders.service.js";
 import { AccountOrdersController } from "./account-orders.controller.js";
 import { CheckoutController } from "./checkout.controller.js";
@@ -82,6 +84,7 @@ export class OrdersModule implements NestModule {
         StoreOrdersController,
         AccountOrdersController,
         AdminOrdersController,
+        SalesReportController,
         AdminCodOrdersController,
         AdminCodAttentionController,
       ],
@@ -108,6 +111,7 @@ export class OrdersModule implements NestModule {
         AdminOrderViewService,
         PluginOrderReadPort,
         AdminOrdersService,
+        SalesReportReader,
         AdminCodService,
         { provide: ORDER_PAYMENTS_PORT, useExisting: OrdersService },
         { provide: ORDER_READ_PORT, useExisting: PluginOrderReadPort },

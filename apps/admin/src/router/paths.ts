@@ -36,6 +36,7 @@ export const PATHS = {
   orderDetail: "/orders/:id",
   customers: "/customers",
   customerDetail: "/customers/:id",
+  reports: "/reports",
   payments: "/payments",
   shipping: "/shipping",
   shippingMethodNew: "/shipping/methods/new",

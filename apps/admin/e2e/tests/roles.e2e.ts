@@ -10,7 +10,7 @@ async function expectNotAllowed(page: Page, path: string): Promise<void> {
   ).toBeVisible();
 }
 
-test("the viewer browses the catalog read-only and is not allowed in orders", async ({
+test("the viewer browses the catalog read-only and is not allowed in orders or reports", async ({
   page,
   signIn,
   guard,
@@ -43,7 +43,7 @@ test("the viewer browses the catalog read-only and is not allowed in orders", as
   for (const name of ["New product", "Orders to process", "Customers"]) {
     await expect(page.getByRole("main").getByRole("link", { name, exact: true })).toHaveCount(0);
   }
-  const nav = page.getByRole("navigation", { name: "Admin sections" });
+  const nav = page.getByRole("navigation", { name: "Admin sections", exact: true });
   for (const action of ["Collapse panel", "Expand panel"]) {
     await expect(nav.getByRole("link", { name: "Start", exact: true })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Admin users" })).toHaveCount(0);
@@ -54,13 +54,14 @@ test("the viewer browses the catalog read-only and is not allowed in orders", as
     ).toBeVisible();
     await page.getByRole("button", { name: action, exact: true }).click();
   }
-  await expect(nav.getByRole("link", { name: "Products" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Categories" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Products", exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Categories", exact: true })).toBeVisible();
   // The Search status and synonym groups are read with catalog.read (the viewer's pages: `search.e2e.ts`).
   await expect(nav.getByRole("link", { name: "Search", exact: true })).toBeVisible();
   for (const hidden of [
     "Orders",
     "Customers",
+    "Reports",
     "Payments to review",
     "Admin users",
     "Shipping",
@@ -71,7 +72,7 @@ test("the viewer browses the catalog read-only and is not allowed in orders", as
     await expect(nav.getByRole("link", { name: hidden })).toHaveCount(0);
   }
 
-  await nav.getByRole("link", { name: "Products" }).click();
+  await nav.getByRole("link", { name: "Products", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Products" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Demo T-shirt" })).toBeVisible();
   await expect(page.getByRole("link", { name: "New product" })).toHaveCount(0);
@@ -124,6 +125,7 @@ test("the viewer browses the catalog read-only and is not allowed in orders", as
 
   // Direct addresses of screens the role cannot use.
   await expectNotAllowed(page, "/orders");
+  await expectNotAllowed(page, "/reports");
   await expectNotAllowed(page, "/payments");
   await expectNotAllowed(page, "/catalog/attributes/new");
   await expectNotAllowed(page, "/users");
@@ -141,7 +143,7 @@ test("the viewer browses the catalog read-only and is not allowed in orders", as
 
   expect(guard.writes(), "the viewer's pages send no write").toEqual([]);
   const forbiddenReads = guard.requests.filter((request) =>
-    /^\/admin\/(orders|payments|customers|users|shipping|email|privacy|audit-events)/.test(
+    /^\/admin\/(orders|reports|payments|customers|users|shipping|email|privacy|audit-events)/.test(
       new URL(request.url).pathname,
     ),
   );
@@ -171,7 +173,7 @@ test("the manager has no users area but manages shipping and email", async ({
   for (const name of ["New product", "Orders to process", "Customers"]) {
     await expect(actions.getByRole("link", { name, exact: true })).toBeVisible();
   }
-  const nav = page.getByRole("navigation", { name: "Admin sections" });
+  const nav = page.getByRole("navigation", { name: "Admin sections", exact: true });
   for (const action of ["Collapse panel", "Expand panel"]) {
     await expect(nav.getByRole("link", { name: "Start", exact: true })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Admin users" })).toHaveCount(0);
@@ -182,11 +184,9 @@ test("the manager has no users area but manages shipping and email", async ({
     ).toBeVisible();
     await page.getByRole("button", { name: action, exact: true }).click();
   }
-  await expect(nav.getByRole("link", { name: "Shipping" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Email" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Orders" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Customers" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Products" })).toBeVisible();
+  for (const name of ["Shipping", "Email", "Orders", "Reports", "Customers", "Products"]) {
+    await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+  }
   await expect(nav.getByRole("link", { name: "Admin users" })).toHaveCount(0);
   await expectNotAllowed(page, "/users");
   await expectNotAllowed(page, "/users/new");

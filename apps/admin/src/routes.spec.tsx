@@ -106,6 +106,7 @@ describe("route table", () => {
       orderDetail: "orders.read",
       customers: "customers.read",
       customerDetail: "customers.read",
+      reports: "orders.read",
       payments: "orders.read",
       shipping: "shipping.manage",
       shippingMethodNew: "shipping.manage",
@@ -155,6 +156,11 @@ describe("route objects for the router", () => {
     for (const path of ["/nope", "/orders/x/y/z", "/admin", "/catalog", "/login/extra"]) {
       expect(matchedRouteId(path), path).toBe(NOT_FOUND_ROUTE_ID);
     }
+  });
+
+  it("guards the reports screen through the sales report operation", () => {
+    expect(matchedRouteId("/reports")).toBe("reports");
+    expect(routeById("reports").operation).toBe("getSalesReport");
   });
 
   it("find a route by id", () => {
@@ -233,6 +239,7 @@ describe("lazy pages and their message files", () => {
     // The order detail carries the payment panel (payments plan step 10), so both order screens load its messages too.
     expect(declared.orders).toEqual(["orders", "payments"]);
     expect(declared.orderDetail).toEqual(["orders", "payments"]);
+    expect(declared.reports).toEqual(["reports"]);
     expect(declared.payments).toEqual(["orders", "payments"]);
     expect(declared.customers).toEqual(["customers"]);
     expect(declared.customerDetail).toEqual(["customers"]);

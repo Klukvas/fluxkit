@@ -1,3 +1,4 @@
+import type { AdminSalesReport } from "@fluxkit/api-client";
 import type { Locator, Page } from "@playwright/test";
 import { ADMIN_E2E_FEATURES, SPA } from "../support/env.ts";
 import { expect, test, unique } from "../support/fixtures.ts";
@@ -24,7 +25,7 @@ interface StoredCoupon {
 }
 
 function navigation(page: Page): Locator {
-  return page.getByRole("navigation", { name: "Admin sections" });
+  return page.getByRole("navigation", { name: "Admin sections", exact: true });
 }
 
 function textbox(scope: Locator, name: string): Locator {
@@ -49,7 +50,9 @@ test.describe("without the coupons feature (the default suite)", () => {
     await signIn("owner");
     await page.goto(`${SPA}/features/coupons`);
     await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
-    await expect(navigation(page).getByRole("link", { name: "Payments" })).toBeVisible();
+    await expect(
+      navigation(page).getByRole("link", { name: "Payments to review", exact: true }),
+    ).toBeVisible();
     await expect(navigation(page).getByRole("link", { name: "Promo codes" })).toHaveCount(0);
   });
 });
@@ -64,7 +67,7 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
     guard,
   }) => {
     await signIn("manager");
-    await navigation(page).getByRole("link", { name: "Promo codes" }).click();
+    await navigation(page).getByRole("link", { name: "Promo codes", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Promo codes" })).toBeVisible();
     const main = page.getByRole("main");
     await main.getByRole("link", { name: "New promo code" }).first().click();
@@ -104,7 +107,7 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
       if (route.request().method() === "PATCH") await activationHeld;
       await route.continue();
     });
-    await main.getByRole("button", { name: "Activate" }).click();
+    await main.getByRole("button", { name: "Activate", exact: true }).click();
     await expect(textbox(main, "Discount, %")).toHaveAttribute("readonly", "");
     releaseActivation();
     await expect(main.getByText("The promo code is active.")).toBeVisible();
@@ -135,7 +138,7 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
     await expect(confirm).toHaveCount(0);
     expect((await owner.get<StoredCoupon>(`/admin/coupons/${id}`)).active).toBe(true);
     await main.getByRole("button", { name: "Deactivate" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
+    await confirm.getByRole("button", { name: "Deactivate", exact: true }).click();
     await expect(main.getByText("The promo code is inactive.")).toBeVisible();
     expect((await owner.get<StoredCoupon>(`/admin/coupons/${id}`)).active).toBe(false);
 
@@ -341,6 +344,45 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
     await expect(page.getByRole("heading", { level: 1, name: code })).toBeVisible();
   });
 
+  test("sales report counts a paid order at its discounted checkout total", async ({
+    owner,
+    apiContext,
+  }, testInfo) => {
+    const u = unique(testInfo);
+    const code = codeOf("SALES", u);
+    const coupon = await owner.post<StoredCoupon>(
+      "/admin/coupons",
+      { code, type: "percentage", basisPoints: 1000, scope: "order" },
+      201,
+    );
+    await owner.patch(`/admin/coupons/${coupon.id}`, { revision: coupon.revision, active: true });
+    const order = await placeOrderWithCode(
+      await apiContext("sales-shopper"),
+      `sales-${u}@example.com`,
+      code,
+    );
+    const orderId = await owner.orderIdByNumber(order.number);
+
+    // Measure the placement day before and after payment, even if midnight passes meanwhile.
+    const { placedAt } = await owner.get<{ placedAt: string }>(`/admin/orders/${orderId}`);
+    const date = new Date(placedAt);
+    const from = date.toISOString().slice(0, 10);
+    date.setUTCDate(date.getUTCDate() + 1);
+    const to = date.toISOString().slice(0, 10);
+    const gross = async () => {
+      const report = await owner.get<AdminSalesReport>(
+        `/admin/reports/sales?from=${from}&to=${to}&interval=day&currency=UAH&timeZone=UTC`,
+      );
+      return BigInt(report.totals.grossPaidAmount);
+    };
+    const before = await gross();
+    await owner.markPaid(orderId, `COUPON-${u}`, order.total);
+    expect({ stored: order.total.amount, grossIncrease: (await gross()) - before }).toEqual({
+      stored: 17010, // 10% off the seed screwdriver's 18900 minor units.
+      grossIncrease: BigInt(order.total.amount),
+    });
+  });
+
   test("a target the catalog no longer has is shown as removed", async ({
     page,
     signIn,
@@ -398,10 +440,14 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
     await page.getByRole("main").getByRole("link", { name: "Report", exact: true }).click();
     const main = page.getByRole("main");
     await expect(page.getByRole("heading", { level: 1, name: "Promo code report" })).toBeVisible();
+    const couponLink = page.getByRole("link", { name: code, exact: true });
     const row = main
-      .getByRole("table", { name: "Placements, uses and savings by promo code and currency" })
+      .getByRole("table", {
+        name: "Placements, uses and savings by promo code and currency",
+        exact: true,
+      })
       .getByRole("row")
-      .filter({ has: page.getByRole("link", { name: code, exact: true }) });
+      .filter({ has: couponLink });
     await expect(row).toContainText("9,101");
     await expect(row).toContainText(/UAH\s91,000,000,000,000\.01/);
     const refunds = main.getByRole("region", {
@@ -410,7 +456,7 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
     await expect(
       refunds.getByText("A refund is an amount of the payment, not of the discount"),
     ).toBeVisible();
-    await expect(refunds.getByRole("row").filter({ hasText: code })).toContainText(/UAH\s5\.00/);
+    await expect(refunds.getByRole("row").filter({ has: couponLink })).toContainText(/UAH\s5\.00/);
   });
 
   test("permissions: the viewer (no orders.read) sees no entry and no screen", async ({
@@ -457,7 +503,7 @@ test.describe("with the coupons feature (ADMIN_E2E_FEATURES=coupons)", () => {
       });
     });
     await signIn("manager");
-    await navigation(page).getByRole("link", { name: "Promo codes" }).click();
+    await navigation(page).getByRole("link", { name: "Promo codes", exact: true }).click();
     const main = page.getByRole("main");
     await expect(main.getByRole("link", { name: code, exact: true })).toBeVisible();
     await expect(main.getByRole("link", { name: "New promo code" })).toHaveCount(0);
