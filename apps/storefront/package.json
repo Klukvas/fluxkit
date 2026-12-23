@@ -18,7 +18,7 @@
     "test:e2e:prod:admin-login": "node --experimental-strip-types e2e-prod/admin-login.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "26.6.5",
     "@types/react": "19.3.0",
