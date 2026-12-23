@@ -30,7 +30,7 @@
     "@nestjs/platform-express": "12.6.3",
     "@nestjs/testing": "12.6.3",
     "@swc/core": "1.16.20",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
     "pg": "8.23.1",
